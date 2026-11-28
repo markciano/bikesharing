@@ -51,7 +51,7 @@ Data engineering portfolio project on public bike sharing in the Barcelona area 
 ### Parallel work (worktrees)
 
 - Two tasks run at once only in separate `git worktree` folders, one branch each, created by the owner from `origin/main`; each Claude session works only inside its own folder and is told what the other one is doing.
-  - The owner copies the local ignored files (`.env`, `.claude/settings.local.json`) into the new folder.
+  - The owner copies the local ignored files (`.env`, `.claude/settings.local.json`) into the new folder and runs `npm ci` at its root: `node_modules` is not in Git, and without it the Markdown lint hook lints nothing.
 - Tasks run in parallel only when they change different components and neither is `blocked-by` the other.
 - Shared files (`docs/architecture.md`, `docs/observability.md`, `contracts/log-events.registry.json`, `CLAUDE.md`, `.claude/`, lock files, `ci.yml`) are changed by one session at a time; the other notes the change and makes it after the merge.
 - Before creating a numbered document (ADR, design, spike), Claude checks the highest number in `origin/main` and in the other worktree, since Git does not flag two new files with the same number.
