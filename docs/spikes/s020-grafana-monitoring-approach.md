@@ -20,10 +20,9 @@ Current: where work resumes, with only the context the next session needs: the s
 - State: Draft 📝
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
-- Current: Questions › Decided at framing. Triage approved with no run, so Method and Steps are not expected to apply. D1–D4 are decided. Next, in this order:
-  - D5, ALR1–ALR15 reconciled with D4: kept, rebuilt or retired. Already set: ALR14 retired (D4); a new alert for `maintenance_failed`'s sustained failure, since ALR9 fires on one occurrence of an event with `needs_action`, which this one lacks. To settle: ALR5, which overlaps the heartbeat check and ALR6's fast burn; whether `stage_drained` gets an alert of its own or stays under ALR9.
+- Current: Questions › Decided at framing. Triage approved with no run, so Method and Steps are not expected to apply. D1–D5 are decided. Next, in this order:
   - D6, a cost criterion for monitoring designs (rule or design template), from the figures in D2.
-  - D7, the design tasks ranked by value and effort. The one that rewrites `docs/observability.md` (D3) also explains how the catalog is built (needs by component and signal, D1; technique per need, D4; the resulting artefacts, linking here) and names the page's component Web. The one that rebuilds the alerts changes capture's registry test to read its events from code, and renames capture's `attempts`, which counts writes to R2, not requests to the provider.
+  - D7, the design tasks ranked by value and effort. The one that rewrites `docs/observability.md` (D3) also explains how the catalog is built (needs by component and signal, D1; technique per need, D4; the resulting artefacts, linking here) and names the page's component Web. The one that rebuilds the alerts changes capture's registry test to read its events from code, adds the registry check that an event with `needs_action` lists an alert, sets `stage_drained`'s `needs_action` to false, and renames capture's `attempts`, which counts writes to R2, not requests to the provider.
   - Then Context, Questions and Exit criteria, and the closure.
 
 ## 1. Questions — what we need to know
@@ -146,9 +145,8 @@ The technique also sets the cost. An alert or a panel over events reads the seri
 | Capture · Service | Passes stay away from their limits | Ticket | The action, making the pass lighter, can wait; a pass cut off already counts as a missed minute (ALR5, ALR6). The ticket reads the statistic the plan enforces, since capture's p99 CPU time exceeds the limit and its p50 does not; the dashboard shows both |
 | Capture · Data | The month's completeness | Page at a fast burn, ticket at a slow one (ALR6) | SRE's pattern for an SLO; its windows (1 h, 6 h, 3 d) fit the 14 days. The budget left in the month stays a SQL query over R2 |
 | Capture · Data | Capture's own missed minutes | Ticket (ALR15) | A 7-day window stands in for the monthly target; the action, fixing capture, can wait |
-| Capture · Data | A sustained outage | Page | Waiting makes the harm worse. The heartbeat check and ALR6's fast burn both cover it; whether ALR5 is still needed is settled in D5 |
+| Capture · Data | A sustained outage | Page (heartbeat check Capture, ALR6's fast burn) | Waiting makes the harm worse. The heartbeat check reports an outage of any dynamic feed in about 20 min, from outside Grafana; ALR6's fast burn reports it first on AMBici, in about 5 min. A threshold alert on the same symptom would add a page per incident, so ALR5 is retired (D5) |
 | Capture · Data | The response size follows its trend | Dashboard | Diagnosis; a schema change is covered by DQR11 |
-
 | Storage · Service | R2 use stays within its quota | Ticket | Usage has come close to the allowance before, and use beyond it is billed; the action, fixing maintenance or the write pattern, can wait. Cloudflare offers no R2 usage notification: its Usage Based Billing notification is for Professional plans or higher and names no R2 product ([Available notifications](https://developers.cloudflare.com/notifications/notification-available/)) |
 | Storage · Service | Writes to R2 need retries | Dashboard | Diagnosis; a write that exhausts its retries ends in `feed_failed`, which ALR5 and ALR6 read |
 | Pipeline · Service | Runs succeed | Dashboard | A failed run is not what a user notices: stale data is, and DQM10 has the SLO and ALR4 the page, so the candidate SLO is dropped. The next run catches up, and the heartbeat check Pipeline already reports a run that fails or never starts |
@@ -158,7 +156,7 @@ The technique also sets the cost. An alert or a panel over events reads the seri
 | Pipeline · Service | Compaction works | Dashboard | Diagnosis, beside Storage's object count |
 | Pipeline · Service | Vacuum and retention run | Dashboard | Diagnosis |
 | Pipeline · Service | A maintenance task fails | Ticket, when the same table and task fail in every run over some hours | One failure is retried by the next run; a sustained one grows small files and R2 operations, which the quota ticket of Storage would report only once the month is spent. Alerting on a sustained failure, not a transient one, follows SRE's rule against noisy alerts |
-| Pipeline · Service | The stage drains bronze | Ticket | The catch-up of bronze runs in stages up to an end instant ([d008](../designs/d008-pipeline-platform-and-walking-skeleton.md)); the action, checking the stage and moving `END_INSTANT`, can wait; ALR9 reads it today by class, and D5 settles whether it gets its own alert |
+| Pipeline · Service | The stage drains bronze | Dashboard | After a stop of some hours, the pipeline catches up with bronze in stages up to an end instant ([d008](../designs/d008-pipeline-platform-and-walking-skeleton.md)) and goes on by itself once a stage drains, so the event prompts no action: its `needs_action` becomes false, which the design that rebuilds the alerts (D7) changes in the registry. The panel shows when the catch-up ended |
 | Pipeline · Data | A rule of severity error fails | Ticket (ALR1) | The batch is set aside and the run goes on; the action, fixing the data or the rule, can wait. Stale data from a batch set aside is paged by ALR4 |
 | Pipeline · Data | A rule of severity warn fails | Ticket (ALR2) | It blocks nothing; the action, reviewing it, can wait |
 | Pipeline · Data | Rows per table follow their trend | Dashboard, one series per dbt model from one recording rule | Diagnosis. An alert on volume needs a threshold per model or weeks of history, beyond the 14 days metrics are kept; its likely causes are alerted already (ALR1, ALR4, ALR5, ALR6) |
@@ -169,7 +167,7 @@ The technique also sets the cost. An alert or a panel over events reads the seri
 | Web · Data | The published data is fresh | Page (ALR4) | What a user notices. Its SLO is a threshold, one cadence plus one run, not a monthly budget, so it alerts on the threshold and not on a burn rate |
 | Monitoring · Service | Grafana evaluates rules and notifies | Page (ALR12, by email from the heartbeat service) | A stopped Grafana reports nothing else, so the notice comes from outside it; no recording rule |
 | Monitoring · Service | Grafana's use stays within the Free tier | Ticket (ALR13) | The action, cutting queries or windows, can wait; it reads `grafanacloud-usage`, already metrics |
-| Monitoring · Service | The event registry is up to date | Ticket (ALR9) for an actionable event no other alert reads; none for an unregistered event | ALR9 reports that an actionable event occurred, which no test can. An unregistered event is prevented in CI instead of detected in production (shift-left): the pipeline's registry test reads its events from `core/events.py` and requires an exact match, and capture's, which reads them from its test vectors, is changed to read them from its code. ALR14 is then retired (D5); the design that rebuilds the alerts (D7) makes the change |
+| Monitoring · Service | The event registry is up to date | None in Grafana: prevented in CI | Both gaps are prevented in CI instead of detected in production (shift-left). An unregistered event: the pipeline's registry test reads its events from `core/events.py` and requires an exact match, and capture's, which reads them from its test vectors, is changed to read them from its code. An actionable event with no alert: the registry test fails when an event with `needs_action` lists no alert, so each one gets its own alert in the change that adds it. ALR9 and ALR14 are then retired (D5); the design that rebuilds the alerts (D7) makes the change |
 | Monitoring · Service | The copy to Grafana fails | Ticket (ALR8, by silence) | The events stay in R2, the record, so nothing is lost; the action, fixing the sending, can wait |
 
 Every need of Capture over events reads one recording rule, clean and failed captures per feed and minute; the retries of Storage add a series to it.
@@ -177,6 +175,40 @@ Every need of Capture over events reads one recording rule, clean and failed cap
 Storage's use and capture's limits reach Grafana through the Infinity data source over Cloudflare's GraphQL Analytics API, which holds R2's operations and storage per bucket for at least 31 days on every plan ([R2 › Metrics and analytics](https://developers.cloudflare.com/r2/platform/metrics-analytics/)), and Workers' invocations per script. It needs no recording rule and reads nothing from Loki. One dashboard shows, besides use against the quota: object count, as a check on compaction; operations by action type, which tells what spends the Class A allowance; bytes retrieved; and operations by response status, which tells R2's failures from capture's. The design that builds it sets the exact fields.
 
 Pipeline · Data reads `node_finished`, whose `node` names the DQR of a test node (`test*`) and the table or schema drift check of a model node (`model*`). One recording rule over it gives three series per node: rows per model, failing rows per rule (`num_failures`), which tells a spike from a growing failure when ALR1 or ALR2 fires, and duration, which tells what slows a run when ALR7 fires. None adds an alert.
+
+#### D5. The alerts, reconciled with the needs
+
+The alert catalog is kept and reconciled with D4, not rebuilt from zero: the needs were already derived without the alerts (D1), so each alert that survives keeps its ID and what it checks, and only its query changes. Each alert takes one action:
+
+- **Kept:** it already reads metrics, so it needs no change.
+- **Rebuilt:** it reads logs today; it is rewritten over the series of a recording rule (D2), with the same meaning.
+- **Retired:** another technique covers its need; its row stays in the catalog, marked retired.
+- **New:** a need of D4 with an alert technique that no alert covers.
+
+A retired alert's ID is not reused, as the catalog's rules set: the IDs are cited in the registry, in d009's requirements and tests, and in the notifications already sent, so a reused ID would carry two meanings in that history. The gaps cost nothing.
+
+| ALR | Need (D1 cell) | Action | Reason |
+|---|---|---|---|
+| ALR1 | A rule of severity error fails (Pipeline · Data) | Rebuilt | Reads `batch_failed` and `file_invalid` |
+| ALR2 | A rule of severity warn fails; the provider changes its schema (Pipeline · Data, Source · Data) | Rebuilt | Reads `rule_checked` and `schema_drift_field` |
+| ALR3 | The deployment succeeds (Web · Service) | Rebuilt | Reads `page_deploy_failed` |
+| ALR4 | The published data is fresh; the published file can be read (Web · Data, Web · Service) | Kept | Reads Synthetic Monitoring's metrics |
+| ALR5 | A sustained outage (Capture · Data) | Retired | The heartbeat check Capture and ALR6's fast burn page it (D4) |
+| ALR6 | The month's completeness (Capture · Data) | Rebuilt, and resumed | Its windows, up to 3 d, fit the 14 days; over the series, an evaluation no longer reads days of logs |
+| ALR7 | Runs stay away from their limits (Pipeline · Service) | Rebuilt | Reads `run_finished` |
+| ALR8 | Runs report; the copy to Grafana fails (Pipeline · Service, Monitoring · Service) | Rebuilt | Reads any event per component; the series tells no events from no failures (D2) |
+| ALR9 | The event registry is up to date (Monitoring · Service) | Retired | The registry tests require every event with `needs_action` to list an alert, so no event is left for it to read (D4) |
+| ALR10 | The provider adds a feed (Source · Service) | Rebuilt | Reads `index_refreshed` |
+| ALR11 | A new cause of a missed minute (Capture · Service) | Rebuilt | Reads `feed_failed` and `index_rejected` |
+| ALR12 | Grafana evaluates rules and notifies (Monitoring · Service) | Kept | Its condition always holds; it reads no logs |
+| ALR13 | Grafana's use stays within the Free tier (Monitoring · Service) | Kept | Reads `grafanacloud-usage` |
+| ALR14 | The event registry is up to date (Monitoring · Service) | Retired | The registry tests prevent an unregistered event in CI (D4) |
+| ALR15 | Capture's own missed minutes (Capture · Data) | Rebuilt, and resumed | Its 7-day window fits the 14 days |
+| ALR16 | A maintenance task fails (Pipeline · Service) | New, ticket | The same table and task fail in every run over some hours; ALR9 cannot read it, since `maintenance_failed` has no `needs_action` |
+| ALR17 | Passes stay away from their limits (Capture · Service) | New, ticket | Reads Workers' invocations through the Infinity data source (D4) |
+| ALR18 | R2 use stays within its quota (Storage · Service) | New, ticket | Reads R2's operations and storage through the Infinity data source (D4) |
+
+ALR6 and ALR15 are paused today for their cost; rebuilt over the recording rule of capture, they are resumed, which settles `TODO(T078)` in [`docs/observability.md` › Alerts](../observability.md#alerts).
 
 ### 1.3 Questions
 
