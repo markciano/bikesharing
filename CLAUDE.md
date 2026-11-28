@@ -48,6 +48,16 @@ Data engineering portfolio project on public bike sharing in the Barcelona area 
 - CI: one job per component in `.github/workflows/ci.yml`, as set in ADR-0013.
 - Urgent fix: the owner disables the ruleset, pushes, and enables it again.
 
+### Parallel work (worktrees)
+
+- Two tasks run at once only in separate `git worktree` folders, one branch each, created by the owner from `origin/main`; each Claude session works only inside its own folder and is told what the other one is doing.
+  - The owner copies the local ignored files (`.env`, `.claude/settings.local.json`) into the new folder.
+- Tasks run in parallel only when they change different components and neither is `blocked-by` the other.
+- Shared files (`docs/architecture.md`, `docs/observability.md`, `contracts/log-events.registry.json`, `CLAUDE.md`, `.claude/`, lock files, `ci.yml`) are changed by one session at a time; the other notes the change and makes it after the merge.
+- Before creating a numbered document (ADR, design, spike), Claude checks the highest number in `origin/main` and in the other worktree, since Git does not flag two new files with the same number.
+- Production actions (deploys, `terraform apply`) run from one session at a time: worktrees isolate code, not services.
+- When one branch merges, the owner rebases the other on `origin/main` before its next commit.
+
 ## Pacing
 
 - **Per message:** one open question or decision; small related changes of one topic (e.g. 2–4 rows of one table) may go together. Never open a new decision inside an unresolved one.
