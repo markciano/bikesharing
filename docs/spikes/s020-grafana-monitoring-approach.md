@@ -103,6 +103,19 @@ A design that builds on this decision meets these conditions:
 - **No data and zero:** a count over no matching line returns no series, not 0, so a rule counts over a selector that always matches, and an alert on silence (ALR8) tells no events apart from no failures.
 - **Events as a contract:** a renamed event or field leaves a rule counting nothing with no error, so a rule names only events and fields of the registry, and a change follows [`docs/observability.md` › Level and field names](../observability.md#level-and-field-names).
 
+#### D3. Every Grafana artefact has a catalog entry
+
+Every artefact the project creates in Grafana has an entry in [`docs/observability.md`](../observability.md), so the catalog shows the whole monitoring system and not only its alerts. Each kind of artefact has its own section and ID prefix, following the project's three-letter prefixes per type with no namespace (DQR, DQM, ALR):
+
+| Artefact | Prefix | Note |
+|---|---|---|
+| Recording rule | `REC` | The rule that computes a series in Grafana; a DQM stays the indicator's definition, so "REC*n* computes DQM7" reads with no ambiguity |
+| Dashboard | `DSH` | Grafana's dashboards only; the views the public web shows its visitors take the prefix the web's design sets |
+| Alert | `ALR` | As today |
+| Check (synthetic, heartbeat) | — | Its current section, [Heartbeat checks](../observability.md#heartbeat-checks) |
+
+Rejected: a common `OBS-` prefix, which breaks the project's pattern and avoids no collision; `MET`, which reads as DQM's "metric"; and `MON`, which fits every kind of artefact above. The form of each section is set by the design that rewrites the catalog.
+
 ### 1.3 Questions
 
 <!-- The main question, answered by the Verdict. Then Q1..Qn, each answerable with evidence.
