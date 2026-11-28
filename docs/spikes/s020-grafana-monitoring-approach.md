@@ -20,12 +20,7 @@ Current: where work resumes, with only the context the next session needs: the s
 - State: Draft 📝
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
-- Current: Questions › Decided at framing. Triage approved, with no run and no deployment: every decision is settled by documents, arithmetic or a console check by the owner, so Method and Steps are not expected to apply. D1–D3 are decided. Next, in this order:
-  - D4, the technique per need of D1 (alert as page or ticket, dashboard, or none), one component at a time. The rule, Source, Capture, Storage and Pipeline · Service are decided; next, Pipeline · Data, then Page and Monitoring. Pending for Monitoring: whether ALR9 and ALR14 are redundant with the registry's contract test (d009 R25). For D5: ALR5 overlaps the heartbeat check and ALR6's fast burn; `stage_drained` and `maintenance_failed` get an alert of their own or not.
-  - D5, ALR1–ALR15 reconciled with D4: kept, rebuilt or retired.
-  - D6, a cost criterion for monitoring designs (rule or design template), from the figures in D2.
-  - D7, the list of design tasks ranked by value and effort; the first one rewrites `docs/observability.md` as D3 sets and explains how the catalog is built: the needs by component and signal (D1), the technique per need (D4) and the artefacts that result, linking to this spike for the reasoning.
-  - Then Context, Questions and Exit criteria, and the closure. Issue #105's title and body still read "resources and budget": propose updating them to this spike's approach. To propose as a new task: renaming capture's `attempts`, which counts writes to R2, not requests to the provider.
+- Current:
 
 ## 1. Questions — what we need to know
 
