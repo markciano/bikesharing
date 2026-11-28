@@ -9,7 +9,7 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: T080, [Modal's region](#modals-region) › 1. Pin the region
+- Current: T080, [Modal's region](#modals-region) › 2. Measure. `region="eu"` deployed on 2026-11-28 at 15:18:33 UTC, first run in Europe `01a222bc-b2f2-7127-8ca6-ae6bcba89dfd`. Windows: the US on 2026-11-28 and Europe on 2026-11-29, each from 01:15 to 15:18 UTC, so Europe can be measured from 2026-11-29 15:18 UTC
 
 ## 1. Spec — what and why
 
