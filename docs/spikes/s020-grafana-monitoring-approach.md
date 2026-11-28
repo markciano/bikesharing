@@ -20,7 +20,11 @@ Current: where work resumes, with only the context the next session needs: the s
 - State: Draft 📝
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
-- Current:
+- Current: Questions › Decided at framing. Triage approved with no run, so Method and Steps are not expected to apply. D1–D4 are decided. Next, in this order:
+  - D5, ALR1–ALR15 reconciled with D4: kept, rebuilt or retired. Already set: ALR14 retired (D4); a new alert for `maintenance_failed`'s sustained failure, since ALR9 fires on one occurrence of an event with `needs_action`, which this one lacks. To settle: ALR5, which overlaps the heartbeat check and ALR6's fast burn; whether `stage_drained` gets an alert of its own or stays under ALR9.
+  - D6, a cost criterion for monitoring designs (rule or design template), from the figures in D2.
+  - D7, the design tasks ranked by value and effort. The one that rewrites `docs/observability.md` (D3) also explains how the catalog is built (needs by component and signal, D1; technique per need, D4; the resulting artefacts, linking here) and names the page's component Web. The one that rebuilds the alerts changes capture's registry test to read its events from code, and renames capture's `attempts`, which counts writes to R2, not requests to the provider.
+  - Then Context, Questions and Exit criteria, and the closure.
 
 ## 1. Questions — what we need to know
 
