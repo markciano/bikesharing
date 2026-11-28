@@ -155,10 +155,16 @@ The technique also sets the cost. An alert or a panel over events reads the seri
 | Pipeline · Service | Vacuum and retention run | Dashboard | Diagnosis |
 | Pipeline · Service | A maintenance task fails | Ticket, when the same table and task fail in every run over some hours | One failure is retried by the next run; a sustained one grows small files and R2 operations, which the quota ticket of Storage would report only once the month is spent. Alerting on a sustained failure, not a transient one, follows SRE's rule against noisy alerts |
 | Pipeline · Service | The stage drains bronze | Ticket | The action, moving to the next stage, can wait; ALR9 reads it today by class, and D5 settles whether it gets its own alert |
+| Pipeline · Data | A rule of severity error fails | Ticket (ALR1) | The batch is set aside and the run goes on; the action, fixing the data or the rule, can wait. Stale data from a batch set aside is paged by ALR4 |
+| Pipeline · Data | A rule of severity warn fails | Ticket (ALR2) | It blocks nothing; the action, reviewing it, can wait |
+| Pipeline · Data | Rows per table follow their trend | Dashboard, one series per dbt model from one recording rule | Diagnosis. An alert on volume needs a threshold per model or weeks of history, beyond the 14 days metrics are kept; its likely causes are alerted already (ALR1, ALR4, ALR5, ALR6) |
+| Pipeline · Data | Rows per run follow their trend | Dashboard | Diagnosis, as above; a run that loads nothing shows as stale data, which ALR4 reads |
 
 Every need of Capture over events reads one recording rule, clean and failed captures per feed and minute; the retries of Storage add a series to it.
 
 Storage's use and capture's limits reach Grafana through the Infinity data source over Cloudflare's GraphQL Analytics API, which holds R2's operations and storage per bucket for at least 31 days on every plan ([R2 › Metrics and analytics](https://developers.cloudflare.com/r2/platform/metrics-analytics/)), and Workers' invocations per script. It needs no recording rule and reads nothing from Loki. One dashboard shows, besides use against the quota: object count, as a check on compaction; operations by action type, which tells what spends the Class A allowance; bytes retrieved; and operations by response status, which tells R2's failures from capture's. The design that builds it sets the exact fields.
+
+Pipeline · Data reads `node_finished`, whose `node` names the DQR of a test node (`test*`) and the table or schema drift check of a model node (`model*`). One recording rule over it gives three series per node: rows per model, failing rows per rule (`num_failures`), which tells a spike from a growing failure when ALR1 or ALR2 fires, and duration, which tells what slows a run when ALR7 fires. None adds an alert.
 
 ### 1.3 Questions
 
