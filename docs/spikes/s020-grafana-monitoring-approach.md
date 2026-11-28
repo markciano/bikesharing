@@ -21,10 +21,10 @@ Current: where work resumes, with only the context the next session needs: the s
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
 - Current: Questions › Decided at framing. Triage approved, with no run and no deployment: every decision is settled by documents, arithmetic or a console check by the owner, so Method and Steps are not expected to apply. D1–D3 are decided. Next, in this order:
-  - D4, the technique per need of D1 (alert as page or ticket, dashboard, or none), one component at a time. Pending for it: whether ALR9 and ALR14 are redundant with the registry's contract test (d009 R25); whether `maintenance_failed` needs an alert; whether R2's operations stay in Cloudflare's console or reach Grafana.
+  - D4, the technique per need of D1 (alert as page or ticket, dashboard, or none), one component at a time. The rule, Source and Capture are decided; next, Storage, then Pipeline, Page and Monitoring. For D5: ALR5 overlaps the heartbeat check and ALR6's fast burn. Pending for it: whether ALR9 and ALR14 are redundant with the registry's contract test (d009 R25); whether `maintenance_failed` needs an alert; whether R2's operations stay in Cloudflare's console or reach Grafana.
   - D5, ALR1–ALR15 reconciled with D4: kept, rebuilt or retired.
   - D6, a cost criterion for monitoring designs (rule or design template), from the figures in D2.
-  - D7, the list of design tasks ranked by value and effort; the first one rewrites `docs/observability.md` as D3 sets.
+  - D7, the list of design tasks ranked by value and effort; the first one rewrites `docs/observability.md` as D3 sets and explains how the catalog is built: the needs by component and signal (D1), the technique per need (D4) and the artefacts that result, linking to this spike for the reasoning.
   - Then Context, Questions and Exit criteria, and the closure. Issue #105's title and body still read "resources and budget": propose updating them to this spike's approach. To propose as a new task: renaming capture's `attempts`, which counts writes to R2, not requests to the provider.
 
 ## 1. Questions — what we need to know
@@ -120,6 +120,33 @@ Every artefact the project creates in Grafana has an entry in [`docs/observabili
 | Check (synthetic, heartbeat) | — | Its current section, [Heartbeat checks](../observability.md#heartbeat-checks) |
 
 Rejected: a common `OBS-` prefix, which breaks the project's pattern and avoids no collision; `MET`, which reads as DQM's "metric"; and `MON`, which fits every kind of artefact above. The form of each section is set by the design that rewrites the catalog.
+
+#### D4. A technique per need
+
+Each need of D1 takes one technique. The urgency follows [d009 › D11](../designs/d009-monitoring.md#d11-pages-for-what-waiting-makes-worse-tickets-for-the-rest), extended with Google SRE's rule that every alert is actionable:
+
+- **Page:** an alert, when waiting makes the harm worse.
+- **Ticket:** an alert, when there is an action and it can wait for days.
+- **Dashboard:** when the signal serves diagnosis or trend but prompts no action of its own.
+- **None in Grafana:** when the signal is built elsewhere (a gold table, Cloudflare's console) or its window exceeds the 14 days metrics are kept (D2).
+
+The technique also sets the cost. An alert or a panel over events reads the series of a recording rule (D2), so it adds a rule. One over existing metrics (Synthetic Monitoring, `grafanacloud-usage`, the watchdog) adds none, and None in Grafana adds nothing. One recording rule can serve several alerts and panels.
+
+| Cell | Need | Technique | Reason |
+|---|---|---|---|
+| Source · Service | The provider publishes its feeds | Dashboard | The failure is the provider's and prompts no action; its effect on the data is covered by Capture · Data (ALR5, ALR6) |
+| Source · Service | The provider answers fast and without blocking | Dashboard | Diagnosis; a sustained block ends in `feed_failed`, which ALR5 reads |
+| Source · Service | The provider adds a feed | Ticket (ALR10) | The action, adding the feed to capture, can wait |
+| Source · Data | The provider's data quality (scorecard) | None in Grafana | Built in the provider scorecard, a gold table, from the model and not from events; its targets are monthly; it measures a provider's quality and prompts no action |
+| Source · Data | The provider changes its schema | Ticket (ALR2) | The action, adapting the model, can wait |
+| Capture · Service | A pass runs every minute | Page (heartbeat check Capture) | A missed minute is lost for good; the check runs outside Grafana and needs no recording rule. The copy's silence (ALR8) belongs to Monitoring · Service |
+| Capture · Service | A new cause of a missed minute | Ticket (ALR11) | The action, classifying the cause in DQM11, can wait |
+| Capture · Data | The month's completeness | Page at a fast burn, ticket at a slow one (ALR6) | SRE's pattern for an SLO; its windows (1 h, 6 h, 3 d) fit the 14 days. The budget left in the month stays a SQL query over R2 |
+| Capture · Data | Capture's own missed minutes | Ticket (ALR15) | A 7-day window stands in for the monthly target; the action, fixing capture, can wait |
+| Capture · Data | A sustained outage | Page | Waiting makes the harm worse. The heartbeat check and ALR6's fast burn both cover it; whether ALR5 is still needed is settled in D5 |
+| Capture · Data | The response size follows its trend | Dashboard | Diagnosis; a schema change is covered by DQR11 |
+
+Every need of Capture over events reads one recording rule, clean and failed captures per feed and minute.
 
 ### 1.3 Questions
 
