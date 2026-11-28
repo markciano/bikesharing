@@ -39,7 +39,8 @@ Facts about the Grafana Cloud services the project uses, one section per service
 | The project's stack runs in an EU region, Germany (`prod-eu-west-4`) | Grafana Cloud console, stack details | 2026-11-22 |
 | Dashboard template variables and data links are core Grafana features, not limited by plan | [Pricing](https://grafana.com/pricing/) | 2026-11-22 |
 | The SLO app is offered on the Free tier, billed through the active series its SLOs generate | [Grafana SLO](https://grafana.com/products/cloud/slo/) | 2026-11-22 |
-| Grafana-managed recording rules can query the stack's Loki and write their result to its Prometheus | Grafana Cloud console, new recording rule | 2026-11-22 |
+| Grafana-managed recording rules can query the stack's Loki and write their result to its Prometheus | Grafana Cloud console, new recording rule | 2026-11-28 |
+| The Free tier includes 10k active metric series, kept for 14 days | [Pricing](https://grafana.com/pricing/) | 2026-11-28 |
 | A scripted k6 check can request a URL and assert on its response, such as a `Last-Modified` header against the current time, with `check()`; it counts against the 100k API executions a month | [k6 scripted checks](https://grafana.com/docs/grafana-cloud/testing/synthetic-monitoring/create-checks/checks/k6/) | 2026-11-22 |
 | An IRM integration of type Webhook can have a heartbeat: a missed interval opens an alert group | [Configure integrations](https://grafana.com/docs/grafana-cloud/alerting-and-irm/irm/integrations/configure-integrations/) | 2026-11-22 |
 | The usage data source `grafanacloud-usage` holds the Free tier's use and limits: logs in `grafanacloud_org_logs_usage` and `grafanacloud_org_logs_included_usage`, synthetic check executions in `grafanacloud_org_sm_billable_check_executions` and `grafanacloud_org_sm_included_check_executions` | Grafana Cloud console, Explore on `grafanacloud-usage` | 2026-11-22 |
@@ -63,7 +64,6 @@ Facts about the Grafana Cloud services the project uses, one section per service
 | The root notification policy must name a contact point, the default for alerts no other policy matches | [`grafana_notification_policy`](https://registry.terraform.io/providers/grafana/grafana/latest/docs/resources/notification_policy) | 2026-11-22 |
 | Message templates have the functions `tz`, which converts a time to a time zone, and `date`, which formats it with a Go layout, e.g. `{{ .StartsAt \| tz "Europe/Madrid" \| date "2006-01-02 15:04 MST" }}` | [Template reference](https://grafana.com/docs/grafana/latest/alerting/configure-notifications/template-notifications/reference/) | 2026-11-22 |
 | Grafana Alerting reaches IRM through a contact point of type Grafana IRM, on an IRM integration of type Grafana Alerting, with the built-in Alertmanager only; the alert's labels reach IRM's routes as `commonLabels` of the payload | [Connect Grafana Alerting](https://grafana.com/docs/grafana-cloud/observe-and-act/respond-to-incidents/integrations/grafana-alerting/connect/) | 2026-11-22 |
-| On the Free tier, a Grafana-managed recording rule can query the stack's Loki data source and writes its result to the stack's Prometheus data source | Owner's check of the new recording rule form in the stack's console, [s020 › D2](../spikes/s020-grafana-monitoring-approach.md#d2-signals-come-from-the-events-through-recording-rules) | 2026-11-28 |
 
 ### IRM
 
