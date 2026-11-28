@@ -21,7 +21,7 @@ Current: where work resumes, with only the context the next session needs: the s
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
 - Current: Questions › Decided at framing. Triage approved, with no run and no deployment: every decision is settled by documents, arithmetic or a console check by the owner, so Method and Steps are not expected to apply. D1–D3 are decided. Next, in this order:
-  - D4, the technique per need of D1 (alert as page or ticket, dashboard, or none), one component at a time. The rule, Source, Capture and Storage are decided; next, Pipeline, then Page and Monitoring. For D5: ALR5 overlaps the heartbeat check and ALR6's fast burn. Pending for it: whether ALR9 and ALR14 are redundant with the registry's contract test (d009 R25); whether `maintenance_failed` needs an alert.
+  - D4, the technique per need of D1 (alert as page or ticket, dashboard, or none), one component at a time. The rule, Source, Capture, Storage and Pipeline · Service are decided; next, Pipeline · Data, then Page and Monitoring. Pending for Monitoring: whether ALR9 and ALR14 are redundant with the registry's contract test (d009 R25). For D5: ALR5 overlaps the heartbeat check and ALR6's fast burn; `stage_drained` and `maintenance_failed` get an alert of their own or not.
   - D5, ALR1–ALR15 reconciled with D4: kept, rebuilt or retired.
   - D6, a cost criterion for monitoring designs (rule or design template), from the figures in D2.
   - D7, the list of design tasks ranked by value and effort; the first one rewrites `docs/observability.md` as D3 sets and explains how the catalog is built: the needs by component and signal (D1), the technique per need (D4) and the artefacts that result, linking to this spike for the reasoning.
@@ -48,7 +48,7 @@ Monitoring starts from what the project must know, not from the alerts already d
 - **Component:** the source (AMBici, Bicing), capture, the pipeline, storage in R2, the page, and monitoring itself.
 - **Signal:** service health, following Google SRE's four golden signals as the SRE Workbook adapts them to data processing pipelines (a run ends, on time, away from its limits); and data, following the data observability pillars (freshness, volume, completeness, schema, validity), where the DQM of [`docs/data-quality.md`](../data-quality.md) are the indicators and the DQR the rules that check them.
 
-Each need names its SLI and, only where a user would notice the failure, an SLO, as SRE sets. A need with an SLO can alert on a threshold (the target is broken) or on a burn rate (the error budget would run out before the period ends); one without an SLO alerts on a threshold or an event, or is only shown on a dashboard. Three needs have an SLO: capture completeness (DQM7, DQM11), the page's data age (DQM10) and, as a candidate, pipeline run success.
+Each need names its SLI and, only where a user would notice the failure, an SLO, as SRE sets. A need with an SLO can alert on a threshold (the target is broken) or on a burn rate (the error budget would run out before the period ends); one without an SLO alerts on a threshold or an event, or is only shown on a dashboard. Two needs have an SLO: capture completeness (DQM7, DQM11) and the page's data age (DQM10). Pipeline run success has none, as D4 sets.
 
 DQM1–DQM3 are left out: they fill a review table the owner works through, not a monitoring signal.
 
@@ -66,7 +66,7 @@ DQM1–DQM3 are left out: they fill a review table the owner works through, not 
 | Capture · Data | Capture's own missed minutes | DQM11, minutes given to capture | At most 30 min per feed and month | `feed_captured`, `feed_failed` | ALR15 (paused) |
 | Capture · Data | A sustained outage | Minutes in a row with no clean capture | — | `feed_captured`, `feed_failed` | ALR5 |
 | Capture · Data | The response size follows its trend | `bytes` per feed | — | `feed_captured` | — |
-| Pipeline · Service | Runs succeed | Share of runs ending with a successful outcome | Candidate | `run_finished` | In part, by ALR1 |
+| Pipeline · Service | Runs succeed | Share of runs ending with a successful outcome | — | `run_finished` | In part, by ALR1 |
 | Pipeline · Service | Runs stay away from their limits | `duration_s` and `peak_memory_mb` against the limit | — | `run_finished` | ALR7 |
 | Pipeline · Service | Runs report | Events received | — | Any event | ALR8 |
 | Pipeline · Service | Discovery keeps up with bronze | Pending objects per system; whether the sweep was full | — | `objects_discovered` | — |
@@ -131,6 +131,8 @@ Each need of D1 takes one technique. The urgency follows [d009 › D11](../desig
 - **Dashboard:** when the signal serves diagnosis or trend but prompts no action of its own.
 - **None in Grafana:** when the signal is built elsewhere (a gold table, Cloudflare's console) or its window exceeds the 14 days metrics are kept (D2).
 
+Every signal an alert reads is also shown on a dashboard, linked from the alert, so the first step of a page or a ticket is to see how its signal evolved. The panel reads the same series as the alert and costs nothing more.
+
 The technique also sets the cost. An alert or a panel over events reads the series of a recording rule (D2), so it adds a rule. One over existing metrics (Synthetic Monitoring, `grafanacloud-usage`, the watchdog) adds none, and None in Grafana adds nothing. One recording rule can serve several alerts and panels.
 
 | Cell | Need | Technique | Reason |
@@ -142,14 +144,22 @@ The technique also sets the cost. An alert or a panel over events reads the seri
 | Source · Data | The provider changes its schema | Ticket (ALR2) | The action, adapting the model, can wait |
 | Capture · Service | A pass runs every minute | Page (heartbeat check Capture) | A missed minute is lost for good; the check runs outside Grafana and needs no recording rule. The copy's silence (ALR8) belongs to Monitoring · Service |
 | Capture · Service | A new cause of a missed minute | Ticket (ALR11) | The action, classifying the cause in DQM11, can wait |
-| Capture · Service | Passes stay away from their limits | Ticket and dashboard | The action, making the pass lighter, can wait; a pass cut off already counts as a missed minute (ALR5, ALR6). The ticket reads the statistic the plan enforces, since capture's p99 CPU time exceeds the limit and its p50 does not; the dashboard shows both |
+| Capture · Service | Passes stay away from their limits | Ticket | The action, making the pass lighter, can wait; a pass cut off already counts as a missed minute (ALR5, ALR6). The ticket reads the statistic the plan enforces, since capture's p99 CPU time exceeds the limit and its p50 does not; the dashboard shows both |
 | Capture · Data | The month's completeness | Page at a fast burn, ticket at a slow one (ALR6) | SRE's pattern for an SLO; its windows (1 h, 6 h, 3 d) fit the 14 days. The budget left in the month stays a SQL query over R2 |
 | Capture · Data | Capture's own missed minutes | Ticket (ALR15) | A 7-day window stands in for the monthly target; the action, fixing capture, can wait |
 | Capture · Data | A sustained outage | Page | Waiting makes the harm worse. The heartbeat check and ALR6's fast burn both cover it; whether ALR5 is still needed is settled in D5 |
 | Capture · Data | The response size follows its trend | Dashboard | Diagnosis; a schema change is covered by DQR11 |
 
-| Storage · Service | R2 use stays within its quota | Ticket and dashboard | Usage has come close to the allowance before, and use beyond it is billed; the action, fixing maintenance or the write pattern, can wait. Cloudflare offers no R2 usage notification: its Usage Based Billing notification is for Professional plans or higher and names no R2 product ([Available notifications](https://developers.cloudflare.com/notifications/notification-available/)) |
+| Storage · Service | R2 use stays within its quota | Ticket | Usage has come close to the allowance before, and use beyond it is billed; the action, fixing maintenance or the write pattern, can wait. Cloudflare offers no R2 usage notification: its Usage Based Billing notification is for Professional plans or higher and names no R2 product ([Available notifications](https://developers.cloudflare.com/notifications/notification-available/)) |
 | Storage · Service | Writes to R2 need retries | Dashboard | Diagnosis; a write that exhausts its retries ends in `feed_failed`, which ALR5 and ALR6 read |
+| Pipeline · Service | Runs succeed | Dashboard | A failed run is not what a user notices: stale data is, and DQM10 has the SLO and ALR4 the page, so the candidate SLO is dropped. The next run catches up, and the heartbeat check Pipeline already reports a run that fails or never starts |
+| Pipeline · Service | Runs stay away from their limits | Ticket (ALR7) | The action, sizing the run, can wait |
+| Pipeline · Service | Runs report | Ticket (ALR8) | The copy's silence, which belongs to Monitoring · Service; a run that never starts is reported by the heartbeat check |
+| Pipeline · Service | Discovery keeps up with bronze | Dashboard | Diagnosis; a growing backlog shows as stale data, which ALR4 reads |
+| Pipeline · Service | Compaction works | Dashboard | Diagnosis, beside Storage's object count |
+| Pipeline · Service | Vacuum and retention run | Dashboard | Diagnosis |
+| Pipeline · Service | A maintenance task fails | Ticket, when the same table and task fail in every run over some hours | One failure is retried by the next run; a sustained one grows small files and R2 operations, which the quota ticket of Storage would report only once the month is spent. Alerting on a sustained failure, not a transient one, follows SRE's rule against noisy alerts |
+| Pipeline · Service | The stage drains bronze | Ticket | The action, moving to the next stage, can wait; ALR9 reads it today by class, and D5 settles whether it gets its own alert |
 
 Every need of Capture over events reads one recording rule, clean and failed captures per feed and minute; the retries of Storage add a series to it.
 
