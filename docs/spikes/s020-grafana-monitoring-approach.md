@@ -83,6 +83,26 @@ DQM1–DQM3 are left out: they fill a review table the owner works through, not 
 | Monitoring · Service | The event registry is up to date | Unregistered or actionable events | — | Any event | ALR9, ALR14 |
 | Monitoring · Service | The copy to Grafana fails | `otlp_send_failed`, written only to Workers Logs or stdout | — | — | ALR8, by silence |
 
+#### D2. Signals come from the events through recording rules
+
+The signals of D1 come from the log events capture and the pipeline already send. Grafana-managed recording rules turn them into metrics: each rule runs a LogQL metric query over its last interval only and writes the result as a Prometheus series. Alerts and dashboards read those series, and logs are kept for investigation. This is the standard use of recording rules, precomputing an expensive expression once so that every reader queries its result. A rule reads each log line once, so N rules over the same streams read about N times the bytes written, against the 630 times that querying logs reaches today (below). A metric a component emits directly over OTLP is kept for a signal no event carries.
+
+Three options were compared:
+
+- **Alerts and dashboards over logs, as today:** rejected. Every evaluation reads its whole window, so the cost grows with window × frequency. In the stack's usage on 2026-11-28, five days after the first events, the logs written averaged about 6.5 MiB a day and the logs queried about 4 GiB a day, about 630 times. That is about 6 times the 100× allowance, with ALR6 and ALR15 paused.
+- **Metrics emitted by capture and the pipeline over OTLP:** rejected. Cloudflare's built-in OTLP export of Workers carries traces and logs only ([Exporting OpenTelemetry data](https://developers.cloudflare.com/workers/observability/exporting-opentelemetry-data)). Capture could send metrics with its own sender, as it sends logs, but every pass starts from zero, so a cumulative counter cannot be kept and each pass would send per-pass values: the events as metrics again. It changes code in two components, needs their deployments, and keeps the same 14-day metric retention, so it gains nothing on long windows.
+- **Recording rules over the events:** chosen. It needs no change to the components. On the Free tier a Grafana-managed recording rule accepts the Loki data source and writes to Prometheus ([Grafana Cloud › Alerting](../sources/grafana-cloud.md#alerting)).
+
+Storage in R2 is measured by Cloudflare and reaches no event, so neither option covers it.
+
+A design that builds on this decision meets these conditions:
+
+- **Retention:** metrics are kept 14 days on the Free tier, so a rule or alert window is at most 14 days. The monthly error budget of DQM7 and DQM11 stays a SQL query over R2, as [`docs/observability.md` › Error budget alerts](../observability.md#error-budget-alerts) sets.
+- **Late events:** a rule counts what has arrived by its evaluation. The pipeline sends its copy when the run ends, so a rule over pipeline events reads with an offset, or at an interval no shorter than the cadence, that covers that delay.
+- **No backfill:** a series starts when its rule is created, and a missed evaluation leaves a gap. The figures of record stay those computed over R2.
+- **No data and zero:** a count over no matching line returns no series, not 0, so a rule counts over a selector that always matches, and an alert on silence (ALR8) tells no events apart from no failures.
+- **Events as a contract:** a renamed event or field leaves a rule counting nothing with no error, so a rule names only events and fields of the registry, and a change follows [`docs/observability.md` › Level and field names](../observability.md#level-and-field-names).
+
 ### 1.3 Questions
 
 <!-- The main question, answered by the Verdict. Then Q1..Qn, each answerable with evidence.
