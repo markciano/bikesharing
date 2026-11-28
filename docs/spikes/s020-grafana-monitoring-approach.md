@@ -25,7 +25,7 @@ Current: where work resumes, with only the context the next session needs: the s
   - D5, ALR1–ALR15 reconciled with D4: kept, rebuilt or retired.
   - D6, a cost criterion for monitoring designs (rule or design template), from the figures in D2.
   - D7, the list of design tasks ranked by value and effort; the first one rewrites `docs/observability.md` as D3 sets.
-  - Then Context, Questions and Exit criteria, and the closure. To propose as a new task: renaming capture's `attempts`, which counts writes to R2, not requests to the provider.
+  - Then Context, Questions and Exit criteria, and the closure. Issue #105's title and body still read "resources and budget": propose updating them to this spike's approach. To propose as a new task: renaming capture's `attempts`, which counts writes to R2, not requests to the provider.
 
 ## 1. Questions — what we need to know
 
@@ -96,7 +96,7 @@ Three options were compared:
 
 - **Alerts and dashboards over logs, as today:** rejected. Every evaluation reads its whole window, so the cost grows with window × frequency. In the stack's usage on 2026-11-28, five days after the first events, the logs written averaged about 6.5 MiB a day and the logs queried about 4 GiB a day, about 630 times. That is about 6 times the 100× allowance, with ALR6 and ALR15 paused.
 - **Metrics emitted by capture and the pipeline over OTLP:** rejected. Cloudflare's built-in OTLP export of Workers carries traces and logs only ([Exporting OpenTelemetry data](https://developers.cloudflare.com/workers/observability/exporting-opentelemetry-data)). Capture could send metrics with its own sender, as it sends logs, but every pass starts from zero, so a cumulative counter cannot be kept and each pass would send per-pass values: the events as metrics again. It changes code in two components, needs their deployments, and keeps the same 14-day metric retention, so it gains nothing on long windows.
-- **Recording rules over the events:** chosen. It needs no change to the components. On the Free tier a Grafana-managed recording rule accepts the Loki data source and writes to Prometheus ([Grafana Cloud › Alerting](../sources/grafana-cloud.md#alerting)).
+- **Recording rules over the events:** chosen. It needs no change to the components. On the Free tier a Grafana-managed recording rule accepts the Loki data source and writes to Prometheus ([Grafana Cloud › Free tier](../sources/grafana-cloud.md#free-tier)).
 
 Storage in R2 is measured by Cloudflare and reaches no event, so neither option covers it.
 
@@ -153,7 +153,8 @@ Each criterion is measurable and says whether it is a hard cut or a guide. The t
 
 | Question | Notes |
 |---|---|
-| What does the Free tier do when the query allowance is exceeded: throttle, reject queries or nothing? | From [Grafana Cloud › Open questions](../sources/grafana-cloud.md#open-questions); the answer becomes a fact there |
+| What does the Free tier do when the query allowance is exceeded: throttle, reject queries or nothing? | From [Grafana Cloud › Open questions](../sources/grafana-cloud.md#open-questions); the answer becomes a fact there. On 2026-11-28 the stack's usage page showed $0.08 of billable logs query usage for 27.4 GiB queried, so the Free tier measures the excess; what it does about it is not documented |
+| Does `grafanacloud-usage` hold a series of the logs queried that an alert rule could read, for ALR13? | Settled as the usage series of [Grafana Cloud › Free tier](../sources/grafana-cloud.md#free-tier) were: Explore on `grafanacloud-usage` in the console. The docs name none; the Loki Query Fair Usage dashboard shows the queried bytes |
 
 ## 2. Method — how we find out
 
