@@ -20,9 +20,7 @@ Current: where work resumes, with only the context the next session needs: the s
 - State: Draft 📝
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
-- Current: Questions › Decided at framing. Triage approved with no run, so Method and Steps are not expected to apply. D1–D6 are decided; D6's rule goes into `.claude/rules/code/terraform.md` as a record when the spike closes. Next, in this order:
-  - D7, the design tasks ranked by value and effort. The one that rewrites `docs/observability.md` (D3) also explains how the catalog is built (needs by component and signal, D1; technique per need, D4; the resulting artefacts, linking here) and names the page's component Web. The one that rebuilds the alerts changes capture's registry test to read its events from code, adds the registry check that an event with `needs_action` lists an alert, sets `stage_drained`'s `needs_action` to false, and renames capture's `attempts`, which counts writes to R2, not requests to the provider.
-  - Then Context, Questions and Exit criteria, and the closure.
+- Current: Questions › Decided at framing. Triage approved with no run, so Method and Steps are not expected to apply. D1–D7 are decided; D6's rule goes into `.claude/rules/code/terraform.md` as a record when the spike closes. Next: Context, Questions and Exit criteria, and the closure with no run. Parked: proposing a task to check which spending notice Modal's Starter plan offers, since `docs/observability.md` › Alerts relies on it and environment-level budgets are excluded from Starter ([Modal › Facts](../sources/modal.md#facts)).
 
 ## 1. Questions — what we need to know
 
@@ -223,6 +221,21 @@ An alert, a dashboard panel or an annotation reads the series of a recording rul
 With that rule, the cost no longer grows with the number of alerts and panels. In the figures of D2 and [Grafana Cloud › Free tier](../sources/grafana-cloud.md#free-tier), about 195 MiB of logs written a month gives an allowance of about 19 GiB queried; ten recording rules that each read every log line would query about 1.9 GiB, 10% of it. The largest source of series, `node_finished` at three per dbt node, stays far below the 10k active series.
 
 Rejected: a usage budget that every monitoring design states against each Free tier limit (logs queried, active series, check executions). At these figures it adds work to every design and changes none. The decision is reversible: ALR13 warns at 80% of each limit from the stack's real use, and a firing ALR13 reopens it.
+
+#### D7. One design, built in vertical slices
+
+The work these decisions leave is built by one design: it is one monitoring system with one catalog, and the changes outside `monitoring/`, in `contracts/` and `capture/`, are small and exist only for what monitoring reads. The design ships in the three PRs a build task's design takes.
+
+Its order follows dependencies first, so the event contract comes before what reads it, and then vertical slices: each component is built end to end (recording rule, dashboard, alerts) and checked in production before the next, so the first slice tests D2's conditions (late events, no data and zero) on real data before the others repeat its pattern. Within a slice, the dashboard comes before the alerts, since an alert links to its panel. Each slice updates [`docs/observability.md`](../observability.md) in the same commit as its artefacts.
+
+| Order | Slice | Content | Why here |
+|---|---|---|---|
+| 1 | Registry and CI | Capture's registry test reads its events from its code; the registry test fails when an event with `needs_action` lists no alert; `stage_drained`'s `needs_action` set to false; ALR9 and ALR14 retired | The contract every rule names (D2); ALR9 and ALR14 are retired in the change that adds the checks replacing them, so nothing is left uncovered |
+| 2 | Capture's `attempts` renamed | The field counts writes to R2, not requests to the provider; the rename is recorded as [`docs/observability.md` › Level and field names](../observability.md#level-and-field-names) sets, and capture is deployed | Before capture's recording rule, which reads only its last interval and so needs only the new name |
+| 3 | Capture | Recording rule; Source and Capture dashboards with deployment annotations; ALR6 and ALR15 rebuilt and resumed, ALR8's capture part, ALR10 and ALR11 rebuilt; ALR5 retired. The catalog's REC and DSH sections first appear, with its opening: how the catalog is built (needs by component and signal, D1; a technique per need, D4; the resulting artefacts, linking here), and the page's component named Web | The riskiest slice, with the largest volume, the SLO's page and ALR8's hold on the alerts, and the one of most value |
+| 4 | Pipeline | Recording rules over the run's events and `node_finished`; Pipeline dashboard with deployment annotations; ALR1, ALR2, ALR3, ALR7 and ALR8's pipeline part rebuilt; ALR16 | Repeats the pattern slice 3 tested, with events that arrive when the run ends |
+| 5 | Cloudflare | Infinity data source over the GraphQL Analytics API; Storage dashboard and capture's limits; ALR17 and ALR18 | Independent of the rest and needs the owner's API token; it first checks whether a row's text columns become labels (D4) |
+| 6 | Web and Monitoring | Panels of ALR4 and of the Free tier's use (ALR13); the kept alerts linked to their panels | Reads existing metrics only and depends on nothing earlier; it completes the catalog |
 
 ### 1.3 Questions
 
