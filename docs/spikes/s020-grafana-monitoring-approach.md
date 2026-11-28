@@ -179,7 +179,7 @@ Each criterion is measurable and says whether it is a hard cut or a guide. The t
 
 <!-- Optional. What someone could expect this spike to answer and it will not, each item pointing to the task that covers it. -->
 
-- `<item>` — TNNN
+- Running capture from an EU location, which the latency panel of Source · Service shows after the deployment — T065
 
 ### 1.6 Open questions
 
