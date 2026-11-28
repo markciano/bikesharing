@@ -78,4 +78,4 @@ Facts about the Grafana Cloud services the project uses, one section per service
 Checked when the owner creates the account ([d009 › Prerequisites](../designs/d009-monitoring.md#31-prerequisites)); each answer becomes a fact above.
 
 - Does an alert group routed to an escalation chain with no steps enter IRM's list of alert groups, in the browser and the app, with no notification?
-- What does the Free tier do when the query allowance is exceeded: throttle, reject queries or nothing? TODO(T078.1): confirm it.
+- What does the Free tier do when the query allowance is exceeded: throttle, reject queries or nothing? Answered by [s020 › Open questions](../spikes/s020-grafana-monitoring-approach.md#16-open-questions).
