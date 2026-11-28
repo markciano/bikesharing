@@ -20,7 +20,9 @@ Current: where work resumes, with only the context the next session needs: the s
 - State: Draft 📝
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
-- Current: Questions › Decided at framing. Triage approved with no run, so Method and Steps are not expected to apply. D1–D7 are decided; D6's rule goes into `.claude/rules/code/terraform.md` as a record when the spike closes. Next: Context, Questions and Exit criteria, and the closure with no run. Parked: proposing a task to check which spending notice Modal's Starter plan offers, since `docs/observability.md` › Alerts relies on it and environment-level budgets are excluded from Starter ([Modal › Facts](../sources/modal.md#facts)).
+- Current: Questions › Context. Triage approved with no run: D1–D7 are decided at framing and no Q is left, so Method and Steps do not apply. ALR13 can watch the logs queried (Grafana Cloud card › Free tier), so D6 holds. Next, in this order:
+  - 1.1 Context and 1.3's main question, answered by the decisions; 1.4 Exit criteria, 2. Method and 3. Steps removed, since nothing runs.
+  - The closure with no run: the Conclusion, with its 5.6 Records: D6's rule in `.claude/rules/code/terraform.md`; whether D2 or D7 needs an ADR; the design task of D7.
 
 ## 1. Questions — what we need to know
 
@@ -262,15 +264,6 @@ Each criterion is measurable and says whether it is a hard cut or a guide. The t
 <!-- Optional. What someone could expect this spike to answer and it will not, each item pointing to the task that covers it. -->
 
 - Running capture from an EU location, which the latency panel of Source · Service shows after the deployment — T065
-
-### 1.6 Open questions
-
-<!-- Optional. Unresolved questions about what to find out. Questions about how belong to Method. -->
-
-| Question | Notes |
-|---|---|
-| What does the Free tier do when the query allowance is exceeded: throttle, reject queries or nothing? | From [Grafana Cloud › Open questions](../sources/grafana-cloud.md#open-questions); the answer becomes a fact there. On 2026-11-28 the stack's usage page showed $0.08 of billable logs query usage for 27.4 GiB queried, so the Free tier measures the excess; what it does about it is not documented |
-| Does `grafanacloud-usage` hold a series of the logs queried that an alert rule could read, for ALR13? | Settled as the usage series of [Grafana Cloud › Free tier](../sources/grafana-cloud.md#free-tier) were: Explore on `grafanacloud-usage` in the console. The docs name none; the Loki Query Fair Usage dashboard shows the queried bytes |
 
 ## 2. Method — how we find out
 
