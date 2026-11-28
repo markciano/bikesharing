@@ -130,6 +130,13 @@ Each need of D1 takes one technique. The urgency follows [d009 › D11](../desig
 
 Every signal an alert reads is also shown on a dashboard, linked from the alert, so the first step of a page or a ticket is to see how its signal evolved. The panel reads the same series as the alert and costs nothing more.
 
+Annotations mark on the panels the moments that explain a change in them:
+
+- **Deployments of capture and the pipeline:** the recording rules count each component's events by `version`, the common field that identifies its deployed code, and an annotation marks the first interval of a new version. It shows on every panel of the dashboards whose signals the component produces: capture's on Source, Capture and Storage; the pipeline's on Pipeline and Storage.
+- **Alerts:** an alert linked to its panel shows its state changes on that panel alone, with no recording rule.
+
+The page's deployments are not marked: they happen in every run, so they explain no change.
+
 The technique also sets the cost. An alert or a panel over events reads the series of a recording rule (D2), so it adds a rule. One over existing metrics (Synthetic Monitoring, `grafanacloud-usage`, the watchdog) adds none, and None in Grafana adds nothing. One recording rule can serve several alerts and panels.
 
 | Cell | Need | Technique | Reason |
@@ -211,7 +218,7 @@ ALR6 and ALR15 are paused today for their cost; rebuilt over the recording rule 
 
 #### D6. Alerts and panels never read logs
 
-An alert or a dashboard panel reads the series of a recording rule or an existing metric, never logs: a query over logs costs its window times its frequency, which is what spent the query allowance (D2). Only Explore reads logs, for investigation. The rule lives in [`.claude/rules/code/terraform.md`](../../.claude/rules/code/terraform.md), which applies to `monitoring/`, where every alert and panel is defined; it is added when the spike closes.
+An alert, a dashboard panel or an annotation reads the series of a recording rule or an existing metric, never logs: a query over logs costs its window times its frequency, which is what spent the query allowance (D2), and a panel or an annotation runs again each time its dashboard is opened. Only Explore reads logs, for investigation. The rule lives in [`.claude/rules/code/terraform.md`](../../.claude/rules/code/terraform.md), which applies to `monitoring/`, where every alert and panel is defined; it is added when the spike closes.
 
 With that rule, the cost no longer grows with the number of alerts and panels. In the figures of D2 and [Grafana Cloud › Free tier](../sources/grafana-cloud.md#free-tier), about 195 MiB of logs written a month gives an allowance of about 19 GiB queried; ten recording rules that each read every log line would query about 1.9 GiB, 10% of it. The largest source of series, `node_finished` at three per dbt node, stays far below the 10k active series.
 
