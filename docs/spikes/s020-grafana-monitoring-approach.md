@@ -21,7 +21,7 @@ Current: where work resumes, with only the context the next session needs: the s
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
 - Current: Questions › Decided at framing. Triage approved, with no run and no deployment: every decision is settled by documents, arithmetic or a console check by the owner, so Method and Steps are not expected to apply. D1–D3 are decided. Next, in this order:
-  - D4, the technique per need of D1 (alert as page or ticket, dashboard, or none), one component at a time. The rule, Source and Capture are decided; next, Storage, then Pipeline, Page and Monitoring. For D5: ALR5 overlaps the heartbeat check and ALR6's fast burn. Pending for it: whether ALR9 and ALR14 are redundant with the registry's contract test (d009 R25); whether `maintenance_failed` needs an alert; whether R2's operations stay in Cloudflare's console or reach Grafana.
+  - D4, the technique per need of D1 (alert as page or ticket, dashboard, or none), one component at a time. The rule, Source, Capture and Storage are decided; next, Pipeline, then Page and Monitoring. For D5: ALR5 overlaps the heartbeat check and ALR6's fast burn. Pending for it: whether ALR9 and ALR14 are redundant with the registry's contract test (d009 R25); whether `maintenance_failed` needs an alert.
   - D5, ALR1–ALR15 reconciled with D4: kept, rebuilt or retired.
   - D6, a cost criterion for monitoring designs (rule or design template), from the figures in D2.
   - D7, the list of design tasks ranked by value and effort; the first one rewrites `docs/observability.md` as D3 sets and explains how the catalog is built: the needs by component and signal (D1), the technique per need (D4) and the artefacts that result, linking to this spike for the reasoning.
@@ -61,6 +61,7 @@ DQM1–DQM3 are left out: they fill a review table the owner works through, not 
 | Source · Data | The provider changes its schema | DQR11 | — | `schema_drift_field` | ALR2 |
 | Capture · Service | A pass runs every minute | Heartbeat; events received | — | `heartbeat_sent`, any event | Heartbeat check (d009 R43), ALR8 |
 | Capture · Service | A new cause of a missed minute | Cause outside DQM11's classification | — | `feed_failed`, `index_rejected` | ALR11 |
+| Capture · Service | Passes stay away from their limits | CPU time per invocation, in the statistic the plan enforces, and subrequests, against the plan's limits; invocations cut off | — | Cloudflare, no event | — |
 | Capture · Data | The month's completeness | DQM7 | At least 99.5% of the month's minutes for AMBici, 97% for Bicing | `feed_captured`, `feed_failed` | ALR6, burn rate (paused) |
 | Capture · Data | Capture's own missed minutes | DQM11, minutes given to capture | At most 30 min per feed and month | `feed_captured`, `feed_failed` | ALR15 (paused) |
 | Capture · Data | A sustained outage | Minutes in a row with no clean capture | — | `feed_captured`, `feed_failed` | ALR5 |
@@ -77,7 +78,7 @@ DQM1–DQM3 are left out: they fill a review table the owner works through, not 
 | Pipeline · Data | A rule of severity warn fails | DQR12 | — | `rule_checked` | ALR2 |
 | Pipeline · Data | Rows per table follow their trend | Rows per dbt model and run | — | `node_finished` | — |
 | Pipeline · Data | Rows per run follow their trend | `rows_inserted` | — | `run_finished` | — |
-| Storage · Service | R2 use stays within its quota | Class A and B operations, GB stored, per month | The provider's quota | Cloudflare, no event | Cloudflare's notifications |
+| Storage · Service | R2 use stays within its quota | Class A and B operations, GB stored, per month | The provider's quota | Cloudflare, no event | — |
 | Storage · Service | Writes to R2 need retries | `attempts` | — | `feed_captured`, `feed_failed` | — |
 | Page · Service | The deployment succeeds | Failed deployment | — | `page_deploy_failed` | ALR3 |
 | Page · Service | The published file can be read | Synthetic check result | — | Synthetic Monitoring | Within ALR4 |
@@ -141,12 +142,18 @@ The technique also sets the cost. An alert or a panel over events reads the seri
 | Source · Data | The provider changes its schema | Ticket (ALR2) | The action, adapting the model, can wait |
 | Capture · Service | A pass runs every minute | Page (heartbeat check Capture) | A missed minute is lost for good; the check runs outside Grafana and needs no recording rule. The copy's silence (ALR8) belongs to Monitoring · Service |
 | Capture · Service | A new cause of a missed minute | Ticket (ALR11) | The action, classifying the cause in DQM11, can wait |
+| Capture · Service | Passes stay away from their limits | Ticket and dashboard | The action, making the pass lighter, can wait; a pass cut off already counts as a missed minute (ALR5, ALR6). The ticket reads the statistic the plan enforces, since capture's p99 CPU time exceeds the limit and its p50 does not; the dashboard shows both |
 | Capture · Data | The month's completeness | Page at a fast burn, ticket at a slow one (ALR6) | SRE's pattern for an SLO; its windows (1 h, 6 h, 3 d) fit the 14 days. The budget left in the month stays a SQL query over R2 |
 | Capture · Data | Capture's own missed minutes | Ticket (ALR15) | A 7-day window stands in for the monthly target; the action, fixing capture, can wait |
 | Capture · Data | A sustained outage | Page | Waiting makes the harm worse. The heartbeat check and ALR6's fast burn both cover it; whether ALR5 is still needed is settled in D5 |
 | Capture · Data | The response size follows its trend | Dashboard | Diagnosis; a schema change is covered by DQR11 |
 
-Every need of Capture over events reads one recording rule, clean and failed captures per feed and minute.
+| Storage · Service | R2 use stays within its quota | Ticket and dashboard | Usage has come close to the allowance before, and use beyond it is billed; the action, fixing maintenance or the write pattern, can wait. Cloudflare offers no R2 usage notification: its Usage Based Billing notification is for Professional plans or higher and names no R2 product ([Available notifications](https://developers.cloudflare.com/notifications/notification-available/)) |
+| Storage · Service | Writes to R2 need retries | Dashboard | Diagnosis; a write that exhausts its retries ends in `feed_failed`, which ALR5 and ALR6 read |
+
+Every need of Capture over events reads one recording rule, clean and failed captures per feed and minute; the retries of Storage add a series to it.
+
+Storage's use and capture's limits reach Grafana through the Infinity data source over Cloudflare's GraphQL Analytics API, which holds R2's operations and storage per bucket for at least 31 days on every plan ([R2 › Metrics and analytics](https://developers.cloudflare.com/r2/platform/metrics-analytics/)), and Workers' invocations per script. It needs no recording rule and reads nothing from Loki. One dashboard shows, besides use against the quota: object count, as a check on compaction; operations by action type, which tells what spends the Class A allowance; bytes retrieved; and operations by response status, which tells R2's failures from capture's. The design that builds it sets the exact fields.
 
 ### 1.3 Questions
 
