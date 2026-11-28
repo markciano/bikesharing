@@ -20,7 +20,12 @@ Current: where work resumes, with only the context the next session needs: the s
 - State: Draft 📝
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
-- Current: —
+- Current: Questions › Decided at framing. Triage approved, with no run and no deployment: every decision is settled by documents, arithmetic or a console check by the owner, so Method and Steps are not expected to apply. D1–D3 are decided. Next, in this order:
+  - D4, the technique per need of D1 (alert as page or ticket, dashboard, or none), one component at a time. Pending for it: whether ALR9 and ALR14 are redundant with the registry's contract test (d009 R25); whether `maintenance_failed` needs an alert; whether R2's operations stay in Cloudflare's console or reach Grafana.
+  - D5, ALR1–ALR15 reconciled with D4: kept, rebuilt or retired.
+  - D6, a cost criterion for monitoring designs (rule or design template), from the figures in D2.
+  - D7, the list of design tasks ranked by value and effort; the first one rewrites `docs/observability.md` as D3 sets.
+  - Then Context, Questions and Exit criteria, and the closure. To propose as a new task: renaming capture's `attempts`, which counts writes to R2, not requests to the provider.
 
 ## 1. Questions — what we need to know
 
