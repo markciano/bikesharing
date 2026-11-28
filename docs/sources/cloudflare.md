@@ -69,6 +69,7 @@ Facts confirmed on 2026-11-03 come from a tool that summarizes pages, so their w
 | Fact | Evidence | Confirmed |
 |---|---|---|
 | The GraphQL Analytics API (`r2OperationsAdaptiveGroups`) gives operations per bucket, operation and status, filtered by a `datetime` range; failed requests show as `userError` | [s010/#36](../spikes/s010-storage-table-format.md#decision-log), [s010/#37](../spikes/s010-storage-table-format.md#decision-log), [s010/#39](../spikes/s010-storage-table-format.md#decision-log) | 2026-10-28 |
+| The GraphQL Analytics API takes an API token with the account permission Account Analytics: Read, and allows 300 queries per 5 min per user by default | [API token authentication](https://developers.cloudflare.com/analytics/graphql-api/getting-started/authentication/api-token-auth/), [Limits](https://developers.cloudflare.com/analytics/graphql-api/limits/) | 2026-11-29 |
 | Operation metrics are sampled: the total matches an exact count within 0.02%, but per-object counts do not | [s010/F14](../spikes/s010-storage-table-format.md#4-findings) | 2026-10-28 |
 | The dashboard's operation figures are not exact: its summary and charts differ, and neither its day boundary nor an operation breakdown is documented | [s010/#36](../spikes/s010-storage-table-format.md#decision-log) | 2026-10-28 |
 

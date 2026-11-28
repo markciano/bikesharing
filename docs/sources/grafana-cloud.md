@@ -43,6 +43,7 @@ Facts about the Grafana Cloud services the project uses, one section per service
 | The Free tier includes 10k active metric series, kept for 14 days | [Pricing](https://grafana.com/pricing/) | 2026-11-28 |
 | A scripted k6 check can request a URL and assert on its response, such as a `Last-Modified` header against the current time, with `check()`; it counts against the 100k API executions a month | [k6 scripted checks](https://grafana.com/docs/grafana-cloud/testing/synthetic-monitoring/create-checks/checks/k6/) | 2026-11-22 |
 | An IRM integration of type Webhook can have a heartbeat: a missed interval opens an alert group | [Configure integrations](https://grafana.com/docs/grafana-cloud/alerting-and-irm/irm/integrations/configure-integrations/) | 2026-11-22 |
+| The Infinity data source can be added on the Free tier; alerting, recorded queries and public dashboards work only with a backend parser (JSONata or JQ) | Grafana Cloud console, new Infinity data source; [Infinity › Query](https://grafana.com/docs/plugins/yesoreyeram-infinity-datasource/latest/query/) | 2026-11-29 |
 | The usage data source `grafanacloud-usage` holds the Free tier's use and limits: logs in `grafanacloud_org_logs_usage` and `grafanacloud_org_logs_included_usage`, synthetic check executions in `grafanacloud_org_sm_billable_check_executions` and `grafanacloud_org_sm_included_check_executions` | Grafana Cloud console, Explore on `grafanacloud-usage` | 2026-11-22 |
 
 ### Logs
@@ -62,6 +63,7 @@ Facts about the Grafana Cloud services the project uses, one section per service
 | Fact | Evidence | Confirmed |
 |---|---|---|
 | The root notification policy must name a contact point, the default for alerts no other policy matches | [`grafana_notification_policy`](https://registry.terraform.io/providers/grafana/grafana/latest/docs/resources/notification_policy) | 2026-11-22 |
+| A Grafana-managed alert rule evaluates each series, or each row of a table with one numeric column, as its own alert instance | [Queries and conditions](https://grafana.com/docs/grafana/latest/alerting/fundamentals/alert-rules/queries-conditions/) | 2026-11-29 |
 | Message templates have the functions `tz`, which converts a time to a time zone, and `date`, which formats it with a Go layout, e.g. `{{ .StartsAt \| tz "Europe/Madrid" \| date "2006-01-02 15:04 MST" }}` | [Template reference](https://grafana.com/docs/grafana/latest/alerting/configure-notifications/template-notifications/reference/) | 2026-11-22 |
 | Grafana Alerting reaches IRM through a contact point of type Grafana IRM, on an IRM integration of type Grafana Alerting, with the built-in Alertmanager only; the alert's labels reach IRM's routes as `commonLabels` of the payload | [Connect Grafana Alerting](https://grafana.com/docs/grafana-cloud/observe-and-act/respond-to-incidents/integrations/grafana-alerting/connect/) | 2026-11-22 |
 
