@@ -44,7 +44,7 @@ Facts about the Grafana Cloud services the project uses, one section per service
 | A scripted k6 check can request a URL and assert on its response, such as a `Last-Modified` header against the current time, with `check()`; it counts against the 100k API executions a month | [k6 scripted checks](https://grafana.com/docs/grafana-cloud/testing/synthetic-monitoring/create-checks/checks/k6/) | 2026-11-22 |
 | An IRM integration of type Webhook can have a heartbeat: a missed interval opens an alert group | [Configure integrations](https://grafana.com/docs/grafana-cloud/alerting-and-irm/irm/integrations/configure-integrations/) | 2026-11-22 |
 | The Infinity data source can be added on the Free tier; alerting, recorded queries and public dashboards work only with a backend parser (JSONata or JQ) | Grafana Cloud console, new Infinity data source; [Infinity › Query](https://grafana.com/docs/plugins/yesoreyeram-infinity-datasource/latest/query/) | 2026-11-29 |
-| The usage data source `grafanacloud-usage` holds the Free tier's use and limits: logs in `grafanacloud_org_logs_usage` and `grafanacloud_org_logs_included_usage`, synthetic check executions in `grafanacloud_org_sm_billable_check_executions` and `grafanacloud_org_sm_included_check_executions` | Grafana Cloud console, Explore on `grafanacloud-usage` | 2026-11-22 |
+| The usage data source `grafanacloud-usage` holds the Free tier's use and limits: logs in `grafanacloud_org_logs_usage` and `grafanacloud_org_logs_included_usage`, logs queried in `grafanacloud_logs_instance_query_usage`, `grafanacloud_logs_instance_query_overage` and `grafanacloud_logs_instance_query_bytes:rate5m`, synthetic check executions in `grafanacloud_org_sm_billable_check_executions` and `grafanacloud_org_sm_included_check_executions` | Grafana Cloud console, Explore on `grafanacloud-usage` | 2026-11-29 |
 
 ### Logs
 
@@ -81,4 +81,4 @@ Facts about the Grafana Cloud services the project uses, one section per service
 Checked when the owner creates the account ([d009 › Prerequisites](../designs/d009-monitoring.md#31-prerequisites)); each answer becomes a fact above.
 
 - Does an alert group routed to an escalation chain with no steps enter IRM's list of alert groups, in the browser and the app, with no notification?
-- What does the Free tier do when the query allowance is exceeded: throttle, reject queries or nothing? Answered by [s020 › Open questions](../spikes/s020-grafana-monitoring-approach.md#16-open-questions).
+- What does the Free tier do when the query allowance is exceeded: throttle, reject queries or nothing? On 2026-11-28 the stack's usage page showed $0.08 of billable logs query usage for 27.4 GiB queried, so the Free tier measures the excess; what it does about it is not documented.
