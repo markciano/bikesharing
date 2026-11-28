@@ -30,13 +30,58 @@ Current: where work resumes, with only the context the next session needs: the s
 
 ### 1.2 Decided at framing
 
-#### D`<N>`. `<Title of decision N>`
-
 <!-- In this order, so the reader finds what matters first:
 1. The decision and why, in one short paragraph. If it depends on a Q, name it and what happens if its Gate fails.
 2. What would change it, and what would not, each with the action to take. Only when a later event could reopen it.
 3. The options rejected and how robust the result is.
 4. The evaluation behind it: the table or weighted matrix (needs, cuts, anchors and scores) if one was used. A security decision lists its threats in a table: `| # | Threat (STRIDE) | Impact | Control | Requirement |`, with IDs `TH1`, `TH2`… per document. -->
+
+#### D1. Monitoring needs by component and signal
+
+Monitoring starts from what the project must know, not from the alerts already defined: ALR1–ALR15 are reconciled against these needs afterwards. The needs are laid out on two axes:
+
+- **Component:** the source (AMBici, Bicing), capture, the pipeline, storage in R2, the page, and monitoring itself.
+- **Signal:** service health, following Google SRE's four golden signals as the SRE Workbook adapts them to data processing pipelines (a run ends, on time, away from its limits); and data, following the data observability pillars (freshness, volume, completeness, schema, validity), where the DQM of [`docs/data-quality.md`](../data-quality.md) are the indicators and the DQR the rules that check them.
+
+Each need names its SLI and, only where a user would notice the failure, an SLO, as SRE sets. A need with an SLO can alert on a threshold (the target is broken) or on a burn rate (the error budget would run out before the period ends); one without an SLO alerts on a threshold or an event, or is only shown on a dashboard. Three needs have an SLO: capture completeness (DQM7, DQM11), the page's data age (DQM10) and, as a candidate, pipeline run success.
+
+DQM1–DQM3 are left out: they fill a review table the owner works through, not a monitoring signal.
+
+| Cell | Need | SLI | SLO | Source of the signal | Covered today |
+|---|---|---|---|---|---|
+| Source · Service | The provider publishes its feeds | Minutes given to the provider (DQM11) | — | `feed_failed`, `index_rejected` | Explore query (d009 R40) |
+| Source · Service | The provider answers fast and without blocking | `latency_ms` per feed; retries after a 403 | — | `feed_captured`, `fetch_retried` | — |
+| Source · Service | The provider adds a feed | Feeds the index lists and capture does not know | — | `index_refreshed` | ALR10 |
+| Source · Data | The provider's data quality (scorecard) | DQM4, DQM5, DQM8, DQM9 | Their monthly targets | The model | — |
+| Source · Data | The provider changes its schema | DQR11 | — | `schema_drift_field` | ALR2 |
+| Capture · Service | A pass runs every minute | Heartbeat; events received | — | `heartbeat_sent`, any event | Heartbeat check (d009 R43), ALR8 |
+| Capture · Service | A new cause of a missed minute | Cause outside DQM11's classification | — | `feed_failed`, `index_rejected` | ALR11 |
+| Capture · Data | The month's completeness | DQM7 | At least 99.5% of the month's minutes for AMBici, 97% for Bicing | `feed_captured`, `feed_failed` | ALR6, burn rate (paused) |
+| Capture · Data | Capture's own missed minutes | DQM11, minutes given to capture | At most 30 min per feed and month | `feed_captured`, `feed_failed` | ALR15 (paused) |
+| Capture · Data | A sustained outage | Minutes in a row with no clean capture | — | `feed_captured`, `feed_failed` | ALR5 |
+| Capture · Data | The response size follows its trend | `bytes` per feed | — | `feed_captured` | — |
+| Pipeline · Service | Runs succeed | Share of runs ending with a successful outcome | Candidate | `run_finished` | In part, by ALR1 |
+| Pipeline · Service | Runs stay away from their limits | `duration_s` and `peak_memory_mb` against the limit | — | `run_finished` | ALR7 |
+| Pipeline · Service | Runs report | Events received | — | Any event | ALR8 |
+| Pipeline · Service | Discovery keeps up with bronze | Pending objects per system; whether the sweep was full | — | `objects_discovered` | — |
+| Pipeline · Service | Compaction works | Files removed against files added; duration | — | `table_compacted` | — |
+| Pipeline · Service | Vacuum and retention run | Files deleted; partitions and rows deleted | — | `table_vacuumed`, `retention_applied` | — |
+| Pipeline · Service | A maintenance task fails | Failures per table and task | — | `maintenance_failed` | — |
+| Pipeline · Service | The stage drains bronze | Stage drained | — | `stage_drained` | ALR9 |
+| Pipeline · Data | A rule of severity error fails | DQR1–DQR10, DQR13, DQR14 | — | `rule_checked`, `batch_failed`, `file_invalid` | ALR1 |
+| Pipeline · Data | A rule of severity warn fails | DQR12 | — | `rule_checked` | ALR2 |
+| Pipeline · Data | Rows per table follow their trend | Rows per dbt model and run | — | `node_finished` | — |
+| Pipeline · Data | Rows per run follow their trend | `rows_inserted` | — | `run_finished` | — |
+| Storage · Service | R2 use stays within its quota | Class A and B operations, GB stored, per month | The provider's quota | Cloudflare, no event | Cloudflare's notifications |
+| Storage · Service | Writes to R2 need retries | `attempts` | — | `feed_captured`, `feed_failed` | — |
+| Page · Service | The deployment succeeds | Failed deployment | — | `page_deploy_failed` | ALR3 |
+| Page · Service | The published file can be read | Synthetic check result | — | Synthetic Monitoring | Within ALR4 |
+| Page · Service | The public web serves its visitors | Set by the web's design, once it is built | — | — | — |
+| Page · Data | The published data is fresh | DQM10 | At most one cadence plus one run | Synthetic Monitoring | ALR4 |
+| Monitoring · Service | Grafana evaluates rules and notifies | Watchdog signal | — | ALR12 | Heartbeat service |
+| Monitoring · Service | Grafana's use stays within the Free tier | Logs a month, check executions, queries | The Free tier's limits | `grafanacloud-usage` | ALR13 |
+| Monitoring · Service | The event registry is up to date | Unregistered or actionable events | — | Any event | ALR9, ALR14 |
+| Monitoring · Service | The copy to Grafana fails | `otlp_send_failed`, written only to Workers Logs or stdout | — | — | ALR8, by silence |
 
 ### 1.3 Questions
 
