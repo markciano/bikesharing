@@ -20,8 +20,7 @@ Current: where work resumes, with only the context the next session needs: the s
 - State: Draft 📝
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
-- Current: Questions › Decided at framing. Triage approved with no run, so Method and Steps are not expected to apply. D1–D5 are decided. Next, in this order:
-  - D6, a cost criterion for monitoring designs (rule or design template), from the figures in D2.
+- Current: Questions › Decided at framing. Triage approved with no run, so Method and Steps are not expected to apply. D1–D6 are decided; D6's rule goes into `.claude/rules/code/terraform.md` as a record when the spike closes. Next, in this order:
   - D7, the design tasks ranked by value and effort. The one that rewrites `docs/observability.md` (D3) also explains how the catalog is built (needs by component and signal, D1; technique per need, D4; the resulting artefacts, linking here) and names the page's component Web. The one that rebuilds the alerts changes capture's registry test to read its events from code, adds the registry check that an event with `needs_action` lists an alert, sets `stage_drained`'s `needs_action` to false, and renames capture's `attempts`, which counts writes to R2, not requests to the provider.
   - Then Context, Questions and Exit criteria, and the closure.
 
@@ -209,6 +208,14 @@ A retired alert's ID is not reused, as the catalog's rules set: the IDs are cite
 | ALR18 | R2 use stays within its quota (Storage · Service) | New, ticket | Reads R2's operations and storage through the Infinity data source (D4) |
 
 ALR6 and ALR15 are paused today for their cost; rebuilt over the recording rule of capture, they are resumed, which settles `TODO(T078)` in [`docs/observability.md` › Alerts](../observability.md#alerts).
+
+#### D6. Alerts and panels never read logs
+
+An alert or a dashboard panel reads the series of a recording rule or an existing metric, never logs: a query over logs costs its window times its frequency, which is what spent the query allowance (D2). Only Explore reads logs, for investigation. The rule lives in [`.claude/rules/code/terraform.md`](../../.claude/rules/code/terraform.md), which applies to `monitoring/`, where every alert and panel is defined; it is added when the spike closes.
+
+With that rule, the cost no longer grows with the number of alerts and panels. In the figures of D2 and [Grafana Cloud › Free tier](../sources/grafana-cloud.md#free-tier), about 195 MiB of logs written a month gives an allowance of about 19 GiB queried; ten recording rules that each read every log line would query about 1.9 GiB, 10% of it. The largest source of series, `node_finished` at three per dbt node, stays far below the 10k active series.
+
+Rejected: a usage budget that every monitoring design states against each Free tier limit (logs queried, active series, check executions). At these figures it adds work to every design and changes none. The decision is reversible: ALR13 warns at 80% of each limit from the stack's real use, and a firing ALR13 reopens it.
 
 ### 1.3 Questions
 
