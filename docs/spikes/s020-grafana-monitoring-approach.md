@@ -40,10 +40,10 @@ Current: where work resumes, with only the context the next session needs: the s
 
 Monitoring starts from what the project must know, not from the alerts already defined: ALR1–ALR15 are reconciled against these needs afterwards. The needs are laid out on two axes:
 
-- **Component:** the source (AMBici, Bicing), capture, the pipeline, storage in R2, the page, and monitoring itself.
+- **Component:** the source (AMBici, Bicing), capture, the pipeline, storage in R2, the public web (named Web, so it never reads as the page urgency), and monitoring itself.
 - **Signal:** service health, following Google SRE's four golden signals as the SRE Workbook adapts them to data processing pipelines (a run ends, on time, away from its limits); and data, following the data observability pillars (freshness, volume, completeness, schema, validity), where the DQM of [`docs/data-quality.md`](../data-quality.md) are the indicators and the DQR the rules that check them.
 
-Each need names its SLI and, only where a user would notice the failure, an SLO, as SRE sets. A need with an SLO can alert on a threshold (the target is broken) or on a burn rate (the error budget would run out before the period ends); one without an SLO alerts on a threshold or an event, or is only shown on a dashboard. Two needs have an SLO: capture completeness (DQM7, DQM11) and the page's data age (DQM10). Pipeline run success has none, as D4 sets.
+Each need names its SLI and, only where a user would notice the failure, an SLO, as SRE sets. A need with an SLO can alert on a threshold (the target is broken) or on a burn rate (the error budget would run out before the period ends); one without an SLO alerts on a threshold or an event, or is only shown on a dashboard. Two needs have an SLO: capture completeness (DQM7, DQM11) and the web's data age (DQM10). Pipeline run success has none, as D4 sets.
 
 DQM1–DQM3 are left out: they fill a review table the owner works through, not a monitoring signal.
 
@@ -75,10 +75,10 @@ DQM1–DQM3 are left out: they fill a review table the owner works through, not 
 | Pipeline · Data | Rows per run follow their trend | `rows_inserted` | — | `run_finished` | — |
 | Storage · Service | R2 use stays within its quota | Class A and B operations, GB stored, per month | The provider's quota | Cloudflare, no event | — |
 | Storage · Service | Writes to R2 need retries | `attempts` | — | `feed_captured`, `feed_failed` | — |
-| Page · Service | The deployment succeeds | Failed deployment | — | `page_deploy_failed` | ALR3 |
-| Page · Service | The published file can be read | Synthetic check result | — | Synthetic Monitoring | Within ALR4 |
-| Page · Service | The public web serves its visitors | Set by the web's design, once it is built | — | — | — |
-| Page · Data | The published data is fresh | DQM10 | At most one cadence plus one run | Synthetic Monitoring | ALR4 |
+| Web · Service | The deployment succeeds | Failed deployment | — | `page_deploy_failed` | ALR3 |
+| Web · Service | The published file can be read | Synthetic check result | — | Synthetic Monitoring | Within ALR4 |
+| Web · Service | The public web serves its visitors | Set by the web's design, once it is built | — | — | — |
+| Web · Data | The published data is fresh | DQM10 | At most one cadence plus one run | Synthetic Monitoring | ALR4 |
 | Monitoring · Service | Grafana evaluates rules and notifies | Watchdog signal | — | ALR12 | Heartbeat service |
 | Monitoring · Service | Grafana's use stays within the Free tier | Logs a month, check executions, queries | The Free tier's limits | `grafanacloud-usage` | ALR13 |
 | Monitoring · Service | The event registry is up to date | Unregistered or actionable events | — | Any event | ALR9, ALR14 |
@@ -154,11 +154,19 @@ The technique also sets the cost. An alert or a panel over events reads the seri
 | Pipeline · Service | Compaction works | Dashboard | Diagnosis, beside Storage's object count |
 | Pipeline · Service | Vacuum and retention run | Dashboard | Diagnosis |
 | Pipeline · Service | A maintenance task fails | Ticket, when the same table and task fail in every run over some hours | One failure is retried by the next run; a sustained one grows small files and R2 operations, which the quota ticket of Storage would report only once the month is spent. Alerting on a sustained failure, not a transient one, follows SRE's rule against noisy alerts |
-| Pipeline · Service | The stage drains bronze | Ticket | The action, moving to the next stage, can wait; ALR9 reads it today by class, and D5 settles whether it gets its own alert |
+| Pipeline · Service | The stage drains bronze | Ticket | The catch-up of bronze runs in stages up to an end instant ([d008](../designs/d008-pipeline-platform-and-walking-skeleton.md)); the action, checking the stage and moving `END_INSTANT`, can wait; ALR9 reads it today by class, and D5 settles whether it gets its own alert |
 | Pipeline · Data | A rule of severity error fails | Ticket (ALR1) | The batch is set aside and the run goes on; the action, fixing the data or the rule, can wait. Stale data from a batch set aside is paged by ALR4 |
 | Pipeline · Data | A rule of severity warn fails | Ticket (ALR2) | It blocks nothing; the action, reviewing it, can wait |
 | Pipeline · Data | Rows per table follow their trend | Dashboard, one series per dbt model from one recording rule | Diagnosis. An alert on volume needs a threshold per model or weeks of history, beyond the 14 days metrics are kept; its likely causes are alerted already (ALR1, ALR4, ALR5, ALR6) |
 | Pipeline · Data | Rows per run follow their trend | Dashboard | Diagnosis, as above; a run that loads nothing shows as stale data, which ALR4 reads |
+| Web · Service | The deployment succeeds | Ticket (ALR3) | The previous file stays published; the action, fixing the deployment, can wait. Stale data it causes is paged by ALR4 |
+| Web · Service | The published file can be read | Page (within ALR4) | A visitor sees nothing, and waiting makes it worse. Synthetic Monitoring writes metrics and needs no recording rule; its check executions count against the Free tier (ALR13) |
+| Web · Service | The public web serves its visitors | Set by the web's design | The web is not built yet; Workers' invocations in the GraphQL Analytics API will give its requests, errors and CPU time without reading Loki |
+| Web · Data | The published data is fresh | Page (ALR4) | What a user notices. Its SLO is a threshold, one cadence plus one run, not a monthly budget, so it alerts on the threshold and not on a burn rate |
+| Monitoring · Service | Grafana evaluates rules and notifies | Page (ALR12, by email from the heartbeat service) | A stopped Grafana reports nothing else, so the notice comes from outside it; no recording rule |
+| Monitoring · Service | Grafana's use stays within the Free tier | Ticket (ALR13) | The action, cutting queries or windows, can wait; it reads `grafanacloud-usage`, already metrics |
+| Monitoring · Service | The event registry is up to date | Ticket (ALR9) for an actionable event no other alert reads; none for an unregistered event | ALR9 reports that an actionable event occurred, which no test can. An unregistered event is prevented in CI instead of detected in production (shift-left): the pipeline's registry test reads its events from `core/events.py` and requires an exact match, and capture's, which reads them from its test vectors, is changed to read them from its code. ALR14 is then retired (D5); the design that rebuilds the alerts (D7) makes the change |
+| Monitoring · Service | The copy to Grafana fails | Ticket (ALR8, by silence) | The events stay in R2, the record, so nothing is lost; the action, fixing the sending, can wait |
 
 Every need of Capture over events reads one recording rule, clean and failed captures per feed and minute; the retries of Storage add a series to it.
 
