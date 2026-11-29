@@ -268,6 +268,25 @@ DSH2 holds the needs of Capture in [s020 › D4](../spikes/s020-grafana-monitori
 - **Error budget:** the panel shows the burn rate, as SRE's practice sets; the budget left in the month stays a SQL query over R2, since Grafana keeps 14 days of metrics ([Error budget alerts](../observability.md#error-budget-alerts)).
 - **Write retries to R2** (`attempts` over 1) are on DSH3, where s020 › D4 places them.
 
+#### D13. DSH3 Storage shows R2's use per bucket, per hour
+
+DSH3 holds the needs of Storage in [s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need), with the panels that s020 › D4 sets for R2 besides its use against the quota, and ALR18 and ALR20 (D5). It carries the deployment annotations of capture and the pipeline, since both write to R2. It has a Service row only, since Storage has no need of the Data signal, and no `system` variable, since its series are per bucket.
+
+| Row | Panel | Reads | Visualization |
+|---|---|---|---|
+| Service | The month's use against the free tier (ALR18) | Infinity: storage (GB-month), Class A and Class B operations, the month's use so far and its projection to the month's end | One stat per measure against its quota, with ALR18's state |
+| Service | Operations per run (ALR20) | Infinity: `bikesharing-lakehouse`'s Class A and Class B operations; REC4: `run_finished` | Bars of each hour's operations over its runs, and a line of the moving 24 h mean, with ALR20's thresholds and state |
+| Service | Operations by action type | Infinity, by bucket and action type | Stacked bars |
+| Service | Operations by response status | Infinity, by bucket and status | Stacked bars |
+| Service | Stored data | Infinity, by bucket | Time series, in GB |
+| Service | Object count | Infinity, by bucket | Time series |
+| Service | Bytes retrieved | Infinity, by bucket | Bars, in MB |
+| Service | Write retries | REC1: `feed_captured` and `feed_failed` with `attempts` over 1, by `feed` | Bars |
+
+- **Per hour:** every panel but the month's use shows one value per hour, 24 over the default time range and 336 over 14 days. A bar is what happened in its hour; a line is a level, what R2 holds in it. Write retries sums REC1's minutes by hour. Checked first by slice 5: that the GraphQL Analytics API gives R2's operations and storage per hour.
+- **Operations per run:** the bars show single hours, such as the daily maintenance or a catch-up after a stop; ALR20 reads the 24 h mean, so one hour above the threshold does not fire it.
+- **What each panel tells:** operations by action type, what spends the Class A allowance; operations by response status, R2's failures from capture's; the object count, whether compaction works, beside DSH4's compaction panel.
+
 ### 1.3 Requirements
 
 <!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
