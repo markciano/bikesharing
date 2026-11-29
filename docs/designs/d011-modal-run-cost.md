@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 4
+- Current: Review
 
 ## 1. Spec — what and why
 
@@ -327,7 +327,7 @@ A run of the branch's one-off function on Modal, which builds the image from the
 
 ### Step 4 — PR with every check green
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Owner
 - **R:** —
 - **Model:** —
