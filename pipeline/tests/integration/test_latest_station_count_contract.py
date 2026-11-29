@@ -73,7 +73,7 @@ def test_the_file_built_from_the_fixtures_passes_the_schema(
         dbt_project_dir=REPO / "pipeline" / "dbt",
         exclusion_list=exclusion_list,
         work_dir=tmp_path / "work",
-        container_memory_mib=512,
+        memory_request_mib=512,
         end_instant=None,
         max_objects=360,
         time_budget=timedelta(hours=1),

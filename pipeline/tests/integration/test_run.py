@@ -100,7 +100,7 @@ def config(tmp_path: Path, bronze_folder: Path, delta_path: Path) -> RunConfig:
         dbt_project_dir=DBT_PROJECT,
         exclusion_list=exclusion_list,
         work_dir=tmp_path / "work",
-        container_memory_mib=512,
+        memory_request_mib=512,
         end_instant=None,
         max_objects=4,
         time_budget=timedelta(hours=1),
@@ -853,8 +853,8 @@ def test_every_event_of_a_maintenance_run_is_registered_at_its_level(
 def test_only_the_scheduled_config_sets_a_maintenance_window() -> None:
     env = _environment()
 
-    scheduled = scheduled_config(env, root=REPO, container_memory_mib=4096)
-    one_off = one_off_config(env, root=REPO, container_memory_mib=4096)
+    scheduled = scheduled_config(env, root=REPO, memory_request_mib=4096)
+    one_off = one_off_config(env, root=REPO, memory_request_mib=4096)
 
     assert scheduled.maintenance_window == RUN_SETTINGS.cadence
     assert one_off.maintenance_window is None
@@ -894,11 +894,11 @@ def test_the_scheduled_config_refuses_a_missing_code_version(
         env["CODE_VERSION"] = version
 
     with pytest.raises(ValueError, match="CODE_VERSION"):
-        scheduled_config(env, root=REPO, container_memory_mib=4096)
+        scheduled_config(env, root=REPO, memory_request_mib=4096)
 
 
 def test_the_scheduled_config_writes_to_r2_publishes_and_pings() -> None:
-    config = scheduled_config(_environment(), root=REPO, container_memory_mib=4096)
+    config = scheduled_config(_environment(), root=REPO, memory_request_mib=4096)
 
     assert config.version == VERSION
     assert config.lakehouse.uri == "s3://bikesharing-lakehouse"
@@ -915,7 +915,7 @@ def test_the_scheduled_config_writes_to_r2_publishes_and_pings() -> None:
         config.exclusion_list == REPO / "pipeline" / "config" / "excluded_objects.txt"
     )
     assert config.dbt_project_dir == DBT_PROJECT
-    assert config.container_memory_mib == 4096
+    assert config.memory_request_mib == 4096
     # Every value but the code version and the endpoint, which is no secret.
     env = _environment()
     assert set(env.values()) - {VERSION, env["OTLP_ENDPOINT"]} <= config.secrets
@@ -932,7 +932,7 @@ def test_the_scheduled_config_without_its_otlp_variables_runs_with_no_copy(
     for name in missing:
         env[name] = ""
 
-    config = scheduled_config(env, root=REPO, container_memory_mib=4096)
+    config = scheduled_config(env, root=REPO, memory_request_mib=4096)
 
     assert config.otlp is None
     assert "" not in config.secrets
@@ -945,7 +945,7 @@ def test_the_one_off_config_holds_only_bronze_and_writes_locally() -> None:
         "BRONZE_R2_SECRET_ACCESS_KEY": "bronze-secret",
     }
 
-    config = one_off_config(env, root=REPO, container_memory_mib=4096)
+    config = one_off_config(env, root=REPO, memory_request_mib=4096)
 
     assert config.version == "unreleased"
     assert config.lakehouse.uri.startswith(str(config.work_dir.resolve()))
@@ -977,8 +977,8 @@ def test_each_one_off_config_starts_from_its_own_empty_lakehouse() -> None:
         "BRONZE_R2_SECRET_ACCESS_KEY": "bronze-secret",
     }
 
-    first = one_off_config(env, root=REPO, container_memory_mib=4096)
-    second = one_off_config(env, root=REPO, container_memory_mib=4096)
+    first = one_off_config(env, root=REPO, memory_request_mib=4096)
+    second = one_off_config(env, root=REPO, memory_request_mib=4096)
 
     assert first.work_dir != second.work_dir
     assert first.lakehouse.uri != second.lakehouse.uri
