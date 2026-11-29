@@ -7,7 +7,7 @@ Sections marked Optional are kept only when they apply.
 # Spike: Monitoring approach on the Grafana Cloud Free tier
 
 - **Task:** T078.1
-- **ADRs:** [ADR-0036](../decisions/0036-log-convention-across-components.md), [ADR-0048](../decisions/0048-grafana-cloud-as-monitoring-tool.md), [ADR-0049](../decisions/0049-log-events-copied-to-monitoring-over-otlp.md), [ADR-0051](../decisions/0051-monitoring-configuration-as-code.md)
+- **ADRs:** [ADR-0036](../decisions/0036-log-convention-across-components.md), [ADR-0048](../decisions/0048-grafana-cloud-as-monitoring-tool.md), [ADR-0049](../decisions/0049-log-events-copied-to-monitoring-over-otlp.md), [ADR-0051](../decisions/0051-monitoring-configuration-as-code.md), [ADR-0053](../decisions/0053-monitoring-reads-metrics-from-recording-rules.md)
 
 ## Status
 
@@ -295,7 +295,7 @@ The project monitors its components through metrics: Grafana-managed recording r
 
 | Output | From | Destination | Commit |
 |---|---|---|---|
-| ADR-0052: monitoring reads metrics from recording rules | D2, D6 | `docs/decisions/` | Pending |
-| Alerts, panels and annotations never read logs | D6 | [`.claude/rules/code/terraform.md`](../../.claude/rules/code/terraform.md) | Pending |
+| [ADR-0053](../decisions/0053-monitoring-reads-metrics-from-recording-rules.md): monitoring reads metrics from recording rules | D2, D6 | `docs/decisions/` | Done |
+| Alerts, panels and annotations never read logs | D6 | [`.claude/rules/code/terraform.md`](../../.claude/rules/code/terraform.md) | Done |
 | The usage series of the logs queried | 1.2, ALR13 | [Grafana Cloud › Free tier](../sources/grafana-cloud.md#free-tier) | Done |
 | T078.2, the monitoring design: title and body | D7, P1–P6 | GitHub issue | Done |
