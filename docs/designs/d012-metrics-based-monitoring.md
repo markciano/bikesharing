@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: —
+- Current: Spec › Decided at framing, from OQ5. The owner wants `page_deployed`'s `deploy_peak_memory_mb` included when OQ6 is decided.
 
 ## 1. Spec — what and why
 
