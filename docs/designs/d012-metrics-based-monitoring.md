@@ -93,7 +93,7 @@ The recording rules follow Prometheus's practice of few metrics with labels: eve
 
 - **Event counter:** one rule per component counts its events per interval, grouped by `event`, `version` and the labels its readers filter on. One series is one combination of labels.
 - **Measures:** one rule per numeric field that a panel or an alert reads, such as `run_finished`'s `duration_s`, grouped by the labels its readers need.
-- **Interval:** each rule evaluates at its component's cadence, every minute for capture and every run for the pipeline, with the offset that covers the pipeline's late events ([s020 › D2](../spikes/s020-grafana-monitoring-approach.md#d2-signals-come-from-the-events-through-recording-rules)). The interval does not change the cost, since each evaluation reads only its own interval.
+- **Interval:** each rule evaluates at its component's cadence, every minute for capture and every run for the pipeline, with the offset that covers the pipeline's late events ([s020 › D2](../spikes/s020-grafana-monitoring-approach.md#d2-signals-come-from-the-events-through-recording-rules)): no shorter than the run's timeout plus the copy's delivery, so an event sent when its run ends is in Loki before the rule reads its interval. The interval does not change the cost, since each evaluation reads only its own interval.
 - **Aggregation:** an evaluation writes one value per series. At these cadences an interval holds one event per series, so the value is the event's; when it holds more, as in a catch-up run, the rule keeps the largest for a measure and the sum for a count. Aggregates over longer windows, such as a day's p95, are computed by the panel or alert that reads the series.
 
 Rejected: one rule per alert or panel, which keeps each reader's expression trivial but needs about three times the rules and their query cost, and a new rule for every new signal.
@@ -407,6 +407,21 @@ A Grafana playlist shows DSH1 to DSH6 in the order of D10, one every 20 s, so th
 - **Not DSH7 or DSH8:** the playlist shows the components themselves; DSH7 links to each of them, and DSH8 repeats DSH7's key figures for visitors with no Grafana session.
 - **Kiosk mode** is chosen when the playlist starts; without it, Grafana shows the playlist's controls (previous, next, stop), to move on by hand while presenting.
 - **No scrolling:** a playlist shows each dashboard from its top, as far as the screen reaches.
+
+#### D21. An alert with no series follows its meaning, and one that fails notifies
+
+Each alert sets the state it takes when its query returns no series, from what it watches, following Prometheus's practice that an absence of events is no failure except where the alert exists to find it; and it keeps Grafana's default for a query that fails, which notifies with the alert's own labels.
+
+| Alerts | No series means | State |
+|---|---|---|
+| ALR1, ALR2, ALR3, ALR10, ALR11 | Nothing to count | Normal |
+| ALR6, ALR7, ALR15, ALR19, ALR21 | No run or minute to measure; silence is ALR8's | Normal |
+| ALR8, ALR16 | The absence they watch | Firing, from the alert's expression itself |
+
+- **A failed query** notifies as `DatasourceError` with the alert's urgency: an alert that cannot evaluate leaves blind what it watches, so it is as urgent as the alert itself ([d009 › D11](d009-monitoring.md#d11-pages-for-what-waiting-makes-worse-tickets-for-the-rest)).
+- **Infinity:** an expired or revoked Cloudflare token, or Cloudflare's API down, fails the queries of ALR17, ALR18 and ALR20, which notify this way.
+
+Rejected: notifying every failed query as a ticket, as a failure of the monitoring rather than of the system, which spares a page on a short outage of Loki but leaves a page that cannot evaluate unattended for days.
 
 ### 1.3 Requirements
 
