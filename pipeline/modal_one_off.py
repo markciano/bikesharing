@@ -16,7 +16,8 @@ import modal
 from bikesharing.shell.run import one_off_config, run
 from modal_image import (
     BRONZE_READ_SECRET,
-    MEMORY_MIB,
+    MEMORY_LIMIT_MIB,
+    MEMORY_REQUEST_MIB,
     REMOTE_ROOT,
     TIMEOUT_S,
     image,
@@ -33,7 +34,7 @@ app = modal.App(APP_NAME)
     image=image,
     secrets=[secret(BRONZE_READ_SECRET)],
     cpu=1.0,
-    memory=(MEMORY_MIB, MEMORY_MIB),
+    memory=(MEMORY_LIMIT_MIB, MEMORY_LIMIT_MIB),
     timeout=TIMEOUT_S,
 )
 def one_off_run() -> None:
@@ -48,5 +49,7 @@ def one_off_run() -> None:
     RuntimeError
         If the run failed.
     """
-    config = one_off_config(os.environ, root=REMOTE_ROOT, memory_request_mib=MEMORY_MIB)
+    config = one_off_config(
+        os.environ, root=REMOTE_ROOT, memory_request_mib=MEMORY_REQUEST_MIB
+    )
     raise_if_failed(run(config))

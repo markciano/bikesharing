@@ -20,7 +20,8 @@ from modal_image import (
     DEPLOY_SECRET,
     HEARTBEAT_SECRET,
     LAKEHOUSE_WRITE_SECRET,
-    MEMORY_MIB,
+    MEMORY_LIMIT_MIB,
+    MEMORY_REQUEST_MIB,
     MONITORING_SECRET,
     REMOTE_ROOT,
     TIMEOUT_S,
@@ -46,10 +47,14 @@ app = modal.App(APP_NAME)
         secret(MONITORING_SECRET),
     ],
     cpu=1.0,
-    memory=(MEMORY_MIB, MEMORY_MIB),
+    memory=(MEMORY_REQUEST_MIB, MEMORY_LIMIT_MIB),
     region="eu",
     timeout=TIMEOUT_S,
     max_containers=1,
+    # Every run starts cold at this cadence, so idle time would be billed with no
+    # input to reach it; 2 s is Modal's minimum (d011 D3, Idle time of 2 s on the
+    # scheduled function).
+    scaledown_window=2,
 )
 def scheduled_run() -> None:
     """Run the pipeline on its schedule, with every credential of production.
@@ -62,6 +67,6 @@ def scheduled_run() -> None:
         If the run failed.
     """
     config = scheduled_config(
-        os.environ, root=REMOTE_ROOT, memory_request_mib=MEMORY_MIB
+        os.environ, root=REMOTE_ROOT, memory_request_mib=MEMORY_REQUEST_MIB
     )
     raise_if_failed(run(config))

@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 2
+- Current: Step 3
 
 ## 1. Spec — what and why
 
@@ -261,7 +261,7 @@ The pipeline component's `container_memory_mib` keyword and attribute of `RunCon
 
 ### Step 2 — Memory request and idle time on the Modal functions
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `perf: d011.s2 memory request of 2 GiB and idle time of 2 s on the scheduled run`
 - **R:** R1, R2, R3, R4, R5

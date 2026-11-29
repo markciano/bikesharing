@@ -20,10 +20,15 @@ import modal
 
 from bikesharing.shell.run_settings import RUN_SETTINGS
 
-# The container's hard limit and its reservation, in MiB, which Modal measures in
-# binary units. `run` takes it to size DuckDB's memory limit (d008, Run operation on
-# Modal).
-MEMORY_MIB = RUN_SETTINGS.container_memory_mib
+# The container's hard limit, in MiB, which Modal measures in binary units, taken
+# from the run settings.
+MEMORY_LIMIT_MIB = RUN_SETTINGS.container_memory_mib
+
+# The memory the scheduled container is guaranteed and billed for, in MiB. It sits
+# below the hard limit, so that a peak of memory that cannot spill borrows from the
+# worker, and `run` takes DuckDB's memory limit from it (d011 D2, Memory request of
+# 2 GiB under the 4 GiB limit).
+MEMORY_REQUEST_MIB = 2048
 
 # A run's timeout, in seconds: below the cadence (d008 D6, Provisional run bounds).
 TIMEOUT_S = int(RUN_SETTINGS.timeout.total_seconds())
