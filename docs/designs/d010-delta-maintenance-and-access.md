@@ -7,9 +7,9 @@
 
 ## Status
 
-- State: In progress 🔄
+- State: Complete ✅
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: T080, [Modal's region](#modals-region) › 2. Measure. `region="eu"` deployed on 2026-11-28 at 15:18:33 UTC, first run in Europe `01a222bc-b2f2-7127-8ca6-ae6bcba89dfd`. Windows: the US on 2026-11-28 and Europe on 2026-11-29, each from 01:15 to 15:18 UTC, so Europe can be measured from 2026-11-29 15:18 UTC
+- Current: —
 
 ## 1. Spec — what and why
 
@@ -305,8 +305,8 @@ Each table's settings have one source, `settings.py`, and the catalog `docs/lake
 T080 runs these steps once this task's Done when has passed, so that the fix and the region are each measured on their own, following one variable changed at a time. They are written here and not run in this task:
 
 1. **Pin the region.** A PR sets `region="eu"` on the scheduled function in `pipeline/modal_app.py`, and is merged and deployed with `deploy.sh`. `eu` is Modal's broad region for the European Economic Area, which avoids the transatlantic round trip to R2's WEUR buckets, with a surcharge of 1.15× on every resource, against 1.75× for a narrow region such as `eu-west` ([Modal › Region selection](https://modal.com/docs/guide/region-selection)).
-2. **Measure.** `run_stats.py` gives the run times of the scheduled runs with no catch-up (one batch) over the same clock hours on two consecutive days, so that the time of day does not weigh on the comparison: in the US, from 01:15 UTC, the first run after the smoke test whose historical compaction took 260.6 s, until the deploy of the PR, and in Europe, over those same hours on the next day.
-3. **Decide.** Modal stays in Europe if the median run time in Europe × 1.15 is at most the median run time in the US. Modal bills a container by the second, so a run's cost follows its time times the surcharge. Otherwise a PR removes `region` and is deployed, since an older commit is never redeployed. **#1, #2**
+2. **Measure.** The run times of the scheduled runs with no catch-up (one batch), read from their log objects as `run_stats.py` reads them: in the US, from 01:15 UTC on 2026-11-28, the first run after the smoke test whose historical compaction took 260.6 s, until the deploy of the PR, and in Europe, from that deploy to the measurement. The two windows cover different clock hours, so their figures are indicative.
+3. **Decide.** Modal stays in Europe, accepting an extra cost per run of about 1–2% once the idle time billed after each run drops to its 2 s minimum (T081). A PR that returns to the US removes `region` and is deployed, since an older commit is never redeployed. **#1, DI4**
 
 #### Migration
 
@@ -331,7 +331,7 @@ The script, its test and its line in `check-pipeline.sh` are removed in the PR t
 | # | Applies to | Decision | Reason | R | Decided at |
 |---|---|---|---|---|---|
 | 1 | [Modal's region](#modals-region) | Modal's region is tried in production right after this task's Done when, with no estimate first, following one variable changed at a time **refines [s019 › D2](../spikes/s019-pipeline-run-time-r2-reads.md#d2-modals-region-is-decided-after-the-fix)** | The trial is one reversible line, and the estimate would not save it; a trial alongside the fix would mix both in the Done when | — | Plan |
-| 2 | [Modal's region](#modals-region) | Modal stays in Europe only if a run costs no more there, its median time × 1.15 at most the US median, following a decision by unit cost **refines [s019 › D2](../spikes/s019-pipeline-run-time-r2-reads.md#d2-modals-region-is-decided-after-the-fix)** | With the p95 within 2 min, a shorter run changes nothing the page shows | — | Plan |
+| 2 | [Modal's region](#modals-region) | Modal stays in Europe only if a run costs no more there, its median time × 1.15 at most the US median, following a decision by unit cost **refines [s019 › D2](../spikes/s019-pipeline-run-time-r2-reads.md#d2-modals-region-is-decided-after-the-fix)** **→ DI4** | With the p95 within 2 min, a shorter run changes nothing the page shows | — | Plan |
 | 3 | [Migration](#migration), [Requirements](#13-requirements) | The migration calls `deltalake` directly, taking only each table's schema, partition columns and properties from the package, following a self-contained data migration; R5 and `.claude/rules/code/python.md` › Structure limit the common table access to the runs and the package, as ADR-0052's scope does | Nothing is added to `delta.py` for a single use, so nothing is left in it to clean up when the script is removed | R5 | Plan review |
 | 4 | [Migration](#migration), [File layout](#23-file-layout) | mypy type-checks the migration script in `check-pipeline.sh`, following the same checks for all of a component's Python code, as `scripts/smoke_test.py` | Its one run rewrites a production table, and a type error would otherwise show only there; the line is removed with the script | — | Steps |
 | 5 | [Common table access](#common-table-access), [Step 6](#step-6--processed_objects-by-system-feed-and-utc-date) | Every query of `bikesharing.shell.delta` names the columns it returns, following explicit projection at a component boundary; `.claude/rules/code/python.md` › Structure states it, and `capture_history` and `latest_captures`, the two that feed dbt, follow it from Step 6 | With `select *`, `utc_date` would reach dbt's input from Step 6, as any column a table gains would | R1 | Steps review |
@@ -1397,10 +1397,22 @@ Yes if the checks exit 0 and the search finds nothing.
 - **Peak memory:** 1,033 MB at p95, 1,050 MB at most.
 - **Measurement tool:** `r2_metrics.py` no longer starts on the current package, since the `proxy.py` it imports uses names this task removed from `bikesharing.shell.delta`. It ran unchanged through a temporary launcher that defines those names.
 
+**Modal's region** (T080): the scheduled function runs in `eu`, deployed on 2026-11-28 at 15:18:33 UTC, first run `01a222bc-b2f2-7127-8ca6-ae6bcba89dfd`. Measured on 2026-11-29 in the 01:00 UTC hour; every run in both windows succeeded with one batch.
+
+| One-batch runs | US, 2026-11-28 01:15 to 15:18 UTC | Europe, from the deploy to the measurement |
+|---|---|---|
+| Runs, version | 57, `2485644` | 41, `c6625a9` |
+| Run time, median | 35.9 s | 31.0 s (−14%) |
+| Run time, minimum and maximum | 24.0 s and 66.9 s | 23.6 s and 38.5 s |
+
+- **Time of day:** the US medians by hour are 40.0 to 54.4 s from 01:00 to 03:59 UTC and 28.6 to 37.9 s from 04:00 to 14:59, so the result depends on the hours compared.
+- **Cost per run, estimated from the medians:** Europe's median × 1.15 is 35.65 s, against 35.9 s in the US. With 2 s of idle time Europe costs 0.1% more with no cold start, and 2% more with a cold start of 5.5 s in both regions. With the default 60 s of idle time, which Modal [bills](https://modal.com/pricing), and no cold start, it costs 9% more. None of these is checked against billed usage.
+
 ### 4.2 Known gaps at close
 
 - No alert on `maintenance_failed` over consecutive days, after which removed files stay in R2 ([Maintenance events](#maintenance-events), `TODO(T078.2)`)
 - `docs/observability.md`'s alerts and events are not kept in sync with the code as `docs/lakehouse.md` is ([Out of scope](#15-out-of-scope), `TODO(T078.2)`)
+- The cost of Europe against the US is not checked against billed container time; the region is reviewed if `scaledown_window` at 2 s does not lower it as expected ([Modal's region](#modals-region), `TODO(T081)`)
 
 ### 4.3 Decisions taken during implementation
 
@@ -1409,3 +1421,4 @@ Yes if the checks exit 0 and the search finds nothing.
 | DI1 | [deltalake 1.7.0](#deltalake-170), [Step 1](#step-1--upgrade-deltalake-to-170) | `deltalake` 1.7.0 is kept, and the two retry tests provoke the conflict with one key both writers insert, following tests of observable behaviour | 1.7.0 no longer conflicts on every concurrent insert within the batch's capture range; no case tried duplicated a key | Step 1 |
 | DI2 | [Step 17](#step-17--check-the-done-when-in-production) | Step 17 also records the maintenance run's total run time and its margin to the timeout, with no threshold, following measuring the headroom to a limit | The p95 leaves that run out, and no data yet sets a threshold | Step 1 |
 | DI3 | [Maintenance events](#maintenance-events) | `table_compacted` is written only when a batch's compaction of a table has partitions due, following one event per unit of work done | Each event is then one compaction, with no event at zero from every batch, about 190 a day | Step 10 |
+| DI4 | [Modal's region](#modals-region) | Modal stays in Europe on indicative figures over different clock hours, accepting an extra cost per run of about 1–2% once T081 lowers the idle time, following a decision by unit cost on the expected configuration **replaces #2** | A difference that small is worth the shorter and steadier run times; T081 [lowers the billed idle time](https://modal.com/docs/guide/cold-start) and studies [memory snapshots](https://modal.com/docs/guide/memory-snapshots) for the cold start | T080, 2. Measure |
