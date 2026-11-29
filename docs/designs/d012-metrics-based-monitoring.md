@@ -224,7 +224,7 @@ Rejected: running each rebuilt alert beside its log query, without notifications
 
 Each component of [s020 › D1](../spikes/s020-grafana-monitoring-approach.md#d1-monitoring-needs-by-component-and-signal) has one dashboard, numbered in that order: DSH1 Source, DSH2 Capture, DSH3 Storage, DSH4 Pipeline, DSH5 Web and DSH6 Monitoring. They share one layout, following Grafana's dashboard practice of a consistent structure across dashboards, so that a reader who knows one reads them all:
 
-1. **Rows:** one per signal of s020 › D1, Service and then Data, the key of its needs and of the catalog, so each panel maps to one need.
+1. **Rows:** one per signal of s020 › D1, Service and then Data, the key of its needs and of the catalog, so each panel maps to one need. A signal with many panels splits into one row per group, titled after the signal and the group (e.g. Service · Runs).
 2. **Panels:** one per need whose technique is a dashboard, and one per signal an alert reads ([s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need)). An alert's panel reads the alert's series, draws its threshold as a line and shows the alert's state changes.
 3. **Visualization:** a time series by default, since a panel shows how its signal evolves; a stat only for a current figure, such as the month's use against its quota.
 4. **Time range:** the last 24 h by default, the window of the daily alerts, for the whole dashboard at once; the reader widens it up to the 14 days metrics are kept, and it returns to 24 h when the dashboard is opened again.
@@ -286,6 +286,33 @@ DSH3 holds the needs of Storage in [s020 › D4](../spikes/s020-grafana-monitori
 - **Per hour:** every panel but the month's use shows one value per hour, 24 over the default time range and 336 over 14 days. A bar is what happened in its hour; a line is a level, what R2 holds in it. Write retries sums REC1's minutes by hour. Checked first by slice 5: that the GraphQL Analytics API gives R2's operations and storage per hour.
 - **Operations per run:** the bars show single hours, such as the daily maintenance or a catch-up after a stop; ALR20 reads the 24 h mean, so one hour above the threshold does not fire it.
 - **What each panel tells:** operations by action type, what spends the Class A allowance; operations by response status, R2's failures from capture's; the object count, whether compaction works, beside DSH4's compaction panel.
+
+#### D14. DSH4 Pipeline shows its runs, its maintenance and its data
+
+DSH4 holds the needs of Pipeline in [s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need), with ALR1, ALR2, ALR7, ALR16, ALR19 and ALR21 (D5). It carries the pipeline's deployment annotations, and the `system` variable on the panels whose series carry it. A count shows as bars per hour, as on DSH3; a measure shows one point per run, about 96 over 24 h, since a run's duration, memory or rows do not add up.
+
+| Row | Panel | Reads | Visualization |
+|---|---|---|---|
+| Service · Runs | Runs by outcome | REC4: `run_finished`, by `outcome` | Stacked bars per hour |
+| Service · Runs | Run time (ALR7, ALR19) | REC5: `run_finished`'s `duration_s` | Points per run and a line of the moving 24 h p90, with the thresholds and states of ALR7 and ALR19 |
+| Service · Runs | Peak memory (ALR21) | REC6 and REC16 | Points per run, with lines at 1,718 MB (ALR21) and 3,436 MB (ALR7), and ALR21's state |
+| Service · Runs | dbt model time | REC5: `node_finished` of the `model.*` nodes, by `node` | Time series, in s |
+| Service · Runs | dbt test time | REC5: `node_finished` of the `test.*` nodes, by `node` | Time series, in s |
+| Service · Runs | Discovery backlog | REC10, by `system` | Time series of pending objects |
+| Service · Runs | Stage drained | REC4: `stage_drained` | Bars, which show when a catch-up ended |
+| Service · Maintenance | Compaction | REC11 and REC12, by `table` | Bars of files removed and added |
+| Service · Maintenance | Vacuum (ALR16) | REC4: `table_vacuumed`; REC13, by `table` | Bars of files deleted, with ALR16's state |
+| Service · Maintenance | Retention | REC14 and REC15 | Bars of partitions and rows deleted |
+| Service · Maintenance | Maintenance time | REC5: `table_compacted`, `table_vacuumed`, `retention_applied` and `log_cleaned`, by `event` and `table` | Time series, in s |
+| Service · Maintenance | Maintenance failures | REC4: `maintenance_failed`, by `table` and `task` | Bars |
+| Data | Failing rules and batches (ALR1, ALR2) | REC4: `rule_checked` with `status` fail, by `rule` and `rule_severity`; `batch_failed`; `file_invalid` | Stacked bars, with the states of ALR1 and ALR2 |
+| Data | Failing rows per test | REC9 of the `test.*` nodes, by `node` | Bars, read when ALR1 or ALR2 fires |
+| Data | Rows per run | REC7 | Points per run |
+| Data | Rows per table | REC8 of the `model.*` nodes, by `node` | Time series |
+
+- **dbt's nodes:** a panel filters the `node` label by its prefix, so models and tests take separate panels with no further rule; tests are short and many, and would hide the models' time.
+- **Alerts on a panel:** each alert links to one panel, and a panel can show several. ALR7 links to Run time, and its memory threshold shows on Peak memory as a line only.
+- **On other dashboards:** the page's deployment (ALR3) on DSH5, the pipeline's silence (ALR8) on DSH6.
 
 ### 1.3 Requirements
 
