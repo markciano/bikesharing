@@ -152,11 +152,23 @@ Each alert takes the action that [s020 › D5](../spikes/s020-grafana-monitoring
 | ALR17 | New | Infinity: capture's Workers invocations | any invocation cut off for CPU or resources; or, over a day, CPU time's p50 above 8 ms (80% of the 10 ms limit) or the most subrequests of an invocation above 40 (80% of 50) |
 | ALR18 | New | Infinity: R2's Class A and Class B operations and storage, per bucket | the month's use, projected to its end, exceeds R2's free tier, from the month's fourth day |
 
-ALR13 gains the query allowance and the active series because the recording rules spend both, and [s020 › D6](../spikes/s020-grafana-monitoring-approach.md#d6-alerts-and-panels-never-read-logs) rests on ALR13 warning before either runs out, in place of a usage budget kept by hand; 80% is the margin ALR13 already uses.
+The thresholds that are not today's:
 
-ALR18 follows SRE's alert on resource exhaustion: it warns while there is time to act, not when the allowance is nearly spent. It projects each measure's use so far in the month, the use divided by the share of the month elapsed, against R2's free tier of 10 GB-month of storage, 1M Class A and 10M Class B operations ([Cloudflare › R2](../sources/cloudflare.md)), beyond which use is billed. It waits for the month's fourth day, since a projection from fewer days follows a single day's noise. Rejected: firing at 80% of the month's use, as ALR13 does, which is simpler but at a high pace fires near the month's end, with few days left to act before use is billed.
-
-ALR17 pairs a signal of harm with an early one, since Cloudflare does not document the statistic its CPU limit is enforced on: the Free plan allows 10 ms per Cron Trigger invocation, tolerates infrequent overruns and cuts off an invocation only when they are consistent, and allows 50 subrequests per invocation ([Workers limits](https://developers.cloudflare.com/workers/platform/limits/), read on 2026-11-29). A cut-off invocation is the one outcome the limit is known to produce. The early signal is CPU time's p50, since passes with a static feed sit above 10 ms by design ([d004](d004-bronze-data-capture.md)) and keep p90 and p99 above it: over the 7 days to 2026-11-29, Cloudflare's dashboard showed a p50 of 7.3 ms, p90 of 10.91 ms, p99 of 15.11 ms and p999 of 17.53 ms, and over the 24 h to that day, the window ALR17 reads, a p50 of 6.85 ms. 8 ms leaves a small margin above it, so a shift of CPU time on Cloudflare's side, as [d004](d004-bronze-data-capture.md) observed, can fire it; that is the warning it exists for. Whether the GraphQL Analytics API reports a cut-off invocation as `exceededCpu` or `exceededResources` is checked first by slice 5. Rejected: alerting only on cut-off invocations, which is simpler but warns only once a minute is lost, which ALR6 already counts. **refines [s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need)**
+- **ALR13** gains the query allowance and the active series.
+  - Why: the recording rules spend both, and [s020 › D6](../spikes/s020-grafana-monitoring-approach.md#d6-alerts-and-panels-never-read-logs) rests on ALR13 warning before either runs out, in place of a usage budget kept by hand.
+  - Margin: 80%, the one ALR13 already uses.
+- **ALR17** pairs a signal of harm with an early one, since Cloudflare does not document the statistic its CPU limit is enforced on. **refines [s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need)**
+  - Limits on the Free plan: 10 ms of CPU per Cron Trigger invocation, with infrequent overruns tolerated and an invocation cut off only when they are consistent; 50 subrequests per invocation ([Workers limits](https://developers.cloudflare.com/workers/platform/limits/), read on 2026-11-29).
+  - Harm: a cut-off invocation, the one outcome the limit is known to produce.
+  - Early signal: CPU time's p50, since passes with a static feed sit above 10 ms by design ([d004](d004-bronze-data-capture.md)) and keep p90 and p99 above it.
+  - Measured in Cloudflare's dashboard on 2026-11-29: p50 of 6.85 ms over 24 h, the window ALR17 reads; over 7 days, p50 7.3 ms, p90 10.91 ms, p99 15.11 ms, p999 17.53 ms.
+  - Margin: small, so a shift of CPU time on Cloudflare's side, as [d004](d004-bronze-data-capture.md) observed, can fire it; that is the warning it exists for.
+  - Checked first by slice 5: whether the GraphQL Analytics API reports a cut-off invocation as `exceededCpu` or `exceededResources`.
+  - Rejected: alerting only on cut-off invocations, which warns only once a minute is lost, which ALR6 already counts.
+- **ALR18** follows SRE's alert on resource exhaustion: it warns while there is time to act.
+  - Projection: each measure's use so far in the month, divided by the share of the month elapsed, against R2's free tier of 10 GB-month of storage, 1M Class A and 10M Class B operations ([Cloudflare › R2](../sources/cloudflare.md)); use beyond it is billed.
+  - Start: the month's fourth day, since a projection from fewer days follows a single day's noise.
+  - Rejected: firing at 80% of the month's use, as ALR13 does, which at a high pace fires near the month's end, with few days left to act.
 
 ### 1.3 Requirements
 
