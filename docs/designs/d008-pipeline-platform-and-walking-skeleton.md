@@ -1428,6 +1428,8 @@ app = modal.App("bikesharing-pipeline-one-off")
 def one_off_run() -> None: ...
 ```
 
+**→ [d011 › D2](d011-modal-run-cost.md#d2-memory-request-of-2-gib-under-the-4-gib-limit), [D3](d011-modal-run-cost.md#d3-idle-time-of-2-s-on-the-scheduled-function)**
+
 ### 2.6 Test plan
 
 <!-- Optional. Every requirement has at least one verification method (IADT: Inspection, Analysis, Demonstration, Test). Test is the default, at the lowest level that can verify the requirement. Another method only when no test can: Inspection for configuration or documents, Analysis for production data or measurements, Demonstration for behaviour observed end to end, such as a third-party service. -->

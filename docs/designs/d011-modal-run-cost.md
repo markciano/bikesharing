@@ -53,12 +53,12 @@ The scheduled function stays in Modal's `eu` region, as T080 decided, whatever t
 
 #### D2. Memory request of 2 GiB under the 4 GiB limit
 
-The scheduled function requests 2 GiB of memory and keeps its hard limit at 4096 MiB, and DuckDB's memory limit is set from the request. Modal bills memory at the higher of the request and actual usage, and guarantees only the request; usage between the request and the limit is granted when the worker has memory free ([Resources](https://modal.com/docs/guide/resources)). A run short of memory should slow down rather than be lost: a slow run within its time budget keeps the freshness of cadence plus run that [d002 › Q1, Q2, Q5](d002-requirements.md) promise, while a run lost for memory leaves the page one cycle late. So DuckDB, the one part of the run that can spill to disk, is capped within the request, and the hard limit absorbs peaks of the memory that cannot spill (Python, Arrow, `wrangler`). **refines [d008 › Run operation on Modal](d008-pipeline-platform-and-walking-skeleton.md#run-operation-on-modal)**
+The scheduled function requests 2 GiB of memory and keeps its hard limit at 4096 MiB, and DuckDB's memory limit is set from the request. Modal bills memory at the higher of the request and actual usage, and guarantees only the request; usage between the request and the limit is granted when the worker has memory free ([Resources](https://modal.com/docs/guide/resources)). A run short of memory should slow down rather than be lost: a slow run within its time budget keeps the freshness of cadence plus run that [d002 › Q1, Q2, Q5](d002-requirements.md) promise, while a run lost for memory leaves the page one cycle late. So DuckDB, the one part of the run that can spill to disk, is capped within the request, and the hard limit absorbs peaks of the memory that cannot spill (Python, Arrow, `wrangler`). **refines [d008 › Run operation on Modal](d008-pipeline-platform-and-walking-skeleton.md#run-operation-on-modal), [d008 › `modal_app`](d008-pipeline-platform-and-walking-skeleton.md#modal_app)**
 
 1. **Request:** the container's memory chart peaks at about 1 GB, while the page is built and deployed, half the request; it then holds about 650 MB until the container stops. The peaks the run logs, 1,050 MB for the Python process (`peak_memory_mb`) and about 1 GB for `wrangler` (`deploy_peak_memory_mb`), do not add up to that chart; the measurement per phase in Out of scope resolves it.
 2. **DuckDB's limit:** `DUCKDB_MEMORY_FRACTION` (0.6) of the 2048 MiB request, 1228 MiB, in both functions, so that the one-off run spills at the same point as production. It is above the whole Python process's peak, so a run of today does not spill.
 
-- **What would change it:** a `run_finished` whose `peak_memory_mb` comes near 2 GiB, a run killed for memory, or runs slowed past their time budget by spilling: raise the request towards the peak, keeping the limit; DuckDB's limit follows the request.
+- **What would change it:** a `run_finished` whose `peak_memory_mb` comes near 2 GiB, a run killed for memory, a DuckDB memory error, or runs slowed past their time budget by spilling: raise the request, towards the peak where one is known, keeping the limit; DuckDB's limit follows the request. **DI1**
 - **What would not:** a peak between 1,050 MB and about 1.5 GiB keeps the margin.
 - **Options rejected:**
   - DuckDB's limit from the hard limit (2457 MiB): a heavy run never slows down, but it counts on memory that is not guaranteed, and Modal does not state what happens to a container above its request when the worker runs short, so the cycle could be lost.
@@ -66,7 +66,7 @@ The scheduled function requests 2 GiB of memory and keeps its hard limit at 4096
 
 #### D3. Idle time of 2 s on the scheduled function
 
-The scheduled function's container shuts down 2 s after its run ends (`scaledown_window`, Modal's minimum), instead of the default 60 s. Modal bills the idle time a container stays warm, and a warm container only pays off when another input reaches it inside the window. None does here: the cron fires every 15 min, the function allows one container at a time, and it has no retries, so each run starts cold anyway. The expected saving is about 58 s per run, about 93 min of container time a day, close to half of what is billed on 2026-11-28. The one-off function is not affected: its app is ephemeral and stops when the run ends.
+The scheduled function's container shuts down 2 s after its run ends (`scaledown_window`, Modal's minimum), instead of the default 60 s. Modal bills the idle time a container stays warm, and a warm container only pays off when another input reaches it inside the window. None does here: the cron fires every 15 min, the function allows one container at a time, and it has no retries, so each run starts cold anyway. The expected saving is about 58 s per run, about 93 min of container time a day, close to half of what is billed on 2026-11-28. The one-off function is not affected: its app is ephemeral and stops when the run ends. **refines [d008 › `modal_app`](d008-pipeline-platform-and-walking-skeleton.md#modal_app)**
 
 - **What would change it:** a cadence or a retry policy that sends inputs within a minute of each other: widen the window to cover the gap.
 
@@ -113,6 +113,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 - Memory snapshots (`enable_memory_snapshot=True`) to shorten the cold start of 5-7 s: at best they save about 4-5 s per run, about 6% of the container time expected after D2 and D3, while their billing, the plan they need, and their behaviour with Cron functions and `region=` are not stated by Modal. Reopened if the cold start becomes a larger share of the run — none
 - Memory measured per phase of the run (Python's resident memory at each phase's end, DuckDB's memory and spill files), which would show how the container's peak splits between DuckDB, dbt and `wrangler`, and resolve why the peaks logged do not add up to the container's memory chart (D2) — T082
+- A memory alert for the memory request: ALR7 warns at 80% of the 4096 MiB hard limit, 3,436 MB, so no alert reports a `peak_memory_mb` near the 2048 MiB request, one of D2's triggers — TODO(T078.2): decide it with the move to metrics-based monitoring.
 
 ## 2. Plan — how
 
@@ -376,4 +377,4 @@ The branch reaches its PR, which the design's Close joins before the merge; the 
 
 | # | Applies to | Decision | Reason | Decided at |
 |---|---|---|---|---|
-| | | | | |
+| DI1 | [D2](#d2-memory-request-of-2-gib-under-the-4-gib-limit) | A DuckDB memory error is also a trigger to raise the memory request, as it was one in [d008 › #10](d008-pipeline-platform-and-walking-skeleton.md#22-decision-summary) | DuckDB's lower limit makes that error a more direct risk | Step 2 |
