@@ -358,6 +358,32 @@ DSH7 is the entry point to the monitoring system, as [s020 › P6](../spikes/s02
 
 Checked first by slice 6: whether the Stat view colours by the `urgency` label; if not, each card counts its firing pages and tickets in two panels, which give the colour.
 
+#### D18. DSH8 Showcase shows the portfolio's visitors how the project runs
+
+DSH8 is a separate dashboard, shared read-only with anyone who has its link (an externally shared dashboard), so the portfolio's visitors see the project running with no Grafana account. It holds the key figures of DSH7 and the trends that tell the project's story: capture, the pipeline and the page. Its panels read series only, so a visit runs no query against Cloudflare's API and no query over logs.
+
+1. **Series only, no Infinity:** on the Free tier a shared dashboard has no query caching or rate limiting, so each view would call Cloudflare's API with the token that ALR17, ALR18 and ALR20 use. Storage's key figure, read through Infinity, is left out.
+2. **No status cards:** the Alert list panel's support in a shared dashboard is not documented, and each alert's state shows on the panel it links to, on the full dashboards; DSH8's panels draw their thresholds as lines only.
+3. **No variables and no annotations by tag:** a shared dashboard supports no template variables, and an annotation query filtered by tag returns the matches of every dashboard in the organization.
+4. **Same definitions as the full dashboards:** a shared dashboard supports no library panels, so each panel of DSH8 is built from the same panel definition as its panel of origin.
+5. **Time range:** the last 24 h by default, which the visitor widens up to 14 days, as D10 sets.
+6. **The link** can be paused or revoked without deleting the dashboard.
+7. **Title:** `Barcelona bike sharing [live]`, the first thing a visitor from the portfolio reads, so it names the project and says its data is live.
+
+Rejected: sharing DSH7 and the full dashboards. They read Infinity and carry the `system` variable, which a shared dashboard does not support, and each view would spend the Cloudflare token's calls.
+
+| Row | Panel | Panel of origin | Visualization |
+|---|---|---|---|
+| Key figures | The provider's minutes (DQM11) | DSH7 › Source | Stat |
+| Key figures | The percentage of clean minutes | DSH7 › Capture | Stat |
+| Key figures | The percentage of runs that succeeded | DSH7 › Pipeline | Stat |
+| Key figures | The percentage of the published files' checks that pass | DSH7 › Web | Stat |
+| Key figures | The highest share of a Free tier limit | DSH7 › Monitoring | Stat |
+| Over time | Captured and missed minutes | DSH2 | Stacked bars |
+| Over time | Runs by outcome | DSH4 | Stacked bars per hour |
+| Over time | Run time | DSH4 | Points per run and a line of the moving 24 h p90, with ALR7's and ALR19's thresholds as lines |
+| Over time | Published file read and fresh | DSH5 | State timeline |
+
 ### 1.3 Requirements
 
 <!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
@@ -389,8 +415,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| OQ11 | Is any dashboard shown to the portfolio's visitors, read-only, and which one? | — | Owner's portfolio idea; a security decision if kept |
-| OQ12 | Does a playlist show DSH7 and DSH1–DSH6 in turn, full screen in kiosk mode, and at what interval? | OQ11 | Owner's idea for a control screen; Grafana's playlists reuse the dashboards as they are |
+| OQ12 | Does a playlist show DSH7 and DSH1–DSH6 in turn, full screen in kiosk mode, and at what interval? | — | Owner's idea for a control screen; Grafana's playlists reuse the dashboards as they are |
 
 ## 2. Plan — how
 
