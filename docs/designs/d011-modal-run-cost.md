@@ -53,7 +53,7 @@ The scheduled function stays in Modal's `eu` region, as T080 decided, whatever t
 
 #### D2. Memory request of 2 GiB under the 4 GiB limit
 
-The scheduled function requests 2 GiB of memory and keeps its hard limit at 4096 MiB, and DuckDB's memory limit is set from the request. Modal bills memory at the higher of the request and actual usage, and guarantees only the request; usage between the request and the limit is granted when the worker has memory free ([Resources](https://modal.com/docs/guide/resources)). A run short of memory should slow down rather than be lost: a slow run within its time budget keeps the freshness of cadence plus run that [d002 › Q1, Q2, Q5](d002-requirements.md) promise, while an evicted run leaves the page one cycle late. So DuckDB, the one part of the run that can spill to disk, is capped within the request, and the hard limit absorbs peaks of the memory that cannot spill (Python, Arrow, `wrangler`). **refines [d008 › Run operation on Modal](d008-pipeline-platform-and-walking-skeleton.md#run-operation-on-modal)**
+The scheduled function requests 2 GiB of memory and keeps its hard limit at 4096 MiB, and DuckDB's memory limit is set from the request. Modal bills memory at the higher of the request and actual usage, and guarantees only the request; usage between the request and the limit is granted when the worker has memory free ([Resources](https://modal.com/docs/guide/resources)). A run short of memory should slow down rather than be lost: a slow run within its time budget keeps the freshness of cadence plus run that [d002 › Q1, Q2, Q5](d002-requirements.md) promise, while a run lost for memory leaves the page one cycle late. So DuckDB, the one part of the run that can spill to disk, is capped within the request, and the hard limit absorbs peaks of the memory that cannot spill (Python, Arrow, `wrangler`). **refines [d008 › Run operation on Modal](d008-pipeline-platform-and-walking-skeleton.md#run-operation-on-modal)**
 
 1. **Request:** the container's memory chart peaks at about 1 GB, while the page is built and deployed, half the request; it then holds about 650 MB until the container stops. The peaks the run logs, 1,050 MB for the Python process (`peak_memory_mb`) and about 1 GB for `wrangler` (`deploy_peak_memory_mb`), do not add up to that chart; the measurement per phase in Out of scope resolves it.
 2. **DuckDB's limit:** `DUCKDB_MEMORY_FRACTION` (0.6) of the 2048 MiB request, 1228 MiB, in both functions, so that the one-off run spills at the same point as production. It is above the whole Python process's peak, so a run of today does not spill.
@@ -61,7 +61,7 @@ The scheduled function requests 2 GiB of memory and keeps its hard limit at 4096
 - **What would change it:** a `run_finished` whose `peak_memory_mb` comes near 2 GiB, a run killed for memory, or runs slowed past their time budget by spilling: raise the request towards the peak, keeping the limit; DuckDB's limit follows the request.
 - **What would not:** a peak between 1,050 MB and about 1.5 GiB keeps the margin.
 - **Options rejected:**
-  - DuckDB's limit from the hard limit (2457 MiB): a heavy run never slows down, but it uses memory that is not guaranteed and risks an eviction, which loses the cycle.
+  - DuckDB's limit from the hard limit (2457 MiB): a heavy run never slows down, but it counts on memory that is not guaranteed, and Modal does not state what happens to a container above its request when the worker runs short, so the cycle could be lost.
   - A request equal to the limit (4096 MiB), Kubernetes' Guaranteed class for memory: no eviction risk, but it bills twice the memory the run uses. **#1**
 
 #### D3. Idle time of 2 s on the scheduled function
@@ -74,10 +74,10 @@ The scheduled function's container shuts down 2 s after its run ends (`scaledown
 
 D2 and D3 change only the container the run gets, never what the run does, so the run keeps its behaviour of today:
 
-1. The run writes the same events, tables and published page: the pipeline code changes only in its documentation.
+1. The run writes the same events, tables and published page: the pipeline code changes only the name of the memory value it receives and its documentation. **#3**
 2. Each run fits its time budget of 420 s: every run already starts cold, since the 15-minute cadence is far longer than the 60 s idle time, so D3 adds no cold start.
 3. DuckDB's memory limit stays at its share of the container's memory ([d008 › #10](d008-pipeline-platform-and-walking-skeleton.md)), taken from the 2048 MiB request of D2: 1228 MiB, above the whole Python process's peak of 1,050 MB, so a run of today does not spill. **#1**
-4. A run lost to a memory eviction, which D2 makes possible above the 2 GiB request, is reported by the pipeline's heartbeat check, as any killed run is ([Heartbeat checks](../observability.md#heartbeat-checks)); no new alert is needed.
+4. A run lost for memory above the 2 GiB request, which Modal does not guarantee and whose shortfall it does not describe, is reported by the pipeline's heartbeat check, as any killed run is ([Heartbeat checks](../observability.md#heartbeat-checks)); no new alert is needed.
 
 #### D5. One deploy, measured later
 
@@ -118,7 +118,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 <!-- 2-3 sentences -->
 
-The change is confined to the scheduled function's declaration in `pipeline/modal_app.py`: its memory request drops to 2048 MiB and its idle time to 2 s, while its hard limit, the one-off function and the pipeline code stay as they are. It ships in one deploy, which closes the task.
+The change is confined to the scheduled function's declaration in `pipeline/modal_app.py`: its memory request drops to 2048 MiB and its idle time to 2 s, while its hard limit and the one-off function stay as they are, and the pipeline only renames the memory value it receives. It ships in one deploy, which closes the task.
 
 ### 2.1 Approach
 
@@ -134,7 +134,8 @@ The request and the limit are constants of `pipeline/modal_image.py`, which hold
 - `pipeline/modal_image.py` renames `MEMORY_MIB` to `MEMORY_LIMIT_MIB`, so that the name tells the limit from the request; its value still comes from `container_memory_mib` in `run_settings.json`. It adds `MEMORY_REQUEST_MIB = 2048`, with a comment above it citing `(d011 D2, Memory request of 2 GiB under the 4 GiB limit)`.
 - `pipeline/modal_app.py` passes `memory=(MEMORY_REQUEST_MIB, MEMORY_LIMIT_MIB)` to `scheduled_run` (R2).
 - `pipeline/modal_one_off.py` passes `memory=(MEMORY_LIMIT_MIB, MEMORY_LIMIT_MIB)`, the same values as today (R5).
-- Both functions pass `MEMORY_REQUEST_MIB` as `container_memory_mib` to `scheduled_config` and `one_off_config`, which take DuckDB's limit from it (R3). The parameter keeps its name, since the pipeline's behaviour does not change (D4); its three docstrings in `pipeline/src/bikesharing/shell/run.py` change from "The container's hard memory limit, in MiB." to "The memory the run can count on, in MiB, which DuckDB's memory limit is taken from.". `RunSettings.container_memory_mib` in `settings.py` stays the hard limit and is not changed.
+- Both functions pass `MEMORY_REQUEST_MIB` as `memory_request_mib` to `scheduled_config` and `one_off_config`, which take DuckDB's limit from it (R3).
+- `pipeline/src/bikesharing/shell/run.py` renames `container_memory_mib` to `memory_request_mib` in `RunConfig`, `scheduled_config` and `one_off_config`, and where `run` reads it for DuckDB's limit; its three docstrings change from "The container's hard memory limit, in MiB." to "The memory the scheduled run is guaranteed, in MiB, which DuckDB's memory limit is taken from in every run, so that a one-off run spills at the same point as production.". The integration tests that pass it, `test_run.py` and `test_latest_station_count_contract.py`, rename the keyword and the attribute they assert, with their values unchanged. `RunSettings.container_memory_mib` in `settings.py` stays the hard limit and is not changed. **#3**
 
 #### Idle time
 
@@ -143,7 +144,7 @@ The request and the limit are constants of `pipeline/modal_image.py`, which hold
 #### Deploy
 
 1. **Deploy:** once the change is merged, the owner deploys with `pipeline/scripts/deploy.sh`. Its smoke test invokes the deployed scheduled function once, which is the first run in a container of 2048 MiB requested and 2 s of idle time.
-2. **PRs:** the PR that ships the change carries `Closes` to T081's issue, so the task closes at its merge and the deploy that follows; the measurement of D5 is not part of the task.
+2. **PRs:** the PR that ships the change carries `Closes` to T081's issue, so the issue closes at its merge, before the owner deploys; the measurement of D5 is not part of the task.
 
 ### 2.2 Decision summary
 
@@ -156,8 +157,9 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 
 | # | Applies to | Decision | Reason | R | Decided at |
 |---|---|---|---|---|---|
-| #1 | [D2](#d2-memory-request-of-2-gib-under-the-4-gib-limit), [D4](#d4-what-must-not-break), [R3](#13-requirements) | DuckDB's memory limit is set from the memory request instead of the hard limit, so that the process fits within guaranteed memory (Kubernetes Burstable sizing: the application's cap within the request) **refines [d008 › #10](d008-pipeline-platform-and-walking-skeleton.md#22-decision-summary)** | A run short of memory slows down by spilling instead of being evicted, which keeps the freshness of cadence plus run | R3 | Plan |
+| #1 | [D2](#d2-memory-request-of-2-gib-under-the-4-gib-limit), [D4](#d4-what-must-not-break), [R3](#13-requirements) | DuckDB's memory limit is set from the memory request instead of the hard limit, so that the process fits within guaranteed memory (Kubernetes Burstable sizing: the application's cap within the request) **refines [d008 › #10](d008-pipeline-platform-and-walking-skeleton.md#22-decision-summary)** | A run short of memory slows down by spilling instead of being lost, which keeps the freshness of cadence plus run | R3 | Plan |
 | #2 | [D5](#d5-one-deploy-measured-later), [Deploy](#deploy) | The task closes with the deploy; the measurement of D5 is taken by the owner afterwards and is no longer a closing condition | The owner reviews the result and reopens the task if it falls short | — | Plan |
+| #3 | [D4](#d4-what-must-not-break), [Memory request](#memory-request) | The memory the run receives is renamed from `container_memory_mib` to `memory_request_mib` in `RunConfig`, `scheduled_config` and `one_off_config`, following intention-revealing names **refines [d008 › `bikesharing.shell.run`](d008-pipeline-platform-and-walking-skeleton.md#bikesharingshellrun)** | `RunSettings.container_memory_mib` stays the hard limit, so one name would hold two values | R3 | Plan review |
 
 ### 2.3 File layout
 
@@ -167,10 +169,13 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 pipeline/
 ├── modal_image.py                    (modified)  MEMORY_MIB renamed to MEMORY_LIMIT_MIB; adds MEMORY_REQUEST_MIB = 2048
 ├── modal_app.py                      (modified)  memory=(MEMORY_REQUEST_MIB, MEMORY_LIMIT_MIB), scaledown_window=2; passes the request to scheduled_config
-├── modal_one_off.py                  (modified)  imports MEMORY_LIMIT_MIB; passes the request to one_off_config
-└── src/bikesharing/shell/run.py      (modified)  the three docstrings of container_memory_mib
+├── modal_one_off.py                  (modified)  imports MEMORY_LIMIT_MIB and MEMORY_REQUEST_MIB; memory=(MEMORY_LIMIT_MIB, MEMORY_LIMIT_MIB); passes the request to one_off_config
+├── src/bikesharing/shell/run.py      (modified)  container_memory_mib renamed to memory_request_mib, with its three docstrings
+└── tests/integration/
+    ├── test_run.py                   (modified)  keyword and asserted attribute renamed to memory_request_mib
+    └── test_latest_station_count_contract.py  (modified)  keyword renamed to memory_request_mib
 docs/
-└── sources/modal.md                  (modified)  two facts: only the request is guaranteed, usage above it is granted when the worker has memory free; scaledown_window defaults to 60 s, its minimum is 2 s, and idle time is billed
+└── sources/modal.md                  (modified)  two facts: only the request is guaranteed, usage above it is granted when the worker has memory free, and Modal does not state what happens when the worker runs short; scaledown_window defaults to 60 s and ranges from 2 s to 20 min, and the resources a container holds while idle are billed, at least its request
 ```
 
 ### 2.4 Test plan
@@ -182,17 +187,18 @@ docs/
 | R1 | Inspection | `scheduled_run`'s decorator keeps `region="eu"` | — |
 | R2 | Inspection | `scheduled_run`'s decorator passes `memory=(MEMORY_REQUEST_MIB, MEMORY_LIMIT_MIB)`, with `MEMORY_REQUEST_MIB = 2048` and `MEMORY_LIMIT_MIB` taken from `container_memory_mib` (4096) | — |
 | R3 | Test | `connect` applies the memory limit it receives: the existing test of `test_duckdb_session.py`, unchanged | integration |
-| R3 | Inspection | `run.py` takes DuckDB's limit as `DUCKDB_MEMORY_FRACTION` of `container_memory_mib`, unchanged; `modal_app.py` and `modal_one_off.py` pass `MEMORY_REQUEST_MIB` as `container_memory_mib` | — |
+| R3 | Inspection | `run.py` takes DuckDB's limit as `DUCKDB_MEMORY_FRACTION` of `memory_request_mib`; `modal_app.py` and `modal_one_off.py` pass `MEMORY_REQUEST_MIB` as `memory_request_mib` | — |
 | R4 | Inspection | `scheduled_run`'s decorator passes `scaledown_window=2` | — |
 | R5 | Inspection | `modal_one_off.py` passes `memory=(MEMORY_LIMIT_MIB, MEMORY_LIMIT_MIB)` and no `scaledown_window` | — |
+| R6 | Inspection | The diff of `pipeline/src/` holds only the rename and the docstrings of `run.py` | — |
 | R6 | Demonstration | The one-off run on Modal succeeds before the merge, and the deploy's smoke test runs the deployed scheduled function to success | — |
 
 ### 2.5 What does not change
 
 <!-- Optional. Code or documents that must not be modified. Out of scope limits the what; this section limits the how. -->
 
-- `pipeline/src/`, except the three docstrings of `run.py`: `run_settings.json` keeps `container_memory_mib` at 4096, and `settings.py` and `DUCKDB_MEMORY_FRACTION` are not changed.
-- `pipeline/tests/`: no test is added or changed.
+- `pipeline/src/`, except the rename in `run.py`: `run_settings.json` keeps `container_memory_mib` at 4096, and `settings.py` and `DUCKDB_MEMORY_FRACTION` are not changed.
+- `pipeline/tests/`: no test is added, and the two integration tests change only the renamed keyword and attribute.
 - `pipeline/scripts/deploy.sh` and `pipeline/scripts/smoke_test.py`.
 - d008 and d009, which are complete, keep `MEMORY_MIB` in their text: they record what was built then.
 
