@@ -159,53 +159,42 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 | #1 | [D2](#d2-memory-request-of-2-gib-under-the-4-gib-limit), [D4](#d4-what-must-not-break), [R3](#13-requirements) | DuckDB's memory limit is set from the memory request instead of the hard limit, so that the process fits within guaranteed memory (Kubernetes Burstable sizing: the application's cap within the request) | A run short of memory slows down by spilling instead of being evicted, which keeps the freshness of cadence plus run | R3 | Plan |
 | #2 | [D5](#d5-one-deploy-measured-later), [Deploy](#deploy) | The task closes with the deploy; the measurement of D5 is taken by the owner afterwards and is no longer a closing condition | The owner reviews the result and reopens the task if it falls short | — | Plan |
 
-### 2.3 Architecture
-
-<!-- Optional. One diagram and 2–3 sentences. -->
-
-### 2.4 File layout
+### 2.3 File layout
 
 <!-- Every file and folder the task creates or modifies, documents included, as a tree: (new) or (modified), and its purpose or change in one line. A task that adds a component also lists its CI job in `.github/workflows/ci.yml` (recipe in `.claude/rules/code/ci.md`), and its version files, manifest and lockfile (`.claude/rules/code/dependencies.md`). -->
 
 ```text
-<path>/
-└── <file>      (new)        <purpose>
+pipeline/
+├── modal_image.py                    (modified)  MEMORY_MIB renamed to MEMORY_LIMIT_MIB; adds MEMORY_REQUEST_MIB = 2048
+├── modal_app.py                      (modified)  memory=(MEMORY_REQUEST_MIB, MEMORY_LIMIT_MIB), scaledown_window=2; passes the request to scheduled_config
+├── modal_one_off.py                  (modified)  imports MEMORY_LIMIT_MIB; passes the request to one_off_config
+└── src/bikesharing/shell/run.py      (modified)  the three docstrings of container_memory_mib
+docs/
+└── sources/modal.md                  (modified)  two facts: only the request is guaranteed, usage above it is granted when the worker has memory free; scaledown_window defaults to 60 s, its minimum is 2 s, and idle time is billed
 ```
 
-### 2.5 Components
-
-<!-- Optional. One subsection per component. The contract is exact, in the component's own language, never pseudocode. -->
-
-#### `<ComponentName>`
-
-- **Responsibility:** `<one sentence>`
-- **Location:** `path/to/file`
-- **Contract:**
-
-```python
-```
-
-### 2.6 Test plan
+### 2.4 Test plan
 
 <!-- Optional. Every requirement has at least one verification method (IADT: Inspection, Analysis, Demonstration, Test). Test is the default, at the lowest level that can verify the requirement. Another method only when no test can: Inspection for configuration or documents, Analysis for production data or measurements, Demonstration for behaviour observed end to end, such as a third-party service. -->
 
 | R | Method | What is verified | Level |
 |---|---|---|---|
-| R1 | Test / Inspection / Analysis / Demonstration | | unit / integration / e2e; — for other methods |
+| R1 | Inspection | `scheduled_run`'s decorator keeps `region="eu"` | — |
+| R2 | Inspection | `scheduled_run`'s decorator passes `memory=(MEMORY_REQUEST_MIB, MEMORY_LIMIT_MIB)`, with `MEMORY_REQUEST_MIB = 2048` and `MEMORY_LIMIT_MIB` taken from `container_memory_mib` (4096) | — |
+| R3 | Test | `connect` applies the memory limit it receives: the existing test of `test_duckdb_session.py`, unchanged | integration |
+| R3 | Inspection | `run.py` takes DuckDB's limit as `DUCKDB_MEMORY_FRACTION` of `container_memory_mib`, unchanged; `modal_app.py` and `modal_one_off.py` pass `MEMORY_REQUEST_MIB` as `container_memory_mib` | — |
+| R4 | Inspection | `scheduled_run`'s decorator passes `scaledown_window=2` | — |
+| R5 | Inspection | `modal_one_off.py` passes `memory=(MEMORY_LIMIT_MIB, MEMORY_LIMIT_MIB)` and no `scaledown_window` | — |
+| R6 | Demonstration | The one-off run on Modal succeeds before the merge, and the deploy's smoke test runs the deployed scheduled function to success | — |
 
-### 2.7 Breaking changes
-
-<!-- Optional. Shared models or interfaces this design changes, and how their dependants are handled. -->
-
-| File | Why it breaks | Strategy |
-|---|---|---|
-| | | |
-
-### 2.8 What does not change
+### 2.5 What does not change
 
 <!-- Optional. Code or documents that must not be modified. Out of scope limits the what; this section limits the how. -->
 
--
+- `pipeline/src/`, except the three docstrings of `run.py`: `run_settings.json` keeps `container_memory_mib` at 4096, and `settings.py` and `DUCKDB_MEMORY_FRACTION` are not changed.
+- `pipeline/tests/`: no test is added or changed.
+- `pipeline/scripts/deploy.sh` and `pipeline/scripts/smoke_test.py`.
+- d008 and d009, which are complete, keep `MEMORY_MIB` in their text: they record what was built then.
 
 ## 3. Steps
 
