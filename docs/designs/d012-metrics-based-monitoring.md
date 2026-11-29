@@ -426,7 +426,7 @@ Rejected: notifying every failed query as a ticket, as a failure of the monitori
 
 #### D22. ALR22 warns when rule evaluations keep failing
 
-A recording rule that fails to evaluate notifies no one, and the interval it misses is lost, since Grafana does not backfill it. ALR8 sees the failure of REC1 and REC4 as silence; the failure of any other rule leaves its readers with no series, Normal by D21. A new alert, ALR22, reads Grafana Cloud's metric of failed rule evaluations, `grafanacloud_grafana_instance_alerting_rule_evaluation_failures_total:rate5m` in `grafanacloud-usage`, following Grafana Cloud's meta-monitoring of alerting.
+A recording rule that fails to evaluate notifies no one, and the interval it misses is taken as lost, since no backfill is documented ([Grafana Cloud › Alerting](../sources/grafana-cloud.md#alerting)). ALR8 sees the failure of REC1 and REC4 as silence; the failure of any other rule leaves its readers with no series, Normal by D21. A new alert, ALR22, reads Grafana Cloud's metric of failed rule evaluations, `grafanacloud_grafana_instance_alerting_rule_evaluation_failures_total:rate5m` in `grafanacloud-usage`, following Grafana Cloud's meta-monitoring of alerting.
 
 - **Fires when** evaluations keep failing for 30 min, two of the pipeline's cadences, so a single failed evaluation does not fire it.
 - **Ticket:** every alert that reads only the other rules is a ticket (ALR7, ALR19, ALR21), and the pages read REC1 or REC4, whose failure ALR8 pages ([d009 › D11](d009-monitoring.md#d11-pages-for-what-waiting-makes-worse-tickets-for-the-rest)).
