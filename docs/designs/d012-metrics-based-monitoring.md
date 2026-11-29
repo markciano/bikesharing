@@ -70,7 +70,7 @@ The catalog follows the form of a reference document (Diátaxis): a map at the t
 5. **Events:** the common fields, actionable events, and level and field names.
 6. **Recording rules** (REC).
 7. **Dashboards** (DSH).
-8. **Alerts** (ALR), including the error budget alerts.
+8. **Alerts** (ALR), including the error budget alerts, then one runbook entry per alert in force (D8).
 9. **Checks:** the heartbeat checks.
 10. **Notifications:** their layout.
 
@@ -200,6 +200,17 @@ The scheduled run requests 2048 MiB of memory under a hard limit of 4096 MiB. Us
 - **Threshold:** 1,718 MB, 80% of the request's 2,147 MB, the margin ALR7 uses, in a named local.
 - **Every run, the one-off's included:** both functions set DuckDB's limit from the request, so a one-off run shows the peak a scheduled catch-up can reach; d011's one-off run of 20 batches from empty tables peaked at 2,061 MB.
 
+#### D8. Each alert links to its runbook in the catalog
+
+The catalog exists so that the owner can tell, from one place, what to do when an alert fires, and what the owner does about an event belongs in the alert that reads it ([`docs/observability.md`](../observability.md)). Each alert in force therefore has a runbook, and its notification links to it through the `runbook_url` annotation, the convention of Prometheus and Grafana.
+
+- **Content:** what the alert means, how to check it (the dashboard panel or the query that confirms it), and what to do.
+- **Where:** one entry per alert under the catalog's Alerts, after its table, headed `#### ALRn. <Summary>`, as the catalog's citable items are. The notification's link to the alert, today to the table, targets that entry.
+- **Which alerts:** every alert in force, kept ones included, each written by the slice that builds or keeps it (D1). A retired alert keeps its row and has no runbook. ALR12, sent by the heartbeat service's email with no annotation, has one too.
+- **Kept in step:** D3's check of artefact IDs also fails the PR when an alert in force has no runbook entry, or an entry has no alert in force.
+
+Rejected: one file per alert in `docs/runbooks/`, the usual layout of a runbook repository, which lets each runbook grow without lengthening the catalog but splits an alert between two documents and adds a file for D3's check to walk.
+
 ### 1.3 Requirements
 
 <!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
@@ -231,7 +242,6 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| OQ7 | Does each alert link to a runbook (what it means, how to check it, what to do), and where does the runbook live? | — | Owner's portfolio idea; today a notification carries only the alert's labels and annotations |
 | OQ8 | What must not break while the alerts move from log queries to series: which alerts stay covered at every step, and how a gap is detected? | — | s020 › D7 retires an alert only in the change that adds its replacement |
 | OQ9 | What is each component's dashboard layout: rows, panels, the series each panel reads and its visualization? | — | [s020 › P5](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs); includes whether the error budget behind ALR6 and the deployment annotations are shown |
 | OQ10 | What does the home dashboard show per component: its status from its alerts' state and its key figure? | OQ9 | [s020 › P6](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs): checks how a panel reads the state of Grafana-managed alerts |
