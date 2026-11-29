@@ -143,8 +143,8 @@ The request and the limit are constants of `pipeline/modal_image.py`, which hold
 
 #### Deploy
 
-1. **Deploy:** once the change is merged, the owner deploys with `pipeline/scripts/deploy.sh`. Its smoke test invokes the deployed scheduled function once, which is the first run in a container of 2048 MiB requested and 2 s of idle time.
-2. **PRs:** the PR that ships the change carries `Closes` to T081's issue, so the issue closes at its merge, before the owner deploys; the measurement of D5 is not part of the task.
+1. **Deploy:** once the change is merged, the owner deploys with `pipeline/scripts/deploy.sh`. Its smoke test invokes the deployed scheduled function once, which is the first run in a container of 2048 MiB requested and 2 s of idle time; the owner checks that it and the next scheduled run succeed, and reopens the task if either fails.
+2. **PRs:** the PR that ships the change also holds the design's Close and carries `Closes` to T081's issue, so the issue closes at its merge, before the owner deploys; neither the deploy's check nor the measurement of D5 is part of the task. **#4**
 
 ### 2.2 Decision summary
 
@@ -160,6 +160,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 | #1 | [D2](#d2-memory-request-of-2-gib-under-the-4-gib-limit), [D4](#d4-what-must-not-break), [R3](#13-requirements) | DuckDB's memory limit is set from the memory request instead of the hard limit, so that the process fits within guaranteed memory (Kubernetes Burstable sizing: the application's cap within the request) **refines [d008 › #10](d008-pipeline-platform-and-walking-skeleton.md#22-decision-summary)** | A run short of memory slows down by spilling instead of being lost, which keeps the freshness of cadence plus run | R3 | Plan |
 | #2 | [D5](#d5-one-deploy-measured-later), [Deploy](#deploy) | The task closes with the deploy; the measurement of D5 is taken by the owner afterwards and is no longer a closing condition | The owner reviews the result and reopens the task if it falls short | — | Plan |
 | #3 | [D4](#d4-what-must-not-break), [Memory request](#memory-request) | The memory the run receives is renamed from `container_memory_mib` to `memory_request_mib` in `RunConfig`, `scheduled_config` and `one_off_config`, following intention-revealing names **refines [d008 › `bikesharing.shell.run`](d008-pipeline-platform-and-walking-skeleton.md#bikesharingshellrun)** | `RunSettings.container_memory_mib` stays the hard limit, so one name would hold two values | R3 | Plan review |
+| #4 | [Test plan](#24-test-plan), [Deploy](#deploy), [Step 4](#step-4--pr-with-every-check-green) | The steps end at the PR with every required check green; the design's Close goes in the same PR, and the merge and the deploy follow it, as CLAUDE.md › Git sets (push, PR, checks, rebase merge) | The design closes only once every step is done, and the one-off run on Modal already demonstrates R6 end to end before the merge | R6 | Steps review |
 
 ### 2.3 File layout
 
@@ -191,7 +192,7 @@ docs/
 | R4 | Inspection | `scheduled_run`'s decorator passes `scaledown_window=2` | — |
 | R5 | Inspection | `modal_one_off.py` passes `memory=(MEMORY_LIMIT_MIB, MEMORY_LIMIT_MIB)` and no `scaledown_window` | — |
 | R6 | Inspection | The diff of `pipeline/src/` holds only the rename and the docstrings of `run.py` | — |
-| R6 | Demonstration | The one-off run on Modal succeeds before the merge, and the deploy's smoke test runs the deployed scheduled function to success | — |
+| R6 | Demonstration | The one-off run on Modal succeeds before the merge | — |
 
 ### 2.5 What does not change
 
@@ -319,28 +320,25 @@ A run of the branch's one-off function on Modal, which builds the image from the
 
 - The call ends without error, and the run's `run_finished` event reports `outcome` `succeeded`: yes/no.
 
-### Step 4 — PR, merge and deploy
+### Step 4 — PR with every check green
 
 - **Status:** 💤 todo
 - **Who:** Owner
-- **R:** R6
+- **R:** —
 - **Model:** —
 - **Review:** no
 
 #### Scope
 
-The change reaches `main` and production ([Deploy](#deploy)). No file changes.
+The branch reaches its PR, which the design's Close joins before the merge; the merge and the deploy follow the Close ([Deploy](#deploy)). No file changes.
 
 #### Do
 
 1. Push the branch and open the PR `T081: Modal run cost`, with `Closes #115`.
-2. Rebase-merge it once every required check is green, and delete the local branch with `-D`.
-3. Run `bash pipeline/scripts/deploy.sh` from an up-to-date `main`.
 
 #### Check
 
-- The deploy script ends with its smoke test succeeded: yes/no.
-- The next scheduled run's `run_finished` reports `outcome` `succeeded`: yes/no.
+- Every required check of the PR is green: yes/no.
 
 ## 4. Close
 
