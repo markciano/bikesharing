@@ -67,6 +67,19 @@ Facts about the Grafana Cloud services the project uses, one section per service
 | Message templates have the functions `tz`, which converts a time to a time zone, and `date`, which formats it with a Go layout, e.g. `{{ .StartsAt \| tz "Europe/Madrid" \| date "2006-01-02 15:04 MST" }}` | [Template reference](https://grafana.com/docs/grafana/latest/alerting/configure-notifications/template-notifications/reference/) | 2026-11-22 |
 | Grafana Alerting reaches IRM through a contact point of type Grafana IRM, on an IRM integration of type Grafana Alerting, with the built-in Alertmanager only; the alert's labels reach IRM's routes as `commonLabels` of the payload | [Connect Grafana Alerting](https://grafana.com/docs/grafana-cloud/observe-and-act/respond-to-incidents/integrations/grafana-alerting/connect/) | 2026-11-22 |
 
+### Dashboards
+
+| Fact | Evidence | Confirmed |
+|---|---|---|
+| The Alert list panel has a Stat view that shows one summarized value, and filters Grafana-managed alert rules by folder, by an alert instance's labels (e.g. `{urgency="page"}`) and by state; it reads the alerting API, so it adds no series and no logs | [Alert list](https://grafana.com/docs/grafana/latest/panels-visualizations/visualizations/alert-list/) | 2026-11-29 |
+| A dashboard can be shared with anyone who has its link (externally shared dashboard), read-only and with no Grafana account; the whole dashboard becomes public, and the link can be paused or revoked | [Externally shared dashboards](https://grafana.com/docs/grafana/latest/dashboards/share-dashboards-panels/shared-dashboards/) | 2026-11-29 |
+| A viewer of an externally shared dashboard runs only the queries saved on its panels, never a query of their own | [Externally shared dashboards](https://grafana.com/docs/grafana/latest/dashboards/share-dashboards-panels/shared-dashboards/) | 2026-11-29 |
+| An externally shared dashboard supports no template variables and no library panels; its viewer changes the time range only when the share enables it | [Externally shared dashboards](https://grafana.com/docs/grafana/latest/dashboards/share-dashboards-panels/shared-dashboards/) | 2026-11-29 |
+| An externally shared dashboard shows annotations only from the `-- Grafana --` data source's Annotations & Alerts query; one filtered by tag returns the matches of every dashboard in the organization, shared or not | [Externally shared dashboards](https://grafana.com/docs/grafana/latest/dashboards/share-dashboards-panels/shared-dashboards/) | 2026-11-29 |
+| An externally shared dashboard works with data sources that have a backend, Prometheus and Infinity among them; query caching and rate limiting for its viewers are Enterprise features, so on the Free tier every view runs every panel's queries | [Externally shared dashboards](https://grafana.com/docs/grafana/latest/dashboards/share-dashboards-panels/shared-dashboards/) | 2026-11-29 |
+| Grafana Cloud offers no embedding of a single panel and no anonymous access | [Share dashboards and panels](https://grafana.com/docs/grafana/latest/dashboards/share-dashboards-panels/) | 2026-11-29 |
+| The Terraform provider manages an externally shared dashboard with `grafana_dashboard_public` | [`grafana_dashboard_public`](https://registry.terraform.io/providers/grafana/grafana/3.20.0/docs/resources/dashboard_public) | 2026-11-29 |
+
 ### IRM
 
 | Fact | Evidence | Confirmed |
@@ -82,3 +95,4 @@ Checked when the owner creates the account ([d009 › Prerequisites](../designs/
 
 - Does an alert group routed to an escalation chain with no steps enter IRM's list of alert groups, in the browser and the app, with no notification?
 - What does the Free tier do when the query allowance is exceeded: throttle, reject queries or nothing? On 2026-11-28 the stack's usage page showed $0.08 of billable logs query usage for 27.4 GiB queried, so the Free tier measures the excess; what it does about it is not documented.
+- Does the Alert list panel show alert states in an externally shared dashboard? Its documentation does not say.

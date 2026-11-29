@@ -390,6 +390,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
 | OQ11 | Is any dashboard shown to the portfolio's visitors, read-only, and which one? | — | Owner's portfolio idea; a security decision if kept |
+| OQ12 | Does a playlist show DSH7 and DSH1–DSH6 in turn, full screen in kiosk mode, and at what interval? | OQ11 | Owner's idea for a control screen; Grafana's playlists reuse the dashboards as they are |
 
 ## 2. Plan — how
 
