@@ -248,6 +248,26 @@ DSH1 holds the needs of Source in [s020 › D4](../spikes/s020-grafana-monitorin
 - **The provider's minutes:** the stat sums the time range the reader chooses, so over 7 days it gives the figure that the catalog's query in Explore gives today, which it replaces.
 - **ALR2's state:** Grafana links an alert to one panel, so ALR2, which also covers the pipeline's rules of severity warn, shows its state on DSH4's panel of failing rules, and this panel shows its schema drift series only.
 
+#### D12. DSH2 Capture shows its passes, limits and completeness
+
+DSH2 holds the needs of Capture in [s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need), with the limits of ALR17 read through Infinity and built by slice 5 ([s020 › D7](../spikes/s020-grafana-monitoring-approach.md#d7-one-design-built-in-vertical-slices)). It carries capture's deployment annotations and the `system` variable.
+
+| Row | Panel | Reads | Visualization |
+|---|---|---|---|
+| Service | Passes | REC1: `heartbeat_sent` and `heartbeat_failed` | Bars |
+| Service | New causes of a missed minute (ALR11) | REC1: `feed_failed` with an `error_type` that DQM11 does not classify | Bars, with ALR11's state |
+| Service | CPU time (ALR17) | Infinity: the invocations' p50 and p99 | Time series, in ms, with ALR17's threshold of 8 ms and its state |
+| Service | Subrequests | Infinity: the most of an invocation | Time series, with ALR17's threshold of 40 |
+| Service | Cut-off invocations | Infinity: invocations cut off for CPU or resources | Bars |
+| Data | Captured and missed minutes | REC1: `feed_captured` and `feed_failed`, by `feed` | Stacked bars |
+| Data | Burn rate (ALR6) | REC1: the error rate over the budget, in the windows of 1 h, 6 h and 3 d | Time series, with the burn rates 14.4, 6 and 1 and ALR6's state |
+| Data | Capture's minutes over 7 days (ALR15) | REC1: the minutes given to capture, as a moving 7-day sum by `feed` | Time series, with ALR15's threshold and state |
+| Data | Response size | REC3, by `feed` | Time series, in bytes |
+
+- **Passes:** capture's cadence as Grafana sees it; the heartbeat check still watches it from outside, and the silence of the copy to Grafana (ALR8) is on DSH6.
+- **Error budget:** the panel shows the burn rate, as SRE's practice sets; the budget left in the month stays a SQL query over R2, since Grafana keeps 14 days of metrics ([Error budget alerts](../observability.md#error-budget-alerts)).
+- **Write retries to R2** (`attempts` over 1) are on DSH3, where s020 › D4 places them.
+
 ### 1.3 Requirements
 
 <!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
