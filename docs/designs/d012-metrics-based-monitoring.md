@@ -151,6 +151,8 @@ Each alert takes the action that [s020 › D5](../spikes/s020-grafana-monitoring
 | ALR16 | New | REC4: `maintenance_failed` | open: OQ5 |
 | ALR17 | New | Infinity: capture's Workers invocations | any invocation cut off for CPU or resources; or, over a day, CPU time's p50 above 8 ms (80% of the 10 ms limit) or the most subrequests of an invocation above 40 (80% of 50) |
 | ALR18 | New | Infinity: R2's Class A and Class B operations and storage, per bucket | the month's use, projected to its end, exceeds R2's free tier, from the month's fourth day |
+| ALR19 | New, ticket | REC5 (the run's `duration_s`) | over 24 h, the runs' p90 above 70 s |
+| ALR20 | New, ticket | Infinity: `bikesharing-lakehouse`'s operations; REC4: the runs (`run_finished`) | over 24 h, the mean per run above 450 Class B or 45 Class A operations |
 
 The thresholds that are not today's:
 
@@ -169,6 +171,14 @@ The thresholds that are not today's:
   - Projection: each measure's use so far in the month, divided by the share of the month elapsed, against R2's free tier of 10 GB-month of storage, 1M Class A and 10M Class B operations ([Cloudflare › R2](../sources/cloudflare.md)); use beyond it is billed.
   - Start: the month's fourth day, since a projection from fewer days follows a single day's noise.
   - Rejected: firing at 80% of the month's use, as ALR13 does, which at a high pace fires near the month's end, with few days left to act.
+- **ALR19 and ALR20** are the regression indicator of [s019 › P9](../spikes/s019-pipeline-run-time-r2-reads.md#55-production-inputs): they report a run that grows slower or reads more, as the GetObject growth that d010 fixed, long before ALR7's limits or ALR18's quota.
+  - Over metrics: run time from REC5, and R2's operations through Infinity, the source [s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need) set; s019's per-run metrics over OTLP were rejected by [s020 › D2](../spikes/s020-grafana-monitoring-approach.md#d2-signals-come-from-the-events-through-recording-rules).
+  - Baseline, from the consoles of Modal and Cloudflare since 2026-11-28 03:00 UTC, after d010's maintenance and d011's region, at 4 runs an hour: run time p50 35 s and p90 about the same; on `bikesharing-lakehouse`, about 900 Class B and 90 Class A operations an hour, about 225 and 22 per run.
+  - Threshold: twice the baseline, a static threshold from a measured baseline plus a margin; each is a named local with its baseline in a comment, changed when the baseline changes.
+  - Window: 24 h, since R2's operation metrics are sampled and only totals compare ([s010 › F14](../spikes/s010-storage-table-format.md#4-findings)), and one long run, such as the daily maintenance, 1 in 96, does not move a day's p90.
+  - Re-baselining: the pipeline's run time and operations grow as it gains models and tables, so the baseline is measured again after such a change, with no design: the catalog's entries for ALR19 and ALR20 hold the steps (what to read in Modal's and Cloudflare's consoles, over a window of some days after the change's deployment, and the factor of 2), and the change is the two locals and an apply.
+  - Checked first by slice 5: an alert that combines Infinity's operations with REC4's runs.
+  - Rejected: 1.5 times the baseline, which warns sooner but fires when a catch-up after a stop of some hours lengthens a day's p90; panels only, the default of s020 › D4 for a trend, since a regression would show only to whoever opens the dashboard; and a baseline computed from the series themselves, such as twice the previous 7 days' p90, which needs no re-baselining but follows a slow regression up.
 
 ### 1.3 Requirements
 
@@ -201,12 +211,11 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| OQ4 | Are the pipeline's run time and R2's operations per bucket monitored in this task, and with which metrics and alerts? | — | [s019 › P9](../spikes/s019-pipeline-run-time-r2-reads.md#55-production-inputs): per-run metrics over OTLP and R2's operations from Cloudflare's GraphQL Analytics API, with alerts on their trend |
 | OQ5 | Does an alert fire on `maintenance_failed` over consecutive days, and from which day? | — | [d010 › Maintenance events](d010-delta-maintenance-and-access.md#maintenance-events): from the third day without a vacuum, removed files stay in R2 |
 | OQ6 | Does an alert report a `peak_memory_mb` near the 2048 MiB memory request, and at what threshold? | — | [d011 › Out of scope](d011-modal-run-cost.md#14-out-of-scope): ALR7 warns only at 80% of the 4096 MiB hard limit |
-| OQ7 | Does each alert link to a runbook (what it means, how to check it, what to do), and where does the runbook live? | OQ4–OQ6 | Owner's portfolio idea; today a notification carries only the alert's labels and annotations |
+| OQ7 | Does each alert link to a runbook (what it means, how to check it, what to do), and where does the runbook live? | OQ5, OQ6 | Owner's portfolio idea; today a notification carries only the alert's labels and annotations |
 | OQ8 | What must not break while the alerts move from log queries to series: which alerts stay covered at every step, and how a gap is detected? | — | s020 › D7 retires an alert only in the change that adds its replacement |
-| OQ9 | What is each component's dashboard layout: rows, panels, the series each panel reads and its visualization? | OQ4–OQ6 | [s020 › P5](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs); includes whether the error budget behind ALR6 and the deployment annotations are shown |
+| OQ9 | What is each component's dashboard layout: rows, panels, the series each panel reads and its visualization? | OQ5, OQ6 | [s020 › P5](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs); includes whether the error budget behind ALR6 and the deployment annotations are shown |
 | OQ10 | What does the home dashboard show per component: its status from its alerts' state and its key figure? | OQ9 | [s020 › P6](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs): checks how a panel reads the state of Grafana-managed alerts |
 | OQ11 | Is any dashboard shown to the portfolio's visitors, read-only, and which one? | OQ9, OQ10 | Owner's portfolio idea; a security decision if kept |
 
