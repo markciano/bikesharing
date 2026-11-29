@@ -160,8 +160,10 @@ class RunConfig:
         The list of bronze objects never processed.
     work_dir : Path
         The folder under which each run creates its own work folder.
-    container_memory_mib : int
-        The container's hard memory limit, in MiB.
+    memory_request_mib : int
+        The memory the scheduled run is guaranteed, in MiB, which DuckDB's
+        memory limit is taken from in every run, so that a one-off run spills at
+        the same point as production.
     end_instant : datetime or None
         The end of the first load's current stage, or None for no stage.
     max_objects : int
@@ -191,7 +193,7 @@ class RunConfig:
     dbt_project_dir: Path
     exclusion_list: Path
     work_dir: Path
-    container_memory_mib: int
+    memory_request_mib: int
     end_instant: datetime | None
     max_objects: int
     time_budget: timedelta
@@ -216,7 +218,7 @@ def _required(env: Mapping[str, str], name: str) -> str:
 def _config(
     *,
     root: Path,
-    container_memory_mib: int,
+    memory_request_mib: int,
     work_dir: Path,
     version: str,
     bronze: ObjectStore,
@@ -242,7 +244,7 @@ def _config(
         dbt_project_dir=root / _DBT_PROJECT,
         exclusion_list=root / _EXCLUSION_LIST,
         work_dir=work_dir,
-        container_memory_mib=container_memory_mib,
+        memory_request_mib=memory_request_mib,
         end_instant=settings.END_INSTANT,
         max_objects=settings.MAX_OBJECTS_PER_BATCH,
         time_budget=RUN_SETTINGS.time_budget,
@@ -258,7 +260,7 @@ def _work_dir() -> Path:
 
 
 def scheduled_config(
-    env: Mapping[str, str], *, root: Path, container_memory_mib: int
+    env: Mapping[str, str], *, root: Path, memory_request_mib: int
 ) -> RunConfig:
     """Build the scheduled function's configuration: R2's lakehouse, the page, the heartbeat and the copy to Grafana.
 
@@ -268,8 +270,10 @@ def scheduled_config(
         The function's environment, holding ``CODE_VERSION`` and its secrets.
     root : Path
         The folder that holds ``pipeline/``, ``web/`` and ``contracts/``.
-    container_memory_mib : int
-        The container's hard memory limit, in MiB.
+    memory_request_mib : int
+        The memory the scheduled run is guaranteed, in MiB, which DuckDB's
+        memory limit is taken from in every run, so that a one-off run spills at
+        the same point as production.
 
     Returns
     -------
@@ -305,7 +309,7 @@ def scheduled_config(
     account_id = settings.CLOUDFLARE_ACCOUNT_ID
     return _config(
         root=root,
-        container_memory_mib=container_memory_mib,
+        memory_request_mib=memory_request_mib,
         work_dir=_work_dir(),
         version=version,
         bronze=r2_store(
@@ -348,7 +352,7 @@ def scheduled_config(
 
 
 def one_off_config(
-    env: Mapping[str, str], *, root: Path, container_memory_mib: int
+    env: Mapping[str, str], *, root: Path, memory_request_mib: int
 ) -> RunConfig:
     """Build the one-off function's configuration: bronze only, a local lakehouse.
 
@@ -358,8 +362,10 @@ def one_off_config(
         The function's environment, holding bronze's read-only credentials.
     root : Path
         The folder that holds ``pipeline/`` and ``contracts/``.
-    container_memory_mib : int
-        The container's hard memory limit, in MiB.
+    memory_request_mib : int
+        The memory the scheduled run is guaranteed, in MiB, which DuckDB's
+        memory limit is taken from in every run, so that a one-off run spills at
+        the same point as production.
 
     Returns
     -------
@@ -381,7 +387,7 @@ def one_off_config(
     work_dir = Path(tempfile.mkdtemp(prefix="bikesharing-one-off-"))
     return _config(
         root=root,
-        container_memory_mib=container_memory_mib,
+        memory_request_mib=memory_request_mib,
         work_dir=work_dir,
         version=settings.UNRELEASED_VERSION,
         bronze=r2_store(
@@ -480,7 +486,7 @@ def run(config: RunConfig) -> Literal["succeeded", "failed"]:
             # DuckDB keeps below the container's limit, leaving the rest to
             # Python, the Arrow hand-off and dbt (d008 #10, Bronze reading).
             duckdb_memory_limit_mib=int(
-                settings.DUCKDB_MEMORY_FRACTION * config.container_memory_mib
+                settings.DUCKDB_MEMORY_FRACTION * config.memory_request_mib
             ),
         ),
         inputs=_Inputs(

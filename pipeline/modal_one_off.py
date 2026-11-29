@@ -48,7 +48,5 @@ def one_off_run() -> None:
     RuntimeError
         If the run failed.
     """
-    config = one_off_config(
-        os.environ, root=REMOTE_ROOT, container_memory_mib=MEMORY_MIB
-    )
+    config = one_off_config(os.environ, root=REMOTE_ROOT, memory_request_mib=MEMORY_MIB)
     raise_if_failed(run(config))

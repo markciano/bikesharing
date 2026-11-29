@@ -62,6 +62,6 @@ def scheduled_run() -> None:
         If the run failed.
     """
     config = scheduled_config(
-        os.environ, root=REMOTE_ROOT, container_memory_mib=MEMORY_MIB
+        os.environ, root=REMOTE_ROOT, memory_request_mib=MEMORY_MIB
     )
     raise_if_failed(run(config))
