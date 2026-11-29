@@ -222,7 +222,7 @@ Rejected: running each rebuilt alert beside its log query, without notifications
 
 #### D10. Every dashboard shares one layout
 
-Each component of [s020 › D1](../spikes/s020-grafana-monitoring-approach.md#d1-monitoring-needs-by-component-and-signal) has one dashboard: Source, Capture, Storage, Pipeline, Web and Monitoring. They share one layout, following Grafana's dashboard practice of a consistent structure across dashboards, so that a reader who knows one reads them all:
+Each component of [s020 › D1](../spikes/s020-grafana-monitoring-approach.md#d1-monitoring-needs-by-component-and-signal) has one dashboard, numbered in that order: DSH1 Source, DSH2 Capture, DSH3 Storage, DSH4 Pipeline, DSH5 Web and DSH6 Monitoring. They share one layout, following Grafana's dashboard practice of a consistent structure across dashboards, so that a reader who knows one reads them all:
 
 1. **Rows:** one per signal of s020 › D1, Service and then Data, the key of its needs and of the catalog, so each panel maps to one need.
 2. **Panels:** one per need whose technique is a dashboard, and one per signal an alert reads ([s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need)). An alert's panel reads the alert's series, draws its threshold as a line and shows the alert's state changes.
@@ -231,6 +231,22 @@ Each component of [s020 › D1](../spikes/s020-grafana-monitoring-approach.md#d1
 5. **Variable:** `system`, on the dashboards whose series carry it, to show one system or both.
 
 Each dashboard's panels are set in its own decision.
+
+#### D11. DSH1 Source shows the provider as capture sees it
+
+DSH1 holds the needs of Source in [s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need), over capture's series and the pipeline's schema drift. It carries capture's deployment annotations and the `system` variable. The provider's scorecard is not in Grafana (s020 › D4).
+
+| Row | Panel | Reads | Visualization |
+|---|---|---|---|
+| Service | The provider's minutes per feed (DQM11) | REC1: `feed_failed` with an `error_type` that DQM11 gives to the provider, by `feed` and `error_type` | Stacked bars, and a stat with the total over the time range |
+| Service | Blocked requests | REC1: `fetch_retried`, by `feed` | Bars |
+| Service | Response time | REC2, by `feed`, the index's included | Time series, in ms |
+| Service | Feed index | REC1: `index_rejected`, by `system` | Bars |
+| Service | Unknown feeds (ALR10) | REC1: `index_refreshed` with a non-empty `unknown_feeds` | Bars, with ALR10's threshold and state |
+| Data | Schema drift | REC4: `schema_drift_field`, by `system` and `change` | Bars |
+
+- **The provider's minutes:** the stat sums the time range the reader chooses, so over 7 days it gives the figure that the catalog's query in Explore gives today, which it replaces.
+- **ALR2's state:** Grafana links an alert to one panel, so ALR2, which also covers the pipeline's rules of severity warn, shows its state on DSH4's panel of failing rules, and this panel shows its schema drift series only.
 
 ### 1.3 Requirements
 
