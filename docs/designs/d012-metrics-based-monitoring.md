@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Spec › Decided at framing, from OQ5. The owner wants `page_deployed`'s `deploy_peak_memory_mb` included when OQ6 is decided.
+- Current: Spec › Decided at framing, OQ11. The owner chose a separate showcase dashboard, shared with anyone who has its link: panels over series only, no Infinity panel (each view would call Cloudflare's API with the token ALR17, ALR18 and ALR20 use, with no caching or rate limiting on the Free tier), no variables, no annotations by tag, the link pausable; built from the same panel definitions as the full dashboards, since library panels do not work in a shared dashboard. Next: which panels it holds; then OQ12. Its threats go to the STRIDE pass.
 
 ## 1. Spec — what and why
 
