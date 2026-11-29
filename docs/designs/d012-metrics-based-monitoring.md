@@ -340,6 +340,24 @@ DSH6 holds the needs of Monitoring in [s020 › D4](../spikes/s020-grafana-monit
 - **No panel for ALR12:** the watchdog reports a Grafana that has stopped, when no panel of Grafana would show; its notice comes by email from outside it.
 - **No panel for the registry:** an event missing from it is prevented in CI (s020 › D4).
 
+#### D17. DSH7 Home shows each component's status and key figure
+
+DSH7 is the entry point to the monitoring system, as [s020 › P6](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs) sets: one card per component, in the order of D10, each linking to the component's dashboard. It reads only alert states and series that already exist, and is built in slice 6.
+
+- **Status:** a summary of every alert in the component's folder, by the highest urgency firing: green when none fires, amber when a ticket fires, red when a page fires. Only the status sets the colour. Grafana's Alert list panel, in its Stat view, filters the alerts by folder and by label, and reads the alerting API, so it adds no series and no logs.
+- **Key figure:** one figure that tells how the component is doing when no alert fires, shown under the status; it sets no colour. It covers the dashboard's time range, except the two that are a month's use.
+
+| Component | Key figure | Why |
+|---|---|---|
+| Source | The provider's minutes (DQM11) | What the provider costs capture |
+| Capture | The percentage of clean minutes | The SLI of capture's completeness (DQM7) |
+| Storage | The highest share of R2's free tier, projected to the month's end | What ALR18 watches |
+| Pipeline | The percentage of runs that succeeded | The first need of Pipeline · Service |
+| Web | The percentage of the published files' checks that pass | What a visitor sees (ALR4) |
+| Monitoring | The highest share of a Free tier limit | What ALR13 watches |
+
+Checked first by slice 6: whether the Stat view colours by the `urgency` label; if not, each card counts its firing pages and tickets in two panels, which give the colour.
+
 ### 1.3 Requirements
 
 <!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
@@ -371,8 +389,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| OQ10 | What does the home dashboard show per component: its status from its alerts' state and its key figure? | — | [s020 › P6](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs): checks how a panel reads the state of Grafana-managed alerts |
-| OQ11 | Is any dashboard shown to the portfolio's visitors, read-only, and which one? | OQ10 | Owner's portfolio idea; a security decision if kept |
+| OQ11 | Is any dashboard shown to the portfolio's visitors, read-only, and which one? | — | Owner's portfolio idea; a security decision if kept |
 
 ## 2. Plan — how
 
