@@ -217,6 +217,7 @@ The owner accepts a gap in an alert's coverage, or a false alarm, while its slic
 
 - **Must not break:** each alert's meaning and threshold (D5); the notification's layout, urgency and routing through IRM; the heartbeat checks and ALR12; the existing tests of `monitoring/`.
 - **Checked after each slice's deployment:** every recording rule of the slice writes its series, and every alert it rebuilds or adds evaluates without NoData or Error; one that fires is checked against the events that raised it.
+- **Warm-up:** a new series starts empty, and an alert whose window it does not yet fill can fire falsely, such as ALR16 until the first vacuum or ALR20 while its runs are few. So ALR6, ALR16, ALR19 and ALR20 change to series, or are created, in an apply made at least 3 days after the series they read start, the longest of their windows that reads them short; until then ALR6 keeps its log query. Every other alert changes in its slice's apply: ALR15's 7-day sum only reads short, which never fires it.
 
 Rejected: running each rebuilt alert beside its log query, without notifications, and comparing their states before the cut-over, which keeps coverage whole but adds a deployment per slice for a gap the owner accepts.
 
@@ -453,7 +454,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 <!-- Optional. Only what closes this task and Requirements cannot express: operational actions, checks on real data, understanding. The general closing rule is checked in `.claude/skills/implement/review.md`. -->
 
-- `<extra condition>`
+- ALR6, ALR16, ALR19 and ALR20 read their series, applied at least 3 days after those series started (D9), and each evaluates without NoData or Error.
 
 ### 1.5 Out of scope
 
