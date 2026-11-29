@@ -74,7 +74,7 @@ The baseline is the hours of 2026-11-29, the first full day in `eu`, that end be
 
 - Memory snapshots (`enable_memory_snapshot=True`) to shorten the cold start of 5-7 s: at best they save about 4-5 s per run, about 6% of the container time expected after D2 and D3, while their billing, the plan they need, and their behaviour with Cron functions and `region=` are not stated by Modal. Reopened if the cold start becomes a larger share of the run — none
 - Memory measured per phase of the run (Python's resident memory at each phase's end, DuckDB's memory and spill files), which would show how the container's peak splits between DuckDB, dbt and `wrangler`, and resolve why the peaks logged do not add up to the container's memory chart (D2) — T082
-- A memory alert for the memory request: ALR7 warns at 80% of the 4096 MiB hard limit, 3,436 MB, so no alert reports a `peak_memory_mb` near the 2048 MiB request, one of D2's triggers — T078.2, in [d012 › Open questions](d012-metrics-based-monitoring.md#17-open-questions)
+- A memory alert for the memory request: ALR7 warns at 80% of the 4096 MiB hard limit, 3,436 MB, so no alert reports a `peak_memory_mb` near the 2048 MiB request, one of D2's triggers — T078.2, in [d012 › D7](d012-metrics-based-monitoring.md#d7-alr21-warns-when-a-runs-memory-nears-its-request)
 
 ## 2. Plan — how
 
@@ -301,7 +301,7 @@ Modal's dashboard showed the run's container as `terminated`. Modal's documentat
 
 ### 4.2 Known gaps at close
 
-- No alert reports a `peak_memory_mb` near the 2048 MiB request ([Out of scope](#14-out-of-scope)). The one-off run, of 20 batches from empty tables, peaked at 2,061 MB, so a scheduled run with many batches could come near the request too **→ [d012 › Open questions](d012-metrics-based-monitoring.md#17-open-questions)**
+- No alert reports a `peak_memory_mb` near the 2048 MiB request ([Out of scope](#14-out-of-scope)). The one-off run, of 20 batches from empty tables, peaked at 2,061 MB, so a scheduled run with many batches could come near the request too **→ [d012 › D7](d012-metrics-based-monitoring.md#d7-alr21-warns-when-a-runs-memory-nears-its-request)**
 
 ### 4.3 Decisions taken during implementation
 

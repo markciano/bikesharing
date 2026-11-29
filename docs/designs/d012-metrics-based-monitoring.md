@@ -114,7 +114,7 @@ The pipeline's rules come from its needs in the same way: the needs that ask whi
 |---|---|---|---|---|
 | REC4 | The pipeline's events, by type and outcome | Every event of the pipeline | `event`, `outcome`, `rule`, `rule_severity`, `status`, `system`, `change`, `table`, `task`, `version` | The run success panel (`run_finished`'s `outcome`); ALR1 (`batch_failed`, `file_invalid`, `rule_checked` of severity error), ALR2 (`rule_checked` of severity warn, `schema_drift_field`), ALR3 (`page_deploy_failed`), ALR16 (`maintenance_failed`), ALR8 (the pipeline's silence); the stage drained panel; deployment annotations (`version`) |
 | REC5 | Duration, `duration_s` | `run_finished`, `node_finished`, `table_compacted`, `table_vacuumed`, `retention_applied`, `log_cleaned` | `event`, `node`, `table` | ALR7 (the run's time), the panels of run time, dbt node time and maintenance time |
-| REC6 | Peak memory, `peak_memory_mb` | `run_finished` | — | ALR7 (the run's memory), the memory panel |
+| REC6 | Peak memory, `peak_memory_mb` | `run_finished` | — | ALR7 (the run's memory), ALR21, the memory panel |
 | REC7 | Rows inserted, `rows_inserted` | `run_finished` | — | The rows per run panel |
 | REC8 | Rows per dbt model, `rows` | `node_finished` | `node` | The rows per table panel |
 | REC9 | Failing rows per rule, `num_failures` | `node_finished` | `node` | The failing rows panel, read when ALR1 or ALR2 fires |
@@ -124,6 +124,7 @@ The pipeline's rules come from its needs in the same way: the needs that ask whi
 | REC13 | Files deleted, `files_deleted` | `table_vacuumed` | `table` | The vacuum panel |
 | REC14 | Partitions deleted, `partitions_deleted` | `retention_applied` | `table` | The retention panel |
 | REC15 | Rows deleted, `rows_deleted` | `retention_applied` | `table` | The retention panel |
+| REC16 | The page deployment's peak memory, `deploy_peak_memory_mb` | `page_deployed` | — | ALR21, the memory panel |
 
 A Grafana recording rule writes one metric, so `node_finished`'s three series take three rules (REC5, REC8, REC9), not one. The pipeline's rules read only its stream, which holds far fewer lines than capture's, so they query less than the ten rules over every line that [s020 › D6](../spikes/s020-grafana-monitoring-approach.md#d6-alerts-and-panels-never-read-logs) estimates. **refines [s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need)**
 
@@ -153,6 +154,7 @@ Each alert takes the action that [s020 › D5](../spikes/s020-grafana-monitoring
 | ALR18 | New | Infinity: R2's Class A and Class B operations and storage, per bucket | the month's use, projected to its end, exceeds R2's free tier, from the month's fourth day |
 | ALR19 | New, ticket | REC5 (the run's `duration_s`) | over 24 h, the runs' p90 above 70 s |
 | ALR20 | New, ticket | Infinity: `bikesharing-lakehouse`'s operations; REC4: the runs (`run_finished`) | over 24 h, the mean per run above 450 Class B or 45 Class A operations |
+| ALR21 | New, ticket | REC6, REC16 | a run's `peak_memory_mb` or a deployment's `deploy_peak_memory_mb` above 1,718 MB, 80% of the memory request (D7) |
 
 The thresholds that are not today's:
 
@@ -190,6 +192,14 @@ Vacuum is the only maintenance task with a deadline: from the third consecutive 
 
 Rejected: two `maintenance_failed` of `task` vacuum on one table within 2 days, which reads the failure directly but misses a daily maintenance that never runs, which ALR8 does not see while the other runs keep writing events.
 
+#### D7. ALR21 warns when a run's memory nears its request
+
+The scheduled run requests 2048 MiB of memory under a hard limit of 4096 MiB. Use above the request is billed and granted only when the worker has memory free, and a peak near the request is the signal to raise it ([d011 › D2](d011-modal-run-cost.md#d2-memory-request-of-2-gib-under-the-4-gib-limit)). ALR7 warns only near the hard limit, so a new alert, ALR21, warns near the request, since its action, raising the request, is not ALR7's. It is a ticket, since that action can wait for days ([d009 › D11](d009-monitoring.md#d11-pages-for-what-waiting-makes-worse-tickets-for-the-rest)).
+
+- **Two peaks, each on its own:** the Python process's, `run_finished`'s `peak_memory_mb` (REC6), and `wrangler`'s, `page_deployed`'s `deploy_peak_memory_mb` (REC16). Their sum is not compared, since the two do not add up to the container's memory chart ([d011 › D2](d011-modal-run-cost.md#d2-memory-request-of-2-gib-under-the-4-gib-limit)); the measurement per phase of T082 resolves it.
+- **Threshold:** 1,718 MB, 80% of the request's 2,147 MB, the margin ALR7 uses, in a named local.
+- **Every run, the one-off's included:** both functions set DuckDB's limit from the request, so a one-off run shows the peak a scheduled catch-up can reach; d011's one-off run of 20 batches from empty tables peaked at 2,061 MB.
+
 ### 1.3 Requirements
 
 <!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
@@ -221,10 +231,9 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| OQ6 | Does an alert report a `peak_memory_mb` near the 2048 MiB memory request, and at what threshold? | — | [d011 › Out of scope](d011-modal-run-cost.md#14-out-of-scope): ALR7 warns only at 80% of the 4096 MiB hard limit |
-| OQ7 | Does each alert link to a runbook (what it means, how to check it, what to do), and where does the runbook live? | OQ5, OQ6 | Owner's portfolio idea; today a notification carries only the alert's labels and annotations |
+| OQ7 | Does each alert link to a runbook (what it means, how to check it, what to do), and where does the runbook live? | — | Owner's portfolio idea; today a notification carries only the alert's labels and annotations |
 | OQ8 | What must not break while the alerts move from log queries to series: which alerts stay covered at every step, and how a gap is detected? | — | s020 › D7 retires an alert only in the change that adds its replacement |
-| OQ9 | What is each component's dashboard layout: rows, panels, the series each panel reads and its visualization? | OQ5, OQ6 | [s020 › P5](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs); includes whether the error budget behind ALR6 and the deployment annotations are shown |
+| OQ9 | What is each component's dashboard layout: rows, panels, the series each panel reads and its visualization? | — | [s020 › P5](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs); includes whether the error budget behind ALR6 and the deployment annotations are shown |
 | OQ10 | What does the home dashboard show per component: its status from its alerts' state and its key figure? | OQ9 | [s020 › P6](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs): checks how a panel reads the state of Grafana-managed alerts |
 | OQ11 | Is any dashboard shown to the portfolio's visitors, read-only, and which one? | OQ9, OQ10 | Owner's portfolio idea; a security decision if kept |
 
