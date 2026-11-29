@@ -282,7 +282,12 @@ The project monitors its components through metrics: Grafana-managed recording r
 
 | P | Input | Origin | Destination |
 |---|---|---|---|
-| P1 | | `<e.g. D1, #2, F3>` | |
+| P1 | A deploy script for `monitoring/` runs `terraform plan` and `apply` against the stack, as the check script runs the CI checks | D7 | The design of D7 |
+| P2 | One backtest procedure, written once and reused by every slice: a recording rule's expression over the previous day's logs, compared with a direct count of the same events, including a window with no matching event | Not verified, D2 | The design of D7 |
+| P3 | One folder tree, `bikesharing/`, with one folder per component of D1 that holds its dashboard, its recording rules and its alerts, each rule in its own evaluation group; severity and network are labels, not folders | D1, D3 | The design of D7 |
+| P4 | Series follow Prometheus's metric naming, and recording rules its `level:metric:operations` form; the title of each recording rule, alert and dashboard starts with its catalog ID (e.g. `ALR11 New cause of a missed minute`) | D3 | The design of D7 |
+| P5 | The design's Spec lays out each dashboard (rows, panels, the series each panel reads and its visualization), and its JSON model is written from that layout and deployed by Terraform, as [ADR-0051](../decisions/0051-monitoring-configuration-as-code.md) sets; the layout is reviewed in Grafana after the apply | D3, D7 | The design of D7 |
+| P6 | A home dashboard shows one status per component of D1, taken from the state of its alerts, and its key figure, each linking to the component's dashboard; it reads only series and alert states that already exist, and is built in slice 6. The design checks how a panel reads the state of Grafana-managed alerts | D1, D7 | The design of D7 |
 
 ### 5.6 Records
 
