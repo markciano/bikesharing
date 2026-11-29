@@ -328,13 +328,14 @@ The need that the public web serves its visitors is set by the web's design (s02
 
 #### D16. DSH6 Monitoring shows the copy to Grafana and the Free tier's use
 
-DSH6 holds the needs of Monitoring in [s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need), with ALR8 and ALR13. It has a Service row only, since Monitoring has no need of the Data signal, and no deployment annotation or `system` variable.
+DSH6 holds the needs of Monitoring in [s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need), with ALR8, ALR13 and ALR22 (D22). It has a Service row only, since Monitoring has no need of the Data signal, and no deployment annotation or `system` variable.
 
 | Row | Panel | Reads | Visualization |
 |---|---|---|---|
 | Service | Events reaching Grafana (ALR8) | REC1 and REC4, all their events summed, by component | Bars per hour, with ALR8's state |
 | Service | The month's use of the Free tier (ALR13) | `grafanacloud-usage`: logs ingested, logs queried, active series and check executions | One stat per measure against its limit, with ALR13's state |
 | Service | The Free tier's use over time | The same measures, as a percentage of their limits | Time series, with a line at 80% |
+| Service | Rule evaluation failures (ALR22) | `grafanacloud-usage`: failed rule evaluations | Time series, with ALR22's state |
 
 - **ALR8** fires on silence, so its panel shows the events that arrive and the alert's state, with no threshold line.
 - **No panel for ALR12:** the watchdog reports a Grafana that has stopped, when no panel of Grafana would show; its notice comes by email from outside it.
@@ -422,6 +423,18 @@ Each alert sets the state it takes when its query returns no series, from what i
 - **Infinity:** an expired or revoked Cloudflare token, or Cloudflare's API down, fails the queries of ALR17, ALR18 and ALR20, which notify this way.
 
 Rejected: notifying every failed query as a ticket, as a failure of the monitoring rather than of the system, which spares a page on a short outage of Loki but leaves a page that cannot evaluate unattended for days.
+
+#### D22. ALR22 warns when rule evaluations keep failing
+
+A recording rule that fails to evaluate notifies no one, and the interval it misses is lost, since Grafana does not backfill it. ALR8 sees the failure of REC1 and REC4 as silence; the failure of any other rule leaves its readers with no series, Normal by D21. A new alert, ALR22, reads Grafana Cloud's metric of failed rule evaluations, `grafanacloud_grafana_instance_alerting_rule_evaluation_failures_total:rate5m` in `grafanacloud-usage`, following Grafana Cloud's meta-monitoring of alerting.
+
+- **Fires when** evaluations keep failing for 30 min, two of the pipeline's cadences, so a single failed evaluation does not fire it.
+- **Ticket:** every alert that reads only the other rules is a ticket (ALR7, ALR19, ALR21), and the pages read REC1 or REC4, whose failure ALR8 pages ([d009 › D11](d009-monitoring.md#d11-pages-for-what-waiting-makes-worse-tickets-for-the-rest)).
+- **Which rule:** the metric is per stack, so its runbook (D8) finds the failing rule by its health in Grafana's list of rules.
+- **Panel:** DSH6's Service row adds Rule evaluation failures (ALR22), a time series of the metric with ALR22's state.
+- **Checked first by its slice:** whether the metric counts the failures of recording rules, by breaking one on purpose; the documentation names only alert rules ([Meta-monitoring](https://grafana.com/docs/grafana-cloud/alerting-and-irm/alerting/set-up/meta-monitoring/), read on 2026-11-30). If it does not, ALR22 becomes one absence alert per rule that always writes a series.
+
+Rejected: one absence alert per rule from the start, which names the failing rule and rests on no unconfirmed fact, but adds about ten rules, and misses a rule that writes zeros by mistake.
 
 ### 1.3 Requirements
 
