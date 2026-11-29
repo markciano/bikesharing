@@ -17,12 +17,11 @@ Started / Finished: UTC dates of the first step executed and of the Conclusion.
 Current: where work resumes, with only the context the next session needs: the step being executed, or the section of the report; — when concluded. -->
 
 - State: Draft 📝
-- Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
+- Phase: [x] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
-- Current: Questions approval. Triage approved with no run: D1–D7 are decided at framing and no Q is left, so the sections of a run were removed. Next, in this order:
+- Current: Conclusion. Triage approved with no run: D1–D7 are decided at framing and no Q is left, so the sections of a run were removed. Next, in this order:
   - The Conclusion: 5.3 Verdict, 5.4 Not verified, 5.5 Production inputs and 5.6 Records (D6's rule in `.claude/rules/code/terraform.md`; whether D2 or D7 needs an ADR; the design task of D7).
   - Renumber the sections, close Status and remove the template's comments.
-  - Parked: D2 cites the stack's measured usage (about 630 times the logs written) as the reason against alerts over logs; whether it stays, given that the Context frames the spike as the adoption of metrics.
 
 ## 1. Questions — what we need to know
 
@@ -263,6 +262,8 @@ No Q is left: triage decided every choice at framing (1.2).
 ### 5.3 Verdict
 
 <!-- The answer to the main question in 2–3 sentences. -->
+
+The project monitors its components through metrics: Grafana-managed recording rules turn the log events into Prometheus series, and every alert, dashboard panel and annotation reads those series or an existing metric, never logs (D2, D6). Each need by component and signal (D1) has one technique (D4), the alerts are reconciled with those needs (D5), and every Grafana artefact has a catalog entry (D3). One design builds it in vertical slices, from the event contract to each component end to end (D7).
 
 ### 5.4 Not verified
 
