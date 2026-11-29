@@ -8,7 +8,7 @@ Kind: a build task builds code or configuration and has every block. A document-
 # Design: Metrics-based monitoring on Grafana Cloud
 
 - **Task:** T078.2
-- **Kind:** `<build | document-only | parent>`
+- **Kind:** build
 - **ADRs:** `<ADRs this design must respect, or "none">`
 - **New ADRs from this doc:** `<ADRs created during this design, or "none">`
 
@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Spec › Introduction
+- Current: —
 
 ## 1. Spec — what and why
 
@@ -29,6 +29,8 @@ Current: where work resumes (the step being implemented, or the block and sectio
 ### 1.1 Context
 
 <!-- 2–4 sentences for a reader with no prior context: the problem or need and why it matters now; who or what uses the result; where things stand today, including any design or spike this builds on. No solution here: it starts in Decided at framing. For a correction: current vs expected behaviour and how to reproduce it. -->
+
+The project runs capture, the pipeline and the public page in production, over storage on Cloudflare R2, and monitors them on the Grafana Cloud Free tier ([d009](d009-monitoring.md)). Its alerts query the log events directly. The owner needs one point of control for the whole project: being alerted automatically when any parameter or behaviour leaves its expected range, and following how the project's metrics evolve as they happen, in an interface that is friendly and useful. [s020](../spikes/s020-grafana-monitoring-approach.md) decided how to monitor through metrics derived from those events. This design builds it. Together with the catalog of metric definitions in [`docs/observability.md`](../observability.md), it completes the project's observability, and as a portfolio project it shows that approach whole and done to a professional standard.
 
 ### 1.2 Decided at framing
 
@@ -45,7 +47,45 @@ A security decision lists its threats in this table, with IDs `TH1`, `TH2`… pe
 | `TH1` | | | | |
 -->
 
-#### D`<N>`. `<Title of decision N>`
+#### D1. The catalog says what each artefact is, this Spec its values
+
+Each fact about a monitoring artefact has one place, following a single source of truth and the project's rule of linking instead of copying, as `docs/lakehouse.md` already does for the tables ([d010 › Table settings and catalog](d010-delta-maintenance-and-access.md#table-settings-and-catalog)):
+
+- **The catalog,** [`docs/observability.md`](../observability.md), says what each recording rule, dashboard and alert is: its ID, its summary, what it reads or computes, its urgency and its links. It never holds a value: no expression, threshold, window or panel layout. Its alert rows already follow this, since a summary names the kind of failure and never the text of the rule.
+- **This Spec** holds the decisions, with each artefact's values and their reasons, and cites each artefact by its ID; it never copies a catalog entry.
+- **Terraform** in `monitoring/` holds the values, derived from this Spec.
+
+The ID and its one-line summary are the only text in both places, since they are what cites the artefact. Each slice writes its catalog entries in the same commit as its artefacts ([s020 › D7](../spikes/s020-grafana-monitoring-approach.md#d7-one-design-built-in-vertical-slices)).
+
+This holds only if the catalog shows the whole monitoring system at a glance, with its sources easy to find; its form is D2.
+
+#### D2. The catalog opens with a map by component, then one section per kind of artefact
+
+The catalog follows the form of a reference document (Diátaxis): a map at the top shows what exists and where, and one section per kind of artefact holds its entries, each kind in one table. The reader sees at once what monitors each component, and finds every artefact of one kind, shared ones included (e.g. ALR8, ALR13), in one place. Its sections, in order:
+
+1. **Opening:** what the catalog holds and what for, in two lines.
+2. **At a glance:** a Mermaid diagram of the signal's path (event, recording rule, dashboard panel or alert, notification), then one table with a row per component and a column per kind of artefact (events, recording rules, dashboards, alerts, checks), each cell linking to its entries.
+3. **Sources:** the event registry and its schema, under their own heading.
+4. **How to read the catalog,** with its worked example.
+5. **Events:** the common fields, actionable events, and level and field names.
+6. **Recording rules** (REC).
+7. **Dashboards** (DSH).
+8. **Alerts** (ALR), including the error budget alerts.
+9. **Checks:** the heartbeat checks.
+10. **Notifications:** their layout.
+
+The minutes given to the provider, today a query in Grafana's Explore, move to the section of the artefact that computes them.
+
+Rejected: one section per component holding all its artefacts, which reads one component whole but spreads the shared artefacts and makes a search for every alert walk every section.
+
+#### D3. CI keeps the catalog in step with the code
+
+Two checks keep the catalog from drifting, following d010's check of `docs/lakehouse.md` and the pattern of generated reference documentation checked in CI:
+
+- **Artefact IDs:** a check compares the REC, DSH and ALR IDs of the catalog with the IDs that start the titles of the artefacts in Terraform ([s020 › P4](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs)). An artefact with no entry, or an entry with no artefact, fails the PR. A retired alert keeps its row, marked retired, and has no artefact.
+- **Events:** a script renders the registry as a Markdown table in the catalog's Events section, and a check fails the PR when the table differs from the registry. The events can be read in the catalog while the registry stays their only source.
+
+Rejected: checking the IDs only, which saves the script but leaves the events readable only in the registry's JSON.
 
 ### 1.3 Requirements
 
@@ -72,27 +112,22 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 - Peak memory per phase of the pipeline run, as new fields in `run_finished`: this design reads the event's fields and changes none — T082
 
-### 1.6 Children
-
-<!-- Parent only. The child map, in build order: each child's scope (e.g. the business process it builds), the questions or requirements it closes, the children it depends on, and the condition that closes it. Each child has its own working document, which cites the parent's decisions instead of repeating them. Every open question and requirement of the parent is closed by the parent or by one child. The parent's Done when: its Open questions closed and its children created. -->
-
-| Child | Scope | Closes | Depends on | Done when |
-|---|---|---|---|---|
-| `TNNN.1` | | | — | |
-
 ### 1.7 Open questions
 
 <!-- Optional. The decisions still to take about the what, in dependency order. Each one closes as a decision in Decided at framing and leaves the table, so it is empty at Spec approval. Questions about the how are Plan decisions. -->
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| OQ1 | How do this Spec and the catalog in `docs/observability.md` share each REC, DSH and ALR definition, so none is written twice, and is the catalog's alerts and events section kept in sync with the code, as `docs/lakehouse.md` is? | — | [s020 › P7](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs); [d010 › Out of scope](d010-delta-maintenance-and-access.md#15-out-of-scope), only if its complexity is affordable |
-| OQ2 | What does each alert of the catalog become: kept, rebuilt, retired or new ([s020 › D5](../spikes/s020-grafana-monitoring-approach.md#d5-the-alerts-reconciled-with-the-needs))? | OQ1 | Includes ALR6 and ALR15, paused for their cost (`TODO(T078)` in the code), rebuilt over capture's recording rule and resumed (T078.2's issue) |
-| OQ3 | Are the pipeline's run time and R2's operations per bucket monitored in this task, and with which metrics and alerts? | OQ1 | [s019 › P9](../spikes/s019-pipeline-run-time-r2-reads.md#55-production-inputs): per-run metrics over OTLP and R2's operations from Cloudflare's GraphQL Analytics API, with alerts on their trend |
-| OQ4 | Does an alert fire on `maintenance_failed` over consecutive days, and from which day? | OQ1, OQ2 | [d010 › Maintenance events](d010-delta-maintenance-and-access.md#maintenance-events): from the third day without a vacuum, removed files stay in R2 |
-| OQ5 | Does an alert report a `peak_memory_mb` near the 2048 MiB memory request, and at what threshold? | OQ1, OQ2 | [d011 › Out of scope](d011-modal-run-cost.md#14-out-of-scope): ALR7 warns only at 80% of the 4096 MiB hard limit |
-| OQ6 | What is each component's dashboard layout: rows, panels, the series each panel reads and its visualization? | OQ2–OQ5 | [s020 › P5](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs) |
-| OQ7 | What does the home dashboard show per component: its status from its alerts' state and its key figure? | OQ6 | [s020 › P6](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs): checks how a panel reads the state of Grafana-managed alerts |
+| OQ2 | Which series does each recording rule produce: its name, labels and the events and fields it reads? | — | [s020 › D2, P7](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs) |
+| OQ3 | What does each alert of the catalog become: kept, rebuilt, retired or new, with its threshold and fields ([s020 › D5](../spikes/s020-grafana-monitoring-approach.md#d5-the-alerts-reconciled-with-the-needs))? | OQ2 | Includes ALR6 and ALR15, paused for their cost (`TODO(T078)` in the code), rebuilt over capture's recording rule and resumed (T078.2's issue) |
+| OQ4 | Are the pipeline's run time and R2's operations per bucket monitored in this task, and with which metrics and alerts? | OQ2 | [s019 › P9](../spikes/s019-pipeline-run-time-r2-reads.md#55-production-inputs): per-run metrics over OTLP and R2's operations from Cloudflare's GraphQL Analytics API, with alerts on their trend |
+| OQ5 | Does an alert fire on `maintenance_failed` over consecutive days, and from which day? | OQ3 | [d010 › Maintenance events](d010-delta-maintenance-and-access.md#maintenance-events): from the third day without a vacuum, removed files stay in R2 |
+| OQ6 | Does an alert report a `peak_memory_mb` near the 2048 MiB memory request, and at what threshold? | OQ3 | [d011 › Out of scope](d011-modal-run-cost.md#14-out-of-scope): ALR7 warns only at 80% of the 4096 MiB hard limit |
+| OQ7 | Does each alert link to a runbook (what it means, how to check it, what to do), and where does the runbook live? | OQ3–OQ6 | Owner's portfolio idea; today a notification carries only the alert's labels and annotations |
+| OQ8 | What must not break while the alerts move from log queries to series: which alerts stay covered at every step, and how a gap is detected? | OQ3 | s020 › D7 retires an alert only in the change that adds its replacement |
+| OQ9 | What is each component's dashboard layout: rows, panels, the series each panel reads and its visualization? | OQ2–OQ6 | [s020 › P5](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs); includes whether the error budget behind ALR6 and the deployment annotations are shown |
+| OQ10 | What does the home dashboard show per component: its status from its alerts' state and its key figure? | OQ9 | [s020 › P6](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs): checks how a panel reads the state of Grafana-managed alerts |
+| OQ11 | Is any dashboard shown to the portfolio's visitors, read-only, and which one? | OQ9, OQ10 | Owner's portfolio idea; a security decision if kept |
 
 ## 2. Plan — how
 
