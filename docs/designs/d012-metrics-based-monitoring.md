@@ -87,6 +87,46 @@ Two checks keep the catalog from drifting, following d010's check of `docs/lakeh
 
 Rejected: checking the IDs only, which saves the script but leaves the events readable only in the registry's JSON.
 
+#### D4. One event counter per component, and one rule per measure
+
+The recording rules follow Prometheus's practice of few metrics with labels: every alert and panel filters the series it needs, so a new reader of an event already counted adds no rule. Each rule reads every log line of the streams it selects ([s020 › D6](../spikes/s020-grafana-monitoring-approach.md#d6-alerts-and-panels-never-read-logs)), so fewer rules query less.
+
+- **Event counter:** one rule per component counts its events per interval, grouped by `event`, `version` and the labels its readers filter on. One series is one combination of labels.
+- **Measures:** one rule per numeric field that a panel or an alert reads, such as `run_finished`'s `duration_s`, grouped by the labels its readers need.
+- **Interval:** each rule evaluates at its component's cadence, every minute for capture and every run for the pipeline, with the offset that covers the pipeline's late events ([s020 › D2](../spikes/s020-grafana-monitoring-approach.md#d2-signals-come-from-the-events-through-recording-rules)). The interval does not change the cost, since each evaluation reads only its own interval.
+- **Aggregation:** an evaluation writes one value per series. At these cadences an interval holds one event per series, so the value is the event's; when it holds more, as in a catch-up run, the rule keeps the largest for a measure and the sum for a count. Aggregates over longer windows, such as a day's p95, are computed by the panel or alert that reads the series.
+
+Rejected: one rule per alert or panel, which keeps each reader's expression trivial but needs about three times the rules and their query cost, and a new rule for every new signal.
+
+Capture's rules come from its needs in [s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need): every need but two asks which events arrived in a minute and with which traits, so one counter covers them; the provider's latency and the response size each ask for a value, so each takes a measure. They evaluate every minute.
+
+| REC | Computes, per minute | Events | Labels | Read by |
+|---|---|---|---|---|
+| REC1 | Capture's events per feed, by type and outcome | Every event of capture | `event`, `system`, `feed`, `error_type`, `attempts`, `unknown_feeds`, `version` | ALR6 and ALR15 (clean and failed minutes), ALR11 (an `error_type` outside DQM11), ALR10 (a non-empty `unknown_feeds`), ALR8 (capture's silence); the panels of the provider's minutes (DQM11) and of retries (`fetch_retried`, `attempts` over 1); deployment annotations (`version`) |
+| REC2 | The provider's response time, `latency_ms` | `feed_captured`, `feed_failed`, `index_refreshed`, `index_rejected` | `system`, `feed` | The provider's latency panel |
+| REC3 | The response size, `bytes` | `feed_captured`, `index_refreshed` | `system`, `feed` | The response size panel |
+
+A label takes only values from a small set, so the series stay few: REC1 has at most about 200, against the Free tier's 10k active series, and an `error`'s text is never a label. `unknown_feeds` is empty in almost every minute; whether it reaches Loki as text or as a list is checked by slice 3's backtest ([s020 › P2](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs)).
+
+The pipeline's rules come from its needs in the same way: the needs that ask which events a run wrote, and with which outcome, read one counter, and each numeric field that a need reads takes a measure. A measure reads its field in every event that carries it, told apart by `event`, so the run's, each dbt node's and each maintenance task's `duration_s` share one rule. They evaluate at every run.
+
+| REC | Computes, per run | Events | Labels | Read by |
+|---|---|---|---|---|
+| REC4 | The pipeline's events, by type and outcome | Every event of the pipeline | `event`, `outcome`, `rule`, `rule_severity`, `status`, `system`, `change`, `table`, `task`, `version` | The run success panel (`run_finished`'s `outcome`); ALR1 (`batch_failed`, `file_invalid`, `rule_checked` of severity error), ALR2 (`rule_checked` of severity warn, `schema_drift_field`), ALR3 (`page_deploy_failed`), ALR16 (`maintenance_failed`), ALR8 (the pipeline's silence); the stage drained panel; deployment annotations (`version`) |
+| REC5 | Duration, `duration_s` | `run_finished`, `node_finished`, `table_compacted`, `table_vacuumed`, `retention_applied`, `log_cleaned` | `event`, `node`, `table` | ALR7 (the run's time), the panels of run time, dbt node time and maintenance time |
+| REC6 | Peak memory, `peak_memory_mb` | `run_finished` | — | ALR7 (the run's memory), the memory panel |
+| REC7 | Rows inserted, `rows_inserted` | `run_finished` | — | The rows per run panel |
+| REC8 | Rows per dbt model, `rows` | `node_finished` | `node` | The rows per table panel |
+| REC9 | Failing rows per rule, `num_failures` | `node_finished` | `node` | The failing rows panel, read when ALR1 or ALR2 fires |
+| REC10 | Pending objects per system | `objects_discovered` | `system` | The discovery panel |
+| REC11 | Files removed, `files_removed` | `table_compacted` | `table` | The compaction panel |
+| REC12 | Files added, `files_added` | `table_compacted` | `table` | The compaction panel |
+| REC13 | Files deleted, `files_deleted` | `table_vacuumed` | `table` | The vacuum panel |
+| REC14 | Partitions deleted, `partitions_deleted` | `retention_applied` | `table` | The retention panel |
+| REC15 | Rows deleted, `rows_deleted` | `retention_applied` | `table` | The retention panel |
+
+A Grafana recording rule writes one metric, so `node_finished`'s three series take three rules (REC5, REC8, REC9), not one. The pipeline's rules read only its stream, which holds far fewer lines than capture's, so they query less than the ten rules over every line that [s020 › D6](../spikes/s020-grafana-monitoring-approach.md#d6-alerts-and-panels-never-read-logs) estimates. **refines [s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need)**
+
 ### 1.3 Requirements
 
 <!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
@@ -110,7 +150,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 <!-- Optional. What someone could expect and will not be done, each item pointing to the task that covers it. -->
 
-- Peak memory per phase of the pipeline run, as new fields in `run_finished`: this design reads the event's fields and changes none — T082
+- Duration and peak memory per phase of the pipeline run (start, discovery, batches, dbt, the page's build and deployment), as one `phase_finished` event per phase with `phase`, `duration_s` and its peak memory, in place of T082's new fields in `run_finished`; once it is registered, REC5 and REC6 add the `phase` label and a panel shows each phase's evolution. This design changes no event of the pipeline — T082
 
 ### 1.7 Open questions
 
@@ -118,14 +158,13 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| OQ2 | Which series does each recording rule produce: its name, labels and the events and fields it reads? | — | [s020 › D2, P7](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs) |
-| OQ3 | What does each alert of the catalog become: kept, rebuilt, retired or new, with its threshold and fields ([s020 › D5](../spikes/s020-grafana-monitoring-approach.md#d5-the-alerts-reconciled-with-the-needs))? | OQ2 | Includes ALR6 and ALR15, paused for their cost (`TODO(T078)` in the code), rebuilt over capture's recording rule and resumed (T078.2's issue) |
-| OQ4 | Are the pipeline's run time and R2's operations per bucket monitored in this task, and with which metrics and alerts? | OQ2 | [s019 › P9](../spikes/s019-pipeline-run-time-r2-reads.md#55-production-inputs): per-run metrics over OTLP and R2's operations from Cloudflare's GraphQL Analytics API, with alerts on their trend |
+| OQ3 | What does each alert of the catalog become: kept, rebuilt, retired or new, with its threshold and fields ([s020 › D5](../spikes/s020-grafana-monitoring-approach.md#d5-the-alerts-reconciled-with-the-needs))? | — | Includes ALR6 and ALR15, paused for their cost (`TODO(T078)` in the code), rebuilt over capture's recording rule and resumed (T078.2's issue) |
+| OQ4 | Are the pipeline's run time and R2's operations per bucket monitored in this task, and with which metrics and alerts? | — | [s019 › P9](../spikes/s019-pipeline-run-time-r2-reads.md#55-production-inputs): per-run metrics over OTLP and R2's operations from Cloudflare's GraphQL Analytics API, with alerts on their trend |
 | OQ5 | Does an alert fire on `maintenance_failed` over consecutive days, and from which day? | OQ3 | [d010 › Maintenance events](d010-delta-maintenance-and-access.md#maintenance-events): from the third day without a vacuum, removed files stay in R2 |
 | OQ6 | Does an alert report a `peak_memory_mb` near the 2048 MiB memory request, and at what threshold? | OQ3 | [d011 › Out of scope](d011-modal-run-cost.md#14-out-of-scope): ALR7 warns only at 80% of the 4096 MiB hard limit |
 | OQ7 | Does each alert link to a runbook (what it means, how to check it, what to do), and where does the runbook live? | OQ3–OQ6 | Owner's portfolio idea; today a notification carries only the alert's labels and annotations |
 | OQ8 | What must not break while the alerts move from log queries to series: which alerts stay covered at every step, and how a gap is detected? | OQ3 | s020 › D7 retires an alert only in the change that adds its replacement |
-| OQ9 | What is each component's dashboard layout: rows, panels, the series each panel reads and its visualization? | OQ2–OQ6 | [s020 › P5](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs); includes whether the error budget behind ALR6 and the deployment annotations are shown |
+| OQ9 | What is each component's dashboard layout: rows, panels, the series each panel reads and its visualization? | OQ3–OQ6 | [s020 › P5](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs); includes whether the error budget behind ALR6 and the deployment annotations are shown |
 | OQ10 | What does the home dashboard show per component: its status from its alerts' state and its key figure? | OQ9 | [s020 › P6](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs): checks how a panel reads the state of Grafana-managed alerts |
 | OQ11 | Is any dashboard shown to the portfolio's visitors, read-only, and which one? | OQ9, OQ10 | Owner's portfolio idea; a security decision if kept |
 
