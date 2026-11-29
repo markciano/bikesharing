@@ -1,10 +1,3 @@
-<!--
-Design doc template. A design doc is the working document of one task: Spec (what and why), Plan (how), Steps (implementation), Close (what was delivered).
-It is detailed enough that Code can implement it without making design decisions.
-Sections marked Optional are kept only when they apply.
-Kind: a build task builds code or configuration and has every block. A document-only task delivers documents only, written during the Spec and the Plan, and has no Steps block. A parent is a document-only task with children (`TNNN.M`): it holds what its children share, and its Children section.
--->
-
 # Design: Modal run cost
 
 - **Task:** T081
@@ -14,38 +7,17 @@ Kind: a build task builds code or configuration and has every block. A document-
 
 ## Status
 
-<!-- State: Draft 📝 · Ready for implementation 🎬 · In progress 🔄 · Complete ✅. A document-only task goes from Draft to Complete.
-Phase: the blocks and reviews completed. A document-only task shows only Spec · Plan · Plan review.
-Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
-
-- State: In progress 🔄
+- State: Complete ✅
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Review
+- Current: —
 
 ## 1. Spec — what and why
 
-<!-- What the result does seen from outside, not how it is built. The test: if whoever uses the result would notice a change, it belongs here; if not, it belongs to the Plan. External systems and their data (feeds, fields) may be named. -->
-
 ### 1.1 Context
-
-<!-- 2–4 sentences for a reader with no prior context: the problem or need and why it matters now; who or what uses the result; where things stand today, including any design or spike this builds on. No solution here: it starts in Decided at framing. For a correction: current vs expected behaviour and how to reproduce it. -->
 
 The scheduled pipeline run on Modal, a cron every 15 min in the `eu` region since T080, is billed for more container time and memory than it uses. On 2026-11-28, Modal's billing report gives $0.1814 of CPU for the app; at the 1-core request, and with the day split between the US and `eu` prices since the region changed at 15:18 UTC ([Modal source card](../sources/modal.md#facts)), that is between about 12,040 s and 13,850 s of container time, or about 125 s to 144 s per run, against a median run of 31.0 s ([d010 › Modal's region](d010-delta-maintenance-and-access.md#modals-region)) plus a cold start of about 5-6 s. Memory is billed at the 4 GiB requested, while the highest peak logged by `run_finished` since compaction was deployed is 1,050 MB. This task lowers the billed cost of each run without changing what the run does.
 
 ### 1.2 Decided at framing
-
-<!-- Optional. One heading per decision about what the result does. In this order, so the reader finds what matters first:
-1. The decision and why, in one short paragraph. A decision with several parts (rules, cases, steps) follows it with them as a list, or a numbered list for steps in order, each with its reason.
-2. What would change it, and what would not, each with the action to take. Only when a later event could reopen it.
-3. The options rejected that a later reader could propose again, each with why it lost: it meets the requirements and the ADRs in force, and lost on a trade-off this project weighed. An option that breaks an ADR or a requirement, only varies a parameter of the chosen one, or merely shapes the choice is left out; with none such, this item is omitted.
-4. The artefact that fixes it, in whatever form the decision needs (e.g. a mapping table, a page map, a weighted matrix). An artefact that does not fit here or must outlive the design goes in its own file: the Plan decides where it lives and its format, File layout lists it, and this decision links to it.
-
-A security decision lists its threats in this table, with IDs `TH1`, `TH2`… per document:
-
-| # | Threat (STRIDE) | Impact | Control | Requirement |
-|---|---|---|---|---|
-| `TH1` | | | | |
--->
 
 #### D1. The region stays `eu`
 
@@ -87,18 +59,9 @@ D2 and D3 ship together in one deploy, and the task closes with it: the owner me
 2. **D2, memory:** the memory cost divided by those container seconds gives the GiB billed, about 4 before and about 2 after.
 3. **D4, behaviour:** the median `duration_s` of `run_finished` shows the run's own work is unchanged.
 
-The baseline is 2026-11-29, the first full day in `eu`, and the measure is a full day after the deploy, both at hourly resolution so the same clock hours are compared, as in T080. **#2**
+The baseline is the hours of 2026-11-29, the first full day in `eu`, that end before the deploy, and the measure is the same clock hours of a day after it, both at hourly resolution, as in T080. **#2** **DI3**
 
 ### 1.3 Requirements
-
-<!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
-One behaviour per requirement, verifiable, with a measurable threshold where one applies. Written in EARS:
-- Ubiquitous: The <system> shall <response>.
-- Event: When <trigger>, the <system> shall <response>.
-- State: While <state>, the <system> shall <response>.
-- Unwanted: If <condition>, then the <system> shall <response>.
-- Optional: Where <feature is included>, the <system> shall <response>.
-Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) are not repeated. -->
 
 - **R1** The scheduled function shall run in Modal's `eu` region. (D1)
 - **R2** The scheduled function shall request 2048 MiB of memory, with a hard limit of 4096 MiB. (D2)
@@ -109,24 +72,15 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 ### 1.4 Out of scope
 
-<!-- Optional. What someone could expect and will not be done, each item pointing to the task that covers it. -->
-
 - Memory snapshots (`enable_memory_snapshot=True`) to shorten the cold start of 5-7 s: at best they save about 4-5 s per run, about 6% of the container time expected after D2 and D3, while their billing, the plan they need, and their behaviour with Cron functions and `region=` are not stated by Modal. Reopened if the cold start becomes a larger share of the run — none
 - Memory measured per phase of the run (Python's resident memory at each phase's end, DuckDB's memory and spill files), which would show how the container's peak splits between DuckDB, dbt and `wrangler`, and resolve why the peaks logged do not add up to the container's memory chart (D2) — T082
 - A memory alert for the memory request: ALR7 warns at 80% of the 4096 MiB hard limit, 3,436 MB, so no alert reports a `peak_memory_mb` near the 2048 MiB request, one of D2's triggers — TODO(T078.2): decide it with the move to metrics-based monitoring.
 
 ## 2. Plan — how
 
-<!-- 2-3 sentences -->
-
 The change is confined to the scheduled function's declaration in `pipeline/modal_app.py`: its memory request drops to 2048 MiB and its idle time to 2 s, while its hard limit and the one-off function stay as they are, and the pipeline only renames the memory value it receives. It ships in one deploy, which closes the task.
 
 ### 2.1 Approach
-
-<!-- Detailed plan organized by #### blocks.
-Block `3. Steps` is written using this plan. In a document-only task, Approach lists the main and supporting deliverables instead, each already written.
-A block may end with `Options considered`, with pros and cons, only for a decision asked of the owner, and listing only the alternatives that Decided at framing's item 3 keeps; a decision with none such has no Options considered.
--->
 
 #### Memory request
 
@@ -144,17 +98,10 @@ The request and the limit are constants of `pipeline/modal_image.py`, which hold
 
 #### Deploy
 
-1. **Deploy:** once the change is merged, and not before 2026-11-30 00:00 UTC, so that D5's baseline day holds only the configuration of today, the owner deploys with `pipeline/scripts/deploy.sh`. Its smoke test invokes the deployed scheduled function once, which is the first run in a container of 2048 MiB requested and 2 s of idle time; the owner checks that it and the next scheduled run succeed, and reopens the task if either fails.
+1. **Deploy:** once the change is merged, the owner deploys with `pipeline/scripts/deploy.sh`. Its smoke test invokes the deployed scheduled function once, which is the first run in a container of 2048 MiB requested and 2 s of idle time; the owner checks that it and the next scheduled run succeed, and reopens the task if either fails.
 2. **PRs:** the PR that ships the change also holds the design's Close and carries `Closes` to T081's issue, so the issue closes at its merge, before the owner deploys; neither the deploy's check nor the measurement of D5 is part of the task. **#4**
 
 ### 2.2 Decision summary
-
-<!-- It logs decisions about the plan, including changes. Oldest first.
-Entries follow .claude/rules/docs/decision-log.md (log only, change links).
-- Applies to: anchor link(s) to the section where the decision is applied, named in one or two words.
-- Decided at: the Status phase where it was decided (Plan, Steps), or `<phase> review` when decided while reviewing that phase.
-- R: Requirement affected.
--->
 
 | # | Applies to | Decision | Reason | R | Decided at |
 |---|---|---|---|---|---|
@@ -164,8 +111,6 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 | #4 | [Test plan](#24-test-plan), [Deploy](#deploy), [Step 4](#step-4--pr-with-every-check-green) | The steps end at the PR with every required check green; the design's Close goes in the same PR, and the merge and the deploy follow it, as CLAUDE.md › Git sets (push, PR, checks, rebase merge) | The design closes only once every step is done, and the one-off run on Modal already demonstrates R6 end to end before the merge | R6 | Steps review |
 
 ### 2.3 File layout
-
-<!-- Every file and folder the task creates or modifies, documents included, as a tree: (new) or (modified), and its purpose or change in one line. A task that adds a component also lists its CI job in `.github/workflows/ci.yml` (recipe in `.claude/rules/code/ci.md`), and its version files, manifest and lockfile (`.claude/rules/code/dependencies.md`). -->
 
 ```text
 pipeline/
@@ -182,8 +127,6 @@ docs/
 
 ### 2.4 Test plan
 
-<!-- Optional. Every requirement has at least one verification method (IADT: Inspection, Analysis, Demonstration, Test). Test is the default, at the lowest level that can verify the requirement. Another method only when no test can: Inspection for configuration or documents, Analysis for production data or measurements, Demonstration for behaviour observed end to end, such as a third-party service. -->
-
 | R | Method | What is verified | Level |
 |---|---|---|---|
 | R1 | Inspection | `scheduled_run`'s decorator keeps `region="eu"` | — |
@@ -197,8 +140,6 @@ docs/
 
 ### 2.5 What does not change
 
-<!-- Optional. Code or documents that must not be modified. Out of scope limits the what; this section limits the how. -->
-
 - `pipeline/src/`, except the rename in `run.py`: `run_settings.json` keeps `container_memory_mib` at 4096, and `settings.py` and `DUCKDB_MEMORY_FRACTION` are not changed.
 - `pipeline/tests/`: no test is added, and the two integration tests change only the renamed keyword and attribute.
 - `pipeline/scripts/deploy.sh` and `pipeline/scripts/smoke_test.py`.
@@ -206,19 +147,7 @@ docs/
 
 ## 3. Steps
 
-<!-- Build tasks only; a document-only task removes this block.
-Each step is one reviewable result and one commit, touching at most 2–3 files.
-- Status: where the step is: 💤 todo · 🎬 ready · 🔄 in progress · ⛔ blocked · ✅ done
-- Who: Owner (manual actions: dashboards, accounts, deploys, runs, checks) or Claude (code and documents).
-- R: the requirements the step implements or tests, or —.
-- Commit: the proposed message, following the Git conventions in CLAUDE.md.
-- Model: the model and effort the step's session runs with, fitted to the step: the lightest that does it well, never more than it needs nor less (e.g. sonnet · medium). For an Owner step, those of the session that guides the owner, or — when the owner works alone.
-- Review: `code`, `security`, `code and security`, or `no`. A review goes on the step that completes a reviewable unit (a flow or action, usually built over several steps); the last code step has at least `code`.
-- Records: only for a step whose result cannot be obtained again later, such as a measure on production over its window, the output of an owner's run, or logs that expire: what it writes in 4.1 Implemented (each measure with its result, threshold, window and source). Omitted otherwise; a test run is not recorded, since it can run again. -->
-
 ### 3.1 Prerequisites
-
-<!-- Owner actions outside the repo, each with its exact version or value and how to verify it. Write "None" when empty. -->
 
 None.
 
@@ -354,11 +283,11 @@ The branch reaches its PR, which the design's Close joins before the merge; the 
 
 ## 4. Close
 
-<!-- The record of what the task delivered, for whoever opens this design later. -->
-
 ### 4.1 Implemented
 
-<!-- Component — what was delivered; tests passing. In a document-only task: Deliverable — what it holds. A parent also names the children's issues created at its close; this block is not updated as they progress, since their state lives in their issues and their own working documents. The results of steps with Records are written here by those steps, when they run. -->
+**Pipeline:** the scheduled function requests 2048 MiB of memory under its 4096 MiB limit and shuts down 2 s after its run; DuckDB's limit follows the request in both functions; the memory value the run receives is renamed to `memory_request_mib`. `check-pipeline.sh` passes, with 400 pytest tests and 16 dbt unit tests.
+
+**Inspection, at the review on 2026-11-29:** R1 to R5 hold as the [Test plan](#24-test-plan) states them. For R6, the diff of `pipeline/src/` changes only `run.py`: the rename, its docstrings and the comment on DuckDB's memory limit, with no other change in behaviour.
 
 **Step 3, one-off run on Modal.** Source: the `run_finished` event of run `01a227a5-721f-777e-ae63-f4a8fcfed399`, version `unreleased`, on 2026-11-29 at 14:18:38 UTC; window: this one run. The call ended without error. It committed 20 batches and inserted 2,807,694 rows.
 
@@ -372,20 +301,12 @@ Modal's dashboard showed the run's container as `terminated`. Modal's documentat
 
 ### 4.2 Known gaps at close
 
-<!-- What the task leaves undone or imperfect, each with its `TODO(TNNN)` marker, which names the task that covers it (CLAUDE.md › Pending items): requirements not fully met, File layout items not delivered, TODOs citing this task. "None" is valid. -->
-
-- `<gap>` — TNNN
+- No alert reports a `peak_memory_mb` near the 2048 MiB request ([Out of scope](#14-out-of-scope)). The one-off run, of 20 batches from empty tables, peaked at 2,061 MB, so a scheduled run with many batches could come near the request too. `TODO(T078.2)` — T078.2
 
 ### 4.3 Decisions taken during implementation
-
-<!-- Decisions made after the Plan was approved, including deviations from Scope approved by the owner. Oldest first; "None" is valid.
-- #: `DI1`, `DI2`… (decision during implementation).
-- Applies to: anchor link(s) to the design section the decision changes, or the path of a file outside the design.
-- Decision and Reason: one line each; the content goes where it applies.
-- Decided at: the step where it was decided (`Step N`).
--->
 
 | # | Applies to | Decision | Reason | Decided at |
 |---|---|---|---|---|
 | DI1 | [D2](#d2-memory-request-of-2-gib-under-the-4-gib-limit) | A DuckDB memory error is also a trigger to raise the memory request, as it was one in [d008 › #10](d008-pipeline-platform-and-walking-skeleton.md#22-decision-summary) | DuckDB's lower limit makes that error a more direct risk | Step 2 |
 | DI2 | [Step 3](#step-3--one-off-run-on-modal) | The one-off run's `duration_s` is measured against the 600 s timeout instead of the 420 s time budget; changed after the run reported 434.8 s | The time budget does not bound a run's duration: a batch started within it runs to its end, and the file is built after it | Step 3 |
+| DI3 | [D5](#d5-one-deploy-measured-later), [Deploy](#deploy) | The deploy runs on 2026-11-29, right after the merge, and D5's baseline is that day's hours before it | The owner deploys now; the same clock hours at hourly resolution still compare one configuration with the other | Review |
