@@ -30,6 +30,8 @@ Current: where work resumes, with only the context the next session needs: the s
 
 <!-- 2–4 sentences: the decisions this spike takes, which of them depend on evidence and why, and the spikes or designs it builds on. -->
 
+This spike defines how the project monitors its components on the Grafana Cloud Free tier, and every Grafana element it uses. It derives the needs by component and signal, and turns the log events into metrics through recording rules, so alerts and dashboards read series. It sets a technique and an alert for each need, gives every artefact a catalog entry, and orders the build. Each decision rests on Grafana Cloud's and Cloudflare's documentation, the stack's measured usage and arithmetic; none depends on evidence a run would bring, so the spike runs nothing. It builds on the log convention of ADR-0036, the choice of Grafana Cloud in ADR-0048, the copy of events over OTLP in ADR-0049 and the configuration as code of ADR-0051, and evolves the monitoring that [d009](../designs/d009-monitoring.md) set up.
+
 ### 1.2 Decided at framing
 
 <!-- In this order, so the reader finds what matters first:
@@ -244,10 +246,9 @@ Its order follows dependencies first, so the event contract comes before what re
 <!-- The main question, answered by the Verdict. Then Q1..Qn, each answerable with evidence.
 "Observe only": things to note during the run with no dedicated effort. -->
 
-Main question: `<one sentence>`
+Main question: how does the project monitor its components through metrics on the Grafana Cloud Free tier, and which Grafana elements does it define for each need?
 
-- **Q1.** `<question>`
-- **Observe only:** `<item>`
+No Q is left: triage decided every choice at framing (1.2).
 
 ### 1.4 Exit criteria
 
