@@ -220,6 +220,18 @@ The owner accepts a gap in an alert's coverage, or a false alarm, while its slic
 
 Rejected: running each rebuilt alert beside its log query, without notifications, and comparing their states before the cut-over, which keeps coverage whole but adds a deployment per slice for a gap the owner accepts.
 
+#### D10. Every dashboard shares one layout
+
+Each component of [s020 › D1](../spikes/s020-grafana-monitoring-approach.md#d1-monitoring-needs-by-component-and-signal) has one dashboard: Source, Capture, Storage, Pipeline, Web and Monitoring. They share one layout, following Grafana's dashboard practice of a consistent structure across dashboards, so that a reader who knows one reads them all:
+
+1. **Rows:** one per signal of s020 › D1, Service and then Data, the key of its needs and of the catalog, so each panel maps to one need.
+2. **Panels:** one per need whose technique is a dashboard, and one per signal an alert reads ([s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need)). An alert's panel reads the alert's series, draws its threshold as a line and shows the alert's state changes.
+3. **Visualization:** a time series by default, since a panel shows how its signal evolves; a stat only for a current figure, such as the month's use against its quota.
+4. **Time range:** the last 24 h by default, the window of the daily alerts, for the whole dashboard at once; the reader widens it up to the 14 days metrics are kept, and it returns to 24 h when the dashboard is opened again.
+5. **Variable:** `system`, on the dashboards whose series carry it, to show one system or both.
+
+Each dashboard's panels are set in its own decision.
+
 ### 1.3 Requirements
 
 <!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
