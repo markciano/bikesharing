@@ -19,8 +19,8 @@ Phase: the blocks and reviews completed. A document-only task shows only Spec ·
 Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
 
 - State: Draft 📝
-- Phase: [x] Spec · [x] Plan · [x] Plan review · [ ] Steps · [ ] Steps review
-- Current: Steps, from 3.1 Prerequisites
+- Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [ ] Steps review
+- Current: Steps review
 
 ## 1. Spec — what and why
 
@@ -220,31 +220,127 @@ Each step is one reviewable result and one commit, touching at most 2–3 files.
 
 None.
 
-### Step 1 — `<Title>`
+### Step 1 — Rename the memory value the run receives
 
 - **Status:** 💤 todo
-- **Who:** Owner
-- **Commit:** following the Git conventions in CLAUDE.md, with the design and step ID first in the description: `<type>: dNNN.sN <description>`.
-- **R:** R1, R3 (or —)
-- **Model:** `<model · effort>` (or —)
-- **Review:** `<code | security | code and security | no>`
-- **Records:** `<what the step writes in 4.1 Implemented>` (optional)
+- **Who:** Claude
+- **Commit:** `refactor: d011.s1 rename the memory value the run receives to memory_request_mib`
+- **R:** R3, R6
+- **Model:** sonnet · low
+- **Review:** no
 
 #### Scope
 
-<!-- The result of the step. List the components, the files created or changed (code, tests, docs), and the tests from the Test plan that cover it. A reviewer should know what the diff will contain from this section alone. -->
+The pipeline component's `container_memory_mib` keyword and attribute of `RunConfig`, `scheduled_config` and `one_off_config` become `memory_request_mib`, with their values unchanged ([Memory request](#memory-request)). The two Modal callers rename only the keyword they pass, still with `MEMORY_MIB`, so that mypy in `check-pipeline.sh` passes at this commit; their values change in Step 2. `RunSettings.container_memory_mib` and `run_settings.json` are not changed ([What does not change](#25-what-does-not-change)).
+
+- `pipeline/src/bikesharing/shell/run.py`: every `container_memory_mib`, and the three docstring entries.
+- `pipeline/tests/integration/test_run.py` and `pipeline/tests/integration/test_latest_station_count_contract.py`: the keyword and the asserted attribute.
+- `pipeline/modal_app.py` and `pipeline/modal_one_off.py`: the keyword passed to `scheduled_config` and `one_off_config`.
+- Tests: the existing suite, unchanged in values; `test_duckdb_session.py` covers R3's Test row.
 
 #### Reads
 
-<!-- List of reads containing what to read (be specific with paragraph or line), what contains the read, and why it is interesting here.  -->
+- d011 › [Memory request](#memory-request), last item: the new name and the docstring text.
+- `pipeline/src/bikesharing/shell/run.py`, lines 163, 194, 219, 245, 261, 271, 308, 351, 361, 384 and 483: the occurrences to rename; 164, 272 and 362 hold the docstring text to replace.
+- `pipeline/tests/integration/test_run.py`, lines 103, 856, 857, 897, 901, 918, 935, 948, 980 and 981, and `pipeline/tests/integration/test_latest_station_count_contract.py`, line 76: the keywords and the attribute to rename.
+- `pipeline/modal_app.py`, line 65, and `pipeline/modal_one_off.py`, line 52: the keyword passed.
 
 #### Do
 
-<!-- Numbered actions in execution order, one verb each (write, implement, update, run). Every file named here must appear in Scope; add nothing Scope does not list. -->
+1. Rename `container_memory_mib` to `memory_request_mib` everywhere in `run.py`.
+2. Replace the three docstring descriptions "The container's hard memory limit, in MiB." with "The memory the scheduled run is guaranteed, in MiB, which DuckDB's memory limit is taken from in every run, so that a one-off run spills at the same point as production.".
+3. Rename the keyword and the asserted attribute in `test_run.py` and `test_latest_station_count_contract.py`, keeping 512 and 4096.
+4. Rename the keyword `container_memory_mib=` to `memory_request_mib=` in `modal_app.py` and `modal_one_off.py`, keeping `MEMORY_MIB` as its value.
 
 #### Check
 
-<!-- command/s or verification with a yes/no result. -->
+- `bash pipeline/scripts/check-pipeline.sh` passes: yes/no.
+- `grep -rn "container_memory_mib" pipeline/src/bikesharing/shell pipeline/tests/integration pipeline/modal_app.py pipeline/modal_one_off.py` finds nothing: yes/no.
+- `git diff --stat` lists only the five files of Scope: yes/no.
+
+### Step 2 — Memory request and idle time on the Modal functions
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `perf: d011.s2 memory request of 2 GiB and idle time of 2 s on the scheduled run`
+- **R:** R1, R2, R3, R4, R5
+- **Model:** sonnet · medium
+- **Review:** code
+
+#### Scope
+
+The pipeline component's platform modules ([Memory request](#memory-request), [Idle time](#idle-time)):
+
+- `pipeline/modal_image.py`: `MEMORY_MIB` renamed to `MEMORY_LIMIT_MIB`, with its comment rewritten as the hard limit only; `MEMORY_REQUEST_MIB = 2048` added below it, with its comment.
+- `pipeline/modal_app.py`: imports both constants; `memory=(MEMORY_REQUEST_MIB, MEMORY_LIMIT_MIB)` and `scaledown_window=2`, with its comment; passes `MEMORY_REQUEST_MIB` to `scheduled_config`; `region="eu"` kept.
+- `pipeline/modal_one_off.py`: imports both constants; `memory=(MEMORY_LIMIT_MIB, MEMORY_LIMIT_MIB)` and no `scaledown_window`; passes `MEMORY_REQUEST_MIB` to `one_off_config`.
+- Tests: none added ([What does not change](#25-what-does-not-change)); R1, R2, R4 and R5 are verified by Inspection ([Test plan](#24-test-plan)).
+
+#### Reads
+
+- d011 › [D2](#d2-memory-request-of-2-gib-under-the-4-gib-limit) and [D3](#d3-idle-time-of-2-s-on-the-scheduled-function): the reasons the two comments state.
+- `pipeline/modal_image.py`, lines 23-26: the constant and its comment.
+- `pipeline/modal_app.py`, lines 18-30 and 38-66: the import, the decorator and the call.
+- `pipeline/modal_one_off.py`, lines 17-25 and 32-53: the import, the decorator and the call.
+
+#### Do
+
+1. Rename `MEMORY_MIB` to `MEMORY_LIMIT_MIB` in `modal_image.py`, and rewrite its comment: the container's hard limit, in MiB, which Modal measures in binary units, taken from the run settings.
+2. Add `MEMORY_REQUEST_MIB = 2048` below it in `modal_image.py`, with a comment stating that it is the memory the scheduled container is guaranteed and is billed for, below the hard limit so that a peak of memory that cannot spill borrows from the worker, and that `run` takes DuckDB's limit from it, citing `(d011 D2, Memory request of 2 GiB under the 4 GiB limit)`.
+3. Update `modal_app.py`: import both constants, set `memory=(MEMORY_REQUEST_MIB, MEMORY_LIMIT_MIB)`, add `scaledown_window=2` with a comment stating that every run starts cold at this cadence, so idle time is billed with no input to reach it, citing `(d011 D3, Idle time of 2 s on the scheduled function)`, and pass `memory_request_mib=MEMORY_REQUEST_MIB`.
+4. Update `modal_one_off.py`: import both constants, set `memory=(MEMORY_LIMIT_MIB, MEMORY_LIMIT_MIB)`, and pass `memory_request_mib=MEMORY_REQUEST_MIB`.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes: yes/no.
+- `grep -rnw "MEMORY_MIB" pipeline` finds nothing: yes/no.
+- `scheduled_run`'s decorator holds `memory=(MEMORY_REQUEST_MIB, MEMORY_LIMIT_MIB)`, `scaledown_window=2` and `region="eu"`, and `MEMORY_LIMIT_MIB` still comes from `RUN_SETTINGS.container_memory_mib`: yes/no (R1, R2, R4).
+- `one_off_run`'s decorator holds `memory=(MEMORY_LIMIT_MIB, MEMORY_LIMIT_MIB)` and no `scaledown_window`: yes/no (R5).
+- Both functions pass `memory_request_mib=MEMORY_REQUEST_MIB`: yes/no (R3).
+- `git diff main -- pipeline/src` holds only Step 1's rename and docstrings: yes/no (R6).
+
+### Step 3 — One-off run on Modal
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **R:** R6
+- **Model:** —
+- **Review:** no
+
+#### Scope
+
+A run of the branch's one-off function on Modal, which builds the image from the branch and runs the pipeline end to end with bronze's read-only credential ([Test plan](#24-test-plan), R6 Demonstration). No file changes.
+
+#### Do
+
+1. Run `uv run --directory pipeline --locked --group platform modal run modal_one_off.py` from the project root, on the branch with Step 2 committed.
+
+#### Check
+
+- The call ends without error, and the run's `run_finished` event reports `outcome` `succeeded`: yes/no.
+
+### Step 4 — PR, merge and deploy
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **R:** R6
+- **Model:** —
+- **Review:** no
+
+#### Scope
+
+The change reaches `main` and production ([Deploy](#deploy)). No file changes.
+
+#### Do
+
+1. Push the branch and open the PR `T081: Modal run cost`, with `Closes #115`.
+2. Rebase-merge it once every required check is green, and delete the local branch with `-D`.
+3. Run `bash pipeline/scripts/deploy.sh` from an up-to-date `main`.
+
+#### Check
+
+- The deploy script ends with its smoke test succeeded: yes/no.
+- The next scheduled run's `run_finished` reports `outcome` `succeeded`: yes/no.
 
 ## 4. Close
 
