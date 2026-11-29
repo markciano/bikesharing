@@ -225,7 +225,7 @@ Rejected: running each rebuilt alert beside its log query, without notifications
 Each component of [s020 › D1](../spikes/s020-grafana-monitoring-approach.md#d1-monitoring-needs-by-component-and-signal) has one dashboard, numbered in that order: DSH1 Source, DSH2 Capture, DSH3 Storage, DSH4 Pipeline, DSH5 Web and DSH6 Monitoring. They share one layout, following Grafana's dashboard practice of a consistent structure across dashboards, so that a reader who knows one reads them all:
 
 1. **Rows:** one per signal of s020 › D1, Service and then Data, the key of its needs and of the catalog, so each panel maps to one need. A signal with many panels splits into one row per group, titled after the signal and the group (e.g. Service · Runs).
-2. **Panels:** one per need whose technique is a dashboard, and one per signal an alert reads ([s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need)). An alert's panel reads the alert's series, draws its threshold as a line and shows the alert's state changes.
+2. **Panels:** one per need whose technique is a dashboard, and one per signal an alert reads ([s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need)). An alert's panel reads the alert's series, draws its threshold as a line and shows the alert's state changes. Within a row, panels follow their dashboard's table, left to right and top to bottom; the table opens with the panel that tells whether the component is doing well.
 3. **Visualization:** a time series by default, since a panel shows how its signal evolves; a stat only for a current figure, such as the month's use against its quota; a state timeline for a pass or fail, such as a check's result.
 4. **Time range:** the last 24 h by default, the window of the daily alerts, for the whole dashboard at once; the reader widens it up to the 14 days metrics are kept, and it returns to 24 h when the dashboard is opened again.
 5. **Variable:** `system`, on the dashboards whose series carry it, to show one system or both.
@@ -400,6 +400,14 @@ The dashboards keep Grafana's font, theme and palette, as a reader who knows Gra
 - **Green means good only:** a neutral measure takes blue, not the first colour of Grafana's default palette.
 - **One series, one colour:** a series takes the same colour on every dashboard it shows on, such as captured and missed minutes on DSH2 and DSH8.
 
+#### D20. A playlist shows DSH1 to DSH6 in turn, to present the project
+
+A Grafana playlist shows DSH1 to DSH6 in the order of D10, one every 20 s, so the owner presents the project's components one after another from a Grafana session. It reuses the dashboards as they are and adds no panel or query.
+
+- **Not DSH7 or DSH8:** the playlist shows the components themselves; DSH7 links to each of them, and DSH8 repeats DSH7's key figures for visitors with no Grafana session.
+- **Kiosk mode** is chosen when the playlist starts; without it, Grafana shows the playlist's controls (previous, next, stop), to move on by hand while presenting.
+- **No scrolling:** a playlist shows each dashboard from its top, as far as the screen reaches.
+
 ### 1.3 Requirements
 
 <!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
@@ -431,7 +439,6 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| OQ12 | Does a playlist show DSH7 and DSH1–DSH6 in turn, full screen in kiosk mode, and at what interval? | — | Owner's idea for a control screen; Grafana's playlists reuse the dashboards as they are |
 
 ## 2. Plan — how
 
