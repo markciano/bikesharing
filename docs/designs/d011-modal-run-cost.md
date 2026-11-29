@@ -81,13 +81,13 @@ D2 and D3 change only the container the run gets, never what the run does, so th
 
 #### D5. One deploy, measured later
 
-D2 and D3 ship together in one deploy, and the task does not wait for the measurement: it is taken later, from billed usage and logs that stay available. One deploy still measures each change on its own, since each moves a different line of Modal's billing report (`modal billing report --show-resources`):
+D2 and D3 ship together in one deploy, and the task closes with it: the owner measures the result afterwards, from billed usage and logs that stay available, and reopens the task if it falls short. One deploy still measures each change on its own, since each moves a different line of Modal's billing report (`modal billing report --show-resources`):
 
 1. **D3, idle time:** the CPU cost, which depends only on container time while the 1-core request is unchanged, gives the container seconds per run.
 2. **D2, memory:** the memory cost divided by those container seconds gives the GiB billed, about 4 before and about 2 after.
 3. **D4, behaviour:** the median `duration_s` of `run_finished` shows the run's own work is unchanged.
 
-The baseline is 2026-11-29, the first full day in `eu`, and the measure is a full day after the deploy, both at hourly resolution so the same clock hours are compared, as in T080.
+The baseline is 2026-11-29, the first full day in `eu`, and the measure is a full day after the deploy, both at hourly resolution so the same clock hours are compared, as in T080. **#2**
 
 ### 1.3 Requirements
 
@@ -107,13 +107,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 - **R5** The one-off function shall keep its current resources and idle time. (D3)
 - **R6** The run shall write the same events, tables and published page as before this change. (D4)
 
-### 1.4 Done when
-
-<!-- Optional. Only what closes this task and Requirements cannot express: operational actions, checks on real data, understanding. The general closing rule is checked in `.claude/skills/implement/review.md`. -->
-
-- The measurement of D5 is recorded in 4.1 Implemented, from a full day after the deploy against the baseline of 2026-11-29: container seconds per run, GiB billed, and the median `duration_s`.
-
-### 1.5 Out of scope
+### 1.4 Out of scope
 
 <!-- Optional. What someone could expect and will not be done, each item pointing to the task that covers it. -->
 
@@ -124,7 +118,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 <!-- 2-3 sentences -->
 
-The change is confined to the scheduled function's declaration in `pipeline/modal_app.py`: its memory request drops to 2048 MiB and its idle time to 2 s, while its hard limit, the one-off function and the pipeline code stay as they are. It ships in one deploy, and the measurement of D5 is recorded later, from a branch of its own.
+The change is confined to the scheduled function's declaration in `pipeline/modal_app.py`: its memory request drops to 2048 MiB and its idle time to 2 s, while its hard limit, the one-off function and the pipeline code stay as they are. It ships in one deploy, which closes the task.
 
 ### 2.1 Approach
 
@@ -146,6 +140,11 @@ The request and the limit are constants of `pipeline/modal_image.py`, which hold
 
 `scheduled_run`'s decorator adds `scaledown_window=2` (R4), with a comment citing `(d011 D3, Idle time of 2 s on the scheduled function)`. The one-off function sets no idle time: its ephemeral app stops when the run ends (R5).
 
+#### Deploy
+
+1. **Deploy:** once the change is merged, the owner deploys with `pipeline/scripts/deploy.sh`. Its smoke test invokes the deployed scheduled function once, which is the first run in a container of 2048 MiB requested and 2 s of idle time.
+2. **PRs:** the PR that ships the change carries `Closes` to T081's issue, so the task closes at its merge and the deploy that follows; the measurement of D5 is not part of the task.
+
 ### 2.2 Decision summary
 
 <!-- It logs decisions about the plan, including changes. Oldest first.
@@ -158,6 +157,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 | # | Applies to | Decision | Reason | R | Decided at |
 |---|---|---|---|---|---|
 | #1 | [D2](#d2-memory-request-of-2-gib-under-the-4-gib-limit), [D4](#d4-what-must-not-break), [R3](#13-requirements) | DuckDB's memory limit is set from the memory request instead of the hard limit, so that the process fits within guaranteed memory (Kubernetes Burstable sizing: the application's cap within the request) | A run short of memory slows down by spilling instead of being evicted, which keeps the freshness of cadence plus run | R3 | Plan |
+| #2 | [D5](#d5-one-deploy-measured-later), [Deploy](#deploy) | The task closes with the deploy; the measurement of D5 is taken by the owner afterwards and is no longer a closing condition | The owner reviews the result and reopens the task if it falls short | — | Plan |
 
 ### 2.3 Architecture
 
