@@ -483,8 +483,10 @@ def run(config: RunConfig) -> Literal["succeeded", "failed"]:
             scratch_database=work / "scratch.duckdb",
             allowed_directory=work,
             temp_directory=work / "spill",
-            # DuckDB keeps below the container's limit, leaving the rest to
-            # Python, the Arrow hand-off and dbt (d008 #10, Bronze reading).
+            # DuckDB, which can spill to disk, is capped within the memory the
+            # scheduled run is guaranteed, leaving the rest to Python, the Arrow
+            # hand-off and dbt (d011 D2, Memory request of 2 GiB under the 4 GiB
+            # limit).
             duckdb_memory_limit_mib=int(
                 settings.DUCKDB_MEMORY_FRACTION * config.memory_request_mib
             ),
