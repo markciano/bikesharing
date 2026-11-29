@@ -30,7 +30,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 <!-- 2–4 sentences for a reader with no prior context: the problem or need and why it matters now; who or what uses the result; where things stand today, including any design or spike this builds on. No solution here: it starts in Decided at framing. For a correction: current vs expected behaviour and how to reproduce it. -->
 
-The scheduled pipeline run on Modal, a cron every 15 min in the `eu` region since T080, is billed for more container time and memory than it uses. On 2026-11-28, Modal's billing report gives $0.1814 of CPU for the app; at the 1-core request and the `eu` price ([Modal source card](../sources/modal.md#facts)), that is about 12,040 s of container time, or about 125 s per run, against a median run of 31.0 s ([d010 › Modal's region](d010-delta-maintenance-and-access.md#modals-region)) plus a cold start of about 5-6 s. Memory is billed at the 4 GiB requested, while the highest peak logged by `run_finished` since compaction was deployed is 1,050 MB. This task lowers the billed cost of each run without changing what the run does.
+The scheduled pipeline run on Modal, a cron every 15 min in the `eu` region since T080, is billed for more container time and memory than it uses. On 2026-11-28, Modal's billing report gives $0.1814 of CPU for the app; at the 1-core request, and with the day split between the US and `eu` prices since the region changed at 15:18 UTC ([Modal source card](../sources/modal.md#facts)), that is between about 12,040 s and 13,850 s of container time, or about 125 s to 144 s per run, against a median run of 31.0 s ([d010 › Modal's region](d010-delta-maintenance-and-access.md#modals-region)) plus a cold start of about 5-6 s. Memory is billed at the 4 GiB requested, while the highest peak logged by `run_finished` since compaction was deployed is 1,050 MB. This task lowers the billed cost of each run without changing what the run does.
 
 ### 1.2 Decided at framing
 
@@ -73,6 +73,16 @@ D2 and D3 change only the container the run gets, never what the run does, so th
 3. DuckDB's memory limit stays at its share of the container's hard limit ([d008 › #10](d008-pipeline-platform-and-walking-skeleton.md)), which D2 keeps at 4096 MiB.
 4. A run lost to a memory eviction, which D2 makes possible above the 2 GiB request, is reported by the pipeline's heartbeat check, as any killed run is ([Heartbeat checks](../observability.md#heartbeat-checks)); no new alert is needed.
 
+#### D5. One deploy, measured later
+
+D2 and D3 ship together in one deploy, and the task does not wait for the measurement: it is taken later, from billed usage and logs that stay available. One deploy still measures each change on its own, since each moves a different line of Modal's billing report (`modal billing report --show-resources`):
+
+1. **D3, idle time:** the CPU cost, which depends only on container time while the 1-core request is unchanged, gives the container seconds per run.
+2. **D2, memory:** the memory cost divided by those container seconds gives the GiB billed, about 4 before and about 2 after.
+3. **D4, behaviour:** the median `duration_s` of `run_finished` shows the run's own work is unchanged.
+
+The baseline is 2026-11-29, the first full day in `eu`, and the measure is a full day after the deploy, both at hourly resolution so the same clock hours are compared, as in T080.
+
 ### 1.3 Requirements
 
 <!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
@@ -90,13 +100,13 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 <!-- Optional. Only what closes this task and Requirements cannot express: operational actions, checks on real data, understanding. The general closing rule is checked in `.claude/skills/implement/review.md`. -->
 
-- `<extra condition>`
+- The measurement of D5 is recorded in 4.1 Implemented, from a full day after the deploy against the baseline of 2026-11-29: container seconds per run, GiB billed, and the median `duration_s`.
 
 ### 1.5 Out of scope
 
 <!-- Optional. What someone could expect and will not be done, each item pointing to the task that covers it. -->
 
-- `<item>` — TNNN
+- Memory snapshots (`enable_memory_snapshot=True`) to shorten the cold start of 5-7 s: at best they save about 4-5 s per run, about 6% of the container time expected after D2 and D3, while their billing, the plan they need, and their behaviour with Cron functions and `region=` are not stated by Modal. Reopened if the cold start becomes a larger share of the run — none
 
 ### 1.7 Open questions
 
@@ -104,8 +114,6 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| `OQ3` | Memory snapshots: adopt them to shorten the cold start, after checking what breaks on restore? | D3 | Issue #115 lists the checks: state created before the snapshot, one snapshot per worker type, billing, Cron and `region=` |
-| `OQ4` | Measurement: order of the changes, one at a time, and how each is measured (run time, cold start, billed cost) | OQ3, D2, D3 | Same method as T080: same clock hours on two days; about 125 s billed per run against about 96 s expected with 60 s idle, a gap to explain |
 
 ## 2. Plan — how
 
