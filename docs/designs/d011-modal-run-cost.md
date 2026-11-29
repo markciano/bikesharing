@@ -53,10 +53,16 @@ The scheduled function stays in Modal's `eu` region, as T080 decided, whatever t
 
 #### D2. Memory request of 2 GiB under the 4 GiB limit
 
-The scheduled function requests 2 GiB of memory and keeps its hard limit at 4096 MiB. Modal bills memory at the higher of the request and actual usage, and guarantees only the request; usage between the request and the limit is granted when the worker has memory free ([Resources](https://modal.com/docs/guide/resources)). A request of twice the highest peak logged (1,050 MB) halves the memory billed, and the limit, which sets DuckDB's memory limit ([d008 › #10](d008-pipeline-platform-and-walking-skeleton.md)), stays as it is.
+The scheduled function requests 2 GiB of memory and keeps its hard limit at 4096 MiB, and DuckDB's memory limit is set from the request. Modal bills memory at the higher of the request and actual usage, and guarantees only the request; usage between the request and the limit is granted when the worker has memory free ([Resources](https://modal.com/docs/guide/resources)). A run short of memory should slow down rather than be lost: a slow run within its time budget keeps the freshness of cadence plus run that [d002 › Q1, Q2, Q5](d002-requirements.md) promise, while an evicted run leaves the page one cycle late. So DuckDB, the one part of the run that can spill to disk, is capped within the request, and the hard limit absorbs peaks of the memory that cannot spill (Python, Arrow, `wrangler`).
 
-- **What would change it:** a `run_finished` whose `peak_memory_mb` comes near 2 GiB, or a run killed for memory: raise the request towards the peak, keeping the limit.
+1. **Request:** the container's memory chart peaks at about 1 GB, while the page is built and deployed, half the request; it then holds about 650 MB until the container stops. The peaks the run logs, 1,050 MB for the Python process (`peak_memory_mb`) and about 1 GB for `wrangler` (`deploy_peak_memory_mb`), do not add up to that chart; the measurement per phase in Out of scope resolves it.
+2. **DuckDB's limit:** `DUCKDB_MEMORY_FRACTION` (0.6) of the 2048 MiB request, 1228 MiB, in both functions, so that the one-off run spills at the same point as production. It is above the whole Python process's peak, so a run of today does not spill.
+
+- **What would change it:** a `run_finished` whose `peak_memory_mb` comes near 2 GiB, a run killed for memory, or runs slowed past their time budget by spilling: raise the request towards the peak, keeping the limit; DuckDB's limit follows the request.
 - **What would not:** a peak between 1,050 MB and about 1.5 GiB keeps the margin.
+- **Options rejected:**
+  - DuckDB's limit from the hard limit (2457 MiB): a heavy run never slows down, but it uses memory that is not guaranteed and risks an eviction, which loses the cycle.
+  - A request equal to the limit (4096 MiB), Kubernetes' Guaranteed class for memory: no eviction risk, but it bills twice the memory the run uses. **#1**
 
 #### D3. Idle time of 2 s on the scheduled function
 
@@ -68,9 +74,9 @@ The scheduled function's container shuts down 2 s after its run ends (`scaledown
 
 D2 and D3 change only the container the run gets, never what the run does, so the run keeps its behaviour of today:
 
-1. The run writes the same events, tables and published page: no pipeline code changes.
+1. The run writes the same events, tables and published page: the pipeline code changes only in its documentation.
 2. Each run fits its time budget of 420 s: every run already starts cold, since the 15-minute cadence is far longer than the 60 s idle time, so D3 adds no cold start.
-3. DuckDB's memory limit stays at its share of the container's hard limit ([d008 › #10](d008-pipeline-platform-and-walking-skeleton.md)), which D2 keeps at 4096 MiB.
+3. DuckDB's memory limit stays at its share of the container's memory ([d008 › #10](d008-pipeline-platform-and-walking-skeleton.md)), taken from the 2048 MiB request of D2: 1228 MiB, above the whole Python process's peak of 1,050 MB, so a run of today does not spill. **#1**
 4. A run lost to a memory eviction, which D2 makes possible above the 2 GiB request, is reported by the pipeline's heartbeat check, as any killed run is ([Heartbeat checks](../observability.md#heartbeat-checks)); no new alert is needed.
 
 #### D5. One deploy, measured later
@@ -96,7 +102,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 - **R1** The scheduled function shall run in Modal's `eu` region. (D1)
 - **R2** The scheduled function shall request 2048 MiB of memory, with a hard limit of 4096 MiB. (D2)
-- **R3** The run shall set DuckDB's memory limit from the container's hard limit of 4096 MiB. (D2, D4)
+- **R3** The scheduled and the one-off runs shall set DuckDB's memory limit from the scheduled function's memory request of 2048 MiB. (D2, D4) **#1**
 - **R4** When a scheduled run ends, its container shall shut down after 2 s of idle time. (D3)
 - **R5** The one-off function shall keep its current resources and idle time. (D3)
 - **R6** The run shall write the same events, tables and published page as before this change. (D4)
@@ -112,10 +118,13 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 <!-- Optional. What someone could expect and will not be done, each item pointing to the task that covers it. -->
 
 - Memory snapshots (`enable_memory_snapshot=True`) to shorten the cold start of 5-7 s: at best they save about 4-5 s per run, about 6% of the container time expected after D2 and D3, while their billing, the plan they need, and their behaviour with Cron functions and `region=` are not stated by Modal. Reopened if the cold start becomes a larger share of the run — none
+- Memory measured per phase of the run (Python's resident memory at each phase's end, DuckDB's memory and spill files), which would show how the container's peak splits between DuckDB, dbt and `wrangler`, and resolve why the peaks logged do not add up to the container's memory chart (D2) — `TODO(T081)`: task to propose
 
 ## 2. Plan — how
 
 <!-- 2-3 sentences -->
+
+The change is confined to the scheduled function's declaration in `pipeline/modal_app.py`: its memory request drops to 2048 MiB and its idle time to 2 s, while its hard limit, the one-off function and the pipeline code stay as they are. It ships in one deploy, and the measurement of D5 is recorded later, from a branch of its own.
 
 ### 2.1 Approach
 
@@ -123,6 +132,19 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 Block `3. Steps` is written using this plan. In a document-only task, Approach lists the main and supporting deliverables instead, each already written.
 A block may end with `Options considered`, with pros and cons, only for a decision asked of the owner, and listing only the alternatives that Decided at framing's item 3 keeps; a decision with none such has no Options considered.
 -->
+
+#### Memory request
+
+The request and the limit are constants of `pipeline/modal_image.py`, which holds what both functions share; only the platform reads them:
+
+- `pipeline/modal_image.py` renames `MEMORY_MIB` to `MEMORY_LIMIT_MIB`, so that the name tells the limit from the request; its value still comes from `container_memory_mib` in `run_settings.json`. It adds `MEMORY_REQUEST_MIB = 2048`, with a comment above it citing `(d011 D2, Memory request of 2 GiB under the 4 GiB limit)`.
+- `pipeline/modal_app.py` passes `memory=(MEMORY_REQUEST_MIB, MEMORY_LIMIT_MIB)` to `scheduled_run` (R2).
+- `pipeline/modal_one_off.py` passes `memory=(MEMORY_LIMIT_MIB, MEMORY_LIMIT_MIB)`, the same values as today (R5).
+- Both functions pass `MEMORY_REQUEST_MIB` as `container_memory_mib` to `scheduled_config` and `one_off_config`, which take DuckDB's limit from it (R3). The parameter keeps its name, since the pipeline's behaviour does not change (D4); its three docstrings in `pipeline/src/bikesharing/shell/run.py` change from "The container's hard memory limit, in MiB." to "The memory the run can count on, in MiB, which DuckDB's memory limit is taken from.". `RunSettings.container_memory_mib` in `settings.py` stays the hard limit and is not changed.
+
+#### Idle time
+
+`scheduled_run`'s decorator adds `scaledown_window=2` (R4), with a comment citing `(d011 D3, Idle time of 2 s on the scheduled function)`. The one-off function sets no idle time: its ephemeral app stops when the run ends (R5).
 
 ### 2.2 Decision summary
 
@@ -135,7 +157,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 
 | # | Applies to | Decision | Reason | R | Decided at |
 |---|---|---|---|---|---|
-| | | | | | |
+| #1 | [D2](#d2-memory-request-of-2-gib-under-the-4-gib-limit), [D4](#d4-what-must-not-break), [R3](#13-requirements) | DuckDB's memory limit is set from the memory request instead of the hard limit, so that the process fits within guaranteed memory (Kubernetes Burstable sizing: the application's cap within the request) | A run short of memory slows down by spilling instead of being evicted, which keeps the freshness of cadence plus run | R3 | Plan |
 
 ### 2.3 Architecture
 
