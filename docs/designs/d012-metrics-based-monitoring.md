@@ -211,6 +211,15 @@ The catalog exists so that the owner can tell, from one place, what to do when a
 
 Rejected: one file per alert in `docs/runbooks/`, the usual layout of a runbook repository, which lets each runbook grow without lengthening the catalog but splits an alert between two documents and adds a file for D3's check to walk.
 
+#### D9. Each alert is rebuilt in place and checked after its deployment
+
+The owner accepts a gap in an alert's coverage, or a false alarm, while its slice is deployed, so the simplest cut-over applies: each rebuilt alert keeps its ID and changes its query in its slice's apply, which also removes what the slice retires ([s020 › D7](../spikes/s020-grafana-monitoring-approach.md#d7-one-design-built-in-vertical-slices)).
+
+- **Must not break:** each alert's meaning and threshold (D5); the notification's layout, urgency and routing through IRM; the heartbeat checks and ALR12; the existing tests of `monitoring/`.
+- **Checked after each slice's deployment:** every recording rule of the slice writes its series, and every alert it rebuilds or adds evaluates without NoData or Error; one that fires is checked against the events that raised it.
+
+Rejected: running each rebuilt alert beside its log query, without notifications, and comparing their states before the cut-over, which keeps coverage whole but adds a deployment per slice for a gap the owner accepts.
+
 ### 1.3 Requirements
 
 <!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
@@ -242,7 +251,6 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| OQ8 | What must not break while the alerts move from log queries to series: which alerts stay covered at every step, and how a gap is detected? | — | s020 › D7 retires an alert only in the change that adds its replacement |
 | OQ9 | What is each component's dashboard layout: rows, panels, the series each panel reads and its visualization? | — | [s020 › P5](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs); includes whether the error budget behind ALR6 and the deployment annotations are shown |
 | OQ10 | What does the home dashboard show per component: its status from its alerts' state and its key figure? | OQ9 | [s020 › P6](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs): checks how a panel reads the state of Grafana-managed alerts |
 | OQ11 | Is any dashboard shown to the portfolio's visitors, read-only, and which one? | OQ9, OQ10 | Owner's portfolio idea; a security decision if kept |
