@@ -8,7 +8,6 @@ Sections marked Optional are kept only when they apply.
 
 - **Task:** T078.1
 - **ADRs:** [ADR-0036](../decisions/0036-log-convention-across-components.md), [ADR-0048](../decisions/0048-grafana-cloud-as-monitoring-tool.md), [ADR-0049](../decisions/0049-log-events-copied-to-monitoring-over-otlp.md), [ADR-0051](../decisions/0051-monitoring-configuration-as-code.md)
-- **Code:** `spikes/grafana-monitoring-approach/`
 
 ## Status
 
@@ -20,9 +19,10 @@ Current: where work resumes, with only the context the next session needs: the s
 - State: Draft 📝
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
-- Current: Questions › Context. Triage approved with no run: D1–D7 are decided at framing and no Q is left, so Method and Steps do not apply. ALR13 can watch the logs queried (Grafana Cloud card › Free tier), so D6 holds. Next, in this order:
-  - 1.1 Context and 1.3's main question, answered by the decisions; 1.4 Exit criteria, 2. Method and 3. Steps removed, since nothing runs.
-  - The closure with no run: the Conclusion, with its 5.6 Records: D6's rule in `.claude/rules/code/terraform.md`; whether D2 or D7 needs an ADR; the design task of D7.
+- Current: Questions approval. Triage approved with no run: D1–D7 are decided at framing and no Q is left, so the sections of a run were removed. Next, in this order:
+  - The Conclusion: 5.3 Verdict, 5.4 Not verified, 5.5 Production inputs and 5.6 Records (D6's rule in `.claude/rules/code/terraform.md`; whether D2 or D7 needs an ADR; the design task of D7).
+  - Renumber the sections, close Status and remove the template's comments.
+  - Parked: D2 cites the stack's measured usage (about 630 times the logs written) as the reason against alerts over logs; whether it stays, given that the Context frames the spike as the adoption of metrics.
 
 ## 1. Questions — what we need to know
 
@@ -250,127 +250,15 @@ Main question: how does the project monitor its components through metrics on th
 
 No Q is left: triage decided every choice at framing (1.2).
 
-### 1.4 Exit criteria
-
-<!-- Fixed before the first run; a later change is recorded in the Decision log.
-Derived from the standard that applies to this kind of question, named in the first line: e.g. DAMA data quality dimensions for a data source, a weighted decision matrix for a technology choice.
-Each criterion is measurable and says whether it is a hard cut or a guide. The timebox says what ends the run. State whether one variant meeting the criteria is enough. -->
-
-- **Standard:** `<standard or pattern applied>`
-- **Timebox:** `<window, and what ends it>`
-- `<criterion>` — `<threshold>` — hard cut | guide
-
 ### 1.5 Out of scope
 
 <!-- Optional. What someone could expect this spike to answer and it will not, each item pointing to the task that covers it. -->
 
 - Running capture from an EU location, which the latency panel of Source · Service shows after the deployment — T065
 
-## 2. Method — how we find out
-
-### 2.1 Approach
-
-<!-- The variants, options or probes compared, and what each one tells that the others do not. -->
-
-| Variant | What it is | What it tells |
-|---|---|---|
-| | | |
-
-#### 2.1.1 Shared behaviour
-
-<!-- Optional. Rules every variant follows (schedules, formats, key layouts, logs), stated once so the steps can cite them. -->
-
--
-
-#### `<A>`. `<Title of variant, option or probe A>`
-
-<!-- Detailed description -->
-
-### 2.3 Decision log
-
-<!-- It logs decisions about the method, before and during the run, including changes of course. Oldest first.
-Entries follow .claude/rules/docs/decision-log.md (log only, change links).
-- Column Applies to: anchor link(s) to the section where the decision is applied, named in one or two words (e.g. Q1, Probe A, File layout).
-- Column Decided at: the Status phase where it was decided (Method, Steps), `<phase> review` when decided while reviewing that phase, or `Running step N` when decided during the run.
--->
-
-| # | Applies to | Decision | Reason | Decided at |
-|---|---|---|---|---|
-| `<N>` |  |  |  |  |
-
-### 2.4 File layout
-
-<!-- Every file and folder the spike creates, as a tree with its purpose in one line. Captured data and outputs are marked as ignored by Git. The README is always included. -->
-
-```text
-spikes/<name>/
-├── README.md        Question, setup and commands, what each script does, link to the report
-└── <file>           <purpose>
-```
-
-## 3. Steps
-<!-- Each step is one reviewable result, touching at most 2–3 files.
-- Status: where the step is: 💤 todo · 🎬 ready · 🔄 in progress · ⛔ blocked · ✅ done
-- Who: Owner (manual actions: dashboards, accounts, deploys, runs, checks) or Claude (code and documents).
-- Commit: only in a step that changes committed files: the proposed message, following the Git conventions in CLAUDE.md.
-- Model: the model and effort the step's session runs with (e.g. sonnet · medium), or — when Who is Owner.
-- Gate: optional. <condition> → <consequence if it fails: variants or steps dropped or re-decided>. -->
-
-### 3.1 Prerequisites
-
-<!-- Owner actions outside the repo, each with its exact version or value and how to verify it. Write "None" when empty. -->
-
-### Step 1 — `<title>`
-
-- **Status:** 💤 todo
-- **Who:** Owner
-- **Commit:** following the Git conventions in CLAUDE.md.
-- **Model:** `<model · effort>` (or —)
-- **Gate:** `<condition>` → `<consequence>`
-
-#### Scope
-
-<!-- The result of the step. List the components and the files created or changed (code, tests, docs). A reviewer should know what the diff will contain from this section alone. -->
-
-#### Reads
-
-<!-- List of reads containing what to read (be specific with paragraph or line), what contains the read, and why it is interesting here.  -->
-
-#### Do
-
-<!-- Numbered actions in execution order, one verb each (write, implement, update, run). Every file named here must appear in Scope; add nothing Scope does not list. -->
-
-#### Check
-
-<!-- command/s or verification with a yes/no result. -->
-
-## 4. Findings
-
-<!-- Filled during the run, in the step that produces the evidence. One fact per finding: what was observed, the evidence (figures, tables) and its consequence for the spike. Numbering is never reused. An earlier finding is not rewritten to fit a later result; the later one says which finding it corrects. -->
-
-### F1. `<one-line statement>`
-
-Step N · YYYY-MM-DD · `<source of evidence>`
-
-- `<evidence>`
-- Consequence: `<for variants, steps or questions>`
-
 ## 5. Conclusion
 
 <!-- Filled after the last step. Covers only the observed window. -->
-
-Observed window: `<from–to, UTC; what it does not cover>`
-
-### 5.1 Answers
-
-- **Q1. Title** `<answer>` (FN)
-
-### 5.2 Exit criteria
-
-<!-- One result per criterion and variant. -->
-
-| Criterion | Kind | Result | Findings |
-|---|---|---|---|
 
 ### 5.3 Verdict
 
@@ -397,9 +285,3 @@ Observed window: `<from–to, UTC; what it does not cover>`
 | Output | From | Destination | Commit |
 |---|---|---|---|
 | `<ADR, requirement, source card or task>` | `<e.g. D1, F3>` | `<document and section>` | `<Done, or Pending>` |
-
-## 6. Sources
-
-<!-- Optional. Earlier spikes, benchmarks and documentation used. -->
-
--
