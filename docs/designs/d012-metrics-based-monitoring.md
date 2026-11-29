@@ -326,6 +326,20 @@ DSH5 holds the needs of Web in [s020 › D4](../spikes/s020-grafana-monitoring-a
 
 The need that the public web serves its visitors is set by the web's design (s020 › D4), and adds its panels then.
 
+#### D16. DSH6 Monitoring shows the copy to Grafana and the Free tier's use
+
+DSH6 holds the needs of Monitoring in [s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need), with ALR8 and ALR13. It has a Service row only, since Monitoring has no need of the Data signal, and no deployment annotation or `system` variable.
+
+| Row | Panel | Reads | Visualization |
+|---|---|---|---|
+| Service | Events reaching Grafana (ALR8) | REC1 and REC4, all their events summed, by component | Bars per hour, with ALR8's state |
+| Service | The month's use of the Free tier (ALR13) | `grafanacloud-usage`: logs ingested, logs queried, active series and check executions | One stat per measure against its limit, with ALR13's state |
+| Service | The Free tier's use over time | The same measures, as a percentage of their limits | Time series, with a line at 80% |
+
+- **ALR8** fires on silence, so its panel shows the events that arrive and the alert's state, with no threshold line.
+- **No panel for ALR12:** the watchdog reports a Grafana that has stopped, when no panel of Grafana would show; its notice comes by email from outside it.
+- **No panel for the registry:** an event missing from it is prevented in CI (s020 › D4).
+
 ### 1.3 Requirements
 
 <!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
@@ -357,9 +371,8 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| OQ9 | What is each component's dashboard layout: rows, panels, the series each panel reads and its visualization? | — | [s020 › P5](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs); includes whether the error budget behind ALR6 and the deployment annotations are shown |
-| OQ10 | What does the home dashboard show per component: its status from its alerts' state and its key figure? | OQ9 | [s020 › P6](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs): checks how a panel reads the state of Grafana-managed alerts |
-| OQ11 | Is any dashboard shown to the portfolio's visitors, read-only, and which one? | OQ9, OQ10 | Owner's portfolio idea; a security decision if kept |
+| OQ10 | What does the home dashboard show per component: its status from its alerts' state and its key figure? | — | [s020 › P6](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs): checks how a panel reads the state of Grafana-managed alerts |
+| OQ11 | Is any dashboard shown to the portfolio's visitors, read-only, and which one? | OQ10 | Owner's portfolio idea; a security decision if kept |
 
 ## 2. Plan — how
 
