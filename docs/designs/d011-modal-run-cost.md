@@ -305,8 +305,12 @@ The pipeline component's platform modules ([Memory request](#memory-request), [I
 - **Status:** 💤 todo
 - **Who:** Owner
 - **R:** R6
-- **Model:** —
+- **Model:** sonnet · low
 - **Review:** no
+- **Records:** from the run's `run_finished` event, which the one-off run prints to the terminal and uploads nowhere; window: this one run:
+  - `outcome`: `succeeded`;
+  - `duration_s`: at most the time budget of 420 s;
+  - `peak_memory_mb`: below 2,147 MB, the 2048 MiB request ([D2](#d2-memory-request-of-2-gib-under-the-4-gib-limit), What would change it).
 
 #### Scope
 
