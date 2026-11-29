@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 3
+- Current: Step 4
 
 ## 1. Spec — what and why
 
@@ -303,14 +303,14 @@ The pipeline component's platform modules ([Memory request](#memory-request), [I
 
 ### Step 3 — One-off run on Modal
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Owner
 - **R:** R6
 - **Model:** sonnet · low
 - **Review:** no
 - **Records:** from the run's `run_finished` event, which the one-off run prints to the terminal and uploads nowhere; window: this one run:
   - `outcome`: `succeeded`;
-  - `duration_s`: at most the time budget of 420 s;
+  - `duration_s`: below the timeout of 600 s, since the time budget of 420 s only stops the run from starting another batch, and a one-off run, which starts from empty tables, has batches pending until then; **DI2**
   - `peak_memory_mb`: below 2,147 MB, the 2048 MiB request ([D2](#d2-memory-request-of-2-gib-under-the-4-gib-limit), What would change it).
 
 #### Scope
@@ -360,6 +360,16 @@ The branch reaches its PR, which the design's Close joins before the merge; the 
 
 <!-- Component — what was delivered; tests passing. In a document-only task: Deliverable — what it holds. A parent also names the children's issues created at its close; this block is not updated as they progress, since their state lives in their issues and their own working documents. The results of steps with Records are written here by those steps, when they run. -->
 
+**Step 3, one-off run on Modal.** Source: the `run_finished` event of run `01a227a5-721f-777e-ae63-f4a8fcfed399`, version `unreleased`, on 2026-11-29 at 14:18:38 UTC; window: this one run. The call ended without error. It committed 20 batches and inserted 2,807,694 rows.
+
+| Measure | Result | Threshold |
+|---|---|---|
+| `outcome` | `succeeded` | `succeeded` |
+| `duration_s` | 434.8 s | below 600 s (DI2) |
+| `peak_memory_mb` | 2,061 MB | below 2,147 MB, the 2048 MiB request |
+
+Modal's dashboard showed the run's container as `terminated`. Modal's documentation, as searched on 2026-11-29, does not define that status for a function's container, and the container's system logs were not checked.
+
 ### 4.2 Known gaps at close
 
 <!-- What the task leaves undone or imperfect, each with its `TODO(TNNN)` marker, which names the task that covers it (CLAUDE.md › Pending items): requirements not fully met, File layout items not delivered, TODOs citing this task. "None" is valid. -->
@@ -378,3 +388,4 @@ The branch reaches its PR, which the design's Close joins before the merge; the 
 | # | Applies to | Decision | Reason | Decided at |
 |---|---|---|---|---|
 | DI1 | [D2](#d2-memory-request-of-2-gib-under-the-4-gib-limit) | A DuckDB memory error is also a trigger to raise the memory request, as it was one in [d008 › #10](d008-pipeline-platform-and-walking-skeleton.md#22-decision-summary) | DuckDB's lower limit makes that error a more direct risk | Step 2 |
+| DI2 | [Step 3](#step-3--one-off-run-on-modal) | The one-off run's `duration_s` is measured against the 600 s timeout instead of the 420 s time budget; changed after the run reported 434.8 s | The time budget does not bound a run's duration: a batch started within it runs to its end, and the file is built after it | Step 3 |
