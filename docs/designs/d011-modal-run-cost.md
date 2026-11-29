@@ -18,9 +18,9 @@ Kind: a build task builds code or configuration and has every block. A document-
 Phase: the blocks and reviews completed. A document-only task shows only Spec · Plan · Plan review.
 Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
 
-- State: Draft 📝
-- Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [ ] Steps review
-- Current: Steps review
+- State: Ready for implementation 🎬
+- Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
+- Current: Step 1
 
 ## 1. Spec — what and why
 
@@ -232,7 +232,7 @@ None.
 
 #### Scope
 
-The pipeline component's `container_memory_mib` keyword and attribute of `RunConfig`, `scheduled_config` and `one_off_config` become `memory_request_mib`, with their values unchanged ([Memory request](#memory-request)). The two Modal callers rename only the keyword they pass, still with `MEMORY_MIB`, so that mypy in `check-pipeline.sh` passes at this commit; their values change in Step 2. `RunSettings.container_memory_mib` and `run_settings.json` are not changed ([What does not change](#25-what-does-not-change)).
+The pipeline component's `container_memory_mib` keyword and attribute of `RunConfig`, `scheduled_config` and `one_off_config` become `memory_request_mib`, with their values unchanged ([Memory request](#memory-request)). The rename touches five files in one step, since a part of it alone leaves the code failing mypy in `check-pipeline.sh`: the two Modal callers rename only the keyword they pass, still with `MEMORY_MIB`, and their values change in Step 2. `RunSettings.container_memory_mib` and `run_settings.json` are not changed ([What does not change](#25-what-does-not-change)).
 
 - `pipeline/src/bikesharing/shell/run.py`: every `container_memory_mib`, and the three docstring entries.
 - `pipeline/tests/integration/test_run.py` and `pipeline/tests/integration/test_latest_station_count_contract.py`: the keyword and the asserted attribute.
@@ -338,7 +338,14 @@ The branch reaches its PR, which the design's Close joins before the merge; the 
 
 #### Do
 
-1. Push the branch and open the PR `T081: Modal run cost`, with `Closes #115`.
+1. Push the branch and open the PR `T081: Modal run cost`, with this description:
+
+   ```text
+   The scheduled run requests 2 GiB of memory under its 4 GiB limit, and DuckDB's limit follows the request.
+   Its container shuts down 2 s after the run instead of 60 s.
+
+   Closes #115
+   ```
 
 #### Check
 
