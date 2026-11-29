@@ -143,7 +143,7 @@ The request and the limit are constants of `pipeline/modal_image.py`, which hold
 
 #### Deploy
 
-1. **Deploy:** once the change is merged, the owner deploys with `pipeline/scripts/deploy.sh`. Its smoke test invokes the deployed scheduled function once, which is the first run in a container of 2048 MiB requested and 2 s of idle time; the owner checks that it and the next scheduled run succeed, and reopens the task if either fails.
+1. **Deploy:** once the change is merged, and not before 2026-11-30 00:00 UTC, so that D5's baseline day holds only the configuration of today, the owner deploys with `pipeline/scripts/deploy.sh`. Its smoke test invokes the deployed scheduled function once, which is the first run in a container of 2048 MiB requested and 2 s of idle time; the owner checks that it and the next scheduled run succeed, and reopens the task if either fails.
 2. **PRs:** the PR that ships the change also holds the design's Close and carries `Closes` to T081's issue, so the issue closes at its merge, before the owner deploys; neither the deploy's check nor the measurement of D5 is part of the task. **#4**
 
 ### 2.2 Decision summary
