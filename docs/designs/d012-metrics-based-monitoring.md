@@ -148,7 +148,7 @@ Each alert takes the action that [s020 › D5](../spikes/s020-grafana-monitoring
 | ALR13 | Kept, and extended | `grafanacloud-usage` | as today for logs and check executions; and 80% of the logs query allowance and of the 10k active series |
 | ALR14 | Retired | — | — |
 | ALR15 | Rebuilt, and resumed | REC1 | as today: `alr15_minutes_given_to_capture` over `alr15_window` |
-| ALR16 | New | REC4: `maintenance_failed` | open: OQ5 |
+| ALR16 | New | REC4: `table_vacuumed`, per `table` | none is counted over 50 h (D6) |
 | ALR17 | New | Infinity: capture's Workers invocations | any invocation cut off for CPU or resources; or, over a day, CPU time's p50 above 8 ms (80% of the 10 ms limit) or the most subrequests of an invocation above 40 (80% of 50) |
 | ALR18 | New | Infinity: R2's Class A and Class B operations and storage, per bucket | the month's use, projected to its end, exceeds R2's free tier, from the month's fourth day |
 | ALR19 | New, ticket | REC5 (the run's `duration_s`) | over 24 h, the runs' p90 above 70 s |
@@ -179,6 +179,16 @@ The thresholds that are not today's:
   - Re-baselining: the pipeline's run time and operations grow as it gains models and tables, so the baseline is measured again after such a change, with no design: the catalog's entries for ALR19 and ALR20 hold the steps (what to read in Modal's and Cloudflare's consoles, over a window of some days after the change's deployment, and the factor of 2), and the change is the two locals and an apply.
   - Checked first by slice 5: an alert that combines Infinity's operations with REC4's runs.
   - Rejected: 1.5 times the baseline, which warns sooner but fires when a catch-up after a stop of some hours lengthens a day's p90; panels only, the default of s020 › D4 for a trend, since a regression would show only to whoever opens the dashboard; and a baseline computed from the series themselves, such as twice the previous 7 days' p90, which needs no re-baselining but follows a slow regression up.
+
+#### D6. ALR16 warns on the second day without a vacuum
+
+Vacuum is the only maintenance task with a deadline: from the third consecutive day without one on a table, the files removed in that gap stay in R2 unreferenced ([d010 › Vacuum and tombstone retention](d010-delta-maintenance-and-access.md#vacuum-and-tombstone-retention)). ALR16 fires on the second day, following SRE's practice of alerting while there is time to act, so the owner has a day to fix the cause before the third. It is a page, since waiting makes the harm worse ([d009 › D11](d009-monitoring.md#d11-pages-for-what-waiting-makes-worse-tickets-for-the-rest)).
+
+- **Reads the absence of success:** a table with no `table_vacuumed` in REC4 over the window, following the dead man's switch pattern. It fires whether vacuum failed or the daily maintenance did not run, such as when a run reaches its timeout before it.
+- **Window of 50 h:** two maintenance days are 48 h, but the maintenance run starts at 04:00 Europe/Madrid, so the change to winter time makes one of them 25 h, 49 h in all. A window of 50 h leaves 1 h of margin, so a second day whose vacuum succeeds never fires it.
+- **Not alerted:** one day without a vacuum, and the failures of compaction, retention and log cleanup, since the next run or day does what they left with no loss ([d010 › Maintenance events](d010-delta-maintenance-and-access.md#maintenance-events)). A compaction that keeps failing raises the reads per run that ALR20 watches.
+
+Rejected: two `maintenance_failed` of `task` vacuum on one table within 2 days, which reads the failure directly but misses a daily maintenance that never runs, which ALR8 does not see while the other runs keep writing events.
 
 ### 1.3 Requirements
 
@@ -211,7 +221,6 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| OQ5 | Does an alert fire on `maintenance_failed` over consecutive days, and from which day? | — | [d010 › Maintenance events](d010-delta-maintenance-and-access.md#maintenance-events): from the third day without a vacuum, removed files stay in R2 |
 | OQ6 | Does an alert report a `peak_memory_mb` near the 2048 MiB memory request, and at what threshold? | — | [d011 › Out of scope](d011-modal-run-cost.md#14-out-of-scope): ALR7 warns only at 80% of the 4096 MiB hard limit |
 | OQ7 | Does each alert link to a runbook (what it means, how to check it, what to do), and where does the runbook live? | OQ5, OQ6 | Owner's portfolio idea; today a notification carries only the alert's labels and annotations |
 | OQ8 | What must not break while the alerts move from log queries to series: which alerts stay covered at every step, and how a gap is detected? | — | s020 › D7 retires an alert only in the change that adds its replacement |
