@@ -127,6 +127,37 @@ The pipeline's rules come from its needs in the same way: the needs that ask whi
 
 A Grafana recording rule writes one metric, so `node_finished`'s three series take three rules (REC5, REC8, REC9), not one. The pipeline's rules read only its stream, which holds far fewer lines than capture's, so they query less than the ten rules over every line that [s020 › D6](../spikes/s020-grafana-monitoring-approach.md#d6-alerts-and-panels-never-read-logs) estimates. **refines [s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need)**
 
+#### D5. Each alert reads a series, with its threshold of today
+
+Each alert takes the action that [s020 › D5](../spikes/s020-grafana-monitoring-approach.md#d5-the-alerts-reconciled-with-the-needs) set for it. A rebuilt alert keeps its meaning and its threshold, already a named local in `monitoring/locals.tf`, and changes only what it reads: a series of D4 instead of logs.
+
+| ALR | Action | Reads | Fires when |
+|---|---|---|---|
+| ALR1 | Rebuilt | REC4: `batch_failed`, `file_invalid`, and `rule_checked` of severity error with `status` fail | any is counted |
+| ALR2 | Rebuilt | REC4: `rule_checked` of severity warn with `status` fail, `schema_drift_field` | any is counted |
+| ALR3 | Rebuilt | REC4: `page_deploy_failed` | any is counted |
+| ALR4 | Kept | Synthetic Monitoring | as today |
+| ALR5 | Retired | — | — |
+| ALR6 | Rebuilt, and resumed | REC1 | as today: the burn rates of [Error budget alerts](../observability.md#error-budget-alerts) |
+| ALR7 | Rebuilt | REC5 (the run's `duration_s`), REC6 | as today: `alr7_duration_s` and `alr7_memory_mb`, 80% of each limit |
+| ALR8 | Rebuilt | REC1 and REC4: no series for its component | as today: `alr8_capture_silent_s`, `alr8_pipeline_silent_s` |
+| ALR9 | Retired | — | — |
+| ALR10 | Rebuilt | REC1: `index_refreshed` with a non-empty `unknown_feeds` | any is counted |
+| ALR11 | Rebuilt | REC1: an `error_type` that DQM11 does not classify | any is counted |
+| ALR12 | Kept | The watchdog | as today |
+| ALR13 | Kept, and extended | `grafanacloud-usage` | as today for logs and check executions; and 80% of the logs query allowance and of the 10k active series |
+| ALR14 | Retired | — | — |
+| ALR15 | Rebuilt, and resumed | REC1 | as today: `alr15_minutes_given_to_capture` over `alr15_window` |
+| ALR16 | New | REC4: `maintenance_failed` | open: OQ5 |
+| ALR17 | New | Infinity: capture's Workers invocations | any invocation cut off for CPU or resources; or, over a day, CPU time's p50 above 8 ms (80% of the 10 ms limit) or the most subrequests of an invocation above 40 (80% of 50) |
+| ALR18 | New | Infinity: R2's Class A and Class B operations and storage, per bucket | the month's use, projected to its end, exceeds R2's free tier, from the month's fourth day |
+
+ALR13 gains the query allowance and the active series because the recording rules spend both, and [s020 › D6](../spikes/s020-grafana-monitoring-approach.md#d6-alerts-and-panels-never-read-logs) rests on ALR13 warning before either runs out, in place of a usage budget kept by hand; 80% is the margin ALR13 already uses.
+
+ALR18 follows SRE's alert on resource exhaustion: it warns while there is time to act, not when the allowance is nearly spent. It projects each measure's use so far in the month, the use divided by the share of the month elapsed, against R2's free tier of 10 GB-month of storage, 1M Class A and 10M Class B operations ([Cloudflare › R2](../sources/cloudflare.md)), beyond which use is billed. It waits for the month's fourth day, since a projection from fewer days follows a single day's noise. Rejected: firing at 80% of the month's use, as ALR13 does, which is simpler but at a high pace fires near the month's end, with few days left to act before use is billed.
+
+ALR17 pairs a signal of harm with an early one, since Cloudflare does not document the statistic its CPU limit is enforced on: the Free plan allows 10 ms per Cron Trigger invocation, tolerates infrequent overruns and cuts off an invocation only when they are consistent, and allows 50 subrequests per invocation ([Workers limits](https://developers.cloudflare.com/workers/platform/limits/), read on 2026-11-29). A cut-off invocation is the one outcome the limit is known to produce. The early signal is CPU time's p50, since passes with a static feed sit above 10 ms by design ([d004](d004-bronze-data-capture.md)) and keep p90 and p99 above it: over the 7 days to 2026-11-29, Cloudflare's dashboard showed a p50 of 7.3 ms, p90 of 10.91 ms, p99 of 15.11 ms and p999 of 17.53 ms, and over the 24 h to that day, the window ALR17 reads, a p50 of 6.85 ms. 8 ms leaves a small margin above it, so a shift of CPU time on Cloudflare's side, as [d004](d004-bronze-data-capture.md) observed, can fire it; that is the warning it exists for. Whether the GraphQL Analytics API reports a cut-off invocation as `exceededCpu` or `exceededResources` is checked first by slice 5. Rejected: alerting only on cut-off invocations, which is simpler but warns only once a minute is lost, which ALR6 already counts. **refines [s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need)**
+
 ### 1.3 Requirements
 
 <!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
@@ -158,13 +189,12 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| OQ3 | What does each alert of the catalog become: kept, rebuilt, retired or new, with its threshold and fields ([s020 › D5](../spikes/s020-grafana-monitoring-approach.md#d5-the-alerts-reconciled-with-the-needs))? | — | Includes ALR6 and ALR15, paused for their cost (`TODO(T078)` in the code), rebuilt over capture's recording rule and resumed (T078.2's issue) |
 | OQ4 | Are the pipeline's run time and R2's operations per bucket monitored in this task, and with which metrics and alerts? | — | [s019 › P9](../spikes/s019-pipeline-run-time-r2-reads.md#55-production-inputs): per-run metrics over OTLP and R2's operations from Cloudflare's GraphQL Analytics API, with alerts on their trend |
-| OQ5 | Does an alert fire on `maintenance_failed` over consecutive days, and from which day? | OQ3 | [d010 › Maintenance events](d010-delta-maintenance-and-access.md#maintenance-events): from the third day without a vacuum, removed files stay in R2 |
-| OQ6 | Does an alert report a `peak_memory_mb` near the 2048 MiB memory request, and at what threshold? | OQ3 | [d011 › Out of scope](d011-modal-run-cost.md#14-out-of-scope): ALR7 warns only at 80% of the 4096 MiB hard limit |
-| OQ7 | Does each alert link to a runbook (what it means, how to check it, what to do), and where does the runbook live? | OQ3–OQ6 | Owner's portfolio idea; today a notification carries only the alert's labels and annotations |
-| OQ8 | What must not break while the alerts move from log queries to series: which alerts stay covered at every step, and how a gap is detected? | OQ3 | s020 › D7 retires an alert only in the change that adds its replacement |
-| OQ9 | What is each component's dashboard layout: rows, panels, the series each panel reads and its visualization? | OQ3–OQ6 | [s020 › P5](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs); includes whether the error budget behind ALR6 and the deployment annotations are shown |
+| OQ5 | Does an alert fire on `maintenance_failed` over consecutive days, and from which day? | — | [d010 › Maintenance events](d010-delta-maintenance-and-access.md#maintenance-events): from the third day without a vacuum, removed files stay in R2 |
+| OQ6 | Does an alert report a `peak_memory_mb` near the 2048 MiB memory request, and at what threshold? | — | [d011 › Out of scope](d011-modal-run-cost.md#14-out-of-scope): ALR7 warns only at 80% of the 4096 MiB hard limit |
+| OQ7 | Does each alert link to a runbook (what it means, how to check it, what to do), and where does the runbook live? | OQ4–OQ6 | Owner's portfolio idea; today a notification carries only the alert's labels and annotations |
+| OQ8 | What must not break while the alerts move from log queries to series: which alerts stay covered at every step, and how a gap is detected? | — | s020 › D7 retires an alert only in the change that adds its replacement |
+| OQ9 | What is each component's dashboard layout: rows, panels, the series each panel reads and its visualization? | OQ4–OQ6 | [s020 › P5](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs); includes whether the error budget behind ALR6 and the deployment annotations are shown |
 | OQ10 | What does the home dashboard show per component: its status from its alerts' state and its key figure? | OQ9 | [s020 › P6](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs): checks how a panel reads the state of Grafana-managed alerts |
 | OQ11 | Is any dashboard shown to the portfolio's visitors, read-only, and which one? | OQ9, OQ10 | Owner's portfolio idea; a security decision if kept |
 
