@@ -1,9 +1,3 @@
-<!--
-Spike doc template. A spike is a time-boxed investigation of one task: it reaches the decisions a task needs, by analysis where possible and with evidence only where an unknown would change the choice. Its output is knowledge (decisions, answers, a verdict, inputs for designs and ADRs); its code is throwaway and lives in spikes/<name>/.
-Blocks: Questions (what we need to know), Method (how we find out), Steps, Findings (filled during execution), Conclusion (filled after the last step).
-Sections marked Optional are kept only when they apply.
--->
-
 # Spike: Monitoring approach on the Grafana Cloud Free tier
 
 - **Task:** T078.1
@@ -11,33 +5,18 @@ Sections marked Optional are kept only when they apply.
 
 ## Status
 
-<!-- State: Draft 📝 · Ready 🎬 · Running 🔄 · Concluded ✅.
-Phase: the blocks and the review completed.
-Started / Finished: UTC dates of the first step executed and of the Conclusion.
-Current: where work resumes, with only the context the next session needs: the step being executed, or the section of the report; — when concluded. -->
-
-- State: Draft 📝
-- Phase: [x] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
-- Started: — · Finished: —
-- Current: Conclusion. Triage approved with no run: D1–D7 are decided at framing and no Q is left, so the sections of a run were removed. Next, in this order:
-  - The Conclusion: 5.3 Verdict, 5.4 Not verified, 5.5 Production inputs and 5.6 Records (D6's rule in `.claude/rules/code/terraform.md`; whether D2 or D7 needs an ADR; the design task of D7).
-  - Renumber the sections, close Status and remove the template's comments.
+- State: Concluded ✅
+- Phase: [x] Questions · [x] Conclusion. Method, Steps and Steps review do not apply: every decision was taken at framing, with no run.
+- Started: — · Finished: 2026-11-29
+- Current: —
 
 ## 1. Questions — what we need to know
 
 ### 1.1 Context
 
-<!-- 2–4 sentences: the decisions this spike takes, which of them depend on evidence and why, and the spikes or designs it builds on. -->
-
 This spike defines how the project monitors its components on the Grafana Cloud Free tier, and every Grafana element it uses. It derives the needs by component and signal, and turns the log events into metrics through recording rules, so alerts and dashboards read series. It sets a technique and an alert for each need, gives every artefact a catalog entry, and orders the build. Each decision rests on Grafana Cloud's and Cloudflare's documentation, the stack's measured usage and arithmetic; none depends on evidence a run would bring, so the spike runs nothing. It builds on the log convention of ADR-0036, the choice of Grafana Cloud in ADR-0048, the copy of events over OTLP in ADR-0049 and the configuration as code of ADR-0051, and evolves the monitoring that [d009](../designs/d009-monitoring.md) set up.
 
 ### 1.2 Decided at framing
-
-<!-- In this order, so the reader finds what matters first:
-1. The decision and why, in one short paragraph. If it depends on a Q, name it and what happens if its Gate fails.
-2. What would change it, and what would not, each with the action to take. Only when a later event could reopen it.
-3. The options rejected and how robust the result is.
-4. The evaluation behind it: the table or weighted matrix (needs, cuts, anchors and scores) if one was used. A security decision lists its threats in a table: `| # | Threat (STRIDE) | Impact | Control | Requirement |`, with IDs `TH1`, `TH2`… per document. -->
 
 #### D1. Monitoring needs by component and signal
 
@@ -242,32 +221,21 @@ Its order follows dependencies first, so the event contract comes before what re
 
 ### 1.3 Questions
 
-<!-- The main question, answered by the Verdict. Then Q1..Qn, each answerable with evidence.
-"Observe only": things to note during the run with no dedicated effort. -->
-
 Main question: how does the project monitor its components through metrics on the Grafana Cloud Free tier, and which Grafana elements does it define for each need?
 
 No Q is left: triage decided every choice at framing (1.2).
 
-### 1.5 Out of scope
-
-<!-- Optional. What someone could expect this spike to answer and it will not, each item pointing to the task that covers it. -->
+### 1.4 Out of scope
 
 - Running capture from an EU location, which the latency panel of Source · Service shows after the deployment — T065
 
-## 5. Conclusion
+## 2. Conclusion
 
-<!-- Filled after the last step. Covers only the observed window. -->
-
-### 5.3 Verdict
-
-<!-- The answer to the main question in 2–3 sentences. -->
+### 2.1 Verdict
 
 The project monitors its components through metrics: Grafana-managed recording rules turn the log events into Prometheus series, and every alert, dashboard panel and annotation reads those series or an existing metric, never logs (D2, D6). Each need by component and signal (D1) has one technique (D4), the alerts are reconciled with those needs (D5), and every Grafana artefact has a catalog entry (D3). One design builds it in vertical slices, from the event contract to each component end to end (D7).
 
-### 5.4 Not verified
-
-<!-- What the evidence does not cover, each with its risk and mitigation. "None" is valid. -->
+### 2.2 Not verified
 
 | Item | Risk | Mitigation |
 |---|---|---|
@@ -276,9 +244,7 @@ The project monitors its components through metrics: Grafana-managed recording r
 | The query cost of the recording rules, about 1.9 GiB a month or 10% of the allowance, estimated by arithmetic (D6) | The rules cost more than estimated | ALR13 warns at 80% of the allowance, read from `grafanacloud_logs_instance_query_usage`; a firing ALR13 reopens D6 |
 | What the Free tier does beyond the query allowance ([Grafana Cloud › Open questions](../sources/grafana-cloud.md#open-questions)) | Queries throttled or rejected, with no warning | D6 keeps use near 10% of the allowance, and ALR13 warns well before it |
 
-### 5.5 Production inputs
-
-<!-- Optional. What a later task must take into account when it builds, from any part of the spike: done when that task runs. Each one has a Destination: the `TODO(TNNN)` marker (CLAUDE.md › Pending items), or discarded with a reason. -->
+### 2.3 Production inputs
 
 | P | Input | Origin | Destination |
 |---|---|---|---|
@@ -288,10 +254,9 @@ The project monitors its components through metrics: Grafana-managed recording r
 | P4 | Series follow Prometheus's metric naming, and recording rules its `level:metric:operations` form; the title of each recording rule, alert and dashboard starts with its catalog ID (e.g. `ALR11 New cause of a missed minute`) | D3 | `TODO(T078.2)` |
 | P5 | The design's Spec lays out each dashboard (rows, panels, the series each panel reads and its visualization), and its JSON model is written from that layout and deployed by Terraform, as [ADR-0051](../decisions/0051-monitoring-configuration-as-code.md) sets; the layout is reviewed in Grafana after the apply | D3, D7 | `TODO(T078.2)` |
 | P6 | A home dashboard shows one status per component of D1, taken from the state of its alerts, and its key figure, each linking to the component's dashboard; it reads only series and alert states that already exist, and is built in slice 6. The design checks how a panel reads the state of Grafana-managed alerts | D1, D7 | `TODO(T078.2)` |
+| P7 | The design cites this spike's decisions instead of restating them, and its Spec holds only what they leave to it (P1–P6, each recording rule's expression, each dashboard's layout, thresholds and fields); its first decision is how the Spec and the catalog in [`docs/observability.md`](../observability.md) share each REC, DSH and ALR definition, so none is written twice | D3, D7 | `TODO(T078.2)` |
 
-### 5.6 Records
-
-<!-- Documents this spike updates before it closes: ADRs from Decided at framing (each in its own commit), architecture, requirements, source cards and new tasks agreed with the owner. A decision that updates no document has no row. Commit: "Done", or "Pending" until delivered; the spike closes when every row is Done. Production inputs are not repeated here. -->
+### 2.4 Records
 
 | Output | From | Destination | Commit |
 |---|---|---|---|
