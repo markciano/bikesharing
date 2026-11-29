@@ -175,7 +175,7 @@ pipeline/
     ├── test_run.py                   (modified)  keyword and asserted attribute renamed to memory_request_mib
     └── test_latest_station_count_contract.py  (modified)  keyword renamed to memory_request_mib
 docs/
-└── sources/modal.md                  (modified)  two facts: only the request is guaranteed, usage above it is granted when the worker has memory free, and Modal does not state what happens when the worker runs short; scaledown_window defaults to 60 s and ranges from 2 s to 20 min, and the resources a container holds while idle are billed, at least its request
+└── sources/modal.md                  (modified)  two facts: the request is the minimum memory a container requires, usage above it is granted when the worker has memory available, and Modal does not state what happens when the worker runs short; scaledown_window defaults to 60 s and ranges from 2 s to 20 min, and the resources a container uses while idle are billed
 ```
 
 ### 2.4 Test plan
@@ -217,6 +217,8 @@ Each step is one reviewable result and one commit, touching at most 2–3 files.
 ### 3.1 Prerequisites
 
 <!-- Owner actions outside the repo, each with its exact version or value and how to verify it. Write "None" when empty. -->
+
+None.
 
 ### Step 1 — `<Title>`
 
