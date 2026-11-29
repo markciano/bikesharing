@@ -19,8 +19,8 @@ Phase: the blocks and reviews completed. A document-only task shows only Spec ·
 Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
 
 - State: Draft 📝
-- Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Spec › Open questions
+- Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
+- Current: Plan › list of concerns
 
 ## 1. Spec — what and why
 
@@ -94,7 +94,12 @@ One behaviour per requirement, verifiable, with a measurable threshold where one
 - Optional: Where <feature is included>, the <system> shall <response>.
 Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) are not repeated. -->
 
-- **R1** `<EARS statement>` (D`<N>`)
+- **R1** The scheduled function shall run in Modal's `eu` region. (D1)
+- **R2** The scheduled function shall request 2048 MiB of memory, with a hard limit of 4096 MiB. (D2)
+- **R3** The run shall set DuckDB's memory limit from the container's hard limit of 4096 MiB. (D2, D4)
+- **R4** When a scheduled run ends, its container shall shut down after 2 s of idle time. (D3)
+- **R5** The one-off function shall keep its current resources and idle time. (D3)
+- **R6** The run shall write the same events, tables and published page as before this change. (D4)
 
 ### 1.4 Done when
 
@@ -107,13 +112,6 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 <!-- Optional. What someone could expect and will not be done, each item pointing to the task that covers it. -->
 
 - Memory snapshots (`enable_memory_snapshot=True`) to shorten the cold start of 5-7 s: at best they save about 4-5 s per run, about 6% of the container time expected after D2 and D3, while their billing, the plan they need, and their behaviour with Cron functions and `region=` are not stated by Modal. Reopened if the cold start becomes a larger share of the run — none
-
-### 1.7 Open questions
-
-<!-- Optional. The decisions still to take about the what, in dependency order. Each one closes as a decision in Decided at framing and leaves the table, so it is empty at Spec approval. Questions about the how are Plan decisions. -->
-
-| OQ | Question | Depends on | Notes |
-|---|---|---|---|
 
 ## 2. Plan — how
 
