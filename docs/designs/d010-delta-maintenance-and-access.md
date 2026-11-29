@@ -145,7 +145,7 @@ If either fails, `capture_history`'s pruning is checked first.
 ### 1.5 Out of scope
 
 - Moving Modal's region ([s019 › P8](../spikes/s019-pipeline-run-time-r2-reads.md#55-production-inputs)): its steps are written in [Modal's region](#modals-region) and not run in this task — T080
-- Keeping other catalogs in sync with the code or configuration they describe: this design keeps `docs/lakehouse.md` in sync with `settings.py` ([Table settings and catalog](#table-settings-and-catalog)), which sets no rule for other catalogs. TODO(T078.2): consider the same for `docs/observability.md`'s alerts and events, only if its complexity is affordable — T078.2
+- Keeping other catalogs in sync with the code or configuration they describe: this design keeps `docs/lakehouse.md` in sync with `settings.py` ([Table settings and catalog](#table-settings-and-catalog)), which sets no rule for other catalogs. The same for `docs/observability.md`'s alerts and events is considered in [d012 › Open questions](d012-metrics-based-monitoring.md#17-open-questions) — T078.2
 
 ## 2. Plan — how
 
@@ -289,7 +289,7 @@ Each maintenance task writes one event per table it acts on, following one struc
 Every count is an integer. The events measure each task on its own: the compaction events show whether `COMPACTION_THRESHOLD` runs well, and the daily ones show the Done when's run of the daily maintenance.
 
 - **A failed task:** the run writes `maintenance_failed` and goes on with the next table, task or batch, and `run_finished`'s outcome does not change, following graceful degradation of non-critical work. The batch's data is already committed, and each task acts on the table's state, so the next run or day does what the failed one left ([Compaction](#compaction), [Daily maintenance](#daily-maintenance)).
-- **Not actionable:** one failure is fixed by waiting, as `docs/observability.md` › Actionable events sets. Failures on consecutive days are not: from the third day without a vacuum, removed files stay in R2 ([Vacuum and tombstone retention](#vacuum-and-tombstone-retention)). TODO(T078.2): alert on `maintenance_failed` over consecutive days.
+- **Not actionable:** one failure is fixed by waiting, as `docs/observability.md` › Actionable events sets. Failures on consecutive days are not: from the third day without a vacuum, removed files stay in R2 ([Vacuum and tombstone retention](#vacuum-and-tombstone-retention)). An alert on `maintenance_failed` over consecutive days is decided in [d012 › Open questions](d012-metrics-based-monitoring.md#17-open-questions).
 
 #### Table settings and catalog
 
@@ -1410,8 +1410,8 @@ Yes if the checks exit 0 and the search finds nothing.
 
 ### 4.2 Known gaps at close
 
-- No alert on `maintenance_failed` over consecutive days, after which removed files stay in R2 ([Maintenance events](#maintenance-events), `TODO(T078.2)`)
-- `docs/observability.md`'s alerts and events are not kept in sync with the code as `docs/lakehouse.md` is ([Out of scope](#15-out-of-scope), `TODO(T078.2)`)
+- No alert on `maintenance_failed` over consecutive days, after which removed files stay in R2 ([Maintenance events](#maintenance-events)) **→ [d012 › Open questions](d012-metrics-based-monitoring.md#17-open-questions)**
+- `docs/observability.md`'s alerts and events are not kept in sync with the code as `docs/lakehouse.md` is ([Out of scope](#15-out-of-scope)) **→ [d012 › Open questions](d012-metrics-based-monitoring.md#17-open-questions)**
 - The cost of Europe against the US is not checked against billed container time; the region is reviewed if `scaledown_window` at 2 s does not lower it as expected ([Modal's region](#modals-region)) **→ [d011 › D1](d011-modal-run-cost.md#d1-the-region-stays-eu)**
 
 ### 4.3 Decisions taken during implementation
