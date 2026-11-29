@@ -384,6 +384,22 @@ Rejected: sharing DSH7 and the full dashboards. They read Infinity and carry the
 | Over time | Run time | DSH4 | Points per run and a line of the moving 24 h p90, with ALR7's and ALR19's thresholds as lines |
 | Over time | Published file read and fresh | DSH5 | State timeline |
 
+#### D19. Every dashboard gives a colour one meaning
+
+The dashboards keep Grafana's font, theme and palette, as a reader who knows Grafana expects, and set only the colours that carry a meaning, the same on every dashboard, so that a colour reads alike on DSH1 to DSH8. The colours are Grafana's named colours.
+
+| Meaning | Colour | Where |
+|---|---|---|
+| Ok, succeeded, captured | `green` | Runs that succeeded, captured minutes, a check that passes, a status with no alert firing (D17) |
+| Warning, retry | `orange` | A ticket (D17), blocked requests, write retries |
+| Failure, missed | `red` | A page (D17), failed runs, missed minutes, a check that fails |
+| Neutral measure of one series | `blue` | Times, memory, rows, sizes |
+| Several series by a label (`feed`, `table`, `node`…) | Grafana's classic palette | Stacked bars and series by label |
+| Alert threshold | A dashed line in its urgency's colour: `orange` for a ticket, `red` for a page | The panels with a threshold (D10) |
+
+- **Green means good only:** a neutral measure takes blue, not the first colour of Grafana's default palette.
+- **One series, one colour:** a series takes the same colour on every dashboard it shows on, such as captured and missed minutes on DSH2 and DSH8.
+
 ### 1.3 Requirements
 
 <!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
