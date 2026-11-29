@@ -1412,7 +1412,7 @@ Yes if the checks exit 0 and the search finds nothing.
 
 - No alert on `maintenance_failed` over consecutive days, after which removed files stay in R2 ([Maintenance events](#maintenance-events), `TODO(T078.2)`)
 - `docs/observability.md`'s alerts and events are not kept in sync with the code as `docs/lakehouse.md` is ([Out of scope](#15-out-of-scope), `TODO(T078.2)`)
-- The cost of Europe against the US is not checked against billed container time; the region is reviewed if `scaledown_window` at 2 s does not lower it as expected ([Modal's region](#modals-region), `TODO(T081)`)
+- The cost of Europe against the US is not checked against billed container time; the region is reviewed if `scaledown_window` at 2 s does not lower it as expected ([Modal's region](#modals-region)) **→ [d011 › D1](d011-modal-run-cost.md#d1-the-region-stays-eu)**
 
 ### 4.3 Decisions taken during implementation
 
