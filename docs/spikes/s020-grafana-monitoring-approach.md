@@ -269,7 +269,12 @@ The project monitors its components through metrics: Grafana-managed recording r
 
 <!-- What the evidence does not cover, each with its risk and mitigation. "None" is valid. -->
 
-- `<item>` — `<risk>` — `<mitigation>`
+| Item | Risk | Mitigation |
+|---|---|---|
+| D2's conditions (late events, no data and zero) on real data | A rule miscounts the pipeline's late events, or a missing series hides a silence from ALR8 | Each slice runs its recording rules in shadow mode: their series are compared with a count of the same events over the same window, and the alerts that read them are created only when both match. Slice 3 does it first, before the other slices repeat the pattern (D7) |
+| Whether a row's text columns in Infinity, such as the bucket, become the labels of an alert instance (D4) | ALR17 and ALR18 cannot tell one bucket or script from another | Slice 5 checks it first; the fallback is one rule per bucket |
+| The query cost of the recording rules, about 1.9 GiB a month or 10% of the allowance, estimated by arithmetic (D6) | The rules cost more than estimated | ALR13 warns at 80% of the allowance, read from `grafanacloud_logs_instance_query_usage`; a firing ALR13 reopens D6 |
+| What the Free tier does beyond the query allowance ([Grafana Cloud › Open questions](../sources/grafana-cloud.md#open-questions)) | Queries throttled or rejected, with no warning | D6 keeps use near 10% of the allowance, and ALR13 warns well before it |
 
 ### 5.5 Production inputs
 
