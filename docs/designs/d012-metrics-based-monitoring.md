@@ -2210,13 +2210,13 @@ Slice 5 in production and checked (D9). Expected summary: to add, the Infinity d
 - **Status:** 💤 todo
 - **Who:** Claude
 - **Commit:** `feat: d012.s36 DSH6 Monitoring, and ALR13 watches the query allowances and active series`
-- **R:** R2, R6, R17, R34, R35, R36, R43
+- **R:** R2, R6, R17, R32, R34, R35, R36, R43
 - **Model:** opus · medium
 - **Review:** no
 
 #### Scope
 
-- `monitoring/monitoring.tf`: DSH6's panels as locals and its `grafana_dashboard`, with D16's panels; ALR13 moved to its own rule group, with the three new thresholds at 80%.
+- `monitoring/monitoring.tf`: DSH6's panels as locals and its `grafana_dashboard`, with D16's panels; ALR13 moved to its own rule group, with the three new thresholds at 80%; `grafana_rule_group.watchdog` (ALR12) moved to Monitoring's folder, its rule unchanged ([Terraform layout](#terraform-layout)), so that `grafana_folder.alerts` holds only ALR6 until Step 43.
 - `monitoring/alert_rules.tf`: ALR13 removed, and with it the `events` and `thresholds` groups, now empty; `grafana_folder.alerts` stays for ALR6.
 - `monitoring/locals.tf`: the three new thresholds of ALR13.
 - `monitoring/tests/dashboards.tftest.hcl` and `monitoring/tests/alerting.tftest.hcl`: DSH6's panels; ALR13's thresholds.
@@ -2231,13 +2231,14 @@ Slice 5 in production and checked (D9). Expected summary: to add, the Infinity d
 
 1. Write DSH6's and ALR13's runs in the two test files (red).
 2. Write the thresholds in `monitoring/locals.tf`, DSH6 and ALR13 in `monitoring/monitoring.tf`, and remove ALR13 and the empty groups from `monitoring/alert_rules.tf` (green).
-3. Write DSH6's entry and the two runbooks in `docs/observability.md`.
-4. Run `bash monitoring/scripts/check-monitoring.sh`.
+3. Set the watchdog's `folder_uid` to Monitoring's folder in `monitoring/monitoring.tf`.
+4. Write DSH6's entry and the two runbooks in `docs/observability.md`.
+5. Run `bash monitoring/scripts/check-monitoring.sh`.
 
 #### Check
 
-- `bash monitoring/scripts/check-monitoring.sh` passes.
-- `monitoring/alert_rules.tf` holds only `grafana_folder.alerts`.
+- `bash monitoring/scripts/check-monitoring.sh` passes, the watchdog's assertions unchanged (R32).
+- `monitoring/alert_rules.tf` holds only `grafana_folder.alerts`, and only ALR6's module refers to it.
 
 ### Step 37 — ALR22
 
@@ -2287,7 +2288,7 @@ ALR22 in the form Do 1's result sets ([D22](#d22-alr22-warns-when-rule-evaluatio
 
 DSH7's cards in the form Do 1's result sets ([D17](#d17-dsh7-home-shows-each-components-status-and-key-figure)):
 
-- `monitoring/dashboards.tf`: DSH7, one card per component, each linking to its dashboard, with its status and key figure.
+- `monitoring/dashboards.tf`: DSH7, one card per component, each linking to its dashboard, with its status and key figure; Monitoring's card excludes ALR12 by `alert_id`, since the watchdog always fires with `urgency` page.
 - `monitoring/tests/dashboards.tftest.hcl`: DSH7's cards, links and range.
 - `docs/observability.md`: DSH7's entry.
 - `docs/sources/grafana-cloud.md`: whether the Alert list's Stat view colours by the `urgency` label, and how a panel with no data turns grey, with its date.
@@ -2298,7 +2299,7 @@ DSH7's cards in the form Do 1's result sets ([D17](#d17-dsh7-home-shows-each-com
 
 #### Do
 
-1. Ask the owner to try, on a throwaway dashboard made by hand and deleted after, the Alert list's Stat view filtered by folder, its colour by `urgency`, and a stat with no data in Grafana's named grey.
+1. Ask the owner to try, on a throwaway dashboard made by hand and deleted after, the Alert list's Stat view filtered by folder and excluding one `alert_id`, its colour by `urgency`, and a stat with no data in Grafana's named grey.
 2. Write DSH7's runs in `monitoring/tests/dashboards.tftest.hcl` (red).
 3. Write DSH7 in `monitoring/dashboards.tf`, with the Stat view, or two panels per card counting pages and tickets if Do 1 shows no colour by label (green).
 4. Write DSH7's entry in `docs/observability.md`, and Do 1's facts in `docs/sources/grafana-cloud.md`.
@@ -2403,7 +2404,7 @@ DSH7's cards in the form Do 1's result sets ([D17](#d17-dsh7-home-shows-each-com
 
 #### Scope
 
-Slice 6 in production and checked (D9). Expected summary: to add, DSH5 to DSH8, DSH8's share, the playlist and the rule groups of ALR4, ALR13 and ALR22; to change, ALR3's group; to destroy, the `events` and `thresholds` groups, now empty, their alerts in their own groups.
+Slice 6 in production and checked (D9). Expected summary: to add, DSH5 to DSH8, DSH8's share, the playlist and the rule groups of ALR4, ALR13 and ALR22; to change, ALR3's group; to replace, `grafana_rule_group.watchdog`, moved to Monitoring's folder; to destroy, the `events` and `thresholds` groups, now empty, their alerts in their own groups. The watchdog's replacement may delay its signal or send one false ALR12 email, which the owner accepts.
 
 #### Reads
 
@@ -2420,6 +2421,7 @@ Slice 6 in production and checked (D9). Expected summary: to add, DSH5 to DSH8, 
 
 - Every panel of DSH5 to DSH8 shows data (R31).
 - ALR4, ALR13 and ALR22 evaluate without Error (R31).
+- ALR12 is in Monitoring's folder, and Healthchecks.io receives its signal again after the apply (R32).
 - DSH7's cards show their colours on live alerts, and grey for a key figure with no data (R44).
 - DSH8 opens read-only with no session (R45).
 
