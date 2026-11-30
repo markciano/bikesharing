@@ -1183,7 +1183,7 @@ ALR9 and ALR14 retired ([D5](#d5-each-alert-reads-a-series-with-its-threshold-of
 
 The catalog's structure of [D2](#d2-the-catalog-opens-with-a-map-by-component-then-one-section-per-kind-of-artefact), and its events table rendered from the registry ([Catalog checks](#catalog-checks)):
 
-- `docs/observability.md`: D2's sections in D2's order, with the entries that exist today; the events table between `<!-- events:start -->` and `<!-- events:end -->`.
+- `docs/observability.md`: D2's sections in D2's order, with the entries that exist today; the events table between `<!-- events:start -->` and `<!-- events:end -->`. Two contents stay until the step that replaces them (D1, D2): ALR6's burn rates and windows in Error budget alerts, until Step 43; and the query in Explore of the provider's minutes, as a provisional entry under Dashboards, until Step 14.
 - `monitoring/locals.tf`: a local that renders the events table from `contracts/log-events.registry.json`.
 - `monitoring/scripts/render-events.sh` (new): prints the local with `terraform console` and writes it between the markers ([Scripts](#scripts)).
 - Tests: none here; Step 5 checks the table.
@@ -1206,7 +1206,7 @@ The catalog's structure of [D2](#d2-the-catalog-opens-with-a-map-by-component-th
 
 - `bash monitoring/scripts/render-events.sh` exits 0, and running it twice leaves `git diff` unchanged after the first run.
 - The sections of `docs/observability.md` are D2's, in D2's order (Inspection, R3).
-- No entry holds an expression, threshold, window or panel layout (Inspection, R1).
+- No entry holds an expression, threshold, window or panel layout, but for the two contents kept until their step (Inspection, R1).
 
 ### Step 5 — Catalog checks in CI
 
@@ -1517,7 +1517,7 @@ The shared settings every dashboard reads ([Dashboards as code](#dashboards-as-c
 
 - `monitoring/source.tf` (new): Source's Grafana folder, DSH1's panels as locals, and its `grafana_dashboard`, with D11's panels, annotations and variable.
 - `monitoring/tests/dashboards.tftest.hcl`: DSH1's rows, panel order, range, variable and annotations.
-- `docs/observability.md`: DSH1's entry.
+- `docs/observability.md`: DSH1's entry, in place of the provisional query of the provider's minutes (D2).
 
 #### Reads
 
@@ -2447,13 +2447,13 @@ ALR6 as [ALR6 over series](#alr6-over-series) sets, in slice 7's PR, resumed:
 - `monitoring/capture.tf`: the module's instances in Capture's folder, not paused, each linked to DSH2's Burn rate panel.
 - `monitoring/alert_rules.tf` (removed): `grafana_folder.alerts`, now empty.
 - `monitoring/tests/alerting.tftest.hcl`: ALR6's queries over REC1, its levels, guard and labels unchanged, and its panel link.
-- `docs/observability.md`: ALR6's runbook.
+- `docs/observability.md`: ALR6's runbook; its burn rates and windows removed from Error budget alerts, which keeps the SQL query of the budget left in the month (D1).
 
 #### Reads
 
 - This design › [ALR6 over series](#alr6-over-series).
 - `monitoring/modules/error_budget_alert/`: today's LogQL queries.
-- `docs/observability.md` › Error budget alerts: the levels, which do not change.
+- `docs/observability.md` › Error budget alerts: the levels, which do not change in Terraform and leave the catalog in this step.
 
 #### Do
 
