@@ -524,7 +524,7 @@ Deployment:
 
 Dashboards:
 
-- **R34** Each component shall have one dashboard, DSH1 to DSH6, with one row per signal, Service before Data, and the panels of each row in its decision's table order. (D10)
+- **R34** Each component shall have one dashboard, DSH1 to DSH6, with one row per signal it has needs of, Service before Data, a signal with many panels split into one row per group, and the panels of each row in its decision's table order. (D10)
 - **R35** Each alert's panel shall show the alert's state changes and, where the alert compares a value with a threshold, draw that threshold as a line. (D10)
 - **R36** DSH1 to DSH7 shall open on the last 24 h, which the reader widens up to 14 days. (D10)
 - **R37** DSH1, DSH2 and DSH4 shall each have a `system` variable that shows one system or both. (D10)
