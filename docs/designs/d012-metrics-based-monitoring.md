@@ -1450,6 +1450,7 @@ The [`recording_rules`](#recording_rules) local and capture's rules, the first p
 - **R:** R13, R31
 - **Model:** sonnet · low
 - **Review:** no
+- **Records:** for REC1, REC2 and REC3, the UTC day backtested and each check of `backtest.sh` with its two values and its result; threshold: the two values equal; window: that day; source: Loki through Grafana's data source proxy, whose logs expire.
 
 #### Scope
 
@@ -1744,6 +1745,7 @@ The first part of slice 4 (PR 4a, #6):
 - **R:** R13, R31
 - **Model:** sonnet · low
 - **Review:** no
+- **Records:** for REC4 to REC16, the UTC day backtested and each check of `backtest.sh` with its two values and its result; threshold: the two values equal; window: that day; source: Loki through Grafana's data source proxy, whose logs expire.
 
 #### Scope
 
@@ -1903,6 +1905,7 @@ The pipeline's rules in production and checked against their logs. Expected summ
 - **R:** R31
 - **Model:** sonnet · low
 - **Review:** no
+- **Records:** REC4's count of `run_finished` and the runs in Modal's console, over one UTC day after the apply; threshold: equal, each run counted once; window: that day; sources: REC4 in Grafana and Modal's console.
 
 #### Scope
 
@@ -2153,6 +2156,7 @@ The owner's actions of [Infinity and the Cloudflare token](#infinity-and-the-clo
 - **R:** R19, R31
 - **Model:** sonnet · low
 - **Review:** no
+- **Records:** ALR18's three figures (storage in GB-month, Class A and Class B operations) and Cloudflare's for the same measures; threshold: equal within R2's sampling; window: the 30 days before the check; sources: Infinity in Grafana and Cloudflare's dashboard.
 
 #### Scope
 
@@ -2538,6 +2542,7 @@ ALR6 as [ALR6 over series](#alr6-over-series) sets, in slice 7's PR, resumed:
 - **R:** R31, R33
 - **Model:** sonnet · low
 - **Review:** no
+- **Records:** the apply's UTC date and the days since Step 21's apply, threshold at least 3 (D9); and the state of ALR6, ALR16, ALR19 and ALR20 at their first evaluations, threshold Normal or a firing that matches its events; window: the first hour after the apply; source: Grafana's alert rules.
 
 #### Scope
 
