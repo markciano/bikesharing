@@ -9,7 +9,7 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 3.
+- Current: Step 4.
 
 ## 1. Spec — what and why
 
@@ -1079,7 +1079,7 @@ The registry contract of s020 › D7's slice 1, with capture's test reading its 
 
 ### Step 3 — ALR9 and ALR14 retired
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d012.s3 ALR9 and ALR14 retired`
 - **R:** R2, R32
