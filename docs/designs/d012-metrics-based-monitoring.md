@@ -150,8 +150,8 @@ Each alert takes the action that [s020 › D5](../spikes/s020-grafana-monitoring
 | ALR14 | Retired | — | — |
 | ALR15 | Rebuilt, and resumed | REC1 | as today: `alr15_minutes_given_to_capture` over `alr15_window` |
 | ALR16 | New | REC4: `table_vacuumed`, per `table` | none is counted over 50 h (D6) |
-| ALR17 | New | Infinity: capture's Workers invocations | any invocation cut off for CPU or resources; or, over a day, CPU time's p50 above 8 ms (80% of the 10 ms limit) or the most subrequests of an invocation above 40 (80% of 50) |
-| ALR18 | New | Infinity: R2's Class A and Class B operations and storage, per bucket | the month's use, projected to its end, exceeds R2's free tier, from the month's fourth day |
+| ALR17 | New, ticket | Infinity: capture's Workers invocations | any invocation cut off for CPU or resources; or, over a day, CPU time's p50 above 8 ms (80% of the 10 ms limit) or the most subrequests of an invocation above 40 (80% of 50) |
+| ALR18 | New, ticket | Infinity: R2's Class A and Class B operations and storage, per bucket | the month's use, projected to its end, exceeds R2's free tier, from the month's fourth day |
 | ALR19 | New, ticket | REC5 (the run's `duration_s`) | over 24 h, the runs' p90 above 70 s |
 | ALR20 | New, ticket | Infinity: `bikesharing-lakehouse`'s operations; REC4: the runs (`run_finished`) | over 24 h, the mean per run above 450 Class B or 45 Class A operations |
 | ALR21 | New, ticket | REC6, REC16 | a run's `peak_memory_mb` or a deployment's `deploy_peak_memory_mb` above 1,718 MB, 80% of the memory request (D7) |
@@ -499,8 +499,8 @@ Alerts:
 - **R15** Each alert shall take the action D5 sets for it and read the source D5 names, and no alert shall read logs. (D5)
 - **R16** Each rebuilt alert shall keep its ID, its meaning and its threshold. (D5, D9)
 - **R17** ALR13 shall also fire at 80% of the logs query allowance, of the metrics query allowance and of the 10k active series. (D5)
-- **R18** ALR17 shall fire when an invocation of capture is cut off for CPU or resources, or when, over a day, CPU time's p50 exceeds 8 ms or the most subrequests of an invocation exceed 40. (D5)
-- **R19** From the month's fourth day, ALR18 shall fire when a measure's use, projected to the month's end, exceeds R2's free tier. (D5)
+- **R18** ALR17 shall raise a ticket when an invocation of capture is cut off for CPU or resources, or when, over a day, CPU time's p50 exceeds 8 ms or the most subrequests of an invocation exceed 40. (D5)
+- **R19** From the month's fourth day, ALR18 shall raise a ticket when a measure's use, projected to the month's end, exceeds R2's free tier. (D5)
 - **R20** ALR19 shall raise a ticket when, over 24 h, the runs' p90 exceeds 70 s. (D5)
 - **R21** ALR20 shall raise a ticket when, over 24 h, the mean per run on `bikesharing-lakehouse` exceeds 450 Class B or 45 Class A operations. (D5)
 - **R22** The thresholds of ALR19, ALR20 and ALR21 shall be named locals, and those of ALR19 and ALR20 shall carry their baseline in a comment. (D5, D7)
