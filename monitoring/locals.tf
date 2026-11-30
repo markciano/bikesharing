@@ -1,6 +1,7 @@
-# Every threshold and event list the alert rules use. A threshold that depends on the
-# pipeline's settings is derived from run_settings.json, so a change of cadence, time
-# budget or container size changes it with no rewrite; a fixed one states its reason.
+# Every threshold and event list the alert rules use, and the catalog's events table. A
+# threshold that depends on the pipeline's settings is derived from run_settings.json, so
+# a change of cadence, time budget or container size changes it with no rewrite; a fixed
+# one states its reason.
 # Event lists come from the event registry, never written by hand (d009 D5, Observability
 # catalog; d009, Thresholds).
 
@@ -95,4 +96,26 @@ locals {
 
   # The same lists as a LogQL regular expression for `event=~"..."`.
   alert_event_regex = { for id, names in local.alert_events : id => join("|", names) }
+
+  # The catalog's events table, rendered from the registry so that the registry stays the
+  # events' only source (d012 D3, CI keeps the catalog in step with the code). A pipe in a
+  # description is escaped, since it would end the Markdown cell.
+  events_table = join("\n", concat(
+    [
+      "| Component | Event | Levels | Fields | Needs action | Alerts | Description |",
+      "|---|---|---|---|---|---|---|",
+    ],
+    [
+      for e in local.registry.events : format(
+        "| %s | `%s` | %s | %s | %s | %s | %s |",
+        e.component,
+        e.event,
+        join(", ", [for l in e.levels : "`${l}`"]),
+        length(e.fields) > 0 ? join(", ", [for f in e.fields : "`${f}`"]) : "—",
+        e.needs_action ? "yes" : "no",
+        length(e.alerts) > 0 ? join(", ", e.alerts) : "—",
+        replace(e.description, "|", "\\|"),
+      )
+    ],
+  ))
 }

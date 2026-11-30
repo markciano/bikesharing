@@ -1,12 +1,47 @@
 # Observability
 
-The observability catalog of capture and the pipeline: the log events each component writes, the alerts that read them and the heartbeat checks that watch each component from outside Grafana ([d009 › D5](designs/d009-monitoring.md#d5-one-observability-catalog-built-here)). It exists so that the owner can tell, from one place, what each event means, which alert reads it and what to do when that alert fires.
+The catalog of the project's monitoring: the log events each component writes, the recording rules, dashboards and alerts built on them, and the heartbeat checks that watch each component from outside Grafana.
+It exists so that the owner can tell, from one place, what monitors each component, what each artefact means and what to do when an alert fires.
 
-The catalog has two parts. [`contracts/log-events.registry.json`](../contracts/log-events.registry.json) is the registry and the single source of the events; [`contracts/log-events.schema.json`](../contracts/log-events.schema.json) fixes the shape of its entries. This document holds the rest: the common fields, the heartbeat checks, the alerts, how the error budget alerts work and the layout of a notification. It links to the registry for the events and never lists them, and an alert's row never lists the events it reads.
+## At a glance
+
+A component writes log events, which reach Grafana's Loki. A recording rule counts them into a series, and the dashboards and alerts read that series. A firing alert notifies the owner through IRM, except the watchdog, which signals a heartbeat check.
+
+```mermaid
+flowchart LR
+  event["Log event"] --> loki[("Loki")]
+  loki --> rec["Recording rule (REC)"]
+  rec --> series[("Prometheus series")]
+  probe["Synthetic check"] --> series
+  series --> dsh["Dashboard panel (DSH)"]
+  series --> alr["Alert (ALR)"]
+  loki -. "alert not yet over a series" .-> alr
+  alr --> irm["Notification (IRM)"]
+  alr -- "ALR12, watchdog" --> hc["Heartbeat check"]
+  component["Capture, pipeline"] -- "signal" --> hc
+```
+
+TODO(T078.2): remove the dashed path once every alert reads a series.
+
+| Component | Events | Recording rules | Dashboards | Alerts | Checks |
+|---|---|---|---|---|---|
+| Source | — | — | [Minutes given to the provider](#minutes-given-to-the-provider) | [ALR10](#alerts) | — |
+| Capture | [capture](#events) | — | — | [ALR5, ALR6, ALR11, ALR15](#alerts) | [Capture](#heartbeat-checks) |
+| Storage | — | — | — | — | — |
+| Pipeline | [pipeline](#events) | — | — | [ALR1, ALR2, ALR7](#alerts) | [Pipeline](#heartbeat-checks) |
+| Web | — | — | — | [ALR3, ALR4](#alerts) | — |
+| Monitoring | — | — | — | [ALR8, ALR12, ALR13](#alerts) | [Watchdog](#heartbeat-checks) |
+
+## Sources
+
+- **Events:** [`contracts/log-events.registry.json`](../contracts/log-events.registry.json) is the registry and the single source of the events, and [`contracts/log-events.schema.json`](../contracts/log-events.schema.json) fixes the shape of its entries. The table in [Events](#events) is rendered from the registry by `bash monitoring/scripts/render-events.sh` and never edited by hand.
+- **Artefacts:** the recording rules, dashboards and alerts are defined in Terraform in [`monitoring/`](../monitoring/), which holds the values of their definitions: expressions, thresholds, windows and panel layouts. This catalog says what each artefact is and never copies those values.
 
 ## How to read the catalog
 
-- **An event** is one entry of the registry: its `component`, its `levels` (one, or several for an event whose level follows its outcome), its own `fields` (the common fields are not repeated), `needs_action`, the `alerts` that read it by name and a one-sentence `description`.
+- **An event** is one row of [Events](#events): its `component`, its `levels` (one, or several for an event whose level follows its outcome), its own `fields` (the common fields are not repeated), whether it needs action, the alerts that read it by ID and a one-sentence description.
+- **A recording rule** is one row of [Recording rules](#recording-rules): its ID (`REC` and a number), its summary and the series it computes from the events.
+- **A dashboard** is one row of [Dashboards](#dashboards): its ID (`DSH` and a number), its summary and what it shows.
 - **An alert** is one row of [Alerts](#alerts): its ID (`ALR` and a number, never reused), the kind of failure it signals, the catalog IDs it checks (`DQR` runtime rules and `DQM` quality indicators of [data-quality.md](data-quality.md)) and its urgency, `page` or `ticket`.
 - **An alert reads an event** when the event lists the alert's ID in the registry.
 
@@ -28,7 +63,49 @@ The pipeline checks the runtime rule DQR12 on a capture of Bicing and finds that
 
 The first link opens `DQR12` in [data-quality.md](data-quality.md#runtime-rules), the second this alert's row in [Alerts](#alerts), the third the events that raised it in Grafana.
 
-## Common fields
+## Events
+
+Every event of every component, as the registry holds it.
+
+<!-- events:start -->
+
+| Component | Event | Levels | Fields | Needs action | Alerts | Description |
+|---|---|---|---|---|---|---|
+| capture | `feed_captured` | `info` | `system`, `feed`, `status`, `latency_ms`, `bytes`, `attempts`, `recompressed` | no | ALR5, ALR6, ALR15 | A feed's response was fetched and stored in bronze. |
+| capture | `feed_failed` | `error` | `system`, `feed`, `status`, `latency_ms`, `attempts`, `error_type`, `error` | no | ALR5, ALR6, ALR11, ALR15 | A feed was not stored in the pass, because the source failed or the write to R2 did. |
+| capture | `fetch_retried` | `warn` | `system`, `feed`, `status`, `latency_ms`, `headers`, `body` | no | — | A request answered with a 403 is about to be retried, with the first attempt's response. |
+| capture | `heartbeat_failed` | `warn` | `status`, `latency_ms`, `error_type`, `error` | no | — | The pass's ping to the heartbeat check failed. |
+| capture | `heartbeat_sent` | `info` | `status`, `latency_ms` | no | — | The pass pinged the heartbeat check. |
+| capture | `index_refreshed` | `info` | `system`, `status`, `latency_ms`, `bytes`, `attempts`, `recompressed`, `unknown_feeds` | no | ALR10 | A system's feed index was fetched, validated and stored, with the feeds it lists that capture does not know. |
+| capture | `index_rejected` | `error` | `system`, `status`, `latency_ms`, `attempts`, `error_type`, `error` | no | ALR11, ALR15 | A system's feed index could not be fetched, was invalid or could not be stored. |
+| capture | `otlp_send_failed` | `warn` | `error_type` | no | — | The pass's copy of its events to Grafana failed; written to Workers Logs only. |
+| pipeline | `batch_committed` | `info` | `batch`, `rows_inserted`, `objects` | no | — | A batch's rows were committed to the lakehouse. |
+| pipeline | `batch_failed` | `error` | `batch`, `reason`, `error_type`, `error` | yes | ALR1 | A batch failed and the pipeline halts at it. |
+| pipeline | `batch_started` | `info` | `batch`, `objects`, `first_capture`, `last_capture` | no | — | A batch of bronze objects started, with its capture range. |
+| pipeline | `file_built` | `info` | `stations`, `data_instant` | no | — | The published file was built, with the instant of its data. |
+| pipeline | `file_invalid` | `error` | `violations` | yes | ALR1 | The published file broke its schema and was not deployed. |
+| pipeline | `heartbeat_failed` | `warn` | `signal`, `attempts`, `error_type` | no | — | A ping to the heartbeat check failed after its attempts. |
+| pipeline | `log_cleaned` | `info` | `table`, `duration_s` | no | — | A table's expired log files were removed. |
+| pipeline | `log_upload_failed` | `warn` | `error_type` | no | — | The run's log object could not be written to R2. |
+| pipeline | `maintenance_failed` | `warn` | `table`, `task`, `error_type`, `error` | no | — | A maintenance task failed on one table, and the run went on. |
+| pipeline | `node_finished` | `info` | `node`, `status`, `duration_s`, `rows`, `num_failures` | no | — | One node of dbt's build finished, with its outcome. |
+| pipeline | `objects_discovered` | `info` | `ambici`, `bicing` | no | — | Discovery listed bronze, with one field per system holding its listed and pending objects and whether it swept in full. |
+| pipeline | `otlp_send_failed` | `warn` | `error_type` | no | — | The run's copy of its events to Grafana failed; written to stdout only. |
+| pipeline | `page_deploy_failed` | `error` | `exit_code`, `output` | yes | ALR3 | The page's deployment failed. |
+| pipeline | `page_deployed` | `info` | `tag`, `deploy_peak_memory_mb` | no | — | The page was deployed with the new published file. |
+| pipeline | `retention_applied` | `info` | `table`, `partitions_deleted`, `rows_deleted`, `duration_s` | no | — | Retention ran on a table, deleting the partitions outside its window, if any. |
+| pipeline | `rule_checked` | `info`, `warn`, `error` | `rule`, `rule_severity`, `status`, `failures` | no | ALR2 | A runtime data quality rule was checked, at the level its outcome sets. |
+| pipeline | `run_finished` | `info`, `error` | `outcome`, `batches`, `rows_inserted`, `duration_s`, `peak_memory_mb`, `error_type`, `error` | no | ALR7 | The run ended, with its outcome, duration and peak memory. |
+| pipeline | `run_started` | `info` | `end_instant`, `excluded_objects` | no | — | A run started, with the end instant of its stage. |
+| pipeline | `schema_drift_field` | `warn` | `system`, `field`, `change` | yes | ALR2 | A field was added to or dropped from a system's feed. |
+| pipeline | `stage_drained` | `warn` | `end_instant` | no | — | No object is left in bronze before the stage's end instant. |
+| pipeline | `table_compacted` | `info` | `table`, `partitions`, `files_removed`, `files_added`, `duration_s` | no | — | A table's partitions due for compaction were compacted. |
+| pipeline | `table_vacuumed` | `info` | `table`, `files_deleted`, `duration_s` | no | — | A table's data files removed from its log for longer than their retention were deleted. |
+| pipeline | `volume_not_evaluated` | `info` | `system`, `captured_at`, `captures_in_window` | no | — | The volume drop rule was not evaluated for a capture, for lack of captures in its window. |
+
+<!-- events:end -->
+
+### Common fields
 
 Every event of every component carries these fields first, in this order ([ADR-0036](decisions/0036-log-convention-across-components.md)). The events add their own fields, listed in the registry.
 
@@ -41,7 +118,7 @@ Every event of every component carries these fields first, in this order ([ADR-0
 | `run_id` | The pass or run that wrote it |
 | `event` | The event's name, a noun and a past participle in snake_case |
 
-## Actionable events
+### Actionable events
 
 An event needs an action from the owner when one occurrence of it calls for that action and no other signal reports it. The registry marks it `needs_action`, and its schema requires an actionable event to list at least one alert.
 
@@ -53,7 +130,7 @@ An event is not actionable when waiting changes nothing or another signal alread
 
 A design that adds or changes an event classifies it when it designs its logs, and the registry's test keeps an unclassified event from passing CI.
 
-## Level and field names
+### Level and field names
 
 Every component writes `warn` for a failure that does not affect the data and `system` for the bike sharing system, as the pipeline does ([d009 › Warning level and Field mapping](designs/d009-monitoring.md#warning-level)). Capture's code and bronze keys keep `source`.
 
@@ -61,15 +138,33 @@ Logs are append-only, so capture's logs in R2 written before the change keep `wa
 
 The pipeline's `rule_checked` writes the rule's configured severity as `rule_severity`, since Loki reads an attribute named `severity` as the log level ([d009 › DI10](designs/d009-monitoring.md#43-decisions-taken-during-implementation)). The pipeline writes `rule_severity` from version `8b20ef7ca29e0cebdacf07fcb59b0fa598c01874`, deployed on 2026-11-23. Its logs written before that keep `severity`, and a query over both periods accepts `rule_severity` or `severity`.
 
-## Heartbeat checks
+## Recording rules
 
-Each check is a dead man's switch of Healthchecks.io ([ADR-0031](decisions/0031-heartbeat-alerts-for-the-pipeline.md)): the component, or Grafana, signals it, and the service emails the owner at any hour when no signal arrives within the period plus the grace. Their period and grace are set in Healthchecks.io's console, outside Terraform; a change of the pipeline's cadence also changes its check there.
+A recording rule queries the events in Loki over its last interval and writes a series, which dashboards and alerts read instead of the logs ([ADR-0053](decisions/0053-monitoring-reads-metrics-from-recording-rules.md)). None is defined yet.
 
-| Check | Signalled by | Period | Grace | Reports |
-|---|---|---|---|---|
-| Capture | Capture's pass whose scheduled minute is a multiple of 5, when it stored all three dynamic feeds | 10 min | 10 min | A capture that stores nothing, in about 20 min (R43) |
-| Pipeline | The run: `/start` when it starts, then success or `/fail` as its last action | 15 min | 15 min | A run that never starts, ends in failure or is killed |
-| Watchdog | ALR12, which always fires and signals every 5 min | 5 min | 10 min | A Grafana that no longer evaluates rules or sends notifications (R20) |
+## Dashboards
+
+None is defined yet.
+
+### Minutes given to the provider
+
+DQM11 gives a minute with no capture of a feed to the provider when the pass logs an HTTP error status or a timeout from the provider, and to capture otherwise. Grafana shows the provider's minutes of each feed over the last 7 days, with no target, in Explore on the Loki data source, over the minutes in which capture's events reach Grafana:
+
+```text
+sum by (system, feed) (
+  count_over_time({service_name="capture"} | event="feed_failed" | error_type=~"http|timeout" [7d])
+)
+```
+
+A system's index has no feed, so its minutes come from `index_rejected`:
+
+```text
+sum by (system) (
+  count_over_time({service_name="capture"} | event="index_rejected" | error_type=~"http|timeout" [7d])
+)
+```
+
+Grafana keeps 14 days of events, so the month's value is queried with SQL over R2.
 
 ## Alerts
 
@@ -97,7 +192,7 @@ ALR6 and ALR15 are paused: their rules stay defined but Grafana does not evaluat
 
 ALR12 never goes through Grafana's notifications or IRM, since every other alert is silent when Grafana is. The limits and costs of Cloudflare and Modal are watched by each provider's own usage and budget notifications.
 
-## Error budget alerts
+### Error budget alerts
 
 ALR6 follows the multiwindow, multi-burn-rate alert of the SRE Workbook, written as LogQL alert rules over capture's events. For each system and window:
 
@@ -114,7 +209,19 @@ ALR6 follows the multiwindow, multi-burn-rate alert of the SRE Workbook, written
 
 ALR5 and ALR6 are evaluated only while capture's events reach Grafana. A capture silent altogether raises ALR8 instead, so a broken send never pages the owner for data that R2 holds. ALR15 counts a feed's minutes given to capture the same way, over 7 days. The budget left in the month is queried with SQL over R2 ([ADR-0036](decisions/0036-log-convention-across-components.md)).
 
-## Notification layout
+## Checks
+
+### Heartbeat checks
+
+Each check is a dead man's switch of Healthchecks.io ([ADR-0031](decisions/0031-heartbeat-alerts-for-the-pipeline.md)): the component, or Grafana, signals it, and the service emails the owner at any hour when no signal arrives within the period plus the grace. Their period and grace are set in Healthchecks.io's console, outside Terraform; a change of the pipeline's cadence also changes its check there.
+
+| Check | Signalled by | Period | Grace | Reports |
+|---|---|---|---|---|
+| Capture | Capture's pass whose scheduled minute is a multiple of 5, when it stored all three dynamic feeds | 10 min | 10 min | A capture that stores nothing, in about 20 min (R43) |
+| Pipeline | The run: `/start` when it starts, then success or `/fail` as its last action | 15 min | 15 min | A run that never starts, ends in failure or is killed |
+| Watchdog | ALR12, which always fires and signals every 5 min | 5 min | 10 min | A Grafana that no longer evaluates rules or sends notifications (R20) |
+
+## Notifications
 
 Every notification uses one message template, managed by Terraform, that reads only the alert's labels and annotations, never an event's body, so it carries no credentials and no visitor data:
 
@@ -131,23 +238,3 @@ Every notification uses one message template, managed by Terraform, that reads o
 - **Links:** the section of [data-quality.md](data-quality.md) that holds the checked item (Runtime rules for a `DQR`, Quality indicators for a `DQM`), the alert's row in [Alerts](#alerts), and Grafana's Explore on the events that raised it, filtered by their labels and time.
 
 The rule's text is not copied into the notification: the summary names the kind of failure and the item is one link away.
-
-## Minutes given to the provider
-
-DQM11 gives a minute with no capture of a feed to the provider when the pass logs an HTTP error status or a timeout from the provider, and to capture otherwise. Grafana shows the provider's minutes of each feed over the last 7 days, with no target, in Explore on the Loki data source, over the minutes in which capture's events reach Grafana:
-
-```text
-sum by (system, feed) (
-  count_over_time({service_name="capture"} | event="feed_failed" | error_type=~"http|timeout" [7d])
-)
-```
-
-A system's index has no feed, so its minutes come from `index_rejected`:
-
-```text
-sum by (system) (
-  count_over_time({service_name="capture"} | event="index_rejected" | error_type=~"http|timeout" [7d])
-)
-```
-
-Grafana keeps 14 days of events, so the month's value is queried with SQL over R2.
