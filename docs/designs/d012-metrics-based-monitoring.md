@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan › Approach. The Spec is approved after its review. Parked for the Plan: panel sizes, so the top of each dashboard holds its main panels, since a playlist does not scroll (D20); `.claude/rules/code/terraform.md` › Structure still sets one file per kind of resource, so it changes to Terraform layout in Plan step 5. Parked for the Steps: the warm-up apply (D9) as the last step, with its own PR.
+- Current: Plan › Approach. The Spec is approved after its review. Parked for the Plan: panel sizes, so the top of each dashboard holds its main panels, since a playlist does not scroll (D20); for File layout, `.claude/rules/code/terraform.md` changes in Plan step 5: Structure still sets one file per kind of resource (now Terraform layout), and its owner's steps for `plan` and `apply` become the deploy script (Deploy script). Parked for the Steps: the warm-up apply (D9) as the last step, with its own PR.
 
 ## 1. Spec — what and why
 
@@ -654,7 +654,7 @@ Each recording rule writes one series named in Prometheus's `level:metric:operat
 
 #### Recording rule windows
 
-Each evaluation of a recording rule reads one window of the past, and consecutive windows touch, so each event is read once (D4). The window lags behind the evaluation by an offset, the longest delay between an event's time and its arrival in Loki: a window still receiving events would be read short, and a rule never reads a window again (D22).
+Each evaluation of a recording rule reads one window of the past, and consecutive windows touch, so each event is read once (D4). The window lags behind the evaluation by an offset, the longest delay between an event's time and its arrival in Loki: a window still receiving events would be read short, and a rule never reads a window again (D22). Grafana chooses the minute of each evaluation within its interval ([Grafana Cloud › Alerting](../sources/grafana-cloud.md#alerting)), so the window must be complete whatever that minute is, and the offset covers the longest delay, not the usual one; the timeline's 10:26 is one example.
 
 - **Expressions:** Loki's metric queries over logs, as D4 sets: a counter is `sum by (<labels>) (count_over_time(<stream> | json [<interval>]))`, a measure `max by (<labels>) (max_over_time(<stream> | json | unwrap <field> [<interval>]))`, with the conversion of Series names. The window is the query's relative time range, from `now - (interval + offset)` to `now - offset`, and the rule evaluates every interval.
 - **Capture:** interval 1 min, offset 1 min, as locals: a pass sends its events when it ends, within its minute.
