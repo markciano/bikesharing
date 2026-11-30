@@ -698,12 +698,24 @@ ALR6 keeps its module, `modules/error_budget_alert/`, one instance per system, w
 
 #### Backtest
 
-P2's procedure is a script, `monitoring/scripts/backtest.sh`, written in slice 3 and run for each recording rule before the alerts that read it are created, following the automation of a check repeated alike:
+P2's procedure is a script, `monitoring/scripts/backtest.sh`, that checks one recording rule against the logs it reads, following the automation of a check repeated alike. It is written in slice 3 and run in slices 3 and 4 for each rule, after the rule is applied and before the alerts that read it are created.
 
-- **Input:** a rule's ID, e.g. `REC5`; the script takes the rule's expression from the Terraform configuration, so it tests the expression that is deployed.
-- **Checks,** over the previous day in Loki's API: the expression evaluated at each of the rule's intervals, against a direct count of the same events over the day, whose totals must match; and every interval with no matching event, which must give 0, not a gap.
-- **Run by the owner,** since it queries production, with Grafana's read token from `.env`, never printed; Bash with `curl`, as the other scripts of `monitoring/scripts/`.
-- **Output:** the two totals, the result, and the empty intervals with their value, pasted in the slice's PR as its evidence.
+- **Source of the rule:** the recording rules are built from one local, `recording_rules`, a map by ID (e.g. `REC5`) of each rule's stream selector and filters, its kind (`counter` or `measure`), its field for a measure, its labels, its expression, its interval and its offset. The script reads its rule's entry with `terraform console`, which evaluates the configuration with no call to Grafana, so it tests the expression that is deployed.
+- **Day:** the previous UTC day, 00:00 to 24:00. The offset does not apply, since every event of that day is in Loki.
+- **Queries:** through Grafana's data source proxy to Loki, `<grafana_url>/api/datasources/proxy/uid/<loki_datasource_uid>/loki/api/v1/query_range`, with `TF_VAR_grafana_url`, `TF_VAR_grafana_auth` and `TF_VAR_loki_datasource_uid` from `.env`, the values Terraform already uses. The rule's expression runs with a step equal to its interval, which gives the series the rule would have written that day.
+- **Checks of a counter:**
+  1. The series' sum over the day equals the direct count, `count_over_time` of the same selector and filters over the whole day, in total and per combination of labels.
+  2. An interval with no matching event has no sample (a gap), not a 0 or an error: an absent series is what ALR8 reads as silence and what D21 sets each alert's state for, so a rule never writes zeros (D22).
+- **Checks of a measure:**
+  1. The number of intervals with a sample equals the number of events that carry the field, one per interval (D4).
+  2. The day's largest value is the same in the series and in a direct `max_over_time` of the field over the day.
+  3. An interval with no event has no sample, as for a counter.
+- **Output:** each check with its two values and pass or fail, and the empty intervals found; the script exits non-zero if any check fails. The owner pastes the output in the slice's PR as its evidence.
+- **Run by the owner,** since it queries production; Bash with `curl`, as the other scripts of `monitoring/scripts/`; it never prints a `TF_VAR_*` value or runs with command tracing (R54).
+- **Checked first,** when slice 3 writes the script: that the token of `TF_VAR_grafana_auth` may query a data source through the proxy.
+- **After the pipeline's first real runs** (slice 4): the pipeline's delay, which a backtest of past data does not show, is checked on the series, each run counted once in REC4 (D9).
+
+**refines [s020 › Not verified](../spikes/s020-grafana-monitoring-approach.md#22-not-verified)**
 
 Options considered:
 
