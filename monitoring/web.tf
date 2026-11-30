@@ -1,3 +1,5 @@
+# The web's monitoring.
+
 # ALR4's synthetic check: a scripted k6 check that reads each file the page serves from
 # three probes and measures the age of its data (d009, Synthetic check). The failures it
 # reports reach ALR4 through the Prometheus data source.
