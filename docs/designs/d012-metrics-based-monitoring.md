@@ -1,10 +1,3 @@
-<!--
-Design doc template. A design doc is the working document of one task: Spec (what and why), Plan (how), Steps (implementation), Close (what was delivered).
-It is detailed enough that Code can implement it without making design decisions.
-Sections marked Optional are kept only when they apply.
-Kind: a build task builds code or configuration and has every block. A document-only task delivers documents only, written during the Spec and the Plan, and has no Steps block. A parent is a document-only task with children (`TNNN.M`): it holds what its children share, and its Children section.
--->
-
 # Design: Metrics-based monitoring on Grafana Cloud
 
 - **Task:** T078.2
@@ -14,38 +7,17 @@ Kind: a build task builds code or configuration and has every block. A document-
 
 ## Status
 
-<!-- State: Draft 📝 · Ready for implementation 🎬 · In progress 🔄 · Complete ✅. A document-only task goes from Draft to Complete.
-Phase: the blocks and reviews completed. A document-only task shows only Spec · Plan · Plan review.
-Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
-
-- State: Draft 📝
-- Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [ ] Steps review
-- Current: Steps review.
+- State: Ready for implementation 🎬
+- Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
+- Current: Step 1.
 
 ## 1. Spec — what and why
 
-<!-- What the result does seen from outside, not how it is built. The test: if whoever uses the result would notice a change, it belongs here; if not, it belongs to the Plan. External systems and their data (feeds, fields) may be named. -->
-
 ### 1.1 Context
-
-<!-- 2–4 sentences for a reader with no prior context: the problem or need and why it matters now; who or what uses the result; where things stand today, including any design or spike this builds on. No solution here: it starts in Decided at framing. For a correction: current vs expected behaviour and how to reproduce it. -->
 
 The project runs capture, the pipeline and the public page in production, over storage on Cloudflare R2, and monitors them on the Grafana Cloud Free tier ([d009](d009-monitoring.md)). Its alerts query the log events directly. The owner needs one point of control for the whole project: being alerted automatically when any parameter or behaviour leaves its expected range, and following how the project's metrics evolve as they happen, in an interface that is friendly and useful. [s020](../spikes/s020-grafana-monitoring-approach.md) decided how to monitor through metrics derived from those events. This design builds it. Together with the catalog of metric definitions in [`docs/observability.md`](../observability.md), it completes the project's observability, and as a portfolio project it shows that approach whole and done to a professional standard.
 
 ### 1.2 Decided at framing
-
-<!-- Optional. One heading per decision about what the result does. In this order, so the reader finds what matters first:
-1. The decision and why, in one short paragraph. A decision with several parts (rules, cases, steps) follows it with them as a list, or a numbered list for steps in order, each with its reason.
-2. What would change it, and what would not, each with the action to take. Only when a later event could reopen it.
-3. The options rejected that a later reader could propose again, each with why it lost: it meets the requirements and the ADRs in force, and lost on a trade-off this project weighed. An option that breaks an ADR or a requirement, only varies a parameter of the chosen one, or merely shapes the choice is left out; with none such, this item is omitted.
-4. The artefact that fixes it, in whatever form the decision needs (e.g. a mapping table, a page map, a weighted matrix). An artefact that does not fit here or must outlive the design goes in its own file: the Plan decides where it lives and its format, File layout lists it, and this decision links to it.
-
-A security decision lists its threats in this table, with IDs `TH1`, `TH2`… per document:
-
-| # | Threat (STRIDE) | Impact | Control | Requirement |
-|---|---|---|---|---|
-| `TH1` | | | | |
--->
 
 #### D1. The catalog says what each artefact is, this Spec its values
 
@@ -477,15 +449,6 @@ One STRIDE pass over D1 to D23 finds three new surfaces: DSH8's public link (D18
 
 ### 1.3 Requirements
 
-<!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
-One behaviour per requirement, verifiable, with a measurable threshold where one applies. Written in EARS:
-- Ubiquitous: The <system> shall <response>.
-- Event: When <trigger>, the <system> shall <response>.
-- State: While <state>, the <system> shall <response>.
-- Unwanted: If <condition>, then the <system> shall <response>.
-- Optional: Where <feature is included>, the <system> shall <response>.
-Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) are not repeated. -->
-
 Catalog:
 
 - **R1** The catalog shall hold, for each recording rule, dashboard and alert, its ID, its summary, what it reads or computes, its urgency where it has one and its links, and no value of an artefact's definition: no expression, threshold, window or panel layout. (D1)
@@ -567,29 +530,18 @@ Cloudflare token:
 
 ### 1.4 Done when
 
-<!-- Optional. Only what closes this task and Requirements cannot express: operational actions, checks on real data, understanding. The general closing rule is checked in `.claude/skills/implement/review.md`. -->
-
 - ALR6, ALR16, ALR19 and ALR20 read their series, applied at least 3 days after those series started (D9), and each evaluates without NoData or Error.
 
 ### 1.5 Out of scope
-
-<!-- Optional. What someone could expect and will not be done, each item pointing to the task that covers it. -->
 
 - Duration and peak memory per phase of the pipeline run (start, discovery, batches, dbt, the page's build and deployment), as one `phase_finished` event per phase with `phase`, `duration_s` and its peak memory, in place of T082's new fields in `run_finished`; once it is registered, REC5 and REC6 add the `phase` label and a panel shows each phase's evolution. This design changes no event of the pipeline — T082
 - ALR21's threshold derived from the run's memory request, once the request moves from `pipeline/modal_image.py` to `run_settings.json`; this design reads that file and never changes it, so the threshold is a fixed local — T083
 
 ## 2. Plan — how
 
-<!-- 2-3 sentences -->
-
 The build follows s020's slices, each deployed with one script and checked before the next. `monitoring/` is reorganized by component, its recording rules come from one map whose windows follow the run's settings, and its dashboards are Terraform values, so DSH8 and the colours reuse one definition. `terraform test` checks the configuration and the catalog, and the owner demonstrates the scripts and what only production shows.
 
 ### 2.1 Approach
-
-<!-- Detailed plan organized by #### blocks.
-Block `3. Steps` is written using this plan. In a document-only task, Approach lists the main and supporting deliverables instead, each already written.
-A block may end with `Options considered`, with pros and cons, only for a decision asked of the owner, and listing only the alternatives that Decided at framing's item 3 keeps; a decision with none such has no Options considered.
--->
 
 #### Carried-over inputs
 
@@ -834,13 +786,6 @@ Options considered:
 
 ### 2.2 Decision summary
 
-<!-- It logs decisions about the plan, including changes. Oldest first.
-Entries follow .claude/rules/docs/decision-log.md (log only, change links).
-- Applies to: anchor link(s) to the section where the decision is applied, named in one or two words.
-- Decided at: the Status phase where it was decided (Plan, Steps), or `<phase> review` when decided while reviewing that phase.
-- R: Requirement affected.
--->
-
 | # | Applies to | Decision | Reason | R | Decided at |
 |---|---|---|---|---|---|
 | 1 | [D4](#d4-one-event-counter-per-component-and-one-rule-per-measure), [D13](#d13-dsh3-storage-shows-r2s-use-per-bucket-per-hour), [Slices](#slices) | Capture's `attempts`, the writes of an object to R2, is renamed `write_attempts`, a descriptive snake_case name as the registry's; REC1's label and DSH3's Write retries read it. **refines [s020 › D7](../spikes/s020-grafana-monitoring-approach.md#d7-one-design-built-in-vertical-slices)** | s020 set the rename and no name; `write_attempts` names what it counts, as the code does, with no provider in it | R14, R40 | Plan |
@@ -853,8 +798,6 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 | 8 | [Recording rule windows](#recording-rule-windows), [Step 20](#step-20--the-pipelines-rules) | The pipeline's cadence and timeout come from a `run_settings` variable, `null` by default, that falls back to `run_settings.json`, so a test sets them; HashiCorp's input variables as the test injection point | `terraform test` overrides variables, resources, data sources and module outputs, never a local ([Tests](https://developer.hashicorp.com/terraform/language/tests)) | R12 | Steps review |
 
 ### 2.3 File layout
-
-<!-- Every file and folder the task creates or modifies, documents included, as a tree: (new) or (modified), and its purpose or change in one line. A task that adds a component also lists its CI job in `.github/workflows/ci.yml` (recipe in `.claude/rules/code/ci.md`), and its version files, manifest and lockfile (`.claude/rules/code/dependencies.md`). -->
 
 ```text
 .
@@ -904,8 +847,6 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 
 ### 2.4 Components
 
-<!-- Optional. One subsection per component. The contract is exact, in the component's own language, never pseudocode. -->
-
 #### `recording_rules`
 
 - **Responsibility:** the single definition of every recording rule, from which the rules, `backtest.sh` and `recording_rules.tftest.hcl` read (Backtest, Recording rule windows).
@@ -953,8 +894,6 @@ bash monitoring/scripts/render-events.sh
 ```
 
 ### 2.5 Test plan
-
-<!-- Optional. Every requirement has at least one verification method (IADT: Inspection, Analysis, Demonstration, Test). Test is the default, at the lowest level that can verify the requirement. Another method only when no test can: Inspection for configuration or documents, Analysis for production data or measurements, Demonstration for behaviour observed end to end, such as a third-party service. -->
 
 A Test is a `terraform test` run with the mock provider (Tests), at unit level; its file is named in the row.
 
@@ -1021,16 +960,12 @@ A Test is a `terraform test` run with the mock provider (Tests), at unit level; 
 
 ### 2.6 Breaking changes
 
-<!-- Optional. Shared models or interfaces this design changes, and how their dependants are handled. -->
-
 | File | Why it breaks | Strategy |
 |---|---|---|
 | `contracts/log-events.registry.json` | Capture's `attempts` becomes `write_attempts` (#1), and capture's logs are append-only | The catalog's Level and field names records the Worker version and date of the change and the name before it, so a query over both periods accepts both; REC1 reads only its last interval, so it reads the new name only |
 | `contracts/log-events.schema.json` | An event with `needs_action` true must list an alert | Slice 1 sets `stage_drained`'s `needs_action` to false in the same commit, so the registry meets the schema when it lands |
 
 ### 2.7 What does not change
-
-<!-- Optional. Code or documents that must not be modified. Out of scope limits the what; this section limits the how. -->
 
 - **The pipeline:** no event, field or setting; `run_settings.json` is read, never changed (Out of scope).
 - **Capture:** only its field's name (#1) and its registry test change; no behaviour.
