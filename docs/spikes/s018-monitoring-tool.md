@@ -140,7 +140,7 @@ One STRIDE pass covers what this spike adds, as [d007 › D8](../designs/d007-pi
 |---|---|---|---|---|
 | `TH1` | Spoofing: someone signs in to the owner's Grafana Cloud account | Logs read, alerts deleted or silenced | Two-factor authentication with TOTP (K7); the owner is the only user | d007 › D8 |
 | `TH2` | Tampering: the write token of the Worker or of the pipeline leaks | False events hide a failure or add noise | One token per emitter, scoped to writing logs, so one is revoked without the other; kept as a Worker secret and a Modal secret, never in code; R2's record is unchanged (D1) | d007 › D8 |
-| `TH3` | Information disclosure: logs leave for one more provider | What they hold is exposed | Logs hold no credentials (d002 › R22) and no visitor data (no real user monitoring); a stack in an EU region; only the owner reads them, with no public dashboards or shared snapshots | d002 › R22 |
+| `TH3` | Information disclosure: logs leave for one more provider | What they hold is exposed | Logs hold no credentials (d002 › R22) and no visitor data (no real user monitoring); a stack in an EU region; only the owner reads them, with no public dashboards or shared snapshots **→ [d012 › D24](../designs/d012-metrics-based-monitoring.md#d24-security-of-the-shared-dashboard-the-cloudflare-token-and-the-deploy-script)** | d002 › R22 |
 | `TH4` | Denial of wallet: a leaked token floods the ingest | Cost, or the quota used up | No payment method on the account, so the Free tier stops at its limit and bills nothing; the token is revoked | d002 › R4 |
 | `TH5` | Denial of service: Grafana Cloud is down | No logs or alerts in the tool | Capture and the pipeline do not depend on the send (D3); the heartbeat is apart (D7); R2 holds every event (D1) | d002 › R23 |
 

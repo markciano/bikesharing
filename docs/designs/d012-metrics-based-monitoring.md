@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan › File layout, written; every concern of Approach decided. Next, one at a time: D18 and D24 add `**refines**` to s018 › D8, whose "no public dashboards" DSH8 changes; then Components, Test plan, What does not change, and Plan step 5: `.claude/rules/code/terraform.md` (Structure by component, plan and apply through deploy.sh). Parked for the Steps: the warm-up apply (D9) as the last step, with its own PR.
+- Current: Plan › File layout, written; every concern of Approach decided. Next: Components, Test plan, What does not change, and Plan step 5: `.claude/rules/code/terraform.md` (Structure by component, plan and apply through deploy.sh). Parked for the Steps: the warm-up apply (D9) as the last step, with its own PR.
 
 ## 1. Spec — what and why
 
@@ -468,6 +468,7 @@ One STRIDE pass over D1 to D23 finds three new surfaces: DSH8's public link (D18
 | `TH5` | Tampering, repudiation: a deployment of code in no commit | Production holds what Git does not, and no one can rebuild it | The script stops when the working tree has uncommitted changes, so each deployment is a commit ([ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md)) | R55 |
 
 - **Residual, TH2:** the Free tier's handling of the metrics query allowance and its effect on the alerts' own queries are not documented; ALR13 warns before the allowance is spent, and the link pauses in one action.
+- **Logs stay the owner's:** s018's TH3 keeps the logs to the owner, with no public dashboards; DSH8 is public but reads series only, counts and measures with no log line, so TH3's aim holds and its control narrows to no public dashboard or shared snapshot over logs. **refines [s018 › D8](../spikes/s018-monitoring-tool.md#d8-monitoring-tool-security-threats)**
 
 ### 1.3 Requirements
 
