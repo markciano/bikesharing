@@ -2216,10 +2216,10 @@ Slice 5 in production and checked (D9). Expected summary: to add, the Infinity d
 
 #### Scope
 
-- `monitoring/monitoring.tf`: DSH6's panels as locals and its `grafana_dashboard`, with D16's panels; ALR13 moved to its own rule group, with the three new thresholds at 80%; `grafana_rule_group.watchdog` (ALR12) moved to Monitoring's folder, its rule unchanged ([Terraform layout](#terraform-layout)), so that `grafana_folder.alerts` holds only ALR6 until Step 43.
+- `monitoring/monitoring.tf`: DSH6's panels as locals and its `grafana_dashboard`, with D16's panels; ALR13 moved to its own rule group, with the three new thresholds at 80%; ALR8's two parts and ALR13 linked to their DSH6 panels; `grafana_rule_group.watchdog` (ALR12) moved to Monitoring's folder, its rule unchanged ([Terraform layout](#terraform-layout)), so that `grafana_folder.alerts` holds only ALR6 until Step 43.
 - `monitoring/alert_rules.tf`: ALR13 removed, and with it the `events` and `thresholds` groups, now empty; `grafana_folder.alerts` stays for ALR6.
 - `monitoring/locals.tf`: the three new thresholds of ALR13.
-- `monitoring/tests/dashboards.tftest.hcl` and `monitoring/tests/alerting.tftest.hcl`: DSH6's panels; ALR13's thresholds.
+- `monitoring/tests/dashboards.tftest.hcl` and `monitoring/tests/alerting.tftest.hcl`: DSH6's panels; ALR13's thresholds; the panel links of ALR8 and ALR13.
 - `docs/observability.md`: DSH6's entry, and ALR12's and ALR13's runbooks.
 
 #### Reads
@@ -2404,7 +2404,7 @@ DSH7's cards in the form Do 1's result sets ([D17](#d17-dsh7-home-shows-each-com
 
 #### Scope
 
-Slice 6 in production and checked (D9). Expected summary: to add, DSH5 to DSH8, DSH8's share, the playlist and the rule groups of ALR4, ALR13 and ALR22; to change, ALR3's group; to replace, `grafana_rule_group.watchdog`, moved to Monitoring's folder; to destroy, the `events` and `thresholds` groups, now empty, their alerts in their own groups. The watchdog's replacement may delay its signal or send one false ALR12 email, which the owner accepts.
+Slice 6 in production and checked (D9). Expected summary: to add, DSH5 to DSH8, DSH8's share, the playlist and the rule groups of ALR4, ALR13 and ALR22; to change, the groups of ALR3 and of ALR8's two parts, linked to their panels; to replace, `grafana_rule_group.watchdog`, moved to Monitoring's folder; to destroy, the `events` and `thresholds` groups, now empty, their alerts in their own groups. The watchdog's replacement may delay its signal or send one false ALR12 email, which the owner accepts.
 
 #### Reads
 
@@ -2430,7 +2430,7 @@ Slice 6 in production and checked (D9). Expected summary: to add, DSH5 to DSH8, 
 - **Status:** 💤 todo
 - **Who:** Claude
 - **Commit:** `feat: d012.s43 ALR6 reads REC1 and is resumed`
-- **R:** R2, R6, R7, R15, R16, R26, R28, R33
+- **R:** R2, R6, R7, R15, R16, R26, R28, R33, R35
 - **Model:** opus · high
 - **Review:** no
 
@@ -2438,10 +2438,10 @@ Slice 6 in production and checked (D9). Expected summary: to add, DSH5 to DSH8, 
 
 ALR6 as [ALR6 over series](#alr6-over-series) sets, in slice 7's PR, resumed:
 
-- `monitoring/modules/error_budget_alert/`: PromQL over REC1 in the metrics data source; clean minutes by the registry's events of level info that list ALR6; the guard over `alr8_capture_silent_s`; `runbook_url`.
-- `monitoring/capture.tf`: the module's instances in Capture's folder, not paused.
+- `monitoring/modules/error_budget_alert/`: PromQL over REC1 in the metrics data source; clean minutes by the registry's events of level info that list ALR6; the guard over `alr8_capture_silent_s`; `runbook_url`; the dashboard's UID and the panel's ID as inputs, for the link to its panel.
+- `monitoring/capture.tf`: the module's instances in Capture's folder, not paused, each linked to DSH2's Burn rate panel.
 - `monitoring/alert_rules.tf` (removed): `grafana_folder.alerts`, now empty.
-- `monitoring/tests/alerting.tftest.hcl`: ALR6's queries over REC1, its levels, guard and labels unchanged.
+- `monitoring/tests/alerting.tftest.hcl`: ALR6's queries over REC1, its levels, guard and labels unchanged, and its panel link.
 - `docs/observability.md`: ALR6's runbook.
 
 #### Reads
