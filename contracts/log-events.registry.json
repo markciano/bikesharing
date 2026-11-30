@@ -249,7 +249,7 @@
       "component": "pipeline",
       "levels": ["warn"],
       "fields": ["end_instant"],
-      "needs_action": true,
+      "needs_action": false,
       "alerts": [],
       "description": "No object is left in bronze before the stage's end instant."
     },

@@ -39,7 +39,9 @@
           "items": { "type": "string", "pattern": "^ALR[1-9][0-9]*$" }
         },
         "description": { "type": "string", "minLength": 1 }
-      }
+      },
+      "if": { "properties": { "needs_action": { "const": true } } },
+      "then": { "properties": { "alerts": { "minItems": 1 } } }
     }
   }
 }
