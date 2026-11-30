@@ -217,7 +217,7 @@ Rejected: one file per alert in `docs/runbooks/`, the usual layout of a runbook 
 
 The owner accepts a gap in an alert's coverage, or a false alarm, while its slice is deployed, so the simplest cut-over applies: each rebuilt alert keeps its ID and changes its query in its slice's apply, which also removes what the slice retires ([s020 › D7](../spikes/s020-grafana-monitoring-approach.md#d7-one-design-built-in-vertical-slices)).
 
-- **Must not break:** each alert's meaning and threshold (D5); the notification's layout, but for its link to the alert, which targets the runbook (D8), its urgency and its routing through IRM; the heartbeat checks and ALR12; the existing tests of `monitoring/`, which keep passing.
+- **Must not break:** each alert's meaning and threshold (D5); the notification's layout, but for its link to the alert, which targets the runbook (D8), its urgency and its routing through IRM; the heartbeat checks and ALR12; the existing tests of what does not change (notifications, routing, IRM, the synthetic check), which keep passing; a rebuilt alert's assertions are rewritten over its series, and a retired alert's are removed with it, its own runs whole and its part of a shared assertion.
 - **Checked after each slice's deployment:** every recording rule of the slice writes its series, and every alert it rebuilds or adds evaluates without Error, and the source it reads, without the alert's filters, returns data; one that fires is checked against the events that raised it.
 - **Warm-up:** a new series starts empty, and an alert whose window it does not yet fill can fire falsely, such as ALR16 until the first vacuum or ALR20 while its runs are few. So ALR6, ALR16, ALR19 and ALR20 change to series, or are created, in one apply after the last slice, made at least 3 days after the latest of the series they read started, the longest of their windows that reads them short; the slices do not wait for it, and until then ALR6 stays paused, as today, since no alert reads logs ([ADR-0053](../decisions/0053-monitoring-reads-metrics-from-recording-rules.md)). Every other alert changes in its slice's apply: ALR15's 7-day sum only reads short, which never fires it.
 
@@ -527,7 +527,7 @@ Alerts:
 Deployment:
 
 - **R31** When a slice is deployed, every recording rule of the slice shall write its series, and every alert it rebuilds or adds shall evaluate without Error, and the source it reads, without the alert's filters, shall return data; an alert that fires shall match the events that raised it. (D9)
-- **R32** The notifications' layout, but for the link to the alert's runbook entry (D8), their urgency and their routing through IRM, the heartbeat checks and ALR12 shall not change, and the existing tests of `monitoring/` shall keep passing. (D9)
+- **R32** The notifications' layout, but for the link to the alert's runbook entry (D8), their urgency and their routing through IRM, the heartbeat checks and ALR12 shall not change, and the existing tests of the notifications, their routing, IRM and the synthetic check shall keep passing. (D9)
 - **R33** ALR6, ALR16, ALR19 and ALR20 shall change to series, or be created, in one apply after the last slice, at least 3 days after the latest series they read started, and ALR6 shall stay paused until then. (D9)
 
 Dashboards:
@@ -808,7 +808,7 @@ The configuration is tested with `terraform test`, the mock provider and `comman
 
 - `recording_rules.tftest.hcl` (new): each REC's expression, interval, offset, the pipeline's from `run_settings.json`, labels and title.
 - `dashboards.tftest.hcl` (new): each DSH's panels, D19's colours, the 24 h range, and DSH8's lack of variables, Infinity and alert state.
-- `alerting.tftest.hcl` (extended): each alert's series, threshold, state with no series (D21) and `runbook_url`.
+- `alerting.tftest.hcl` (rewritten): each alert's series, threshold, state with no series (D21) and `runbook_url`; the runs of ALR5, ALR9 and ALR14 are removed, and their part of the assertions shared with other alerts, in the slice that retires them (D9).
 - `catalog.tftest.hcl` (new): the catalog checks.
 
 The three scripts, `deploy.sh`, `backtest.sh` and `render-events.sh`, wrap `git`, `terraform`, `curl` and `jq` and are run by the owner only, as `check-monitoring.sh` is: they are verified by Demonstration in the slice that writes them, since a failure shows in their output and costs a rerun, and `render-events.sh`'s output is also checked by `catalog.tftest.hcl`.
@@ -874,7 +874,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
     │   ├── backtest.sh                           (new)       P2's backtest (slice 3)
     │   └── render-events.sh                      (new)       writes the catalog's events table (slice 1)
     └── tests/
-        ├── alerting.tftest.hcl                   (modified)  each alert's series, threshold, state with no series and runbook_url
+        ├── alerting.tftest.hcl                   (modified)  each alert's series, threshold, state with no series and runbook_url; ALR5's, ALR9's and ALR14's assertions removed
         ├── recording_rules.tftest.hcl            (new)       each REC
         ├── dashboards.tftest.hcl                 (new)       each DSH
         └── catalog.tftest.hcl                    (new)       the catalog checks
@@ -968,7 +968,7 @@ A Test is a `terraform test` run with the mock provider (Tests), at unit level; 
 | R29 | Test | `alerting.tftest.hcl`: ALR22's metric, 30 min and urgency | unit |
 | R30 | Demonstration | Slice 6 breaks a recording rule on purpose and reads the metric | — |
 | R31 | Demonstration | After each slice's apply: series written, alerts without Error, sources with data, `backtest.sh`'s output in the PR | — |
-| R32 | Test, Inspection | The existing tests keep passing; the notification's layout, routing and the heartbeat checks unchanged in the diff | unit; — |
+| R32 | Test, Inspection | The existing tests of the notifications, routing, IRM and the synthetic check keep passing, their assertions unchanged; the notification's layout, routing and the heartbeat checks unchanged in the diff | unit; — |
 | R33 | Demonstration | Slice 7's apply, at least 3 days after the latest series started, and ALR6 paused until then | — |
 | R34 | Test | `dashboards.tftest.hcl`: DSH1 to DSH6's rows and panel order | unit |
 | R35 | Test | `dashboards.tftest.hcl`: each alert's panel shows its state, and its threshold line where it has one | unit |
