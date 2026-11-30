@@ -736,6 +736,19 @@ Options considered:
 
 - **The events table in the `docs` job, with a Node script at the root:** JavaScript renders a table more readably than HCL, but the checks split between two jobs and two tools.
 
+#### Deploy script
+
+D23's script is `monitoring/scripts/deploy.sh`, run by the owner from the project root as `bash monitoring/scripts/deploy.sh`, like `check-monitoring.sh`. It runs `set -euo pipefail` and never `set -x` (R54). In order:
+
+1. **Clean tree:** stops before anything else when `git status --porcelain` prints anything (R55).
+2. **Secrets:** exports `.env` with `set -a`, so Terraform reads the `TF_VAR_*` values; no value is printed (R50, R54).
+3. **Plan:** `terraform -chdir=monitoring plan -out=<file>`, the file made by `mktemp`, and a `trap` on `EXIT` that deletes it whether the script applies, stops or fails (R50, R53).
+4. **Summary:** `terraform show -json <file>` read with `jq`, Terraform's documented machine-readable interface, since its text output is not stable across versions: the count of resources added, changed and destroyed, each resource by address under its action, and the destroys apart, after the rest (R50).
+5. **Confirmation:** only `yes`, typed as is, goes on; any other answer exits with nothing applied (R51).
+6. **Apply:** `terraform -chdir=monitoring apply <file>`, the saved plan only (R52).
+
+`jq` is a prerequisite on the owner's machine, which the backtest also needs to read Loki's responses.
+
 Options considered:
 
 - **A written procedure with queries pasted in Grafana's Explore:** no code to keep, but 16 rules compared by hand, and a gap told from a 0 by reading a chart.
