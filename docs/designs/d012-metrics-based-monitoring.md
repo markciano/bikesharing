@@ -862,10 +862,11 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 ├── .claude/rules/code/terraform.md               (modified)  Structure: files by component (Terraform layout); the owner's plan and apply through deploy.sh (Deploy script)
 ├── .github/workflows/ci.yml                      (modified)  the monitoring filter adds docs/observability.md (slice 1)
 ├── contracts/
+│   ├── capture-logs.json                         (modified)  capture's renamed field (slice 2)
 │   ├── log-events.schema.json                    (modified)  an event with needs_action true lists at least one alert (slice 1)
 │   └── log-events.registry.json                  (modified)  stage_drained's needs_action false, ALR9 and ALR14 retired (slice 1); capture's renamed field (slice 2); each alert's events, as its slice rebuilds or adds it
 ├── capture/
-│   ├── src/                                      (modified)  the renamed field in pass.js and storage.js (slice 2)
+│   ├── src/                                      (modified)  the renamed field in pass.js, storage.js and log.js (slice 2)
 │   └── test/                                     (modified)  the registry test reads capture's events from its code (slice 1); the renamed field (slice 2)
 ├── docs/
 │   ├── architecture.md                           (modified)  monitoring through recording rules and dashboards; Monitoring security with DSH8's shared dashboard
@@ -873,7 +874,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 │   ├── testing-strategy.md                       (modified)  Terraform: the catalog tests and the filter's docs/observability.md (slice 1)
 │   └── sources/
 │       ├── cloudflare.md                         (modified)  the GraphQL Analytics API facts that slice 5 checks
-│       └── grafana-cloud.md                      (modified)  the facts that slices 3, 6 and 7 check (Stat view, failed recording rules)
+│       └── grafana-cloud.md                      (modified)  the facts that slices 3, 5 and 6 check (data source proxy, Infinity, Stat view, failed recording rules)
 └── monitoring/
     ├── variables.tf                              (modified)  cloudflare_analytics_token, sensitive, and cloudflare_account_id; run_settings, null but in tests
     ├── locals.tf                                 (modified)  recording_rules, the new thresholds (ALR17 to ALR22), R2's action classes, the events table
@@ -1059,6 +1060,8 @@ The Infinity plugin and the Cloudflare token ([Infinity and the Cloudflare token
 
 <!-- Step format: Status · Who · Commit (`<type>: dNNN.sN <description>`) · R · Model · Review · Records (optional); then Scope (the result, files and tests: a reviewer knows the diff from it), Reads (what, where, why), Do (numbered actions, one verb each, only files in Scope), Check (yes/no). -->
 
+A step that builds an artefact writes its catalog entry in the same commit (R2), so an alert's step touches its component's file, `alerting.tftest.hcl` and the catalog, and, where it applies, `locals.tf` and the registry: up to five files, one reviewable result. Step 8's rename touches every file that names the field.
+
 Each slice's PR follows CLAUDE.md › Branches, PRs and CI: `Refs #N`, the last one `Closes #N`, and the branch is recreated from `main` after each merge. An Owner step that merges and applies follows `.claude/rules/code/terraform.md`: Claude states the expected summary beforehand, and an extra change or any destroy is answered no until it is explained.
 
 ### Step 1 — Resources of one component in its file
@@ -1084,7 +1087,7 @@ Each slice's PR follows CLAUDE.md › Branches, PRs and CI: `Refs #N`, the last 
 
 - This design › [Terraform layout](#terraform-layout): the files and what moves in slice 1.
 - This design › [Carried-over inputs](#carried-over-inputs), the permanent diff: why `query_type` is set.
-- `monitoring/alert_rules.tf`, lines 460–500: the module and the watchdog group to move.
+- `monitoring/alert_rules.tf`, lines 460–530: the module and the watchdog group to move.
 
 #### Do
 
@@ -1150,7 +1153,6 @@ The registry contract of s020 › D7's slice 1, with capture's test reading its 
 
 ALR9 and ALR14 retired ([D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today)), now that Step 2's check replaces them:
 
-- `contracts/log-events.registry.json`: `ALR9` and `ALR14` removed from every event's `alerts`.
 - `monitoring/alert_rules.tf`: their rules removed from `grafana_rule_group.events`, with any local only they read.
 - `monitoring/tests/alerting.tftest.hcl`: their runs removed, and their part of shared assertions (D9).
 - `docs/observability.md`: their rows marked retired, with no runbook (D8).
@@ -1162,11 +1164,10 @@ ALR9 and ALR14 retired ([D5](#d5-each-alert-reads-a-series-with-its-threshold-of
 
 #### Do
 
-1. Remove `ALR9` and `ALR14` from `contracts/log-events.registry.json`.
-2. Remove their rules, and locals only they read, from `monitoring/alert_rules.tf`.
-3. Remove their runs and assertions from `monitoring/tests/alerting.tftest.hcl`.
-4. Mark their rows retired in `docs/observability.md`.
-5. Run every check.
+1. Remove their rules, and locals only they read, from `monitoring/alert_rules.tf`.
+2. Remove their runs and assertions from `monitoring/tests/alerting.tftest.hcl`.
+3. Mark their rows retired in `docs/observability.md`.
+4. Run every check.
 
 #### Check
 
@@ -1300,14 +1301,16 @@ PR 1 merged, `deploy.sh` demonstrated, and ALR9 and ALR14 removed from Grafana. 
 2. Update local `main`.
 3. Run `bash monitoring/scripts/deploy.sh` with a tracked file changed, and again on `HEAD~1` detached; revert both.
 4. Run it on `main` and answer `no`.
-5. Run it again and answer `yes`.
-6. Open Grafana's alert rules and its annotations.
+5. Run it again and interrupt it with Ctrl-C at the confirmation.
+6. Run it again and answer `yes`.
+7. Open Grafana's alert rules and its annotations.
 
 #### Check
 
 - Do 3: each run stops before it plans (R55).
 - Do 4: nothing applied, and no plan file left in the `mktemp` directory (R51, R53).
-- Do 5: the summary is the expected one, the apply reads the saved plan, no plan file is left (R50, R52, R53).
+- Do 5: nothing applied, and no plan file left (R53).
+- Do 6: the summary is the expected one, the apply reads the saved plan, no plan file is left (R50, R52, R53).
 - No `TF_VAR_*` value appears in any output (R54).
 - Grafana has an annotation tagged `deployment` and `monitoring` with the SHA of `main` (R58), and no ALR9 or ALR14.
 
@@ -1426,7 +1429,7 @@ The [`recording_rules`](#recording_rules) local and capture's rules, the first p
 
 #### Scope
 
-`monitoring/scripts/backtest.sh` (new), as [Backtest](#backtest) and [Scripts](#scripts) set, verified by Demonstration in Step 12.
+`monitoring/scripts/backtest.sh` (new), as [Backtest](#backtest) and [Scripts](#scripts) set, verified by Demonstration in Step 12; and `docs/sources/grafana-cloud.md`: Do 1's fact, that the token queries a data source through the proxy, with its date.
 
 #### Reads
 
@@ -1438,6 +1441,7 @@ The [`recording_rules`](#recording_rules) local and capture's rules, the first p
 
 1. Ask the owner to query Loki's `labels` endpoint through Grafana's data source proxy with `TF_VAR_grafana_auth`, printing only the HTTP status; a status other than 200 stops the step and returns to the Plan.
 2. Write `monitoring/scripts/backtest.sh`.
+3. Write Do 1's fact in `docs/sources/grafana-cloud.md`.
 
 #### Check
 
