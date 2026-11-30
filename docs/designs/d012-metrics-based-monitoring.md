@@ -437,6 +437,18 @@ A recording rule that fails to evaluate notifies no one, and the interval it mis
 
 Rejected: one absence alert per rule from the start, which names the failing rule and rests on no unconfirmed fact, but adds about ten rules, and misses a rule that writes zeros by mistake.
 
+#### D23. The monitoring deploys with one command
+
+The owner deploys `monitoring/` with one command, a deploy script that wraps the steps of a Terraform deployment, following the pattern of a wrapper script with a confirmation. The owner still decides when it runs and confirms its plan; the secrets stay in the owner's `.env`.
+
+1. **Loads the secrets** from `.env` as the `TF_VAR_*` values.
+2. **Saves the plan** to a file and shows how many resources it adds, changes and destroys, and which.
+3. **Asks for confirmation,** which names any destroy apart; anything but a yes stops it with nothing applied.
+4. **Applies the saved plan only,** so what is applied is what was confirmed.
+5. **Deletes the plan file** whether it applied, stopped or failed, since the plan can hold secrets.
+
+Rejected: applying from CI when a PR merges to `main`, the GitOps pattern for infrastructure as code, which approves a deployment with its merge but needs a remote Terraform state, the tokens as GitHub secrets, and a change to [ADR-0013](../decisions/0013-github-flow-with-rebase-merge.md) and to the rule that the owner deploys; it is cross-cutting, for capture and the pipeline too, so it would be its own task.
+
 ### 1.3 Requirements
 
 <!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
