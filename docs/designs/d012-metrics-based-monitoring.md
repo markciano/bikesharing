@@ -347,8 +347,9 @@ DSH6 holds the needs of Monitoring in [s020 › D4](../spikes/s020-grafana-monit
 
 DSH7 is the entry point to the monitoring system, as [s020 › P6](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs) sets: one card per component, in the order of D10, each linking to the component's dashboard. It reads only alert states and the sources its dashboards already read, and is built in slice 6.
 
-- **Status:** a summary of every alert in the component's folder, by the highest urgency firing: green when none fires, orange when a ticket fires, red when a page fires. Only the status sets the colour. Grafana's Alert list panel, in its Stat view, filters the alerts by folder and by label, and reads the alerting API, so it adds no series and no logs.
-- **Key figure:** one figure that tells how the component is doing when no alert fires, shown under the status; it sets no colour. It covers the dashboard's time range, except the two that are a month's use.
+- **Status:** a summary of every alert in the component's folder, by the highest urgency firing: green when none fires, orange when a ticket fires, red when a page fires.
+- **Unknown:** a card whose key figure has no data, such as a component whose events stop reaching Grafana, shows grey instead of green, since its state is unknown; a firing alert of its folder still sets its colour. Each card reads only its own component's alerts: the silence itself is ALR8's, on the Monitoring card. Grafana's Alert list panel, in its Stat view, filters the alerts by folder and by label, and reads the alerting API, so it adds no series and no logs.
+- **Key figure:** one figure that tells how the component is doing when no alert fires, shown under the status; it sets no colour, except grey when it has no data. It covers the dashboard's time range, except the two that are a month's use.
 
 | Component | Key figure | Why |
 |---|---|---|
@@ -359,7 +360,7 @@ DSH7 is the entry point to the monitoring system, as [s020 › P6](../spikes/s02
 | Web | The percentage of the published files' checks that pass | What a visitor sees (ALR4) |
 | Monitoring | The highest share of a Free tier limit | What ALR13 watches |
 
-Checked first by slice 6: whether the Stat view colours by the `urgency` label; if not, each card counts its firing pages and tickets in two panels, which give the colour.
+Checked first by slice 6: whether the Stat view colours by the `urgency` label; if not, each card counts its firing pages and tickets in two panels, which give the colour. And how a card turns grey when its key figure has no data, in Grafana's named grey.
 
 #### D18. DSH8 Showcase shows the portfolio's visitors how the project runs
 
@@ -396,6 +397,7 @@ The dashboards keep Grafana's font, theme and palette, as a reader who knows Gra
 | Ok, succeeded, captured | `green` | Runs that succeeded, captured minutes, a check that passes, a status with no alert firing (D17) |
 | Warning, retry | `orange` | A ticket (D17), blocked requests, write retries |
 | Failure, missed | `red` | A page (D17), failed runs, missed minutes, a check that fails |
+| Unknown, no data | Grey | A status card whose key figure has no data (D17) |
 | Neutral measure of one series | `blue` | Times, memory, rows, sizes |
 | Several series by a label (`feed`, `table`, `node`…) | Grafana's classic palette | Stacked bars and series by label |
 | Alert threshold | A dashed line in its urgency's colour: `orange` for a ticket, `red` for a page | The panels with a threshold (D10) |
@@ -535,7 +537,7 @@ Dashboards:
 - **R41** DSH4 shall hold the panels, annotations and variable of D14. (D14)
 - **R42** DSH5 shall hold the panels of D15. (D15)
 - **R43** DSH6 shall hold the panels of D16. (D16, D22)
-- **R44** DSH7 shall hold one card per component that links to its dashboard and shows its status, coloured by the highest urgency firing, and its key figure, as D17 sets. (D17)
+- **R44** DSH7 shall hold one card per component that links to its dashboard and shows its status, coloured by the highest urgency firing, or grey when no alert fires and its key figure has no data, and its key figure, as D17 sets. (D17)
 - **R45** DSH8, titled `Barcelona bike sharing [live]`, shall be shared read-only with anyone who has its link, and hold the panels of D18. (D18)
 - **R46** DSH8 shall read series only, show a fixed range of the last 24 h, draw thresholds as lines with no alert state, and have no variables, no annotations by tag, no status cards and no Infinity panel. (D18)
 - **R47** Each panel of DSH8 shall be built from the same panel definition as its panel of origin. (D18)
