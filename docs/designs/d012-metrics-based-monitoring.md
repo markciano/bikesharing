@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan › Approach. The Spec is approved after its review. Parked for the Plan: for File layout, `.claude/rules/code/terraform.md` changes in Plan step 5: Structure still sets one file per kind of resource (now Terraform layout), and its owner's steps for `plan` and `apply` become the deploy script (Deploy script). Parked for the Steps: the warm-up apply (D9) as the last step, with its own PR.
+- Current: Plan › File layout, written; every concern of Approach decided. Next, one at a time: the new name of capture's `attempts` (slice 2), which no document sets and the Spec still calls `attempts` (D4, D13), a Spec change with a log entry; D18 and D24 add `**refines**` to s018 › D8, whose "no public dashboards" DSH8 changes; then Components, Test plan, What does not change, and Plan step 5: `.claude/rules/code/terraform.md` (Structure by component, plan and apply through deploy.sh). Parked for the Steps: the warm-up apply (D9) as the last step, with its own PR.
 
 ## 1. Spec — what and why
 
@@ -793,6 +793,17 @@ Options considered:
 - **Width 12 on every dashboard:** larger panels, read better from a distance, but DSH2's Data row and part of DSH3's Service row fall below the screen.
 - **A second Pipeline dashboard for the playlist,** with DSH4's Maintenance and Data rows: the playlist would show the pipeline whole, but it adds a dashboard, against D10's one per component, for the playlist alone.
 
+#### Tests
+
+The configuration is tested with `terraform test`, the mock provider and `command = plan`, as `.claude/rules/code/terraform.md` sets, one file per subject in `monitoring/tests/`:
+
+- `recording_rules.tftest.hcl` (new): each REC's expression, interval, offset, the pipeline's from `run_settings.json`, labels and title.
+- `dashboards.tftest.hcl` (new): each DSH's panels, D19's colours, the 24 h range, and DSH8's lack of variables, Infinity and alert state.
+- `alerting.tftest.hcl` (extended): each alert's series, threshold, state with no series (D21) and `runbook_url`.
+- `catalog.tftest.hcl` (new): the catalog checks.
+
+The three scripts, `deploy.sh`, `backtest.sh` and `render-events.sh`, wrap `git`, `terraform`, `curl` and `jq` and are run by the owner only, as `check-monitoring.sh` is: they are verified by Demonstration in the slice that writes them, since a failure shows in their output and costs a rerun, and `render-events.sh`'s output is also checked by `catalog.tftest.hcl`.
+
 Options considered:
 
 - **A written procedure with queries pasted in Grafana's Explore:** no code to keep, but 16 rules compared by hand, and a gap told from a 0 by reading a chart.
@@ -819,8 +830,47 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 <!-- Every file and folder the task creates or modifies, documents included, as a tree: (new) or (modified), and its purpose or change in one line. A task that adds a component also lists its CI job in `.github/workflows/ci.yml` (recipe in `.claude/rules/code/ci.md`), and its version files, manifest and lockfile (`.claude/rules/code/dependencies.md`). -->
 
 ```text
-<path>/
-└── <file>      (new)        <purpose>
+.
+├── .env.example                                  (modified)  TF_VAR_cloudflare_analytics_token and TF_VAR_cloudflare_account_id, empty (slice 5)
+├── .claude/rules/code/terraform.md               (modified)  Structure: files by component (Terraform layout); the owner's plan and apply through deploy.sh (Deploy script)
+├── .github/workflows/ci.yml                      (modified)  the monitoring filter adds docs/observability.md (slice 1)
+├── contracts/
+│   ├── log-events.schema.json                    (modified)  an event with needs_action true lists at least one alert (slice 1)
+│   └── log-events.registry.json                  (modified)  stage_drained's needs_action false, ALR9 and ALR14 retired (slice 1); capture's renamed field (slice 2); each alert's events, as its slice rebuilds or adds it
+├── capture/
+│   ├── src/                                      (modified)  the renamed field in pass.js and storage.js (slice 2)
+│   └── test/                                     (modified)  the registry test reads capture's events from its code (slice 1); the renamed field (slice 2)
+├── docs/
+│   ├── architecture.md                           (modified)  monitoring through recording rules and dashboards; Monitoring security with DSH8's shared dashboard
+│   ├── observability.md                          (modified)  the catalog's sections (D2, slice 1), and each slice's entries and runbooks
+│   ├── testing-strategy.md                       (modified)  Terraform: the catalog tests and the filter's docs/observability.md (slice 1)
+│   └── sources/
+│       ├── cloudflare.md                         (modified)  the GraphQL Analytics API facts that slice 5 checks
+│       └── grafana-cloud.md                      (modified)  the facts that slices 3, 6 and 7 check (Stat view, failed recording rules)
+└── monitoring/
+    ├── variables.tf                              (modified)  cloudflare_analytics_token, sensitive, and cloudflare_account_id
+    ├── locals.tf                                 (modified)  recording_rules, the new thresholds (ALR17 to ALR22), R2's action classes, the events table
+    ├── alert_rules.tf                            (removed)   its resources move to the component files (slice 1)
+    ├── synthetic_check.tf                        (removed)   moves to web.tf (slice 1)
+    ├── source.tf                                 (new)       Source's folder and DSH1
+    ├── capture.tf                                (new)       Capture's folder, REC1 to REC3, DSH2, its alerts
+    ├── storage.tf                                (new)       Storage's folder, DSH3, ALR18 and ALR20
+    ├── pipeline.tf                               (new)       Pipeline's folder, REC4 to REC16, DSH4, its alerts
+    ├── web.tf                                    (new)       Web's folder, the synthetic check, DSH5, ALR3 and ALR4
+    ├── monitoring.tf                             (new)       Monitoring's folder, DSH6, ALR8, ALR12, ALR13 and ALR22
+    ├── dashboards.tf                             (new)       D10's and D19's shared settings, DSH7, DSH8 and the playlist
+    ├── infinity.tf                               (new)       the Infinity data source (slice 5)
+    ├── modules/error_budget_alert/               (modified)  ALR6 over REC1 (slice 7)
+    ├── templates/notification.tmpl               (modified)  the alert's link targets its runbook_url (D8)
+    ├── scripts/
+    │   ├── deploy.sh                             (new)       D23's deploy script (slice 1)
+    │   ├── backtest.sh                           (new)       P2's backtest (slice 3)
+    │   └── render-events.sh                      (new)       writes the catalog's events table (slice 1)
+    └── tests/
+        ├── alerting.tftest.hcl                   (modified)  each alert's series, threshold, state with no series and runbook_url
+        ├── recording_rules.tftest.hcl            (new)       each REC
+        ├── dashboards.tftest.hcl                 (new)       each DSH
+        └── catalog.tftest.hcl                    (new)       the catalog checks
 ```
 
 ### 2.5 Components
