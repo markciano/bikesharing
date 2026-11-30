@@ -188,6 +188,7 @@ The thresholds that are not today's:
 Vacuum is the only maintenance task with a deadline: from the third consecutive day without one on a table, the files removed in that gap stay in R2 unreferenced ([d010 › Vacuum and tombstone retention](d010-delta-maintenance-and-access.md#vacuum-and-tombstone-retention)). ALR16 fires on the second day, following SRE's practice of alerting while there is time to act, so the owner has a day to fix the cause before the third. It is a page, since waiting makes the harm worse ([d009 › D11](d009-monitoring.md#d11-pages-for-what-waiting-makes-worse-tickets-for-the-rest)).
 
 - **Reads the absence of success:** a table with no `table_vacuumed` in REC4 over the window, following the dead man's switch pattern. It fires whether vacuum failed or the daily maintenance did not run, such as when a run reaches its timeout before it.
+- **Which tables:** those with the vacuum task's outcome in REC4 over the last 7 d, `table_vacuumed` or `maintenance_failed` of `task` vacuum, following Prometheus's pattern for a series that disappears, one window `unless` the other. Every maintenance day writes one of the two for each Delta table, so a new table is watched from its first maintenance, whatever its outcome, with no list to keep; a maintenance that stops leaves every table in the 7 d window, so each fires. A retired table fires until it leaves the window, and is silenced. **#3**
 - **Window of 50 h:** two maintenance days are 48 h, but the maintenance run starts at 04:00 Europe/Madrid, so the change to winter time makes one of them 25 h, 49 h in all. A window of 50 h leaves 1 h of margin, so a second day whose vacuum succeeds never fires it.
 - **Not alerted:** one day without a vacuum, and the failures of compaction, retention and log cleanup, since the next run or day does what they left with no loss ([d010 › Maintenance events](d010-delta-maintenance-and-access.md#maintenance-events)). A compaction that keeps failing raises the reads per run that ALR20 watches.
 
@@ -422,7 +423,8 @@ Each alert sets the state it takes when its query returns no series, from what i
 | ALR1, ALR2, ALR3, ALR10, ALR11, ALR22 | Nothing to count | Normal |
 | ALR6, ALR7, ALR15, ALR17, ALR19, ALR20, ALR21 | No run, invocation or minute to measure; silence is ALR8's | Normal |
 | ALR13, ALR18 | No use to compare with its limit | Normal |
-| ALR8, ALR16 | The absence they watch | Firing, from the alert's expression itself |
+| ALR16 | Every table vacuumed in the window, since its expression returns only the tables without one (D6) | Normal |
+| ALR8 | The absence it watches | Firing, from the alert's expression itself |
 
 ALR4 and ALR12 keep today's behaviour, since they are kept as they are (D5).
 
@@ -514,10 +516,10 @@ Alerts:
 - **R21** ALR20 shall raise a ticket when, over 24 h, the mean per run on `bikesharing-lakehouse` exceeds 450 Class B or 45 Class A operations. (D5)
 - **R22** The thresholds of ALR19, ALR20 and ALR21 shall be named locals, and those of ALR19 and ALR20 shall carry their baseline in a comment. (D5, D7)
 - **R23** The catalog entries of ALR19 and ALR20 shall hold the steps to measure their baseline again. (D5)
-- **R24** ALR16 shall page when a table has no `table_vacuumed` over 50 h. (D6)
+- **R24** ALR16 shall page when a table with `table_vacuumed` or a `maintenance_failed` of `task` vacuum over the last 7 d has no `table_vacuumed` over 50 h. (D6)
 - **R25** ALR21 shall raise a ticket when a run's `peak_memory_mb` or a deployment's `deploy_peak_memory_mb` exceeds 1,718 MB, in every run, one-off runs included. (D7)
-- **R26** While ALR1, ALR2, ALR3, ALR6, ALR7, ALR10, ALR11, ALR13, ALR15, ALR17, ALR18, ALR19, ALR20, ALR21 or ALR22 has no series, it shall stay Normal. (D21)
-- **R27** While ALR8 or ALR16 has no series for what it watches, it shall fire. (D21)
+- **R26** While ALR1, ALR2, ALR3, ALR6, ALR7, ALR10, ALR11, ALR13, ALR15, ALR16, ALR17, ALR18, ALR19, ALR20, ALR21 or ALR22 has no series, it shall stay Normal. (D21)
+- **R27** While ALR8 has no series for what it watches, it shall fire. (D21)
 - **R28** If an alert's query fails, then Grafana shall notify `DatasourceError` with the alert's urgency. (D21)
 - **R29** ALR22 shall raise a ticket when rule evaluations keep failing for 30 min. (D22)
 - **R30** If the metric of failed rule evaluations does not count recording rules, then ALR22 shall be one absence alert per recording rule that always writes a series. (D22)
@@ -828,6 +830,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 |---|---|---|---|---|---|
 | 1 | [D4](#d4-one-event-counter-per-component-and-one-rule-per-measure), [D13](#d13-dsh3-storage-shows-r2s-use-per-bucket-per-hour), [Slices](#slices) | Capture's `attempts`, the writes of an object to R2, is renamed `write_attempts`, a descriptive snake_case name as the registry's; REC1's label and DSH3's Write retries read it. **refines [s020 › D7](../spikes/s020-grafana-monitoring-approach.md#d7-one-design-built-in-vertical-slices)** | s020 set the rename and no name; `write_attempts` names what it counts, as the code does, with no provider in it | R14, R40 | Plan |
 | 2 | [D23](#d23-the-monitoring-deploys-with-one-command), [D24](#d24-security-of-the-shared-dashboard-the-cloudflare-token-and-the-deploy-script), [Deploy script](#deploy-script), [Slices](#slices) | The deploy script deploys only the latest commit of `main` and records it as a Grafana annotation tagged `deployment` and `monitoring`, Grafana's deployment marker, as [ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md) sets; each slice is its own PR | Grafana has no deployment tag; an annotation stays out of Terraform's state, so no plan changes with each deployment | R55, R58 | Plan review |
+| 3 | [D6](#d6-alr16-warns-on-the-second-day-without-a-vacuum), [D21](#d21-an-alert-with-no-series-follows-its-meaning-and-one-that-fails-notifies) | ALR16 expects the tables with the vacuum task's outcome over 7 d, `table_vacuumed` or its `maintenance_failed`, Prometheus's pattern for a series that disappears; with no series it is Normal | The vacuum task writes one of the two for every Delta table each maintenance day, so new tables are watched with no list to keep | R24, R26, R27 | Plan review |
 
 ### 2.3 File layout
 
@@ -957,10 +960,10 @@ A Test is a `terraform test` run with the mock provider (Tests), at unit level; 
 | R21 | Test | `alerting.tftest.hcl`: ALR20's window, thresholds and urgency | unit |
 | R22 | Inspection | ALR19's, ALR20's and ALR21's thresholds are named locals, the first two with their baseline | — |
 | R23 | Inspection | ALR19's and ALR20's catalog entries hold the re-baselining steps | — |
-| R24 | Test | `alerting.tftest.hcl`: ALR16's window of 50 h, per table, page | unit |
+| R24 | Test | `alerting.tftest.hcl`: ALR16's reference of 7 d over the vacuum task's outcome, its window of 50 h, per table, page | unit |
 | R25 | Test | `alerting.tftest.hcl`: ALR21 reads REC6 and REC16 against 1,718 MB, ticket | unit |
 | R26 | Test | `alerting.tftest.hcl`: those alerts' `no_data_state` is OK | unit |
-| R27 | Test | `alerting.tftest.hcl`: ALR8's and ALR16's `no_data_state` is Alerting | unit |
+| R27 | Test | `alerting.tftest.hcl`: ALR8's expression fires on the absence of its component's series over its silence window | unit |
 | R28 | Test | `alerting.tftest.hcl`: every alert's `exec_err_state` is Error, with its urgency label | unit |
 | R29 | Test | `alerting.tftest.hcl`: ALR22's metric, 30 min and urgency | unit |
 | R30 | Demonstration | Slice 6 breaks a recording rule on purpose and reads the metric | — |
