@@ -19,8 +19,8 @@ Phase: the blocks and reviews completed. A document-only task shows only Spec ·
 Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
 
 - State: Draft 📝
-- Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Spec › Approval. Decisions D1–D24, Requirements R1–R57 and Done when are written, and Open questions is removed. Next: a review that each requirement says what its decision says, in a session of its own, then the Spec approval. Parked for the Plan: panel sizes, so the top of each dashboard holds its main panels, since a playlist does not scroll (D20). Parked for the Steps: the warm-up apply (D9) as the last step, with its own PR.
+- Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
+- Current: Plan › Approach. The Spec is approved after its review. Parked for the Plan: panel sizes, so the top of each dashboard holds its main panels, since a playlist does not scroll (D20). Parked for the Steps: the warm-up apply (D9) as the last step, with its own PR.
 
 ## 1. Spec — what and why
 
