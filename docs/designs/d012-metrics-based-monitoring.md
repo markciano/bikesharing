@@ -348,7 +348,7 @@ DSH6 holds the needs of Monitoring in [s020 › D4](../spikes/s020-grafana-monit
 
 DSH7 is the entry point to the monitoring system, as [s020 › P6](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs) sets: one card per component, in the order of D10, each linking to the component's dashboard. It reads only alert states and the sources its dashboards already read, and is built in slice 6.
 
-- **Status:** a summary of every alert in the component's folder, by the highest urgency firing: green when none fires, orange when a ticket fires, red when a page fires.
+- **Status:** a summary of every alert in the component's folder, the alerts whose panel is on its dashboard, by the highest urgency firing: green when none fires, orange when a ticket fires, red when a page fires.
 - **Unknown:** a card whose key figure has no data, such as a component whose events stop reaching Grafana, shows grey instead of green, since its state is unknown; a firing alert of its folder still sets its colour. Each card reads only its own component's alerts: the silence itself is ALR8's, on the Monitoring card. Grafana's Alert list panel, in its Stat view, filters the alerts by folder and by label, and reads the alerting API, so it adds no series and no logs.
 - **Key figure:** one figure that tells how the component is doing when no alert fires, shown under the status; it sets no colour, except grey when it has no data. It covers the dashboard's time range, except the two that are a month's use.
 
@@ -622,6 +622,17 @@ Until slice 6, each PR's review checks that the alerts it builds have their runb
 - **One file per component:** `source.tf`, `capture.tf`, `storage.tf`, `pipeline.tf`, `web.tf` and `monitoring.tf`, each with its Grafana folder, recording rules, alerts and dashboard, so a slice changes mainly its component's file.
 - **Shared files:** the base files (`versions.tf`, `providers.tf`, `variables.tf`, `locals.tf`), and one file per shared concern: notifications, IRM, contact points, the message template and the Infinity data source.
 - **Modules** only for a repeated pattern, such as ALR6's `error_budget_alert`, never to wrap one component.
+- **Alerts by folder:** an alert lives in the folder, and the file, of the component whose dashboard holds its panel (D10 to D16), so DSH7's card of each component (D17) summarizes the alerts its dashboard shows. ALR12, with no panel (D16), is Monitoring's.
+
+  | Folder and file | Alerts |
+  |---|---|
+  | Source, `source.tf` | ALR10 |
+  | Capture, `capture.tf` | ALR6, ALR11, ALR15, ALR17 |
+  | Storage, `storage.tf` | ALR18, ALR20 |
+  | Pipeline, `pipeline.tf` | ALR1, ALR2, ALR7, ALR16, ALR19, ALR21 |
+  | Web, `web.tf` | ALR3, ALR4 |
+  | Monitoring, `monitoring.tf` | ALR8, ALR12, ALR13, ALR22 |
+
 - **When:** slice 1 moves today's resources to these files. A move between files keeps each resource's address, so its plan shows no change; the rule groups split into one group per rule (P3) in the slice that rebuilds their alerts.
 
 #### Dashboards as code
@@ -859,10 +870,10 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
     ├── locals.tf                                 (modified)  recording_rules, the new thresholds (ALR17 to ALR22), R2's action classes, the events table
     ├── alert_rules.tf                            (removed)   its resources move to the component files (slice 1)
     ├── synthetic_check.tf                        (removed)   moves to web.tf (slice 1)
-    ├── source.tf                                 (new)       Source's folder and DSH1
-    ├── capture.tf                                (new)       Capture's folder, REC1 to REC3, DSH2, its alerts
+    ├── source.tf                                 (new)       Source's folder, DSH1 and ALR10
+    ├── capture.tf                                (new)       Capture's folder, REC1 to REC3, DSH2, ALR6, ALR11, ALR15 and ALR17
     ├── storage.tf                                (new)       Storage's folder, DSH3, ALR18 and ALR20
-    ├── pipeline.tf                               (new)       Pipeline's folder, REC4 to REC16, DSH4, its alerts
+    ├── pipeline.tf                               (new)       Pipeline's folder, REC4 to REC16, DSH4, ALR1, ALR2, ALR7, ALR16, ALR19 and ALR21
     ├── web.tf                                    (new)       Web's folder, the synthetic check, DSH5, ALR3 and ALR4
     ├── monitoring.tf                             (new)       Monitoring's folder, DSH6, ALR8, ALR12, ALR13 and ALR22
     ├── dashboards.tf                             (new)       D10's and D19's shared settings, DSH7, DSH8 and the playlist
