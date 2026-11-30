@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan › Approach. The Spec is approved after its review. Parked for the Plan: panel sizes, so the top of each dashboard holds its main panels, since a playlist does not scroll (D20). Parked for the Steps: the warm-up apply (D9) as the last step, with its own PR.
+- Current: Plan › Approach. The Spec is approved after its review. Parked for the Plan: panel sizes, so the top of each dashboard holds its main panels, since a playlist does not scroll (D20); `.claude/rules/code/terraform.md` › Structure still sets one file per kind of resource, so it changes to Terraform layout in Plan step 5. Parked for the Steps: the warm-up apply (D9) as the last step, with its own PR.
 
 ## 1. Spec — what and why
 
@@ -631,26 +631,62 @@ Options considered:
 
 #### Series names
 
-Each recording rule writes one series named in Prometheus's `level:metric:operations` form (P4): the level is the component, as the usual `job` level; the metric is the measure, in Prometheus's base units, seconds and bytes, so the rule converts `latency_ms`, `duration_s` and the `*_mb` fields; the operations are D4's aggregation and the interval, `1m` for capture and `15m` for the pipeline's four runs an hour. A panel shows ms or MB through its unit, not its series. Each rule's title starts with its ID, e.g. `REC5 Duration`.
+Each recording rule writes one series named in Prometheus's `level:metric:operations` form (P4): the level is the component, as the usual `job` level; the metric is the measure, in Prometheus's base units, seconds and bytes, so the rule converts `latency_ms`, `duration_s` and the `*_mb` fields; the operations are D4's aggregation and its interval: `1m` for capture, whose pace the sources set, and `run` for the pipeline, whose interval follows its cadence (Recording rule windows), so a change of cadence renames no series. A panel shows ms or MB through its unit, not its series. Each rule's title starts with its ID, e.g. `REC5 Duration`.
 
 | REC | Series |
 |---|---|
 | REC1 | `capture:events:count1m` |
 | REC2 | `capture:provider_latency_seconds:max1m` |
 | REC3 | `capture:response_size_bytes:max1m` |
-| REC4 | `pipeline:events:count15m` |
-| REC5 | `pipeline:duration_seconds:max15m` |
-| REC6 | `pipeline:run_peak_memory_bytes:max15m` |
-| REC7 | `pipeline:run_rows_inserted:max15m` |
-| REC8 | `pipeline:model_rows:max15m` |
-| REC9 | `pipeline:test_failing_rows:max15m` |
-| REC10 | `pipeline:objects_pending:max15m` |
-| REC11 | `pipeline:compaction_files_removed:max15m` |
-| REC12 | `pipeline:compaction_files_added:max15m` |
-| REC13 | `pipeline:vacuum_files_deleted:max15m` |
-| REC14 | `pipeline:retention_partitions_deleted:max15m` |
-| REC15 | `pipeline:retention_rows_deleted:max15m` |
-| REC16 | `pipeline:deploy_peak_memory_bytes:max15m` |
+| REC4 | `pipeline:events:count_run` |
+| REC5 | `pipeline:duration_seconds:max_run` |
+| REC6 | `pipeline:run_peak_memory_bytes:max_run` |
+| REC7 | `pipeline:run_rows_inserted:max_run` |
+| REC8 | `pipeline:model_rows:max_run` |
+| REC9 | `pipeline:test_failing_rows:max_run` |
+| REC10 | `pipeline:objects_pending:max_run` |
+| REC11 | `pipeline:compaction_files_removed:max_run` |
+| REC12 | `pipeline:compaction_files_added:max_run` |
+| REC13 | `pipeline:vacuum_files_deleted:max_run` |
+| REC14 | `pipeline:retention_partitions_deleted:max_run` |
+| REC15 | `pipeline:retention_rows_deleted:max_run` |
+| REC16 | `pipeline:deploy_peak_memory_bytes:max_run` |
+
+#### Recording rule windows
+
+Each evaluation of a recording rule reads one window of the past, and consecutive windows touch, so each event is read once (D4). The window lags behind the evaluation by an offset, the longest delay between an event's time and its arrival in Loki: a window still receiving events would be read short, and a rule never reads a window again (D22).
+
+- **Expressions:** Loki's metric queries over logs, as D4 sets: a counter is `sum by (<labels>) (count_over_time(<stream> | json [<interval>]))`, a measure `max by (<labels>) (max_over_time(<stream> | json | unwrap <field> [<interval>]))`, with the conversion of Series names. The window is the query's relative time range, from `now - (interval + offset)` to `now - offset`, and the rule evaluates every interval.
+- **Capture:** interval 1 min, offset 1 min, as locals: a pass sends its events when it ends, within its minute.
+- **Pipeline:** interval `cadence_min` and offset `timeout_s` plus 60 s, read by Terraform from `pipeline/src/bikesharing/core/run_settings.json` with `jsondecode(file())`, so a change of cadence or timeout reaches the rules in the next apply. The run sends its events when it ends, at most `timeout_s` after the first one, and the export takes up to 10 s; the rest of the 60 s is the margin for Loki's ingestion. The pipeline requires `timeout_s` below the cadence, so a window holds one run.
+
+The pipeline's window, with today's values (cadence 15 min, timeout 600 s, offset 11 min), for a run at 10:00 and an evaluation at 10:26:
+
+```text
+10:00:00  the run starts; its events carry their own times, from 10:00 on
+10:10:00  the run ends, at the latest (timeout_s = 600 s)
+10:10:10  its events reach Loki, at the latest (export within 10 s)
+10:11:00  the margin for Loki's ingestion ends
+10:15:00  the next run starts: its events fall in the next window
+10:26:00  the rule evaluates and reads 10:00 to 10:15
+            from = now - (15 min + 11 min) = 10:00
+            to   = now - 11 min            = 10:15
+          an event of 10:15 at the latest is in Loki by 10:25:10, so the window is complete
+```
+
+The same, to scale (2 characters a minute):
+
+```text
+time     10:00               10:10     10:15                 10:26
+         |-------------------|-|-------|---------------------|
+run      [===================] up to 600 s
+Loki                           ^ every event of the run in Loki by 10:11
+window   [-----------------------------) read by the rule
+offset                                 <--- offset 11 min --->
+rule                                                         ^ evaluates at 10:26
+```
+
+An alert over the pipeline's series sees a run up to 26 min after it starts, and one over capture's up to 2 min after its minute: the cost of reading no window short.
 
 ### 2.2 Decision summary
 
