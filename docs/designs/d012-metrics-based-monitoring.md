@@ -9,8 +9,8 @@ Kind: a build task builds code or configuration and has every block. A document-
 
 - **Task:** T078.2
 - **Kind:** build
-- **ADRs:** `<ADRs this design must respect, or "none">`
-- **New ADRs from this doc:** `<ADRs created during this design, or "none">`
+- **ADRs:** [ADR-0013](../decisions/0013-github-flow-with-rebase-merge.md), [ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md), [ADR-0051](../decisions/0051-monitoring-configuration-as-code.md), [ADR-0053](../decisions/0053-monitoring-reads-metrics-from-recording-rules.md)
+- **New ADRs from this doc:** none
 
 ## Status
 
@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan › File layout, written; every concern of Approach decided. Next: Components, Test plan, What does not change, and Plan step 5: `.claude/rules/code/terraform.md` (Structure by component, plan and apply through deploy.sh). Parked for the Steps: the warm-up apply (D9) as the last step, with its own PR.
+- Current: Plan › every section written. Next, Plan step 5: `.claude/rules/code/terraform.md` (Structure by component, plan and apply through deploy.sh). Parked for the Steps: the warm-up apply (D9) as the last step, with its own PR.
 
 ## 1. Spec — what and why
 
@@ -575,6 +575,8 @@ Cloudflare token:
 
 <!-- 2-3 sentences -->
 
+The build follows s020's slices, each deployed with one script and checked before the next. `monitoring/` is reorganized by component, its recording rules come from one map whose windows follow the run's settings, and its dashboards are Terraform values, so DSH8 and the colours reuse one definition. `terraform test` checks the configuration and the catalog, and the owner demonstrates the scripts and what only production shows.
+
 ### 2.1 Approach
 
 <!-- Detailed plan organized by #### blocks.
@@ -822,11 +824,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 |---|---|---|---|---|---|
 | 1 | [D4](#d4-one-event-counter-per-component-and-one-rule-per-measure), [D13](#d13-dsh3-storage-shows-r2s-use-per-bucket-per-hour), [Slices](#slices) | Capture's `attempts`, the writes of an object to R2, is renamed `write_attempts`, a descriptive snake_case name as the registry's; REC1's label and DSH3's Write retries read it. **refines [s020 › D7](../spikes/s020-grafana-monitoring-approach.md#d7-one-design-built-in-vertical-slices)** | s020 set the rename and no name; `write_attempts` names what it counts, as the code does, with no provider in it | R14, R40 | Plan |
 
-### 2.3 Architecture
-
-<!-- Optional. One diagram and 2–3 sentences. -->
-
-### 2.4 File layout
+### 2.3 File layout
 
 <!-- Every file and folder the task creates or modifies, documents included, as a tree: (new) or (modified), and its purpose or change in one line. A task that adds a component also lists its CI job in `.github/workflows/ci.yml` (recipe in `.claude/rules/code/ci.md`), and its version files, manifest and lockfile (`.claude/rules/code/dependencies.md`). -->
 
@@ -874,40 +872,139 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
         └── catalog.tftest.hcl                    (new)       the catalog checks
 ```
 
-### 2.5 Components
+### 2.4 Components
 
 <!-- Optional. One subsection per component. The contract is exact, in the component's own language, never pseudocode. -->
 
-#### `<ComponentName>`
+#### `recording_rules`
 
-- **Responsibility:** `<one sentence>`
-- **Location:** `path/to/file`
-- **Contract:**
+- **Responsibility:** the single definition of every recording rule, from which the rules, `backtest.sh` and `recording_rules.tftest.hcl` read (Backtest, Recording rule windows).
+- **Location:** `monitoring/locals.tf`
+- **Contract:** a map by REC ID; `expr` is derived from the other attributes, never written by hand.
 
-```python
+```hcl
+recording_rules = {
+  REC5 = {
+    title      = "REC5 Duration"                     # starts with its ID (P4)
+    component  = "pipeline"                          # its Grafana folder and file
+    metric     = "pipeline:duration_seconds:max_run" # Series names
+    kind       = "measure"                           # "counter" or "measure"
+    selector   = "{service_name=\"pipeline\"}"
+    events     = ["run_finished", "node_finished", "table_compacted", "table_vacuumed", "retention_applied", "log_cleaned"]
+    field      = "duration_s"                        # null for a counter
+    scale      = 1                                   # to base units, e.g. 0.001 for *_ms, 1000000 for *_mb
+    labels     = ["event", "node", "table"]          # D4's tables
+    interval_s = local.run_settings.cadence_min * 60
+    offset_s   = local.run_settings.timeout_s + 60
+    expr       = "<LogQL built from the attributes above>"
+  }
+}
 ```
 
-### 2.6 Test plan
+#### Scripts
+
+- **Responsibility:** the owner's commands for `monitoring/`, run from the project root.
+- **Location:** `monitoring/scripts/`
+- **Contract:**
+
+```bash
+# Plans, shows the summary, asks, applies (Deploy script).
+# Exit 0: applied, or no change to apply (said, with no question).
+# Exit 1: stopped (uncommitted changes, an answer other than yes) or failed.
+bash monitoring/scripts/deploy.sh
+
+# Checks one recording rule against the logs of one UTC day, yesterday by default (Backtest).
+# Exit 0: every check passes. Exit 1: a check fails. Exit 2: unknown ID, bad date or missing variable.
+bash monitoring/scripts/backtest.sh <REC ID> [YYYY-MM-DD]
+
+# Writes the registry's events table between the catalog's markers (Catalog checks). Exit 0, or 1 on a failure.
+bash monitoring/scripts/render-events.sh
+```
+
+### 2.5 Test plan
 
 <!-- Optional. Every requirement has at least one verification method (IADT: Inspection, Analysis, Demonstration, Test). Test is the default, at the lowest level that can verify the requirement. Another method only when no test can: Inspection for configuration or documents, Analysis for production data or measurements, Demonstration for behaviour observed end to end, such as a third-party service. -->
 
+A Test is a `terraform test` run with the mock provider (Tests), at unit level; its file is named in the row.
+
 | R | Method | What is verified | Level |
 |---|---|---|---|
-| R1 | Test / Inspection / Analysis / Demonstration | | unit / integration / e2e; — for other methods |
+| R1 | Inspection | The catalog's entries hold no expression, threshold, window or panel layout | — |
+| R2 | Inspection | Each slice's PR changes the catalog in the commit of its artefacts | — |
+| R3 | Inspection | The catalog's sections and their order | — |
+| R4 | Test | `catalog.tftest.hcl`: artefact IDs against catalog rows, both ways, retired rows excepted | unit |
+| R5 | Test | `catalog.tftest.hcl`: the events table against the one rendered from the registry | unit |
+| R6 | Inspection | Each runbook says what the alert means, how to check it and what to do | — |
+| R7 | Test | `alerting.tftest.hcl`: every alert but ALR12 carries `runbook_url` to its entry | unit |
+| R8 | Test | `catalog.tftest.hcl`: alerts in force against runbook headings, both ways | unit |
+| R9 | Test | `recording_rules.tftest.hcl`: REC1 and REC4 count their component's events by D4's labels | unit |
+| R10 | Test | `recording_rules.tftest.hcl`: REC2, REC3 and REC5 to REC16 read their field, scaled to base units | unit |
+| R11 | Test | `recording_rules.tftest.hcl`: capture's rules evaluate every 60 s, offset 60 s | unit |
+| R12 | Test | `recording_rules.tftest.hcl`: the pipeline's interval and offset follow `run_settings.json` | unit |
+| R13 | Test, Demonstration | `recording_rules.tftest.hcl`: a counter sums and a measure takes the largest; `backtest.sh` on real logs | unit; — |
+| R14 | Test | `recording_rules.tftest.hcl`: each rule's labels are D4's, `error` never among them | unit |
+| R15 | Test | `alerting.tftest.hcl`: each alert's data source is D5's, never Loki | unit |
+| R16 | Test | `alerting.tftest.hcl`: each rebuilt alert's ID, labels and threshold local | unit |
+| R17 | Test | `alerting.tftest.hcl`: ALR13's three new thresholds at 80% | unit |
+| R18 | Test | `alerting.tftest.hcl`: ALR17's conditions and urgency | unit |
+| R19 | Test, Demonstration | `alerting.tftest.hcl`: ALR18's conditions and urgency; its projection on Cloudflare's data in slice 5 | unit; — |
+| R20 | Test | `alerting.tftest.hcl`: ALR19's window, threshold and urgency | unit |
+| R21 | Test | `alerting.tftest.hcl`: ALR20's window, thresholds and urgency | unit |
+| R22 | Inspection | ALR19's, ALR20's and ALR21's thresholds are named locals, the first two with their baseline | — |
+| R23 | Inspection | ALR19's and ALR20's catalog entries hold the re-baselining steps | — |
+| R24 | Test | `alerting.tftest.hcl`: ALR16's window of 50 h, per table, page | unit |
+| R25 | Test | `alerting.tftest.hcl`: ALR21 reads REC6 and REC16 against 1,718 MB, ticket | unit |
+| R26 | Test | `alerting.tftest.hcl`: those alerts' `no_data_state` is OK | unit |
+| R27 | Test | `alerting.tftest.hcl`: ALR8's and ALR16's `no_data_state` is Alerting | unit |
+| R28 | Test | `alerting.tftest.hcl`: every alert's `exec_err_state` is Error, with its urgency label | unit |
+| R29 | Test | `alerting.tftest.hcl`: ALR22's metric, 30 min and urgency | unit |
+| R30 | Demonstration | Slice 6 breaks a recording rule on purpose and reads the metric | — |
+| R31 | Demonstration | After each slice's apply: series written, alerts without Error, sources with data, `backtest.sh`'s output in the PR | — |
+| R32 | Test, Inspection | The existing tests keep passing; the notification's layout, routing and the heartbeat checks unchanged in the diff | unit; — |
+| R33 | Demonstration | Slice 7's apply, at least 3 days after the latest series started, and ALR6 paused until then | — |
+| R34 | Test | `dashboards.tftest.hcl`: DSH1 to DSH6's rows and panel order | unit |
+| R35 | Test | `dashboards.tftest.hcl`: each alert's panel shows its state, and its threshold line where it has one | unit |
+| R36 | Test | `dashboards.tftest.hcl`: DSH1 to DSH7 open on 24 h | unit |
+| R37 | Test | `dashboards.tftest.hcl`: DSH1, DSH2 and DSH4's `system` variable | unit |
+| R38 | Test | `dashboards.tftest.hcl`: DSH1's panels, annotations and variable | unit |
+| R39 | Test | `dashboards.tftest.hcl`: DSH2's panels, annotations and variable | unit |
+| R40 | Test | `dashboards.tftest.hcl`: DSH3's panels and annotations | unit |
+| R41 | Test | `dashboards.tftest.hcl`: DSH4's panels, annotations and variable | unit |
+| R42 | Test | `dashboards.tftest.hcl`: DSH5's panels | unit |
+| R43 | Test | `dashboards.tftest.hcl`: DSH6's panels | unit |
+| R44 | Test, Demonstration | `dashboards.tftest.hcl`: DSH7's cards and links; their colours and grey on live alerts in slice 6 | unit; — |
+| R45 | Test, Demonstration | `dashboards.tftest.hcl`: DSH8's title and share; its link opened with no Grafana session | unit; — |
+| R46 | Test | `dashboards.tftest.hcl`: DSH8 reads series only, fixed 24 h, no variables, tag annotations, cards or alert state | unit |
+| R47 | Test | `dashboards.tftest.hcl`: each DSH8 panel equals its panel of origin but for D18's departures | unit |
+| R48 | Test | `dashboards.tftest.hcl`: each meaning's colour of D19 | unit |
+| R49 | Test | `dashboards.tftest.hcl`: the playlist's dashboards, order and 20 s | unit |
+| R50 | Demonstration | Slice 1: `deploy.sh` loads `.env`, saves the plan and shows its summary | — |
+| R51 | Demonstration | Slice 1: an answer other than yes applies nothing | — |
+| R52 | Demonstration | Slice 1: the apply reads the saved plan | — |
+| R53 | Demonstration | Slice 1: no plan file left after an apply, a stop or a failure | — |
+| R54 | Demonstration, Inspection | Slice 1: no `TF_VAR_*` value in the output; no `set -x` in the scripts | — |
+| R55 | Demonstration | Slice 1: an uncommitted change stops the script before it plans | — |
+| R56 | Inspection | The owner's token in Cloudflare's console: Account Analytics: Read, on the project's account | — |
+| R57 | Test | `alerting.tftest.hcl`: the Infinity data source's secure header and its only allowed host | unit |
 
-### 2.7 Breaking changes
+### 2.6 Breaking changes
 
 <!-- Optional. Shared models or interfaces this design changes, and how their dependants are handled. -->
 
 | File | Why it breaks | Strategy |
 |---|---|---|
-| | | |
+| `contracts/log-events.registry.json` | Capture's `attempts` becomes `write_attempts` (#1), and capture's logs are append-only | The catalog's Level and field names records the Worker version and date of the change and the name before it, so a query over both periods accepts both; REC1 reads only its last interval, so it reads the new name only |
+| `contracts/log-events.schema.json` | An event with `needs_action` true must list an alert | Slice 1 sets `stage_drained`'s `needs_action` to false in the same commit, so the registry meets the schema when it lands |
 
-### 2.8 What does not change
+### 2.7 What does not change
 
 <!-- Optional. Code or documents that must not be modified. Out of scope limits the what; this section limits the how. -->
 
--
+- **The pipeline:** no event, field or setting; `run_settings.json` is read, never changed (Out of scope).
+- **Capture:** only its field's name (#1) and its registry test change; no behaviour.
+- **Notifications:** `notification_policies.tf`, `contact_points.tf`, `irm.tf` and `message_template.tf`, but for the runbook link in `templates/notification.tmpl` (R32).
+- **The heartbeat checks** in Healthchecks.io, ALR12, and ALR4's check script `monitoring/checks/published_file_age.js`.
+- **Terraform's state** stays on the owner's machine ([ADR-0051](../decisions/0051-monitoring-configuration-as-code.md)).
 
 ## 3. Steps
 
