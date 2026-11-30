@@ -717,6 +717,25 @@ P2's procedure is a script, `monitoring/scripts/backtest.sh`, that checks one re
 
 **refines [s020 › Not verified](../spikes/s020-grafana-monitoring-approach.md#22-not-verified)**
 
+#### Catalog checks
+
+D3's and D8's checks are `terraform test` runs in `monitoring/tests/catalog.tftest.hcl`, run by `check-monitoring.sh` in the `monitoring` job, following d010's pattern of a component checking its own catalog. Only Terraform knows the artefacts' titles, many built from expressions (e.g. `"ALR6 ${var.system}"`), so the checks compare the evaluated plan, with the mock provider and no credential, with the catalog read by `file()`:
+
+| Run | Fails when | Its `error_message` |
+|---|---|---|
+| Every artefact has a catalog entry | A REC, DSH or ALR ID that starts a title in the plan has no row in the catalog | `Artefacts with no catalog entry: <IDs>` |
+| Every catalog entry has an artefact | A row's ID starts no title in the plan, and the row is not marked retired | `Catalog entries with no artefact: <IDs>` |
+| Every alert in force has a runbook | An alert in force has no `#### ALRn.` heading, or a heading has no alert in force (added in slice 6) | `Alerts in force with no runbook: <IDs>`, `Runbooks with no alert in force: <IDs>` |
+| The events table matches the registry | The catalog's text between `<!-- events:start -->` and `<!-- events:end -->` differs from the table a local renders from the registry | `The events table differs from the registry: run monitoring/scripts/render-events.sh` |
+
+- **Reading the catalog:** `regexall()` takes the IDs from the first cell of each row of the REC, DSH and ALR tables, and the runbooks from their headings, in the forms D2 and D8 fix.
+- **The events table:** a local renders it from `contracts/log-events.registry.json`, which Terraform already reads for the alerts; `monitoring/scripts/render-events.sh` prints it with `terraform console` and writes it between the markers.
+- **CI:** the `monitoring` filter adds `docs/observability.md`; the registry and its schema are already in it.
+
+Options considered:
+
+- **The events table in the `docs` job, with a Node script at the root:** JavaScript renders a table more readably than HCL, but the checks split between two jobs and two tools.
+
 Options considered:
 
 - **A written procedure with queries pasted in Grafana's Explore:** no code to keep, but 16 rules compared by hand, and a gap told from a 0 by reading a chart.
