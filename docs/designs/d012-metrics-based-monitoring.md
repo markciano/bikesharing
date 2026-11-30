@@ -74,7 +74,7 @@ The catalog follows the form of a reference document (Diátaxis): a map at the t
 9. **Checks:** the heartbeat checks.
 10. **Notifications:** their layout.
 
-The minutes given to the provider, today a query in Grafana's Explore, move to the section of the artefact that computes them.
+The minutes given to the provider, today a query in Grafana's Explore, are replaced by DSH1's panel (D11), so their section gives way to its entry under Dashboards.
 
 Rejected: one section per component holding all its artefacts, which reads one component whole but spreads the shared artefacts and makes a search for every alert walk every section.
 
@@ -112,8 +112,8 @@ The pipeline's rules come from its needs in the same way: the needs that ask whi
 
 | REC | Computes, per run | Events | Labels | Read by |
 |---|---|---|---|---|
-| REC4 | The pipeline's events, by type and outcome | Every event of the pipeline | `event`, `outcome`, `rule`, `rule_severity`, `status`, `system`, `change`, `table`, `task`, `version` | The run success panel (`run_finished`'s `outcome`); ALR1 (`batch_failed`, `file_invalid`, `rule_checked` of severity error), ALR2 (`rule_checked` of severity warn, `schema_drift_field`), ALR3 (`page_deploy_failed`), ALR16 (`maintenance_failed`), ALR8 (the pipeline's silence); the stage drained panel; deployment annotations (`version`) |
-| REC5 | Duration, `duration_s` | `run_finished`, `node_finished`, `table_compacted`, `table_vacuumed`, `retention_applied`, `log_cleaned` | `event`, `node`, `table` | ALR7 (the run's time), the panels of run time, dbt node time and maintenance time |
+| REC4 | The pipeline's events, by type and outcome | Every event of the pipeline | `event`, `outcome`, `rule`, `rule_severity`, `status`, `system`, `change`, `table`, `task`, `version` | The run success panel (`run_finished`'s `outcome`); ALR1 (`batch_failed`, `file_invalid`, `rule_checked` of severity error), ALR2 (`rule_checked` of severity warn, `schema_drift_field`), ALR3 (`page_deploy_failed`), ALR16 (`maintenance_failed`), ALR8 (the pipeline's silence); ALR20 and the operations per run panel (`run_finished`); the deployments panel (`page_deployed`, `page_deploy_failed`); the stage drained panel; deployment annotations (`version`) |
+| REC5 | Duration, `duration_s` | `run_finished`, `node_finished`, `table_compacted`, `table_vacuumed`, `retention_applied`, `log_cleaned` | `event`, `node`, `table` | ALR7 and ALR19 (the run's time), the panels of run time, dbt node time and maintenance time |
 | REC6 | Peak memory, `peak_memory_mb` | `run_finished` | — | ALR7 (the run's memory), ALR21, the memory panel |
 | REC7 | Rows inserted, `rows_inserted` | `run_finished` | — | The rows per run panel |
 | REC8 | Rows per dbt model, `rows` | `node_finished` | `node` | The rows per table panel |
@@ -151,10 +151,11 @@ Each alert takes the action that [s020 › D5](../spikes/s020-grafana-monitoring
 | ALR15 | Rebuilt, and resumed | REC1 | as today: `alr15_minutes_given_to_capture` over `alr15_window` |
 | ALR16 | New | REC4: `table_vacuumed`, per `table` | none is counted over 50 h (D6) |
 | ALR17 | New, ticket | Infinity: capture's Workers invocations | any invocation cut off for CPU or resources; or, over a day, CPU time's p50 above 8 ms (80% of the 10 ms limit) or the most subrequests of an invocation above 40 (80% of 50) |
-| ALR18 | New, ticket | Infinity: R2's Class A and Class B operations and storage, per bucket | the month's use, projected to its end, exceeds R2's free tier, from the month's fourth day |
+| ALR18 | New, ticket | Infinity: R2's Class A and Class B operations and storage, summed over the account's buckets | the month's use, projected to its end, exceeds R2's free tier, from the month's fourth day |
 | ALR19 | New, ticket | REC5 (the run's `duration_s`) | over 24 h, the runs' p90 above 70 s |
 | ALR20 | New, ticket | Infinity: `bikesharing-lakehouse`'s operations; REC4: the runs (`run_finished`) | over 24 h, the mean per run above 450 Class B or 45 Class A operations |
 | ALR21 | New, ticket | REC6, REC16 | a run's `peak_memory_mb` or a deployment's `deploy_peak_memory_mb` above 1,718 MB, 80% of the memory request (D7) |
+| ALR22 | New, ticket | `grafanacloud-usage`: failed rule evaluations | evaluations keep failing for 30 min (D22) |
 
 The thresholds that are not today's:
 
@@ -344,9 +345,9 @@ DSH6 holds the needs of Monitoring in [s020 › D4](../spikes/s020-grafana-monit
 
 #### D17. DSH7 Home shows each component's status and key figure
 
-DSH7 is the entry point to the monitoring system, as [s020 › P6](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs) sets: one card per component, in the order of D10, each linking to the component's dashboard. It reads only alert states and series that already exist, and is built in slice 6.
+DSH7 is the entry point to the monitoring system, as [s020 › P6](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs) sets: one card per component, in the order of D10, each linking to the component's dashboard. It reads only alert states and the sources its dashboards already read, and is built in slice 6.
 
-- **Status:** a summary of every alert in the component's folder, by the highest urgency firing: green when none fires, amber when a ticket fires, red when a page fires. Only the status sets the colour. Grafana's Alert list panel, in its Stat view, filters the alerts by folder and by label, and reads the alerting API, so it adds no series and no logs.
+- **Status:** a summary of every alert in the component's folder, by the highest urgency firing: green when none fires, orange when a ticket fires, red when a page fires. Only the status sets the colour. Grafana's Alert list panel, in its Stat view, filters the alerts by folder and by label, and reads the alerting API, so it adds no series and no logs.
 - **Key figure:** one figure that tells how the component is doing when no alert fires, shown under the status; it sets no colour. It covers the dashboard's time range, except the two that are a month's use.
 
 | Component | Key figure | Why |
@@ -368,7 +369,7 @@ DSH8 is a separate dashboard, shared read-only with anyone who has its link (an 
 2. **No status cards:** the Alert list panel's support in a shared dashboard is not documented, and each alert's state shows on the panel it links to, on the full dashboards; DSH8's panels draw their thresholds as lines only.
 3. **No variables and no annotations by tag:** a shared dashboard supports no template variables, and an annotation query filtered by tag returns the matches of every dashboard in the organization.
 4. **Same definitions as the full dashboards:** a shared dashboard supports no library panels, so each panel of DSH8 is built from the same panel definition as its panel of origin.
-5. **Time range:** the last 24 h, fixed, since the share does not enable the time picker. Every view reads the same samples, which count against the metrics query allowance like the alerts' own queries, so a visit's cost is bounded; this departs from D10 on DSH8 only, and the longer history stays on the full dashboards.
+5. **Time range:** the last 24 h, fixed, since the share does not enable the time picker. Every view reads the same samples, which count against the metrics query allowance like the alerts' own queries, so a visit's cost is bounded; this departs from D10 on DSH8 only, as do its rows, its lack of variables (point 3) and its panels with no alert state (point 2), and the longer history stays on the full dashboards.
 6. **The link** can be paused or revoked without deleting the dashboard.
 7. **Title:** `Barcelona bike sharing [live]`, the first thing a visitor from the portfolio reads, so it names the project and says its data is live.
 
@@ -490,7 +491,7 @@ Catalog:
 
 Recording rules:
 
-- **R9** Each component shall have one recording rule that counts its events per interval, by the labels of D4's tables: REC1 for capture and REC4 for the pipeline. (D4)
+- **R9** Capture and the pipeline shall each have one recording rule that counts its events per interval, by the labels of D4's tables: REC1 for capture and REC4 for the pipeline. (D4)
 - **R10** Each numeric field that a panel or an alert reads shall have one recording rule, as D4's tables set (REC2, REC3, REC5 to REC16). (D4)
 - **R11** Capture's recording rules shall evaluate every minute. (D4)
 - **R12** The pipeline's recording rules shall evaluate at the run's cadence, with an offset no shorter than the run's timeout plus the copy's delivery. (D4)
@@ -503,7 +504,7 @@ Alerts:
 - **R16** Each rebuilt alert shall keep its ID, its meaning and its threshold. (D5, D9)
 - **R17** ALR13 shall also fire at 80% of the logs query allowance, of the metrics query allowance and of the 10k active series. (D5)
 - **R18** ALR17 shall raise a ticket when an invocation of capture is cut off for CPU or resources, or when, over a day, CPU time's p50 exceeds 8 ms or the most subrequests of an invocation exceed 40. (D5)
-- **R19** From the month's fourth day, ALR18 shall raise a ticket when a measure's use, projected to the month's end, exceeds R2's free tier. (D5)
+- **R19** From the month's fourth day, ALR18 shall raise a ticket when a measure's use, summed over the account's buckets and projected to the month's end, exceeds R2's free tier. (D5)
 - **R20** ALR19 shall raise a ticket when, over 24 h, the runs' p90 exceeds 70 s. (D5)
 - **R21** ALR20 shall raise a ticket when, over 24 h, the mean per run on `bikesharing-lakehouse` exceeds 450 Class B or 45 Class A operations. (D5)
 - **R22** The thresholds of ALR19, ALR20 and ALR21 shall be named locals, and those of ALR19 and ALR20 shall carry their baseline in a comment. (D5, D7)
@@ -518,7 +519,7 @@ Alerts:
 
 Deployment:
 
-- **R31** When a slice is deployed, every recording rule of the slice shall write its series, and every alert it rebuilds or adds shall evaluate without Error, and the source it reads, without the alert's filters, shall return data. (D9)
+- **R31** When a slice is deployed, every recording rule of the slice shall write its series, and every alert it rebuilds or adds shall evaluate without Error, and the source it reads, without the alert's filters, shall return data; an alert that fires shall match the events that raised it. (D9)
 - **R32** The notifications' layout, but for the link to the alert's runbook entry (D8), their urgency and their routing through IRM, the heartbeat checks and ALR12 shall not change, and the existing tests of `monitoring/` shall keep passing. (D9)
 - **R33** ALR6, ALR16, ALR19 and ALR20 shall change to series, or be created, in one apply after the last slice, at least 3 days after the latest series they read started, and ALR6 shall stay paused until then. (D9)
 
@@ -526,7 +527,7 @@ Dashboards:
 
 - **R34** Each component shall have one dashboard, DSH1 to DSH6, with one row per signal it has needs of, Service before Data, a signal with many panels split into one row per group, and the panels of each row in its decision's table order. (D10)
 - **R35** Each alert's panel shall show the alert's state changes and, where the alert compares a value with a threshold, draw that threshold as a line. (D10)
-- **R36** DSH1 to DSH7 shall open on the last 24 h, which the reader widens up to 14 days. (D10)
+- **R36** DSH1 to DSH7 shall open on the last 24 h, which the reader widens up to 14 days, and return to it when opened again. (D10)
 - **R37** DSH1, DSH2 and DSH4 shall each have a `system` variable that shows one system or both. (D10)
 - **R38** DSH1 shall hold the panels, annotations and variable of D11. (D11)
 - **R39** DSH2 shall hold the panels, annotations and variable of D12. (D12)
@@ -536,7 +537,7 @@ Dashboards:
 - **R43** DSH6 shall hold the panels of D16. (D16, D22)
 - **R44** DSH7 shall hold one card per component that links to its dashboard and shows its status, coloured by the highest urgency firing, and its key figure, as D17 sets. (D17)
 - **R45** DSH8, titled `Barcelona bike sharing [live]`, shall be shared read-only with anyone who has its link, and hold the panels of D18. (D18)
-- **R46** DSH8 shall read series only, show a fixed range of the last 24 h, and have no variables, no annotations by tag and no Infinity panel. (D18)
+- **R46** DSH8 shall read series only, show a fixed range of the last 24 h, draw thresholds as lines with no alert state, and have no variables, no annotations by tag, no status cards and no Infinity panel. (D18)
 - **R47** Each panel of DSH8 shall be built from the same panel definition as its panel of origin. (D18)
 - **R48** Every dashboard shall colour its panels as D19 sets. (D19)
 - **R49** A playlist shall show DSH1 to DSH6, in that order, one every 20 s. (D20)
