@@ -821,6 +821,7 @@ The configuration is tested with `terraform test`, the mock provider and `comman
 - `dashboards.tftest.hcl` (new): each DSH's panels, D19's colours, the 24 h range, and DSH8's lack of variables, Infinity and alert state.
 - `alerting.tftest.hcl` (rewritten): each alert's series, threshold, state with no series (D21) and `runbook_url`; the runs of ALR5, ALR9 and ALR14 are removed, and their part of the assertions shared with other alerts, in the slice that retires them (D9).
 - `catalog.tftest.hcl` (new): the catalog checks.
+- `infinity.tftest.hcl` (new): the Infinity data source's secure header and its only allowed host.
 
 The three scripts, `deploy.sh`, `backtest.sh` and `render-events.sh`, wrap `git`, `terraform`, `curl` and `jq` and are run by the owner only, as `check-monitoring.sh` is: they are verified by Demonstration in the slice that writes them, since a failure shows in their output and costs a rerun, and `render-events.sh`'s output is also checked by `catalog.tftest.hcl`.
 
@@ -888,7 +889,8 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
         ├── alerting.tftest.hcl                   (modified)  each alert's series, threshold, state with no series and runbook_url; ALR5's, ALR9's and ALR14's assertions removed
         ├── recording_rules.tftest.hcl            (new)       each REC
         ├── dashboards.tftest.hcl                 (new)       each DSH
-        └── catalog.tftest.hcl                    (new)       the catalog checks
+        ├── catalog.tftest.hcl                    (new)       the catalog checks
+        └── infinity.tftest.hcl                   (new)       the Infinity data source (slice 5)
 ```
 
 ### 2.4 Components
@@ -1004,7 +1006,7 @@ A Test is a `terraform test` run with the mock provider (Tests), at unit level; 
 | R54 | Demonstration, Inspection | Slice 1: no `TF_VAR_*` value in the output; no `set -x` in the scripts | — |
 | R55 | Demonstration | Slice 1: an uncommitted change, and a commit that is not the latest of `main`, each stop the script before it plans | — |
 | R56 | Inspection | The owner's token in Cloudflare's console: Account Analytics: Read, on the project's account | — |
-| R57 | Test | `alerting.tftest.hcl`: the Infinity data source's secure header and its only allowed host | unit |
+| R57 | Test | `infinity.tftest.hcl`: the Infinity data source's secure header and its only allowed host | unit |
 | R58 | Demonstration | Slice 1: after its apply, the annotation with the commit's SHA in Grafana | — |
 
 ### 2.6 Breaking changes
