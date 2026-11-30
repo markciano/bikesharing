@@ -93,7 +93,7 @@ The recording rules follow Prometheus's practice of few metrics with labels: eve
 
 - **Event counter:** one rule per component counts its events per interval, grouped by `event`, `version` and the labels its readers filter on. One series is one combination of labels.
 - **Measures:** one rule per numeric field that a panel or an alert reads, such as `run_finished`'s `duration_s`, grouped by the labels its readers need.
-- **Interval:** each rule evaluates at its component's cadence, every minute for capture and every run for the pipeline, with the offset that covers the pipeline's late events ([s020 › D2](../spikes/s020-grafana-monitoring-approach.md#d2-signals-come-from-the-events-through-recording-rules)): no shorter than the run's timeout plus the copy's delivery, so an event sent when its run ends is in Loki before the rule reads its interval. The interval does not change the cost, since each evaluation reads only its own interval.
+- **Interval:** each rule evaluates at its component's cadence, every minute for capture and every run for the pipeline, with the offset that covers its component's late events ([s020 › D2](../spikes/s020-grafana-monitoring-approach.md#d2-signals-come-from-the-events-through-recording-rules)): no shorter than the longest a pass or a run can last plus the copy's delivery, so an event sent when its pass or run ends is in Loki before the rule reads its interval. A slow pass is often a failing one, so a shorter offset would lose the very minutes ALR6 counts. **#4** The interval does not change the cost, since each evaluation reads only its own interval.
 - **Aggregation:** an evaluation writes one value per series. At these cadences an interval holds one event per series, so the value is the event's; when it holds more, as in a catch-up run, the rule keeps the largest for a measure and the sum for a count. Aggregates over longer windows, such as a day's p95, are computed by the panel or alert that reads the series.
 
 Rejected: one rule per alert or panel, which keeps each reader's expression trivial but needs about three times the rules and their query cost, and a new rule for every new signal.
@@ -500,7 +500,7 @@ Recording rules:
 
 - **R9** Capture and the pipeline shall each have one recording rule that counts its events per interval, by the labels of D4's tables: REC1 for capture and REC4 for the pipeline. (D4)
 - **R10** Each numeric field that a panel or an alert reads shall have one recording rule, as D4's tables set (REC2, REC3, REC5 to REC16). (D4)
-- **R11** Capture's recording rules shall evaluate every minute. (D4)
+- **R11** Capture's recording rules shall evaluate every minute, with an offset no shorter than a pass's longest duration plus the copy's delivery. (D4)
 - **R12** The pipeline's recording rules shall evaluate at the run's cadence, with an offset no shorter than the run's timeout plus the copy's delivery. (D4)
 - **R13** When an interval holds more than one event of a series, a measure shall write the largest value and a counter the sum. (D4)
 - **R14** Each recording rule shall carry only the labels of D4's tables, and never an error's text. (D4)
@@ -676,7 +676,7 @@ Each recording rule writes one series named in Prometheus's `level:metric:operat
 Each evaluation of a recording rule reads one window of the past, and consecutive windows touch, so each event is read once (D4). The window lags behind the evaluation by an offset, the longest delay between an event's time and its arrival in Loki: a window still receiving events would be read short, and a rule never reads a window again (D22). Grafana chooses the minute of each evaluation within its interval ([Grafana Cloud › Alerting](../sources/grafana-cloud.md#alerting)), so the window must be complete whatever that minute is, and the offset covers the longest delay, not the usual one; the timeline's 10:26 is one example.
 
 - **Expressions:** Loki's metric queries over logs, as D4 sets: a counter is `sum by (<labels>) (count_over_time(<stream> | json [<interval>] offset <offset>))`, a measure `max by (<labels>) (max_over_time(<stream> | json | unwrap <field> [<interval>] offset <offset>))`, with the conversion of Series names. A measure over a field held per system, REC10's, joins with `or` one such `max_over_time` per system, each unwrapping `<system>_<field>`, as Loki's `json` parser flattens a nested field, and labelled with its system by `label_replace`; the systems are the event's `fields` in the registry, so a new system changes no rule. The window, from `now - (interval + offset)` to `now - offset`, is set by the expression itself, through LogQL's `offset` modifier after its range; the query's relative time range ends at `now`, the fixed form Grafana supports, so the window rests on documented behaviour only, whatever time of that range Grafana evaluates an instant query at ([Grafana Cloud › Logs, Alerting](../sources/grafana-cloud.md#logs)). The rule evaluates every interval.
-- **Capture:** interval 1 min, offset 1 min, as locals: a pass sends its events when it ends, within its minute.
+- **Capture:** interval 1 min and offset 200 s, as locals. A pass sends its events when it ends, and can chain two fetches, the index's and then the feeds', each up to `timeoutMs`, 60 s, plus a 403 retry of up to `retry403MaxMs`, 5 s; the offset adds those 130 s, the push's `otlpTimeoutMs` of 10 s and the 60 s margin for Loki's ingestion. Capture's `LIMITS` in `capture/src/fetch.js` are JavaScript, which Terraform cannot read, so the local derives its value from them in a comment, and a change to them changes the local.
 - **Pipeline:** interval `cadence_min` and offset `timeout_s` plus 60 s, read by Terraform from `pipeline/src/bikesharing/core/run_settings.json` with `jsondecode(file())`, so a change of cadence or timeout reaches the rules in the next apply. The run sends its events when it ends, at most `timeout_s` after the first one, and the export takes up to 10 s; the rest of the 60 s is the margin for Loki's ingestion. The pipeline requires `timeout_s` below the cadence, so a window holds one run.
 
 The pipeline's window, with today's values (cadence 15 min, timeout 600 s, offset 11 min), for a run at 10:00 and an evaluation at 10:26:
@@ -705,7 +705,7 @@ offset                                 <--- offset 11 min --->
 rule                                                         ^ evaluates at 10:26
 ```
 
-An alert over the pipeline's series sees a run up to 26 min after it starts, and one over capture's up to 2 min after its minute: the cost of reading no window short.
+An alert over the pipeline's series sees a run up to 26 min after it starts, and one over capture's a minute up to about 5 min after it starts: the cost of reading no window short.
 
 #### ALR6 over series
 
@@ -843,6 +843,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 | 1 | [D4](#d4-one-event-counter-per-component-and-one-rule-per-measure), [D13](#d13-dsh3-storage-shows-r2s-use-per-bucket-per-hour), [Slices](#slices) | Capture's `attempts`, the writes of an object to R2, is renamed `write_attempts`, a descriptive snake_case name as the registry's; REC1's label and DSH3's Write retries read it. **refines [s020 › D7](../spikes/s020-grafana-monitoring-approach.md#d7-one-design-built-in-vertical-slices)** | s020 set the rename and no name; `write_attempts` names what it counts, as the code does, with no provider in it | R14, R40 | Plan |
 | 2 | [D23](#d23-the-monitoring-deploys-with-one-command), [D24](#d24-security-of-the-shared-dashboard-the-cloudflare-token-and-the-deploy-script), [Deploy script](#deploy-script), [Slices](#slices) | The deploy script deploys only the latest commit of `main` and records it as a Grafana annotation tagged `deployment` and `monitoring`, Grafana's deployment marker, as [ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md) sets; each slice is its own PR | Grafana has no deployment tag; an annotation stays out of Terraform's state, so no plan changes with each deployment | R55, R58 | Plan review |
 | 3 | [D6](#d6-alr16-warns-on-the-second-day-without-a-vacuum), [D21](#d21-an-alert-with-no-series-follows-its-meaning-and-one-that-fails-notifies) | ALR16 expects the tables with the vacuum task's outcome over 7 d, `table_vacuumed` or its `maintenance_failed`, Prometheus's pattern for a series that disappears; with no series it is Normal | The vacuum task writes one of the two for every Delta table each maintenance day, so new tables are watched with no list to keep | R24, R26, R27 | Plan review |
+| 4 | [D4](#d4-one-event-counter-per-component-and-one-rule-per-measure), [Recording rule windows](#recording-rule-windows) | Capture's rules read with an offset of 200 s, a pass's longest duration plus the push and Loki's margin, the rule the pipeline's offset follows | A shorter offset loses the events of slow passes, the failing ones ALR6 counts; the owner accepts the delay | R11 | Plan review |
 
 ### 2.3 File layout
 
@@ -961,7 +962,7 @@ A Test is a `terraform test` run with the mock provider (Tests), at unit level; 
 | R8 | Test | `catalog.tftest.hcl`: alerts in force against runbook headings, both ways | unit |
 | R9 | Test | `recording_rules.tftest.hcl`: REC1 and REC4 count their component's events by D4's labels | unit |
 | R10 | Test | `recording_rules.tftest.hcl`: REC2, REC3 and REC5 to REC16 read their field, scaled to base units | unit |
-| R11 | Test | `recording_rules.tftest.hcl`: capture's rules evaluate every 60 s, with the expression's `offset` | unit |
+| R11 | Test | `recording_rules.tftest.hcl`: capture's rules evaluate every 60 s, with an `offset` of 200 s in the expression | unit |
 | R12 | Test | `recording_rules.tftest.hcl`: the pipeline's interval and the expression's `offset` follow `run_settings.json`, and the relative time range ends at `now` | unit |
 | R13 | Test, Demonstration | `recording_rules.tftest.hcl`: a counter sums and a measure takes the largest; `backtest.sh` on real logs | unit; — |
 | R14 | Test | `recording_rules.tftest.hcl`: each rule's labels are D4's, `error` never among them | unit |
