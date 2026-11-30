@@ -54,13 +54,6 @@ locals {
       checks          = ""
       catalog_section = ""
     }
-    ALR9 = {
-      summary         = "An actionable event that no other alert reads reached Grafana"
-      selector        = "{service_name=~\".+\"} | event=~\"${local.alr9_event_regex}\""
-      group_by        = ["event"]
-      checks          = ""
-      catalog_section = ""
-    }
     # Capture's sender writes an array field as its JSON text, so an empty list is "[]".
     ALR10 = {
       summary         = "A provider's index lists a feed capture does not know"
@@ -77,15 +70,6 @@ locals {
       group_by        = ["feed", "error_type"]
       checks          = "DQM11"
       catalog_section = "quality-indicators"
-    }
-    # A line with no event field also fires: it breaks ADR-0036's log convention, so it
-    # is reported as an event to classify.
-    ALR14 = {
-      summary         = "An event the registry does not hold reached Grafana"
-      selector        = "{service_name=~\"${local.registered_components_regex}\"} | event!~\"${local.registered_events_regex}\""
-      group_by        = ["event"]
-      checks          = ""
-      catalog_section = ""
     }
   }
 }

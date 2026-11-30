@@ -8,7 +8,7 @@ The catalog has two parts. [`contracts/log-events.registry.json`](../contracts/l
 
 - **An event** is one entry of the registry: its `component`, its `levels` (one, or several for an event whose level follows its outcome), its own `fields` (the common fields are not repeated), `needs_action`, the `alerts` that read it by name and a one-sentence `description`.
 - **An alert** is one row of [Alerts](#alerts): its ID (`ALR` and a number, never reused), the kind of failure it signals, the catalog IDs it checks (`DQR` runtime rules and `DQM` quality indicators of [data-quality.md](data-quality.md)) and its urgency, `page` or `ticket`.
-- **An alert reads an event** when the event lists the alert's ID in the registry. Two alerts read by class instead and are never listed: ALR9 reads the events that need an action and list no alert, and ALR14 reads every event the registry does not hold.
+- **An alert reads an event** when the event lists the alert's ID in the registry.
 
 ### Worked example
 
@@ -43,7 +43,7 @@ Every event of every component carries these fields first, in this order ([ADR-0
 
 ## Actionable events
 
-An event needs an action from the owner when one occurrence of it calls for that action and no other signal reports it. The registry marks it `needs_action`, and an actionable event that lists no alert is what ALR9 reads.
+An event needs an action from the owner when one occurrence of it calls for that action and no other signal reports it. The registry marks it `needs_action`, and its schema requires an actionable event to list at least one alert.
 
 An event is not actionable when waiting changes nothing or another signal already reports it:
 
@@ -85,12 +85,12 @@ One row per alert. The urgency follows [d009 › D11](designs/d009-monitoring.md
 | ALR6 | Capture burns a system's monthly error budget at a rate that would exhaust it | DQM7 | page at a fast burn, ticket at a slow one |
 | ALR7 | A run nears its time or memory limit | — | ticket |
 | ALR8 | A component sends no events to Grafana | — | ticket |
-| ALR9 | An actionable event that no other alert reads reached Grafana | — | ticket |
+| ALR9 | Retired: an actionable event that no other alert reads reached Grafana | — | — |
 | ALR10 | A provider's index lists a feed capture does not know | — | ticket |
 | ALR11 | A pass logged a cause of a missed minute that DQM11 does not classify | DQM11 | ticket |
 | ALR12 | Grafana stopped signalling the heartbeat service (watchdog) | — | page, by email from the heartbeat service |
 | ALR13 | Grafana's use nears a limit of its Free tier | — | ticket |
-| ALR14 | An event the registry does not hold reached Grafana | — | ticket |
+| ALR14 | Retired: an event the registry does not hold reached Grafana | — | — |
 | ALR15 | A feed's minutes given to capture over the last 7 days exceed the 7-day share of DQM11's target | DQM11 | ticket |
 
 ALR6 and ALR15 are paused: their rules stay defined but Grafana does not evaluate them, since their queries read days of capture's logs every minute. TODO(T078): review their cost and resume them.

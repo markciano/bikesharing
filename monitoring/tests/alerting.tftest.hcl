@@ -113,30 +113,6 @@ run "each_alert_selects_the_events_that_list_it" {
   }
 }
 
-# Verifies d009 R22
-run "alr14_knows_every_registered_event" {
-  command = plan
-
-  assert {
-    condition = toset(local.registered_events) == toset([
-      for e in jsondecode(file("../contracts/log-events.registry.json")).events : e.event
-    ])
-    error_message = "ALR14 must know exactly the registry's events."
-  }
-
-  assert {
-    condition     = length(local.registered_events) == length(distinct(local.registered_events)) && split("|", local.registered_events_regex) == local.registered_events
-    error_message = "The registered events must be listed once, and the regular expression must join them."
-  }
-
-  assert {
-    condition = toset(split("|", local.registered_components_regex)) == toset([
-      for e in jsondecode(file("../contracts/log-events.registry.json")).events : e.component
-    ])
-    error_message = "ALR14 must select exactly the components the registry holds."
-  }
-}
-
 # Verifies d009 R34, R35
 run "every_alert_reaches_irm_by_default" {
   command = plan
@@ -347,24 +323,6 @@ run "alr3_selects_the_failed_page_deployment_as_a_ticket" {
   }
 }
 
-# Verifies d009 R16
-run "alr9_counts_the_actionable_events_no_alert_reads_as_a_ticket" {
-  command = plan
-
-  assert {
-    condition = (
-      jsondecode(one([for r in grafana_rule_group.events.rule : r if r.labels.alert_id == "ALR9"]).data[0].model).expr ==
-      "sum by (system, service_name, service_version, event) (count_over_time({service_name=~\".+\"} | event=~\"${local.alr9_event_regex}\" [5m]))"
-    )
-    error_message = "ALR9 must count, in every component, the events of its registry selector."
-  }
-
-  assert {
-    condition     = one([for r in grafana_rule_group.events.rule : r if r.labels.alert_id == "ALR9"]).labels.urgency == "ticket"
-    error_message = "ALR9 must be a ticket."
-  }
-}
-
 # Verifies d009 R17
 run "alr10_counts_index_refreshes_with_unknown_feeds_as_a_ticket" {
   command = plan
@@ -406,31 +364,13 @@ run "alr11_counts_the_missed_minute_causes_outside_d9s_table_as_a_ticket" {
   }
 }
 
-# Verifies d009 R22
-run "alr14_counts_the_events_the_registry_does_not_hold_as_a_ticket" {
-  command = plan
-
-  assert {
-    condition = (
-      jsondecode(one([for r in grafana_rule_group.events.rule : r if r.labels.alert_id == "ALR14"]).data[0].model).expr ==
-      "sum by (system, service_name, service_version, event) (count_over_time({service_name=~\"${local.registered_components_regex}\"} | event!~\"${local.registered_events_regex}\" [5m]))"
-    )
-    error_message = "ALR14 must count, in every component the registry holds, the events outside the registry."
-  }
-
-  assert {
-    condition     = one([for r in grafana_rule_group.events.rule : r if r.labels.alert_id == "ALR14"]).labels.urgency == "ticket"
-    error_message = "ALR14 must be a ticket."
-  }
-}
-
 # Verifies d009 R23
 run "every_event_rule_carries_its_id_component_and_the_annotations_the_template_reads" {
   command = plan
 
   assert {
-    condition     = toset([for r in grafana_rule_group.events.rule : r.labels.alert_id]) == toset(["ALR1", "ALR2", "ALR3", "ALR9", "ALR10", "ALR11", "ALR14"])
-    error_message = "The event rules must be ALR1, ALR2, ALR3, ALR9, ALR10, ALR11 and ALR14."
+    condition     = toset([for r in grafana_rule_group.events.rule : r.labels.alert_id]) == toset(["ALR1", "ALR2", "ALR3", "ALR10", "ALR11"])
+    error_message = "The event rules must be ALR1, ALR2, ALR3, ALR10 and ALR11."
   }
 
   assert {
