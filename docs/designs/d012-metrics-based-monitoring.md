@@ -1580,8 +1580,8 @@ DSH2 with D12's panels over series; the panels over Infinity are added by Step 3
 
 #### Scope
 
-- `monitoring/templates/notification.tmpl`: the alert's link targets its `runbook_url` annotation; nothing else in the layout changes ([D8](#d8-each-alert-links-to-its-runbook-in-the-catalog)).
-- `monitoring/tests/alerting.tftest.hcl`: the template's link, tagged `Verifies d012 R7`.
+- `monitoring/templates/notification.tmpl`: the `→ this alert` line targets the `runbook_url` annotation, with `{{ with }}` as the template's other optional links, and today's link to the catalog's Alerts in its `{{ else }}`, so an alert not yet rebuilt keeps its link until its slice adds the annotation (R32); nothing else in the layout changes ([D8](#d8-each-alert-links-to-its-runbook-in-the-catalog)).
+- `monitoring/tests/alerting.tftest.hcl`: the template's link, with `runbook_url` and without it, tagged `Verifies d012 R7` and `Verifies d012 R32`.
 
 #### Reads
 
@@ -1590,14 +1590,14 @@ DSH2 with D12's panels over series; the panels over Infinity are added by Step 3
 
 #### Do
 
-1. Write the assertion in `monitoring/tests/alerting.tftest.hcl` (red).
-2. Change the link in `monitoring/templates/notification.tmpl` (green).
+1. Write the assertions for both cases in `monitoring/tests/alerting.tftest.hcl` (red).
+2. Change the `→ this alert` line in `monitoring/templates/notification.tmpl` (green).
 3. Run `bash monitoring/scripts/check-monitoring.sh`.
 
 #### Check
 
 - `bash monitoring/scripts/check-monitoring.sh` passes, the other assertions on the template unchanged (R32).
-- `git diff` of the template changes only the link.
+- `git diff` of the template changes only the `→ this alert` line.
 
 ### Step 17 — ALR10, ALR11 and ALR15 over REC1
 
