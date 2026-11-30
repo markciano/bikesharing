@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan › Approach. The Spec is approved after its review. Parked for the Plan: panel sizes, so the top of each dashboard holds its main panels, since a playlist does not scroll (D20); for File layout, `.claude/rules/code/terraform.md` changes in Plan step 5: Structure still sets one file per kind of resource (now Terraform layout), and its owner's steps for `plan` and `apply` become the deploy script (Deploy script). Parked for the Steps: the warm-up apply (D9) as the last step, with its own PR.
+- Current: Plan › Approach. The Spec is approved after its review. Parked for the Plan: for File layout, `.claude/rules/code/terraform.md` changes in Plan step 5: Structure still sets one file per kind of resource (now Terraform layout), and its owner's steps for `plan` and `apply` become the deploy script (Deploy script). Parked for the Steps: the warm-up apply (D9) as the last step, with its own PR.
 
 ## 1. Spec — what and why
 
@@ -748,6 +748,50 @@ D23's script is `monitoring/scripts/deploy.sh`, run by the owner from the projec
 6. **Apply:** `terraform -chdir=monitoring apply <file>`, the saved plan only (R52).
 
 `jq` is a prerequisite on the owner's machine, which the backtest also needs to read Loki's responses.
+
+#### Infinity and the Cloudflare token
+
+Slice 5 reads Cloudflare's GraphQL Analytics API through the Infinity data source, as D24 secures it:
+
+- **Owner's actions,** before slice 5: install the Infinity plugin from Grafana Cloud's plugin catalog, since installing it from Terraform needs a Grafana Cloud token over the organization for that alone; and create the Cloudflare token, with Account Analytics: Read only, limited to the project's account (R56).
+- **Data source:** a `grafana_data_source` of Infinity's type, in the shared Infinity file of Terraform layout, that sends the token as an `Authorization: Bearer` header from `secure_json_data_encoded`, with `https://api.cloudflare.com` as its only allowed host (R57).
+- **Variable:** `cloudflare_analytics_token`, `sensitive`, with no default, set from `.env` as `TF_VAR_cloudflare_analytics_token`, which `.env.example` adds empty; the account's ID, not secret, is `TF_VAR_cloudflare_account_id`.
+- **Queries:** POSTs to `/client/v4/graphql` with Infinity's backend parser, the one alerts can read, each filtered on the account and on the time range of its panel or alert. The GraphQL text is written in the slice from this table:
+
+| Query | Dataset | Filter | Returns, grouped by | Read by |
+|---|---|---|---|---|
+| R2 operations | `r2OperationsAdaptiveGroups` | The account's buckets | The sum of requests, by hour, bucket, action type and response status | DSH3's operations panels; ALR18's and ALR20's Class A and Class B, from the action types |
+| R2 storage | `r2StorageAdaptiveGroups` | The account's buckets | The largest payload and metadata size and object count, by hour and bucket | DSH3's stored data and object count; ALR18's storage |
+| R2 bytes retrieved | `r2OperationsAdaptiveGroups` | The account's buckets | The sum of response bytes, by hour and bucket | DSH3's bytes retrieved |
+| Capture's invocations | `workersInvocationsAdaptive` | Capture's script | CPU time's p50 and p99, the most subrequests of an invocation, and the invocations by status, by hour | DSH2's CPU time, subrequests and cut-off invocations; ALR17 |
+
+- **Class A and Class B:** an action type's class is a local, a map from each action type to its class as Cloudflare's R2 pricing lists it, so a query sums its requests by class.
+- **ALR18's projection:** each measure's use from the month's first day to now, divided by the month's elapsed share, computed in the backend parser's expression, since Grafana's server-side expressions have no function of the current time; storage's use is its mean over the month so far, in GB-month.
+- **ALR20's operations per run:** a server-side Math expression divides the 24 h sum of `bikesharing-lakehouse`'s Class A and Class B operations, from the R2 operations query, by the 24 h count of `run_finished` in REC4, so the alert joins both data sources.
+- **Checked first by slice 5,** with the Spec's own checks (D5, D13): that `workersInvocationsAdaptive` gives the most subrequests of an invocation, and its status for an invocation cut off for CPU or resources; that `r2OperationsAdaptiveGroups` gives the response bytes; and that the backend parser computes the projection. A fact that does not hold returns to the Plan before its panel or alert is built.
+
+#### Panel sizes
+
+A playlist shows each dashboard from its top, with no scrolling (D20), about three lines of panels 8 units high and their row headers on a 1080p screen in kiosk mode. The panels' size follows one rule on Grafana's grid of 24 columns, within D10's shared layout, so each dashboard shows as much as fits:
+
+- **Width 12,** two panels a line, when the whole dashboard fits one screen at that width; **width 8,** three a line, otherwise.
+- **Height 8** for a panel; 4 for a stat, which shares its panel's line with the stats of the same panel (e.g. ALR18's three measures).
+- **A line with fewer panels** widens them to fill its 24 columns, so a row leaves no gap.
+
+| Dashboard | Width | In the playlist |
+|---|---|---|
+| DSH1 Source | 8 | Every panel |
+| DSH2 Capture | 8 | Every panel but Response size |
+| DSH3 Storage | 8 | Every panel |
+| DSH4 Pipeline | 8 | The Service · Runs row |
+| DSH5 Web | 12 | Every panel |
+| DSH6 Monitoring | 12 | Every panel |
+| DSH7 Home, DSH8 Showcase | 8 | Not in the playlist; each fits one screen |
+
+Options considered:
+
+- **Width 12 on every dashboard:** larger panels, read better from a distance, but DSH2's Data row and part of DSH3's Service row fall below the screen.
+- **A second Pipeline dashboard for the playlist,** with DSH4's Maintenance and Data rows: the playlist would show the pipeline whole, but it adds a dashboard, against D10's one per component, for the playlist alone.
 
 Options considered:
 
