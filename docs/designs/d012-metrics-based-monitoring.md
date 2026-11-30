@@ -1372,6 +1372,558 @@ PR 2 merged and capture deployed with `write_attempts`.
 
 - The events after the deploy carry `write_attempts` and no `attempts`.
 
+### Step 10 — `recording_rules` and capture's rules
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s10 capture's recording rules REC1 to REC3`
+- **R:** R9, R10, R11, R13, R14
+- **Model:** opus · high
+- **Review:** code
+
+#### Scope
+
+The [`recording_rules`](#recording_rules) local and capture's rules, the first part of slice 3 (PR 3a, #6):
+
+- `monitoring/locals.tf`: the `recording_rules` map with REC1 to REC3, each `expr` derived from its attributes as [Recording rule windows](#recording-rule-windows) sets; capture's interval (60 s) and offset (200 s) as locals, the offset's derivation from `capture/src/fetch.js`'s `LIMITS` in a comment.
+- `monitoring/capture.tf`: Capture's Grafana folder, and one rule group per REC entry of the component, each writing its series of [Series names](#series-names) to the metrics data source.
+- `monitoring/tests/recording_rules.tftest.hcl` (new): REC1 to REC3's expression, interval, offset, labels and title.
+- `docs/observability.md`: the REC section's entries for REC1 to REC3; Level and field names gets Step 9's Worker version and date.
+- Tests: `recording_rules.tftest.hcl`, tagged `Verifies d012 R9`, `R10`, `R11`, `R13`, `R14` as each run checks.
+
+#### Reads
+
+- This design › [D4](#d4-one-event-counter-per-component-and-one-rule-per-measure): REC1 to REC3's events, fields and labels.
+- This design › [Series names](#series-names), [Recording rule windows](#recording-rule-windows) and [`recording_rules`](#recording_rules): names, expressions and the map's contract.
+- [Grafana Cloud › Alerting](../sources/grafana-cloud.md#alerting): how a Grafana-managed recording rule is declared and where it writes.
+- `capture/src/fetch.js`, its `LIMITS`: the values the offset derives from.
+
+#### Do
+
+1. Write `monitoring/tests/recording_rules.tftest.hcl` for REC1 to REC3, and run it to see it fail (red).
+2. Write the `recording_rules` map and capture's locals in `monitoring/locals.tf`.
+3. Write Capture's folder and rule groups in `monitoring/capture.tf` (green).
+4. Write REC1 to REC3's entries and Step 9's version and date in `docs/observability.md`.
+5. Run `bash monitoring/scripts/check-monitoring.sh`.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh` passes, `catalog.tftest.hcl` included.
+- No REC's `expr` is a literal string in `monitoring/locals.tf` (Inspection).
+
+### Step 11 — Backtest script
+
+- **Status:** 💤 todo
+- **Who:** Claude, with the owner for Do 1
+- **Commit:** `feat: d012.s11 backtest of a recording rule against its logs`
+- **R:** R13
+- **Model:** opus · medium
+- **Review:** code and security
+
+#### Scope
+
+`monitoring/scripts/backtest.sh` (new), as [Backtest](#backtest) and [Scripts](#scripts) set, verified by Demonstration in Step 12.
+
+#### Reads
+
+- This design › [Backtest](#backtest): the day, the queries, the checks and the output.
+- This design › [Scripts](#scripts): its arguments and exit codes.
+- `monitoring/scripts/deploy.sh`: how `.env` is loaded with no value printed.
+
+#### Do
+
+1. Ask the owner to query Loki's `labels` endpoint through Grafana's data source proxy with `TF_VAR_grafana_auth`, printing only the HTTP status; a status other than 200 stops the step and returns to the Plan.
+2. Write `monitoring/scripts/backtest.sh`.
+
+#### Check
+
+- Do 1 returns 200.
+- `grep -n "set -x" monitoring/scripts/backtest.sh` prints nothing (R54).
+- Each check of a counter and of a measure in Backtest is in the script (Inspection).
+
+### Step 12 — PR 3a merged, applied and backtested
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **Commit:** —
+- **R:** R13, R31
+- **Model:** sonnet · low
+- **Review:** no
+
+#### Scope
+
+Capture's rules in production and checked against their logs. Expected summary: to add, Capture's folder and the three rule groups of REC1 to REC3; nothing to change or destroy.
+
+#### Reads
+
+- This design › [Backtest](#backtest), Output.
+
+#### Do
+
+1. Open PR 3a, wait for its checks, and rebase merge it.
+2. Apply with `bash monitoring/scripts/deploy.sh`.
+3. Query each series of REC1 to REC3 in Grafana's Explore, on the metrics data source.
+4. Run `bash monitoring/scripts/backtest.sh` for REC1, REC2 and REC3, on a UTC day after Step 9's deploy, since REC1 reads `write_attempts`.
+5. Keep the three outputs for PR 3b.
+
+#### Check
+
+- Each series has samples, and none is 0 for REC1 (R31).
+- Each backtest exits 0 (R13).
+
+### Step 13 — Shared dashboard settings
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s13 dashboards' shared settings and colours`
+- **R:** R36, R48
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+The shared settings every dashboard reads ([Dashboards as code](#dashboards-as-code)), the start of PR 3b:
+
+- `monitoring/dashboards.tf` (new): D10's defaults (24 h range, the `system` variable, the deployment annotations), D19's colours by meaning, and the grid of [Panel sizes](#panel-sizes) as locals.
+- `monitoring/tests/dashboards.tftest.hcl` (new): the colours and the defaults, tagged `Verifies d012 R36` and `R48`.
+
+#### Reads
+
+- This design › [D10](#d10-every-dashboard-shares-one-layout), [D19](#d19-every-dashboard-gives-a-colour-one-meaning) and [Panel sizes](#panel-sizes).
+- This design › [Dashboards as code](#dashboards-as-code): one definition per panel and setting.
+
+#### Do
+
+1. Write `monitoring/tests/dashboards.tftest.hcl` for the shared settings, and run it to see it fail (red).
+2. Write the locals in `monitoring/dashboards.tf` (green).
+3. Run `bash monitoring/scripts/check-monitoring.sh`.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh` passes.
+
+### Step 14 — DSH1 Source
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s14 DSH1 Source`
+- **R:** R34, R35, R36, R37, R38
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+- `monitoring/source.tf` (new): Source's Grafana folder, DSH1's panels as locals, and its `grafana_dashboard`, with D11's panels, annotations and variable.
+- `monitoring/tests/dashboards.tftest.hcl`: DSH1's rows, panel order, range, variable and annotations.
+- `docs/observability.md`: DSH1's entry.
+
+#### Reads
+
+- This design › [D11](#d11-dsh1-source-shows-the-provider-as-capture-sees-it): DSH1's rows and panels.
+- This design › [D10](#d10-every-dashboard-shares-one-layout): rows, order and alert state.
+- `monitoring/dashboards.tf`: the shared locals.
+
+#### Do
+
+1. Write DSH1's runs in `monitoring/tests/dashboards.tftest.hcl` (red).
+2. Write DSH1 in `monitoring/source.tf` (green).
+3. Write DSH1's entry in `docs/observability.md`.
+4. Run `bash monitoring/scripts/check-monitoring.sh`.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh` passes.
+
+### Step 15 — DSH2 Capture
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s15 DSH2 Capture`
+- **R:** R34, R35, R36, R37, R39
+- **Model:** opus · medium
+- **Review:** code
+
+#### Scope
+
+DSH2 with D12's panels over series; the panels over Infinity are added by Step 31.
+
+- `monitoring/capture.tf`: DSH2's panels as locals and its `grafana_dashboard`.
+- `monitoring/tests/dashboards.tftest.hcl`: DSH2's rows, panel order, range, variable and annotations.
+- `docs/observability.md`: DSH2's entry.
+
+#### Reads
+
+- This design › [D12](#d12-dsh2-capture-shows-its-passes-limits-and-completeness): DSH2's rows and panels.
+- `monitoring/source.tf`: DSH1, the pattern to repeat.
+
+#### Do
+
+1. Write DSH2's runs in `monitoring/tests/dashboards.tftest.hcl` (red).
+2. Write DSH2 in `monitoring/capture.tf` (green).
+3. Write DSH2's entry in `docs/observability.md`.
+4. Run `bash monitoring/scripts/check-monitoring.sh`.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh` passes.
+
+### Step 16 — The notification links to the runbook
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s16 notifications link to the alert's runbook`
+- **R:** R7, R32
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+- `monitoring/templates/notification.tmpl`: the alert's link targets its `runbook_url` annotation; nothing else in the layout changes ([D8](#d8-each-alert-links-to-its-runbook-in-the-catalog)).
+- `monitoring/tests/alerting.tftest.hcl`: the template's link, tagged `Verifies d012 R7`.
+
+#### Reads
+
+- This design › [D8](#d8-each-alert-links-to-its-runbook-in-the-catalog).
+- `monitoring/templates/notification.tmpl`: today's link to the catalog's table.
+
+#### Do
+
+1. Write the assertion in `monitoring/tests/alerting.tftest.hcl` (red).
+2. Change the link in `monitoring/templates/notification.tmpl` (green).
+3. Run `bash monitoring/scripts/check-monitoring.sh`.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh` passes, the other assertions on the template unchanged (R32).
+- `git diff` of the template changes only the link.
+
+### Step 17 — ALR10, ALR11 and ALR15 over REC1
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s17 ALR10, ALR11 and ALR15 read REC1`
+- **R:** R2, R6, R7, R15, R16, R26, R28, R35
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+The three alerts rebuilt over REC1 ([D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today)), each in its component's file and its own rule group, linked to its panel, with its runbook; ALR15 resumed:
+
+- `monitoring/alert_rules.tf`: their rules removed from `events` and `thresholds`.
+- `monitoring/source.tf`: ALR10. `monitoring/capture.tf`: ALR11 and ALR15.
+- `monitoring/tests/alerting.tftest.hcl`: each alert's series, threshold local, labels, `no_data_state` OK, `exec_err_state` Error and `runbook_url`.
+- `docs/observability.md`: their rows and runbooks.
+
+#### Reads
+
+- This design › [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), [D8](#d8-each-alert-links-to-its-runbook-in-the-catalog) and [D21](#d21-an-alert-with-no-series-follows-its-meaning-and-one-that-fails-notifies).
+- `monitoring/alert_rules.tf`: the three alerts' rules today, whose meaning and thresholds are kept.
+- `.claude/rules/code/terraform.md` › Structure: event lists from the registry, labels and annotations.
+
+#### Do
+
+1. Rewrite their runs in `monitoring/tests/alerting.tftest.hcl` over REC1 (red).
+2. Write ALR10 in `monitoring/source.tf`, ALR11 and ALR15 in `monitoring/capture.tf`, and remove them from `monitoring/alert_rules.tf` (green).
+3. Write their rows and runbooks in `docs/observability.md`.
+4. Run `bash monitoring/scripts/check-monitoring.sh`.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh` passes.
+- No query of the three alerts reads Loki (R15).
+
+### Step 18 — ALR8 over capture's series, and ALR5 retired
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s18 ALR8 reads capture's series, and ALR5 retired`
+- **R:** R2, R6, R16, R27, R28, R32
+- **Model:** opus · medium
+- **Review:** code
+
+#### Scope
+
+- `monitoring/monitoring.tf`: Monitoring's Grafana folder; ALR8's capture part, firing when REC1 has no series for `alr8_capture_silent_s`, in its own rule group.
+- `monitoring/alert_rules.tf`: ALR8's capture part and ALR5 removed.
+- `contracts/log-events.registry.json`: `ALR5` removed from every event's `alerts`.
+- `monitoring/tests/alerting.tftest.hcl`: ALR8's capture part over REC1; ALR5's runs and assertions removed.
+- `docs/observability.md`: ALR8's runbook; ALR5's row marked retired.
+
+#### Reads
+
+- This design › [D21](#d21-an-alert-with-no-series-follows-its-meaning-and-one-that-fails-notifies): ALR8 fires on no series.
+- `monitoring/alert_rules.tf`: ALR8 and ALR5 today.
+
+#### Do
+
+1. Rewrite ALR8's capture runs, and remove ALR5's, in `monitoring/tests/alerting.tftest.hcl` (red).
+2. Write ALR8's capture part in `monitoring/monitoring.tf`, and remove it and ALR5 from `monitoring/alert_rules.tf` (green).
+3. Remove `ALR5` from `contracts/log-events.registry.json`.
+4. Update `docs/observability.md`.
+5. Run every check.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh`, `npm test --prefix capture` and `bash pipeline/scripts/check-pipeline.sh` pass.
+
+### Step 19 — PR 3b merged, applied and checked
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **Commit:** —
+- **R:** R31, R32
+- **Model:** sonnet · low
+- **Review:** no
+
+#### Scope
+
+Slice 3 in production and checked (D9). Expected summary: to add, Source's and Monitoring's folders, DSH1, DSH2 and the rule groups of ALR8's capture part, ALR10, ALR11 and ALR15; to change, `events`, `thresholds` and the message template; nothing to destroy.
+
+#### Reads
+
+- This design › [D9](#d9-each-alert-is-rebuilt-in-place-and-checked-after-its-deployment), Checked after each slice's deployment.
+
+#### Do
+
+1. Open PR 3b with Step 12's backtest outputs in its description, wait for its checks, and rebase merge it.
+2. Apply with `bash monitoring/scripts/deploy.sh`.
+3. Open DSH1 and DSH2, and the alert rules of Source, Capture and Monitoring.
+4. Read the notification of the first alert that fires, if any.
+
+#### Check
+
+- Every panel of DSH1 and DSH2 shows data, with the deployment annotation (R31).
+- ALR8's capture part, ALR10, ALR11 and ALR15 evaluate without Error; one that fires matches the events that raised it (R31).
+- A notification keeps its layout and urgency, and its link opens the runbook (R7, R32).
+
+### Step 20 — The pipeline's rules
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s20 the pipeline's recording rules REC4 to REC16`
+- **R:** R9, R10, R12, R13, R14
+- **Model:** opus · high
+- **Review:** code
+
+#### Scope
+
+The first part of slice 4 (PR 4a, #6):
+
+- `monitoring/locals.tf`: `run_settings` read with `jsondecode(file())` from `pipeline/src/bikesharing/core/run_settings.json`; REC4 to REC16 in `recording_rules`, REC10 joining one `max_over_time` per system as Recording rule windows sets.
+- `monitoring/pipeline.tf` (new): Pipeline's Grafana folder and one rule group per REC entry of the component.
+- `monitoring/tests/recording_rules.tftest.hcl`: REC4 to REC16, the interval and offset from `run_settings.json`, the time range ending at `now`.
+- `docs/observability.md`: REC4 to REC16's entries.
+
+#### Reads
+
+- This design › [D4](#d4-one-event-counter-per-component-and-one-rule-per-measure): REC4 to REC16's events, fields and labels.
+- This design › [Recording rule windows](#recording-rule-windows), Pipeline and the timeline.
+- `pipeline/src/bikesharing/core/run_settings.json`: `cadence_min` and `timeout_s`.
+- `contracts/log-events.registry.json`: the systems in REC10's event's `fields`.
+
+#### Do
+
+1. Write REC4 to REC16's runs in `monitoring/tests/recording_rules.tftest.hcl` (red).
+2. Add `run_settings` and REC4 to REC16 to `monitoring/locals.tf`.
+3. Write Pipeline's folder and rule groups in `monitoring/pipeline.tf` (green).
+4. Write the entries in `docs/observability.md`.
+5. Run `bash monitoring/scripts/check-monitoring.sh`.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh` passes.
+- A test with `cadence_min` overridden changes the interval and the `offset` of every pipeline rule (R12).
+
+### Step 21 — PR 4a merged, applied and backtested
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **Commit:** —
+- **R:** R13, R31
+- **Model:** sonnet · low
+- **Review:** no
+
+#### Scope
+
+The pipeline's rules in production and checked against their logs. Expected summary: to add, Pipeline's folder and the 13 rule groups of REC4 to REC16; nothing to change or destroy.
+
+#### Reads
+
+- This design › [Backtest](#backtest).
+
+#### Do
+
+1. Open PR 4a, wait for its checks, and rebase merge it.
+2. Apply with `bash monitoring/scripts/deploy.sh`.
+3. Run `bash monitoring/scripts/backtest.sh` for REC4 to REC16.
+4. Query each series of REC4 to REC16 in Grafana's Explore, after the first daily maintenance that follows the apply.
+5. Keep the outputs for PR 4b.
+
+#### Check
+
+- Each series has samples where its events occurred in the day; REC11 to REC15, which only the daily maintenance writes, have one (R31).
+- Each backtest exits 0 (R13).
+
+### Step 22 — DSH4 Pipeline
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s22 DSH4 Pipeline`
+- **R:** R34, R35, R36, R37, R41
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+- `monitoring/pipeline.tf`: DSH4's panels as locals and its `grafana_dashboard`, with D14's rows, panels, annotations and variable.
+- `monitoring/tests/dashboards.tftest.hcl`: DSH4's rows, panel order, range, variable and annotations.
+- `docs/observability.md`: DSH4's entry.
+
+#### Reads
+
+- This design › [D14](#d14-dsh4-pipeline-shows-its-runs-its-maintenance-and-its-data).
+- `monitoring/capture.tf`: DSH2, the pattern to repeat.
+
+#### Do
+
+1. Write DSH4's runs in `monitoring/tests/dashboards.tftest.hcl` (red).
+2. Write DSH4 in `monitoring/pipeline.tf` (green).
+3. Write DSH4's entry in `docs/observability.md`.
+4. Run `bash monitoring/scripts/check-monitoring.sh`.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh` passes.
+
+### Step 23 — ALR1, ALR2 and ALR7 over the pipeline's series
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s23 ALR1, ALR2 and ALR7 read the pipeline's series`
+- **R:** R2, R6, R7, R15, R16, R26, R28, R35
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+- `monitoring/alert_rules.tf`: their rules removed.
+- `monitoring/pipeline.tf`: ALR1 and ALR2 over REC4, ALR7 over REC5 and REC6, each in its own rule group, linked to its DSH4 panel.
+- `monitoring/tests/alerting.tftest.hcl`: their runs over the series.
+- `docs/observability.md`: their rows and runbooks.
+
+#### Reads
+
+- This design › [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), rows ALR1, ALR2 and ALR7.
+- `monitoring/capture.tf`: ALR11, the pattern to repeat.
+
+#### Do
+
+1. Rewrite their runs in `monitoring/tests/alerting.tftest.hcl` (red).
+2. Write them in `monitoring/pipeline.tf`, and remove them from `monitoring/alert_rules.tf` (green).
+3. Write their rows and runbooks in `docs/observability.md`.
+4. Run `bash monitoring/scripts/check-monitoring.sh`.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh` passes.
+
+### Step 24 — ALR3, and ALR8 over the pipeline's series
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s24 ALR3 and ALR8 read the pipeline's series`
+- **R:** R2, R6, R15, R16, R27, R28
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+- `monitoring/web.tf`: Web's Grafana folder and ALR3 over REC4, in its own rule group; its panel comes with DSH5 in Step 35.
+- `monitoring/monitoring.tf`: ALR8's pipeline part, firing when REC4 has no series for `alr8_pipeline_silent_s`.
+- `monitoring/alert_rules.tf`: ALR3 and ALR8's pipeline part removed.
+- `monitoring/tests/alerting.tftest.hcl`: their runs over REC4.
+- `docs/observability.md`: their rows and runbooks.
+
+#### Reads
+
+- This design › [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), rows ALR3 and ALR8.
+- `monitoring/monitoring.tf`: ALR8's capture part, the pattern to repeat.
+
+#### Do
+
+1. Rewrite their runs in `monitoring/tests/alerting.tftest.hcl` (red).
+2. Write ALR3 in `monitoring/web.tf` and ALR8's pipeline part in `monitoring/monitoring.tf`, and remove both from `monitoring/alert_rules.tf` (green).
+3. Write their rows and runbooks in `docs/observability.md`.
+4. Run `bash monitoring/scripts/check-monitoring.sh`.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh` passes.
+
+### Step 25 — ALR21
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s25 ALR21 warns when a run's memory nears its request`
+- **R:** R2, R6, R22, R25, R26, R28
+- **Model:** opus · medium
+- **Review:** code
+
+#### Scope
+
+- `monitoring/locals.tf`: ALR21's threshold, 1,718 MB, a named local with its reason (80% of the 2,147 MB request) in a comment.
+- `monitoring/pipeline.tf`: ALR21 over REC6 and REC16, ticket, in its own rule group, linked to its DSH4 panel.
+- `contracts/log-events.registry.json`: `ALR21` in the `alerts` of `run_finished` and `page_deployed`.
+- `monitoring/tests/alerting.tftest.hcl`: ALR21's series, threshold, urgency and no-data state.
+- `docs/observability.md`: ALR21's row and runbook.
+
+#### Reads
+
+- This design › [D7](#d7-alr21-warns-when-a-runs-memory-nears-its-request).
+
+#### Do
+
+1. Write ALR21's runs in `monitoring/tests/alerting.tftest.hcl` (red).
+2. Write its local in `monitoring/locals.tf` and the alert in `monitoring/pipeline.tf` (green).
+3. Add `ALR21` to the registry's events.
+4. Write its row and runbook in `docs/observability.md`.
+5. Run every check.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh`, `npm test --prefix capture` and `bash pipeline/scripts/check-pipeline.sh` pass.
+
+### Step 26 — PR 4b merged, applied and checked
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **Commit:** —
+- **R:** R31
+- **Model:** sonnet · low
+- **Review:** no
+
+#### Scope
+
+Slice 4 in production and checked (D9). Expected summary: to add, Web's folder, DSH4 and the rule groups of ALR1, ALR2, ALR3, ALR7, ALR8's pipeline part and ALR21; to change, `events` and `thresholds`; nothing to destroy.
+
+#### Reads
+
+- This design › [D9](#d9-each-alert-is-rebuilt-in-place-and-checked-after-its-deployment).
+
+#### Do
+
+1. Open PR 4b with Step 21's backtest outputs in its description, wait for its checks, and rebase merge it.
+2. Apply with `bash monitoring/scripts/deploy.sh`.
+3. Open DSH4 and the alert rules of Pipeline, Web and Monitoring.
+4. Compare, over a day of the pipeline's real runs, REC4's `run_finished` count with the runs in Modal's console.
+
+#### Check
+
+- Every panel of DSH4 shows data, with the deployment annotation (R31).
+- The six alerts evaluate without Error; one that fires matches the events that raised it (R31).
+- REC4 counts each run once (D9).
+
 ## 4. Close
 
 <!-- The record of what the task delivered, for whoever opens this design later. -->
