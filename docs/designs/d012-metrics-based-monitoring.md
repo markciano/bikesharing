@@ -416,9 +416,12 @@ Each alert sets the state it takes when its query returns no series, from what i
 
 | Alerts | No series means | State |
 |---|---|---|
-| ALR1, ALR2, ALR3, ALR10, ALR11 | Nothing to count | Normal |
-| ALR6, ALR7, ALR15, ALR19, ALR21 | No run or minute to measure; silence is ALR8's | Normal |
+| ALR1, ALR2, ALR3, ALR10, ALR11, ALR22 | Nothing to count | Normal |
+| ALR6, ALR7, ALR15, ALR17, ALR19, ALR20, ALR21 | No run, invocation or minute to measure; silence is ALR8's | Normal |
+| ALR13, ALR18 | No use to compare with its limit | Normal |
 | ALR8, ALR16 | The absence they watch | Firing, from the alert's expression itself |
+
+ALR4 and ALR12 keep today's behaviour, since they are kept as they are (D5).
 
 - **A failed query** notifies as `DatasourceError` with the alert's urgency: an alert that cannot evaluate leaves blind what it watches, so it is as urgent as the alert itself ([d009 › D11](d009-monitoring.md#d11-pages-for-what-waiting-makes-worse-tickets-for-the-rest)).
 - **Infinity:** an expired or revoked Cloudflare token, or Cloudflare's API down, fails the queries of ALR17, ALR18 and ALR20, which notify this way.
@@ -507,7 +510,7 @@ Alerts:
 - **R23** The catalog entries of ALR19 and ALR20 shall hold the steps to measure their baseline again. (D5)
 - **R24** ALR16 shall page when a table has no `table_vacuumed` over 50 h. (D6)
 - **R25** ALR21 shall raise a ticket when a run's `peak_memory_mb` or a deployment's `deploy_peak_memory_mb` exceeds 1,718 MB, in every run, one-off runs included. (D7)
-- **R26** While ALR1, ALR2, ALR3, ALR6, ALR7, ALR10, ALR11, ALR15, ALR19 or ALR21 has no series, it shall stay Normal. (D21)
+- **R26** While ALR1, ALR2, ALR3, ALR6, ALR7, ALR10, ALR11, ALR13, ALR15, ALR17, ALR18, ALR19, ALR20, ALR21 or ALR22 has no series, it shall stay Normal. (D21)
 - **R27** While ALR8 or ALR16 has no series for what it watches, it shall fire. (D21)
 - **R28** If an alert's query fails, then Grafana shall notify `DatasourceError` with the alert's urgency. (D21)
 - **R29** ALR22 shall raise a ticket when rule evaluations keep failing for 30 min. (D22)
