@@ -51,7 +51,7 @@ A security decision lists its threats in this table, with IDs `TH1`, `TH2`… pe
 
 Each fact about a monitoring artefact has one place, following a single source of truth and the project's rule of linking instead of copying, as `docs/lakehouse.md` already does for the tables ([d010 › Table settings and catalog](d010-delta-maintenance-and-access.md#table-settings-and-catalog)):
 
-- **The catalog,** [`docs/observability.md`](../observability.md), says what each recording rule, dashboard and alert is: its ID, its summary, what it reads or computes, its urgency and its links. It never holds a value: no expression, threshold, window or panel layout. Its alert rows already follow this, since a summary names the kind of failure and never the text of the rule.
+- **The catalog,** [`docs/observability.md`](../observability.md), says what each recording rule, dashboard and alert is: its ID, its summary, what it reads or computes, its urgency and its links. It never holds a value of an artefact's definition: no expression, threshold, window or panel layout, which Terraform holds. It does hold the operational content the owner acts on, which no artefact defines: a runbook's queries to check its alert (D8), the steps to measure a baseline again (D5) and the SQL query of the error budget left in the month. Its alert rows already follow this, since a summary names the kind of failure and never the text of the rule. A value the catalog holds today, such as ALR6's burn rates and windows, leaves it in the slice that rebuilds its alert.
 - **This Spec** holds the decisions, with each artefact's values and their reasons, and cites each artefact by its ID; it never copies a catalog entry.
 - **Terraform** in `monitoring/` holds the values, derived from this Spec.
 
@@ -139,7 +139,7 @@ Each alert takes the action that [s020 › D5](../spikes/s020-grafana-monitoring
 | ALR3 | Rebuilt | REC4: `page_deploy_failed` | any is counted |
 | ALR4 | Kept | Synthetic Monitoring | as today |
 | ALR5 | Retired | — | — |
-| ALR6 | Rebuilt, and resumed | REC1 | as today: the burn rates of [Error budget alerts](../observability.md#error-budget-alerts) |
+| ALR6 | Rebuilt, and resumed | REC1 | as today, the multiwindow, multi-burn-rate alert of [Error budget alerts](../observability.md#error-budget-alerts): a page at a burn rate of 14.4 over 1 h and 5 min, or of 6 over 6 h and 30 min; a ticket at 1 over 3 d and 6 h; a level fires when both its windows exceed its burn rate |
 | ALR7 | Rebuilt | REC5 (the run's `duration_s`), REC6 | as today: `alr7_duration_s` and `alr7_memory_mb`, 80% of each limit |
 | ALR8 | Rebuilt | REC1 and REC4: no series for its component | as today: `alr8_capture_silent_s`, `alr8_pipeline_silent_s` |
 | ALR9 | Retired | — | — |
@@ -476,7 +476,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 Catalog:
 
-- **R1** The catalog shall hold, for each recording rule, dashboard and alert, its ID, its summary, what it reads or computes, its urgency where it has one and its links, and no expression, threshold, window or panel layout. (D1)
+- **R1** The catalog shall hold, for each recording rule, dashboard and alert, its ID, its summary, what it reads or computes, its urgency where it has one and its links, and no value of an artefact's definition: no expression, threshold, window or panel layout. (D1)
 - **R2** When a slice adds, changes or retires an artefact, its catalog entry shall change in the same commit. (D1)
 - **R3** The catalog shall hold the sections of D2, in D2's order. (D2)
 - **R4** If a REC, DSH or ALR ID of the catalog starts no artefact's title in Terraform, or an artefact's ID has no catalog entry, then CI shall fail the PR, except for a retired alert's row, marked retired. (D3)
