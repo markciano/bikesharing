@@ -447,11 +447,13 @@ Rejected: one absence alert per rule from the start, which names the failing rul
 
 The owner deploys `monitoring/` with one command, a deploy script that wraps the steps of a Terraform deployment, following the pattern of a wrapper script with a confirmation. The owner still decides when it runs and confirms its plan; the secrets stay in the owner's `.env`.
 
-1. **Loads the secrets** from `.env` as the `TF_VAR_*` values.
-2. **Saves the plan** to a file and shows how many resources it adds, changes and destroys, and which.
-3. **Asks for confirmation,** which names any destroy apart; anything but a yes stops it with nothing applied.
-4. **Applies the saved plan only,** so what is applied is what was confirmed.
-5. **Deletes the plan file** whether it applied, stopped or failed, since the plan can hold secrets.
+1. **Checks the commit:** the working tree is clean and its commit is the latest of `main`, as [ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md) sets for every deployment.
+2. **Loads the secrets** from `.env` as the `TF_VAR_*` values.
+3. **Saves the plan** to a file and shows how many resources it adds, changes and destroys, and which.
+4. **Asks for confirmation,** which names any destroy apart; anything but a yes stops it with nothing applied.
+5. **Applies the saved plan only,** so what is applied is what was confirmed.
+6. **Records the deployment** as a Grafana annotation tagged `deployment` and `monitoring`, with the commit's SHA as its text, Grafana's deployment marker: Grafana has no deployment tag, the case ADR-0044 leaves to another record, and an annotation stays out of Terraform's state, so it adds no change to any plan.
+7. **Deletes the plan file** whether it applied, stopped or failed, since the plan can hold secrets.
 
 Rejected: applying from CI when a PR merges to `main`, the GitOps pattern for infrastructure as code, which approves a deployment with its merge but needs a remote Terraform state, the tokens as GitHub secrets, and a change to [ADR-0013](../decisions/0013-github-flow-with-rebase-merge.md) and to the rule that the owner deploys; it is cross-cutting, for capture and the pipeline too, so it would be its own task.
 
@@ -465,7 +467,7 @@ One STRIDE pass over D1 to D23 finds three new surfaces: DSH8's public link (D18
 | `TH2` | Denial of service: DSH8's link opened in a loop | Every view runs every panel's queries, with no rate limiting on the Free tier, and spends the metrics query allowance the alerts spend | Series only, no logs and no Cloudflare API (D18); a fixed 24 h range bounds a view's cost (D18); ALR13 warns at 80% of the metrics query allowance (D5), and the owner pauses the link | R46, R17 |
 | `TH3` | Information disclosure, elevation of privilege: the Cloudflare token leaks from Grafana | A token with wider permissions changes Workers or R2 | A read-only token for Account Analytics, limited to the project's account; kept in Infinity's secure fields; Infinity's allowed hosts hold `api.cloudflare.com` only, so the token is sent nowhere else | R56, R57 |
 | `TH4` | Information disclosure: the deploy script exposes a secret | A secret in the plan file or in the terminal's output | The plan file is deleted on every exit (D23); the script never prints a `TF_VAR_*` value and never runs with command tracing | R53, R54 |
-| `TH5` | Tampering, repudiation: a deployment of code in no commit | Production holds what Git does not, and no one can rebuild it | The script stops when the working tree has uncommitted changes, so each deployment is a commit ([ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md)) | R55 |
+| `TH5` | Tampering, repudiation: a deployment of code in no commit | Production holds what Git does not, and no one can rebuild it | The script stops unless the working tree is clean and its commit is the latest of `main`, and records each deployment's commit as a Grafana annotation ([ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md)) | R55, R58 |
 
 - **Residual, TH2:** the Free tier's handling of the metrics query allowance and its effect on the alerts' own queries are not documented; ALR13 warns before the allowance is spent, and the link pauses in one action.
 - **Logs stay the owner's:** s018's TH3 keeps the logs to the owner, with no public dashboards; DSH8 is public but reads series only, counts and measures with no log line, so TH3's aim holds and its control narrows to no public dashboard or shared snapshot over logs. **refines [s018 › D8](../spikes/s018-monitoring-tool.md#d8-monitoring-tool-security-threats)**
@@ -552,7 +554,8 @@ Deploy script:
 - **R52** The deploy script shall apply the saved plan only. (D23)
 - **R53** When the deploy script exits, applied, stopped or failed, it shall delete the plan file. (D23)
 - **R54** The deploy script shall never print a `TF_VAR_*` value or run with command tracing. (D24)
-- **R55** If the working tree has uncommitted changes, then the deploy script shall stop before it plans. (D24)
+- **R55** If the working tree has uncommitted changes, or its commit is not the latest of `main`, then the deploy script shall stop before it plans. (D23, D24)
+- **R58** When the deploy script has applied a plan, it shall create a Grafana annotation tagged `deployment` and `monitoring` whose text is the commit's SHA. (D23, D24)
 
 Cloudflare token:
 
@@ -596,7 +599,7 @@ Inputs on how to build, from [s020 › Production inputs](../spikes/s020-grafana
 
 #### Slices
 
-The build follows the slices of [s020 › D7](../spikes/s020-grafana-monitoring-approach.md#d7-one-design-built-in-vertical-slices), in their order, each deployed and checked (D9) before the next. This design adds what s020 did not foresee, each where its dependencies are met:
+The build follows the slices of [s020 › D7](../spikes/s020-grafana-monitoring-approach.md#d7-one-design-built-in-vertical-slices), in their order, each in its own PR, merged to `main` before it is deployed ([ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md)), and deployed and checked (D9) before the next. This design adds what s020 did not foresee, each where its dependencies are met:
 
 | Slice | Adds to s020 › D7 | Why there |
 |---|---|---|
@@ -743,12 +746,13 @@ Options considered:
 
 D23's script is `monitoring/scripts/deploy.sh`, run by the owner from the project root as `bash monitoring/scripts/deploy.sh`, like `check-monitoring.sh`. It runs `set -euo pipefail` and never `set -x` (R54). In order:
 
-1. **Clean tree:** stops before anything else when `git status --porcelain` prints anything (R55).
+1. **Commit:** stops before anything else when `git status --porcelain` prints anything, or when `HEAD` differs from `origin/main` after `git fetch origin main` (R55).
 2. **Secrets:** exports `.env` with `set -a`, so Terraform reads the `TF_VAR_*` values; no value is printed (R50, R54).
 3. **Plan:** `terraform -chdir=monitoring plan -out=<file>`, the file made by `mktemp`, and a `trap` on `EXIT` that deletes it whether the script applies, stops or fails (R50, R53).
 4. **Summary:** `terraform show -json <file>` read with `jq`, Terraform's documented machine-readable interface, since its text output is not stable across versions: the count of resources added, changed and destroyed, each resource by address under its action, and the destroys apart, after the rest (R50).
 5. **Confirmation:** only `yes`, typed as is, goes on; any other answer exits with nothing applied (R51).
 6. **Apply:** `terraform -chdir=monitoring apply <file>`, the saved plan only (R52).
+7. **Record:** a `POST` to Grafana's `/api/annotations` with `curl`, `TF_VAR_grafana_url` and `TF_VAR_grafana_auth`, tags `deployment` and `monitoring` and the SHA of `HEAD` as its text; a failure is reported with the SHA, for the owner to add the annotation by hand, and exits 1, the apply already done (R58).
 
 `jq` is a prerequisite on the owner's machine, which the backtest also needs to read Loki's responses.
 
@@ -823,6 +827,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 | # | Applies to | Decision | Reason | R | Decided at |
 |---|---|---|---|---|---|
 | 1 | [D4](#d4-one-event-counter-per-component-and-one-rule-per-measure), [D13](#d13-dsh3-storage-shows-r2s-use-per-bucket-per-hour), [Slices](#slices) | Capture's `attempts`, the writes of an object to R2, is renamed `write_attempts`, a descriptive snake_case name as the registry's; REC1's label and DSH3's Write retries read it. **refines [s020 › D7](../spikes/s020-grafana-monitoring-approach.md#d7-one-design-built-in-vertical-slices)** | s020 set the rename and no name; `write_attempts` names what it counts, as the code does, with no provider in it | R14, R40 | Plan |
+| 2 | [D23](#d23-the-monitoring-deploys-with-one-command), [D24](#d24-security-of-the-shared-dashboard-the-cloudflare-token-and-the-deploy-script), [Deploy script](#deploy-script), [Slices](#slices) | The deploy script deploys only the latest commit of `main` and records it as a Grafana annotation tagged `deployment` and `monitoring`, Grafana's deployment marker, as [ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md) sets; each slice is its own PR | Grafana has no deployment tag; an annotation stays out of Terraform's state, so no plan changes with each deployment | R55, R58 | Plan review |
 
 ### 2.3 File layout
 
@@ -908,9 +913,9 @@ recording_rules = {
 - **Contract:**
 
 ```bash
-# Plans, shows the summary, asks, applies (Deploy script).
-# Exit 0: applied, or no change to apply (said, with no question).
-# Exit 1: stopped (uncommitted changes, an answer other than yes) or failed.
+# Checks the commit, plans, shows the summary, asks, applies, records the deployment (Deploy script).
+# Exit 0: applied and recorded, or no change to apply (said, with no question).
+# Exit 1: stopped (uncommitted changes, a commit that is not the latest of main, an answer other than yes) or failed (the annotation's included).
 bash monitoring/scripts/deploy.sh
 
 # Checks one recording rule against the logs of one UTC day, yesterday by default (Backtest).
@@ -983,9 +988,10 @@ A Test is a `terraform test` run with the mock provider (Tests), at unit level; 
 | R52 | Demonstration | Slice 1: the apply reads the saved plan | — |
 | R53 | Demonstration | Slice 1: no plan file left after an apply, a stop or a failure | — |
 | R54 | Demonstration, Inspection | Slice 1: no `TF_VAR_*` value in the output; no `set -x` in the scripts | — |
-| R55 | Demonstration | Slice 1: an uncommitted change stops the script before it plans | — |
+| R55 | Demonstration | Slice 1: an uncommitted change, and a commit that is not the latest of `main`, each stop the script before it plans | — |
 | R56 | Inspection | The owner's token in Cloudflare's console: Account Analytics: Read, on the project's account | — |
 | R57 | Test | `alerting.tftest.hcl`: the Infinity data source's secure header and its only allowed host | unit |
+| R58 | Demonstration | Slice 1: after its apply, the annotation with the commit's SHA in Grafana | — |
 
 ### 2.6 Breaking changes
 
