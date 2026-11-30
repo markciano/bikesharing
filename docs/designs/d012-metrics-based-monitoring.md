@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan › File layout, written; every concern of Approach decided. Next, one at a time: the new name of capture's `attempts` (slice 2), which no document sets and the Spec still calls `attempts` (D4, D13), a Spec change with a log entry; D18 and D24 add `**refines**` to s018 › D8, whose "no public dashboards" DSH8 changes; then Components, Test plan, What does not change, and Plan step 5: `.claude/rules/code/terraform.md` (Structure by component, plan and apply through deploy.sh). Parked for the Steps: the warm-up apply (D9) as the last step, with its own PR.
+- Current: Plan › File layout, written; every concern of Approach decided. Next, one at a time: D18 and D24 add `**refines**` to s018 › D8, whose "no public dashboards" DSH8 changes; then Components, Test plan, What does not change, and Plan step 5: `.claude/rules/code/terraform.md` (Structure by component, plan and apply through deploy.sh). Parked for the Steps: the warm-up apply (D9) as the last step, with its own PR.
 
 ## 1. Spec — what and why
 
@@ -102,7 +102,7 @@ Capture's rules come from its needs in [s020 › D4](../spikes/s020-grafana-moni
 
 | REC | Computes, per minute | Events | Labels | Read by |
 |---|---|---|---|---|
-| REC1 | Capture's events per feed, by type and outcome | Every event of capture | `event`, `system`, `feed`, `error_type`, `attempts`, `unknown_feeds`, `version` | ALR6 and ALR15 (clean and failed minutes), ALR11 (an `error_type` outside DQM11), ALR10 (a non-empty `unknown_feeds`), ALR8 (capture's silence); the panels of the provider's minutes (DQM11) and of retries (`fetch_retried`, `attempts` over 1); deployment annotations (`version`) |
+| REC1 | Capture's events per feed, by type and outcome | Every event of capture | `event`, `system`, `feed`, `error_type`, `write_attempts`, `unknown_feeds`, `version` | ALR6 and ALR15 (clean and failed minutes), ALR11 (an `error_type` outside DQM11), ALR10 (a non-empty `unknown_feeds`), ALR8 (capture's silence); the panels of the provider's minutes (DQM11) and of retries (`fetch_retried`, `write_attempts` over 1); deployment annotations (`version`) |
 | REC2 | The provider's response time, `latency_ms` | `feed_captured`, `feed_failed`, `index_refreshed`, `index_rejected` | `system`, `feed` | The provider's latency panel |
 | REC3 | The response size, `bytes` | `feed_captured`, `index_refreshed` | `system`, `feed` | The response size panel |
 
@@ -126,7 +126,7 @@ The pipeline's rules come from its needs in the same way: the needs that ask whi
 | REC15 | Rows deleted, `rows_deleted` | `retention_applied` | `table` | The retention panel |
 | REC16 | The page deployment's peak memory, `deploy_peak_memory_mb` | `page_deployed` | — | ALR21, the memory panel |
 
-A Grafana recording rule writes one metric, so `node_finished`'s three series take three rules (REC5, REC8, REC9), not one. The pipeline's rules read only its stream, which holds far fewer lines than capture's, so they query less than the ten rules over every line that [s020 › D6](../spikes/s020-grafana-monitoring-approach.md#d6-alerts-and-panels-never-read-logs) estimates. **refines [s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need)**
+A Grafana recording rule writes one metric, so `node_finished`'s three series take three rules (REC5, REC8, REC9), not one. The pipeline's rules read only its stream, which holds far fewer lines than capture's, so they query less than the ten rules over every line that [s020 › D6](../spikes/s020-grafana-monitoring-approach.md#d6-alerts-and-panels-never-read-logs) estimates. **refines [s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need)** **#1**
 
 #### D5. Each alert reads a series, with its threshold of today
 
@@ -268,7 +268,7 @@ DSH2 holds the needs of Capture in [s020 › D4](../spikes/s020-grafana-monitori
 
 - **Passes:** capture's cadence as Grafana sees it; the heartbeat check still watches it from outside, and the silence of the copy to Grafana (ALR8) is on DSH6.
 - **Error budget:** the panel shows the burn rate, as SRE's practice sets; the budget left in the month stays a SQL query over R2, since Grafana keeps 14 days of metrics ([Error budget alerts](../observability.md#error-budget-alerts)).
-- **Write retries to R2** (`attempts` over 1) are on DSH3, where s020 › D4 places them.
+- **Write retries to R2** (`write_attempts` over 1) are on DSH3, where s020 › D4 places them. **#1**
 
 #### D13. DSH3 Storage shows R2's use per bucket, per hour
 
@@ -283,7 +283,7 @@ DSH3 holds the needs of Storage in [s020 › D4](../spikes/s020-grafana-monitori
 | Service | Stored data | Infinity, by bucket | Time series, in GB |
 | Service | Object count | Infinity, by bucket | Time series |
 | Service | Bytes retrieved | Infinity, by bucket | Bars, in MB |
-| Service | Write retries | REC1: `feed_captured` and `feed_failed` with `attempts` over 1, by `feed` | Bars |
+| Service | Write retries | REC1: `feed_captured` and `feed_failed` with `write_attempts` over 1, by `feed` | Bars |
 
 - **Per hour:** every panel but the month's use shows one value per hour, 24 over the default time range and 336 over 14 days. A bar is what happened in its hour; a line is a level, what R2 holds in it. Write retries sums REC1's minutes by hour. Checked first by slice 5: that the GraphQL Analytics API gives R2's operations and storage per hour.
 - **Operations per run:** the bars show single hours, such as the daily maintenance or a catch-up after a stop; ALR20 reads the 24 h mean, so one hour above the threshold does not fire it.
@@ -598,7 +598,7 @@ The build follows the slices of [s020 › D7](../spikes/s020-grafana-monitoring-
 | Slice | Adds to s020 › D7 | Why there |
 |---|---|---|
 | 1 Registry and CI | The deploy script (D23); the catalog's sections of D2; the events table rendered from the registry, with its check, and the check of artefact IDs (D3) | The slice applies `monitoring/` to retire ALR9 and ALR14, so it needs the script; the alerts' titles already start with their ID, so the ID check holds from the start |
-| 2 Capture's `attempts` renamed | — | — |
+| 2 Capture's `attempts` renamed | The new name, `write_attempts`, in `feed_captured`, `feed_failed`, `index_refreshed` and `index_rejected`; `heartbeat_failed`'s `attempts`, which counts the ping's attempts, keeps its name (#1) | REC1 reads only its last interval, so it needs only the new name |
 | 3 Capture | — | — |
 | 4 Pipeline | ALR21 | It reads REC6 and REC16, built here |
 | 5 Cloudflare | — | — |
@@ -819,7 +819,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 
 | # | Applies to | Decision | Reason | R | Decided at |
 |---|---|---|---|---|---|
-| | | | | | |
+| 1 | [D4](#d4-one-event-counter-per-component-and-one-rule-per-measure), [D13](#d13-dsh3-storage-shows-r2s-use-per-bucket-per-hour), [Slices](#slices) | Capture's `attempts`, the writes of an object to R2, is renamed `write_attempts`, a descriptive snake_case name as the registry's; REC1's label and DSH3's Write retries read it. **refines [s020 › D7](../spikes/s020-grafana-monitoring-approach.md#d7-one-design-built-in-vertical-slices)** | s020 set the rename and no name; `write_attempts` names what it counts, as the code does, with no provider in it | R14, R40 | Plan |
 
 ### 2.3 Architecture
 
