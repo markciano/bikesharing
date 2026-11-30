@@ -151,7 +151,7 @@ Each alert takes the action that [s020 › D5](../spikes/s020-grafana-monitoring
 | ALR15 | Rebuilt, and resumed | REC1 | as today: `alr15_minutes_given_to_capture` over `alr15_window` |
 | ALR16 | New | REC4: `table_vacuumed`, per `table` | none is counted over 50 h (D6) |
 | ALR17 | New, ticket | Infinity: capture's Workers invocations | any invocation cut off for CPU or resources; or, over a day, CPU time's p50 above 8 ms (80% of the 10 ms limit) or the most subrequests of an invocation above 40 (80% of 50) |
-| ALR18 | New, ticket | Infinity: R2's Class A and Class B operations and storage, summed over the account's buckets | the month's use, projected to its end, exceeds R2's free tier, from the month's fourth day |
+| ALR18 | New, ticket | Infinity: R2's Class A and Class B operations and storage, summed over the account's buckets | the last 30 days' use exceeds R2's free tier for a month |
 | ALR19 | New, ticket | REC5 (the run's `duration_s`) | over 24 h, the runs' p90 above 70 s |
 | ALR20 | New, ticket | Infinity: `bikesharing-lakehouse`'s operations; REC4: the runs (`run_finished`) | over 24 h, the mean per run above 450 Class B or 45 Class A operations |
 | ALR21 | New, ticket | REC6, REC16 | a run's `peak_memory_mb` or a deployment's `deploy_peak_memory_mb` above 1,718 MB, 80% of the memory request (D7) |
@@ -170,10 +170,11 @@ The thresholds that are not today's:
   - Margin: small, so a shift of CPU time on Cloudflare's side, as [d004](d004-bronze-data-capture.md) observed, can fire it; that is the warning it exists for.
   - Checked first by slice 5: whether the GraphQL Analytics API reports a cut-off invocation as `exceededCpu` or `exceededResources`.
   - Rejected: alerting only on cut-off invocations, which warns only once a minute is lost, which ALR6 already counts.
-- **ALR18** follows SRE's alert on resource exhaustion: it warns while there is time to act.
-  - Projection: each measure's use so far in the month, divided by the share of the month elapsed, against R2's free tier of 10 GB-month of storage, 1M Class A and 10M Class B operations ([Cloudflare › R2](../sources/cloudflare.md)); use beyond it is billed.
-  - Start: the month's fourth day, since a projection from fewer days follows a single day's noise.
-  - Rejected: firing at 80% of the month's use, as ALR13 does, which at a high pace fires near the month's end, with few days left to act.
+- **ALR18** follows SRE's alert on resource exhaustion over a sliding window: it warns, while there is time to act, when the recent pace would spend a month's free tier. **#5**
+  - Pace: each measure's use over the last 30 days, Class A and Class B operations summed and storage averaged in GB-month, against R2's free tier of 10 GB-month of storage, 1M Class A and 10M Class B operations ([Cloudflare › R2](../sources/cloudflare.md)); use beyond it is billed.
+  - Window: 30 days, a month's length within R2's query limit of 31 days ([Cloudflare › R2: metrics](../sources/cloudflare.md#r2-metrics)); an alert's query takes only a fixed relative range, so it cannot start on the month's first day ([Grafana Cloud › Alerting](../sources/grafana-cloud.md#alerting)).
+  - Differs from the bill: after a month's change, the window still holds days of the month before, so it can fire for a pace the new month's bill has not reached; it errs toward warning.
+  - Rejected: the calendar month's use projected to its end, which follows the bill but needs the current time in Infinity's parser, a function whose format is not documented, and leaves the month's first days unwatched; and firing at 80% of the month's use, as ALR13 does, which at a high pace fires near the month's end, with few days left to act.
 - **ALR19 and ALR20** are the regression indicator of [s019 › P9](../spikes/s019-pipeline-run-time-r2-reads.md#55-production-inputs): they report a run that grows slower or reads more, as the GetObject growth that d010 fixed, long before ALR7's limits or ALR18's quota.
   - Over metrics: run time from REC5, and R2's operations through Infinity, the source [s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need) set; s019's per-run metrics over OTLP were rejected by [s020 › D2](../spikes/s020-grafana-monitoring-approach.md#d2-signals-come-from-the-events-through-recording-rules).
   - Baseline, from the consoles of Modal and Cloudflare since 2026-11-28 03:00 UTC, after d010's maintenance and d011's region, at 4 runs an hour: run time p50 35 s and p90 about the same; on `bikesharing-lakehouse`, about 900 Class B and 90 Class A operations an hour, about 225 and 22 per run.
@@ -277,7 +278,7 @@ DSH3 holds the needs of Storage in [s020 › D4](../spikes/s020-grafana-monitori
 
 | Row | Panel | Reads | Visualization |
 |---|---|---|---|
-| Service | The month's use against the free tier (ALR18) | Infinity: storage (GB-month), Class A and Class B operations, the month's use so far and its projection to the month's end | One stat per measure against its quota, with ALR18's state |
+| Service | The last 30 days' use against the free tier (ALR18) | Infinity: storage (GB-month), Class A and Class B operations, over the last 30 days | One stat per measure against its quota, with ALR18's state |
 | Service | Operations per run (ALR20) | Infinity: `bikesharing-lakehouse`'s Class A and Class B operations; REC4: `run_finished` | Bars of each hour's operations over its runs, and a line of the moving 24 h mean, with ALR20's thresholds and state |
 | Service | Operations by action type | Infinity, by bucket and action type | Stacked bars |
 | Service | Operations by response status | Infinity, by bucket and status | Stacked bars |
@@ -286,7 +287,7 @@ DSH3 holds the needs of Storage in [s020 › D4](../spikes/s020-grafana-monitori
 | Service | Bytes retrieved | Infinity, by bucket | Bars, in MB |
 | Service | Write retries | REC1: `feed_captured` and `feed_failed` with `write_attempts` over 1, by `feed` | Bars |
 
-- **Per hour:** every panel but the month's use shows one value per hour, 24 over the default time range and 336 over 14 days. A bar is what happened in its hour; a line is a level, what R2 holds in it. Write retries sums REC1's minutes by hour. Checked first by slice 5: that the GraphQL Analytics API gives R2's operations and storage per hour.
+- **Per hour:** every panel but the last 30 days' use shows one value per hour, 24 over the default time range and 336 over 14 days. A bar is what happened in its hour; a line is a level, what R2 holds in it. Write retries sums REC1's minutes by hour. Checked first by slice 5: that the GraphQL Analytics API gives R2's operations and storage per hour.
 - **Operations per run:** the bars show single hours, such as the daily maintenance or a catch-up after a stop; ALR20 reads the 24 h mean, so one hour above the threshold does not fire it.
 - **What each panel tells:** operations by action type, what spends the Class A allowance; operations by response status, R2's failures from capture's; the object count, whether compaction works, beside DSH4's compaction panel.
 
@@ -350,13 +351,13 @@ DSH7 is the entry point to the monitoring system, as [s020 › P6](../spikes/s02
 
 - **Status:** a summary of every alert in the component's folder, the alerts whose panel is on its dashboard, by the highest urgency firing: green when none fires, orange when a ticket fires, red when a page fires.
 - **Unknown:** a card whose key figure has no data, such as a component whose events stop reaching Grafana, shows grey instead of green, since its state is unknown; a firing alert of its folder still sets its colour. Each card reads only its own component's alerts: the silence itself is ALR8's, on the Monitoring card. Grafana's Alert list panel, in its Stat view, filters the alerts by folder and by label, and reads the alerting API, so it adds no series and no logs.
-- **Key figure:** one figure that tells how the component is doing when no alert fires, shown under the status; it sets no colour, except grey when it has no data. It covers the dashboard's time range, except the two that are a month's use.
+- **Key figure:** one figure that tells how the component is doing when no alert fires, shown under the status; it sets no colour, except grey when it has no data. It covers the dashboard's time range, except Storage's, over the last 30 days, and Monitoring's, the month's use.
 
 | Component | Key figure | Why |
 |---|---|---|
 | Source | The provider's minutes (DQM11) | What the provider costs capture |
 | Capture | The percentage of clean minutes | The SLI of capture's completeness (DQM7) |
-| Storage | The highest share of R2's free tier, projected to the month's end | What ALR18 watches |
+| Storage | The highest share of R2's free tier used over the last 30 days | What ALR18 watches |
 | Pipeline | The percentage of runs that succeeded | The first need of Pipeline · Service |
 | Web | The percentage of the published files' checks that pass | What a visitor sees (ALR4) |
 | Monitoring | The highest share of a Free tier limit | What ALR13 watches |
@@ -511,7 +512,7 @@ Alerts:
 - **R16** Each rebuilt alert shall keep its ID, its meaning and its threshold. (D5, D9)
 - **R17** ALR13 shall also fire at 80% of the logs query allowance, of the metrics query allowance and of the 10k active series. (D5)
 - **R18** ALR17 shall raise a ticket when an invocation of capture is cut off for CPU or resources, or when, over a day, CPU time's p50 exceeds 8 ms or the most subrequests of an invocation exceed 40. (D5)
-- **R19** From the month's fourth day, ALR18 shall raise a ticket when a measure's use, summed over the account's buckets and projected to the month's end, exceeds R2's free tier. (D5)
+- **R19** ALR18 shall raise a ticket when a measure's use over the last 30 days, summed over the account's buckets, exceeds R2's free tier for a month. (D5)
 - **R20** ALR19 shall raise a ticket when, over 24 h, the runs' p90 exceeds 70 s. (D5)
 - **R21** ALR20 shall raise a ticket when, over 24 h, the mean per run on `bikesharing-lakehouse` exceeds 450 Class B or 45 Class A operations. (D5)
 - **R22** The thresholds of ALR19, ALR20 and ALR21 shall be named locals, and those of ALR19 and ALR20 shall carry their baseline in a comment. (D5, D7)
@@ -786,9 +787,9 @@ Slice 5 reads Cloudflare's GraphQL Analytics API through the Infinity data sourc
 | Capture's invocations | `workersInvocationsAdaptive` | Capture's script | CPU time's p50 and p99, the most subrequests of an invocation, and the invocations by status, by hour | DSH2's CPU time, subrequests and cut-off invocations; ALR17 |
 
 - **Class A and Class B:** an action type's class is a local, a map from each action type to its class as Cloudflare's R2 pricing lists it, so a query sums its requests by class.
-- **ALR18's projection:** each measure's use from the month's first day to now, divided by the month's elapsed share, computed in the backend parser's expression, since Grafana's server-side expressions have no function of the current time; storage's use is its mean over the month so far, in GB-month.
+- **ALR18's 30 days:** its queries read a fixed relative range, `now-30d` to `now`; the operations are summed by class, and storage's use is its mean over the range, in GB-month.
 - **ALR20's operations per run:** a server-side Math expression divides the 24 h sum of `bikesharing-lakehouse`'s Class A and Class B operations, from the R2 operations query, by the 24 h count of `run_finished` in REC4, so the alert joins both data sources.
-- **Checked first by slice 5,** with the Spec's own checks (D5, D13): that `workersInvocationsAdaptive` gives the most subrequests of an invocation, and its status for an invocation cut off for CPU or resources; that `r2OperationsAdaptiveGroups` gives the response bytes; and that the backend parser computes the projection. A fact that does not hold returns to the Plan before its panel or alert is built.
+- **Checked first by slice 5,** with the Spec's own checks (D5, D13): that `workersInvocationsAdaptive` gives the most subrequests of an invocation, and its status for an invocation cut off for CPU or resources; that `r2OperationsAdaptiveGroups` gives the response bytes; and that the account's `maxDuration` and `notOlderThan` allow ALR18's 30 days. A fact that does not hold returns to the Plan before its panel or alert is built.
 
 #### Panel sizes
 
@@ -844,6 +845,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 | 2 | [D23](#d23-the-monitoring-deploys-with-one-command), [D24](#d24-security-of-the-shared-dashboard-the-cloudflare-token-and-the-deploy-script), [Deploy script](#deploy-script), [Slices](#slices) | The deploy script deploys only the latest commit of `main` and records it as a Grafana annotation tagged `deployment` and `monitoring`, Grafana's deployment marker, as [ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md) sets; each slice is its own PR | Grafana has no deployment tag; an annotation stays out of Terraform's state, so no plan changes with each deployment | R55, R58 | Plan review |
 | 3 | [D6](#d6-alr16-warns-on-the-second-day-without-a-vacuum), [D21](#d21-an-alert-with-no-series-follows-its-meaning-and-one-that-fails-notifies) | ALR16 expects the tables with the vacuum task's outcome over 7 d, `table_vacuumed` or its `maintenance_failed`, Prometheus's pattern for a series that disappears; with no series it is Normal | The vacuum task writes one of the two for every Delta table each maintenance day, so new tables are watched with no list to keep | R24, R26, R27 | Plan review |
 | 4 | [D4](#d4-one-event-counter-per-component-and-one-rule-per-measure), [Recording rule windows](#recording-rule-windows) | Capture's rules read with an offset of 200 s, a pass's longest duration plus the push and Loki's margin, the rule the pipeline's offset follows | A shorter offset loses the events of slow passes, the failing ones ALR6 counts; the owner accepts the delay | R11 | Plan review |
+| 5 | [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), [D13](#d13-dsh3-storage-shows-r2s-use-per-bucket-per-hour), [D17](#d17-dsh7-home-shows-each-components-status-and-key-figure), [Infinity](#infinity-and-the-cloudflare-token) | ALR18 compares the last 30 days' use of R2 with its monthly free tier, SRE's resource exhaustion alert over a sliding window, in place of the month's use projected to its end | An alert's range cannot start on the month's first day, and the current time in Infinity's parser is not documented | R19 | Plan review |
 
 ### 2.3 File layout
 
@@ -970,7 +972,7 @@ A Test is a `terraform test` run with the mock provider (Tests), at unit level; 
 | R16 | Test | `alerting.tftest.hcl`: each rebuilt alert's ID, labels and threshold local | unit |
 | R17 | Test | `alerting.tftest.hcl`: ALR13's three new thresholds at 80% | unit |
 | R18 | Test | `alerting.tftest.hcl`: ALR17's conditions and urgency | unit |
-| R19 | Test, Demonstration | `alerting.tftest.hcl`: ALR18's conditions and urgency; its projection on Cloudflare's data in slice 5 | unit; — |
+| R19 | Test, Demonstration | `alerting.tftest.hcl`: ALR18's 30-day range, conditions and urgency; its figures on Cloudflare's data in slice 5 | unit; — |
 | R20 | Test | `alerting.tftest.hcl`: ALR19's window, threshold and urgency | unit |
 | R21 | Test | `alerting.tftest.hcl`: ALR20's window, thresholds and urgency | unit |
 | R22 | Inspection | ALR19's, ALR20's and ALR21's thresholds are named locals, the first two with their baseline | — |
