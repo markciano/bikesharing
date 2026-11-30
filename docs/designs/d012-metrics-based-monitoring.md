@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Spec › Decided at framing, OQ11. The owner chose a separate showcase dashboard, shared with anyone who has its link: panels over series only, no Infinity panel (each view would call Cloudflare's API with the token ALR17, ALR18 and ALR20 use, with no caching or rate limiting on the Free tier), no variables, no annotations by tag, the link pausable; built from the same panel definitions as the full dashboards, since library panels do not work in a shared dashboard. Next: which panels it holds; then OQ12. Its threats go to the STRIDE pass.
+- Current: Spec › Approval. Decisions D1–D24, Requirements R1–R57 and Done when are written, and Open questions is removed. Next: a review that each requirement says what its decision says, in a session of its own, then the Spec approval. Parked for the Plan: panel sizes, so the top of each dashboard holds its main panels, since a playlist does not scroll (D20). Parked for the Steps: the warm-up apply (D9) as the last step, with its own PR.
 
 ## 1. Spec — what and why
 
@@ -563,13 +563,6 @@ Cloudflare token:
 <!-- Optional. What someone could expect and will not be done, each item pointing to the task that covers it. -->
 
 - Duration and peak memory per phase of the pipeline run (start, discovery, batches, dbt, the page's build and deployment), as one `phase_finished` event per phase with `phase`, `duration_s` and its peak memory, in place of T082's new fields in `run_finished`; once it is registered, REC5 and REC6 add the `phase` label and a panel shows each phase's evolution. This design changes no event of the pipeline — T082
-
-### 1.7 Open questions
-
-<!-- Optional. The decisions still to take about the what, in dependency order. Each one closes as a decision in Decided at framing and leaves the table, so it is empty at Spec approval. Questions about the how are Plan decisions. -->
-
-| OQ | Question | Depends on | Notes |
-|---|---|---|---|
 
 ## 2. Plan — how
 
