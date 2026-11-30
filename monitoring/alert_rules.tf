@@ -1,5 +1,6 @@
-# The alert rules and their folder (docs/observability.md, Alerts). Each rule carries
-# `alert_id`, `urgency` and the annotations the message template reads; its query
+# The alerts' folder and the `events` and `thresholds` rule groups, whose alerts belong
+# to several components; the other alerts are in their component's file. Each rule here
+# carries `alert_id`, `urgency` and the annotations the message template reads; its query
 # groups by `system` and names none, so a new system needs no change (d009 D3, D4, R41).
 
 resource "grafana_folder" "alerts" {
