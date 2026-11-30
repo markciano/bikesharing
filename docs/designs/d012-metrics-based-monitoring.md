@@ -634,7 +634,7 @@ Until slice 6, each PR's review checks that the alerts it builds have their runb
   | Web, `web.tf` | ALR3, ALR4 |
   | Monitoring, `monitoring.tf` | ALR8, ALR12, ALR13, ALR22 |
 
-- **When:** slice 1 moves today's resources to these files. A move between files keeps each resource's address, so its plan shows no change; the rule groups split into one group per rule (P3) in the slice that rebuilds their alerts.
+- **When:** slice 1 moves the resources of one component to its file: ALR6's module to `capture.tf`, the watchdog to `monitoring.tf` and the synthetic check to `web.tf`. A move between files keeps each resource's address, so its plan shows no change. The `events` and `thresholds` rule groups hold alerts of several components, so they stay in `alert_rules.tf` with today's folder; each slice moves out the alerts it rebuilds or keeps, one group per rule (P3). The groups go in slice 6, with the last kept alerts, and the folder and the file in slice 7, with ALR6.
 
 #### Dashboards as code
 
@@ -873,7 +873,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 └── monitoring/
     ├── variables.tf                              (modified)  cloudflare_analytics_token, sensitive, and cloudflare_account_id
     ├── locals.tf                                 (modified)  recording_rules, the new thresholds (ALR17 to ALR22), R2's action classes, the events table
-    ├── alert_rules.tf                            (removed)   its resources move to the component files (slice 1)
+    ├── alert_rules.tf                            (removed)   its alerts move to the component files, slice by slice; removed in slice 7
     ├── synthetic_check.tf                        (removed)   moves to web.tf (slice 1)
     ├── source.tf                                 (new)       Source's folder, DSH1 and ALR10
     ├── capture.tf                                (new)       Capture's folder, REC1 to REC3, DSH2, ALR6, ALR11, ALR15 and ALR17
@@ -1053,31 +1053,324 @@ Each step is one reviewable result and one commit, touching at most 2–3 files.
 
 The Infinity plugin and the Cloudflare token ([Infinity and the Cloudflare token](#infinity-and-the-cloudflare-token)) are Owner steps at the start of slice 5, not prerequisites: only that slice uses them, and a token created when first used is not exposed before.
 
-### Step 1 — `<Title>`
+<!-- Step format: Status · Who · Commit (`<type>: dNNN.sN <description>`) · R · Model · Review · Records (optional); then Scope (the result, files and tests: a reviewer knows the diff from it), Reads (what, where, why), Do (numbered actions, one verb each, only files in Scope), Check (yes/no). -->
+
+Each slice's PR follows CLAUDE.md › Branches, PRs and CI: `Refs #N`, the last one `Closes #N`, and the branch is recreated from `main` after each merge. An Owner step that merges and applies follows `.claude/rules/code/terraform.md`: Claude states the expected summary beforehand, and an extra change or any destroy is answered no until it is explained.
+
+### Step 1 — Resources of one component in its file
 
 - **Status:** 💤 todo
-- **Who:** Owner
-- **Commit:** following the Git conventions in CLAUDE.md, with the design and step ID first in the description: `<type>: dNNN.sN <description>`.
-- **R:** R1, R3 (or —)
-- **Model:** `<model · effort>` (or —)
-- **Review:** `<code | security | code and security | no>`
-- **Records:** `<what the step writes in 4.1 Implemented>` (optional)
+- **Who:** Claude
+- **Commit:** `refactor: d012.s1 monitoring resources of one component in its file`
+- **R:** R32
+- **Model:** sonnet · medium
+- **Review:** no
 
 #### Scope
 
-<!-- The result of the step. List the components, the files created or changed (code, tests, docs), and the tests from the Test plan that cover it. A reviewer should know what the diff will contain from this section alone. -->
+`monitoring/` grouped as [Terraform layout](#terraform-layout) sets for slice 1, with every resource address unchanged:
+
+- `monitoring/capture.tf` (new): ALR6's `module "error_budget_alert"`.
+- `monitoring/monitoring.tf` (new): `grafana_rule_group.watchdog` (ALR12).
+- `monitoring/web.tf` (new): `grafana_synthetic_monitoring_check.published_file_age`, from `synthetic_check.tf` (removed).
+- `monitoring/alert_rules.tf` (modified): keeps `grafana_folder.alerts` and the `events` and `thresholds` groups; `query_type = "instant"` on the `data` blocks of `events`, so a plan shows only real changes ([Carried-over inputs](#carried-over-inputs)).
+- Tests: `alerting.tftest.hcl` and `irm.tftest.hcl` unchanged and passing (R32).
 
 #### Reads
 
-<!-- List of reads containing what to read (be specific with paragraph or line), what contains the read, and why it is interesting here.  -->
+- This design › [Terraform layout](#terraform-layout): the files and what moves in slice 1.
+- This design › [Carried-over inputs](#carried-over-inputs), the permanent diff: why `query_type` is set.
+- `monitoring/alert_rules.tf`, lines 460–500: the module and the watchdog group to move.
 
 #### Do
 
-<!-- Numbered actions in execution order, one verb each (write, implement, update, run). Every file named here must appear in Scope; add nothing Scope does not list. -->
+1. Move `module "error_budget_alert"` to `monitoring/capture.tf`.
+2. Move `grafana_rule_group.watchdog` to `monitoring/monitoring.tf`.
+3. Move the content of `monitoring/synthetic_check.tf` to `monitoring/web.tf` and remove the file.
+4. Set `query_type = "instant"` on each `data` block of `grafana_rule_group.events`.
+5. Run `bash monitoring/scripts/check-monitoring.sh`.
 
 #### Check
 
-<!-- command/s or verification with a yes/no result. -->
+- `bash monitoring/scripts/check-monitoring.sh` passes, with no test file changed.
+- The plan of Step 7 shows no change to the moved resources (checked there).
+
+### Step 2 — An event that needs action lists its alert
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s2 an event that needs action lists its alert`
+- **R:** —
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+The registry contract of s020 › D7's slice 1, with capture's test reading its events from its code:
+
+- `contracts/log-events.schema.json`: an event with `needs_action` true has `alerts` with at least one item.
+- `contracts/log-events.registry.json`: `stage_drained`'s `needs_action` false, in the same commit ([Breaking changes](#26-breaking-changes)).
+- `capture/test/contract/log-events-registry.test.js`: the events capture writes are taken from its source code, not from a list in the test, and each is registered.
+- Tests: capture's contract test, and the pipeline's tests that validate the registry against its schema.
+
+#### Reads
+
+- s020 › [D7](../spikes/s020-grafana-monitoring-approach.md#d7-one-design-built-in-vertical-slices), slice 1: the contract's content.
+- `.claude/rules/code/testing.md` › Contracts between components: a component validates the registry and checks its own use of it.
+- `capture/test/contract/log-events-registry.test.js` and `capture/test/registry.js`: how the test lists capture's events today.
+- `capture/src/log.js`: how capture names an event when it writes it, which the test reads.
+
+#### Do
+
+1. Write the schema rule in `contracts/log-events.schema.json`, and run the tests to see `stage_drained` fail (red).
+2. Set `stage_drained`'s `needs_action` to false in `contracts/log-events.registry.json` (green).
+3. Rewrite `capture/test/contract/log-events-registry.test.js` to read capture's events from `capture/src/`.
+4. Run both components' tests.
+
+#### Check
+
+- `npm test --prefix capture` passes.
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+- A temporary event name added to a `capture/src/` log call fails the contract test; reverted.
+
+### Step 3 — ALR9 and ALR14 retired
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s3 ALR9 and ALR14 retired`
+- **R:** R2, R32
+- **Model:** sonnet · medium
+- **Review:** code
+
+#### Scope
+
+ALR9 and ALR14 retired ([D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today)), now that Step 2's check replaces them:
+
+- `contracts/log-events.registry.json`: `ALR9` and `ALR14` removed from every event's `alerts`.
+- `monitoring/alert_rules.tf`: their rules removed from `grafana_rule_group.events`, with any local only they read.
+- `monitoring/tests/alerting.tftest.hcl`: their runs removed, and their part of shared assertions (D9).
+- `docs/observability.md`: their rows marked retired, with no runbook (D8).
+
+#### Reads
+
+- This design › [D9](#d9-each-alert-is-rebuilt-in-place-and-checked-after-its-deployment), Must not break: what a retired alert's tests lose.
+- `docs/observability.md` › Alerts: the rows of ALR9 and ALR14 and how a retired row is marked (ALR5's form, if any).
+
+#### Do
+
+1. Remove `ALR9` and `ALR14` from `contracts/log-events.registry.json`.
+2. Remove their rules, and locals only they read, from `monitoring/alert_rules.tf`.
+3. Remove their runs and assertions from `monitoring/tests/alerting.tftest.hcl`.
+4. Mark their rows retired in `docs/observability.md`.
+5. Run every check.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh`, `npm test --prefix capture` and `bash pipeline/scripts/check-pipeline.sh` pass.
+- `grep -rnE "ALR(9|14)\b" monitoring contracts` prints nothing.
+
+### Step 4 — Catalog sections and events table
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s4 catalog sections and events table rendered from the registry`
+- **R:** R1, R3, R5
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+The catalog's structure of [D2](#d2-the-catalog-opens-with-a-map-by-component-then-one-section-per-kind-of-artefact), and its events table rendered from the registry ([Catalog checks](#catalog-checks)):
+
+- `docs/observability.md`: D2's sections in D2's order, with the entries that exist today; the events table between `<!-- events:start -->` and `<!-- events:end -->`.
+- `monitoring/locals.tf`: a local that renders the events table from `contracts/log-events.registry.json`.
+- `monitoring/scripts/render-events.sh` (new): prints the local with `terraform console` and writes it between the markers ([Scripts](#scripts)).
+- Tests: none here; Step 5 checks the table.
+
+#### Reads
+
+- This design › [D1](#d1-the-catalog-says-what-each-artefact-is-this-spec-its-values) and [D2](#d2-the-catalog-opens-with-a-map-by-component-then-one-section-per-kind-of-artefact): what an entry holds and the sections.
+- `.claude/rules/docs/general.md` › Catalogs: the catalog's opening.
+- `docs/observability.md`, whole: today's content to reorganize.
+- `monitoring/scripts/check-monitoring.sh`: the scripts' style (`set -euo pipefail`, run from the root).
+
+#### Do
+
+1. Reorganize `docs/observability.md` into D2's sections, with the markers.
+2. Write the events table local in `monitoring/locals.tf`.
+3. Write `monitoring/scripts/render-events.sh`.
+4. Run `bash monitoring/scripts/render-events.sh`.
+
+#### Check
+
+- `bash monitoring/scripts/render-events.sh` exits 0, and running it twice leaves `git diff` unchanged after the first run.
+- The sections of `docs/observability.md` are D2's, in D2's order (Inspection, R3).
+- No entry holds an expression, threshold, window or panel layout (Inspection, R1).
+
+### Step 5 — Catalog checks in CI
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s5 CI checks the catalog against the artefacts and the registry`
+- **R:** R4, R5
+- **Model:** opus · high
+- **Review:** code
+
+#### Scope
+
+The runs of [Catalog checks](#catalog-checks) but the runbooks', which Step 40 adds:
+
+- `monitoring/tests/catalog.tftest.hcl` (new): artefacts with no catalog entry, catalog entries with no artefact (retired rows excepted), and the events table against the registry, each with its `error_message`.
+- `.github/workflows/ci.yml`: the `monitoring` filter adds `docs/observability.md`.
+- `docs/testing-strategy.md` › Monitoring: the catalog tests and the filter.
+- Tests: `catalog.tftest.hcl`, tagged `Verifies d012 R4` and `Verifies d012 R5`.
+
+#### Reads
+
+- This design › [Catalog checks](#catalog-checks): the runs, their messages and how the catalog is read.
+- `monitoring/tests/alerting.tftest.hcl`, its header: the mock provider and `command = plan`.
+- `.claude/rules/code/ci.md`: the filter's form.
+- `docs/testing-strategy.md` › Monitoring: the section to update.
+
+#### Do
+
+1. Write `monitoring/tests/catalog.tftest.hcl`.
+2. Add `docs/observability.md` to the `monitoring` filter in `.github/workflows/ci.yml`.
+3. Update `docs/testing-strategy.md` › Monitoring.
+4. Run `bash monitoring/scripts/check-monitoring.sh`.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh` passes.
+- Each run fails with its `error_message` when broken by hand: a catalog row removed, a row added with no artefact, a cell of the events table changed; each reverted.
+
+### Step 6 — Deploy script
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s6 deploy script for the monitoring`
+- **R:** R50, R51, R52, R53, R54, R55, R58
+- **Model:** opus · medium
+- **Review:** code and security
+
+#### Scope
+
+`monitoring/scripts/deploy.sh` (new), as [Deploy script](#deploy-script) and [Scripts](#scripts) set. Verified by Demonstration in Step 7.
+
+#### Reads
+
+- This design › [Deploy script](#deploy-script) and [D24](#d24-security-of-the-shared-dashboard-the-cloudflare-token-and-the-deploy-script): the order and the security requirements.
+- This design › [Scripts](#scripts): its exit codes.
+- [ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md): the deployment record.
+- `monitoring/scripts/check-monitoring.sh`: the scripts' style.
+
+#### Do
+
+1. Write `monitoring/scripts/deploy.sh`, in Deploy script's order.
+
+#### Check
+
+- `grep -n "set -x" monitoring/scripts/deploy.sh` prints nothing (R54).
+- Each of Deploy script's seven points is in the script, in order (Inspection).
+
+### Step 7 — Slice 1 merged and applied
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **Commit:** —
+- **R:** R50, R51, R52, R53, R54, R55, R58
+- **Model:** sonnet · low
+- **Review:** no
+
+#### Scope
+
+PR 1 merged, `deploy.sh` demonstrated, and ALR9 and ALR14 removed from Grafana. Expected summary: 0 to add, 1 to change (`grafana_rule_group.events`), 0 to destroy.
+
+#### Reads
+
+- This design › [Deploy script](#deploy-script): what each demonstration shows.
+
+#### Do
+
+1. Open PR 1, wait for its checks, and rebase merge it.
+2. Update local `main`.
+3. Run `bash monitoring/scripts/deploy.sh` with a tracked file changed, and again on `HEAD~1` detached; revert both.
+4. Run it on `main` and answer `no`.
+5. Run it again and answer `yes`.
+6. Open Grafana's alert rules and its annotations.
+
+#### Check
+
+- Do 3: each run stops before it plans (R55).
+- Do 4: nothing applied, and no plan file left in the `mktemp` directory (R51, R53).
+- Do 5: the summary is the expected one, the apply reads the saved plan, no plan file is left (R50, R52, R53).
+- No `TF_VAR_*` value appears in any output (R54).
+- Grafana has an annotation tagged `deployment` and `monitoring` with the SHA of `main` (R58), and no ALR9 or ALR14.
+
+### Step 8 — Capture's `attempts` renamed `write_attempts`
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s8 capture logs write_attempts in place of attempts`
+- **R:** R14
+- **Model:** sonnet · medium
+- **Review:** code
+
+#### Scope
+
+The rename of #1 in `feed_captured`, `feed_failed`, `index_refreshed` and `index_rejected`; `heartbeat_failed`'s `attempts` keeps its name:
+
+- `capture/src/pass.js`, `capture/src/storage.js` and `capture/src/log.js` where it names the field.
+- `capture/test/unit/storage.test.js`, `capture/test/unit/index-state.test.js`, `capture/test/integration/pass-failures.test.js`.
+- `contracts/capture-logs.json` and `contracts/log-events.registry.json`: the field's new name.
+- `docs/observability.md` › Level and field names: the rename, the name before it; the Worker version and date are added by Step 10, once deployed ([Breaking changes](#26-breaking-changes)).
+- Tests: capture's unit, integration and contract tests.
+
+#### Reads
+
+- This design › Decision summary #1 and [Breaking changes](#26-breaking-changes).
+- `docs/observability.md` › Level and field names: how a rename is recorded.
+
+#### Do
+
+1. Update the tests and `contracts/capture-logs.json` to the new name, and run them to see them fail (red).
+2. Rename the field in `capture/src/` (green).
+3. Rename it in `contracts/log-events.registry.json`.
+4. Record the rename in `docs/observability.md` › Level and field names.
+5. Run capture's tests.
+
+#### Check
+
+- `npm test --prefix capture` passes.
+- `grep -rn "attempts" capture/src` shows only `write_attempts` and `heartbeat_failed`'s `attempts`.
+
+### Step 9 — Slice 2 merged and capture deployed
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **Commit:** —
+- **R:** —
+- **Model:** —
+- **Review:** no
+
+#### Scope
+
+PR 2 merged and capture deployed with `write_attempts`.
+
+#### Reads
+
+- [ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md): how capture is deployed and tagged.
+
+#### Do
+
+1. Open PR 2, wait for its checks, and rebase merge it.
+2. Deploy capture from `main`, as ADR-0044 sets.
+3. Note the Worker's version ID and the deploy's UTC time, for Step 10.
+4. Query in Grafana's Explore `{service_name="capture"} | json | event="feed_captured"` after the next pass.
+
+#### Check
+
+- The events after the deploy carry `write_attempts` and no `attempts`.
 
 ## 4. Close
 
