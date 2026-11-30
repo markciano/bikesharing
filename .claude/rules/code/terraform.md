@@ -20,18 +20,18 @@ General comment rules are in `general.md`.
 
 ## Structure
 
-The configuration declares Grafana Cloud's alerting, synthetic check and watchdog, and the owner applies it from the owner's machine, with its state kept there and ignored by Git ([ADR-0051](../../../docs/decisions/0051-monitoring-configuration-as-code.md)).
+The configuration declares Grafana Cloud's recording rules, alerting, dashboards, synthetic check and watchdog, and the owner applies it from the owner's machine, with its state kept there and ignored by Git ([ADR-0051](../../../docs/decisions/0051-monitoring-configuration-as-code.md)).
 
-- Files follow HashiCorp's standard module structure: `versions.tf`, `providers.tf`, `variables.tf`, `locals.tf`, then one file per kind of resource; a module lives in `modules/<name>/` with its own `main.tf` and `variables.tf`.
+- Files follow HashiCorp's standard module structure and its style guide's logical grouping: `versions.tf`, `providers.tf`, `variables.tf`, `locals.tf`; then one file per component, named after its Grafana folder (`source.tf`, `capture.tf`, `storage.tf`, `pipeline.tf`, `web.tf`, `monitoring.tf`), with its recording rules, alerts and dashboard; and one file per shared concern, such as notifications, IRM, the dashboards' shared settings or a data source.
+- A module lives in `modules/<name>/` with its own `main.tf` and `variables.tf`, only for a repeated pattern, never to wrap one component.
+- A recording rule is an entry of the `recording_rules` local, by its REC ID; its expression is derived from the entry's attributes, never written by hand, and its window follows `run_settings.json` where the rule reads the pipeline.
+- A dashboard's `config_json` is `jsonencode()` of Terraform values: each panel is one local, and the colours and shared settings are locals that every dashboard reads, so a panel shown on two dashboards has one definition.
 - Every threshold is a named local in `locals.tf`, never a literal figure in a rule. One that depends on other data is derived from it, `pipeline/src/bikesharing/core/run_settings.json` or the event registry `contracts/log-events.registry.json`, read with `jsondecode(file(...))`; a fixed one states its reason in a comment.
 - Every alert's event list, ALR9's and ALR14's included, is built from the event registry, never written by hand: an alert selects the events whose `alerts` list its ID.
 - An alert rule, a dashboard panel or an annotation reads the series of a recording rule or an existing metric, never logs; only a recording rule queries Loki, over its last interval ([ADR-0053](../../../docs/decisions/0053-monitoring-reads-metrics-from-recording-rules.md)).
 - Every alert rule carries the labels `alert_id` and `urgency` (`page` or `ticket`), `system` where it applies, and the annotations the message template reads; the template reads only labels and annotations.
 - A secret, such as a token or the watchdog's signal URL, is a `sensitive` variable with no default, set from `.env` as `TF_VAR_<name>`; never in code or in a `.tfvars` file.
-- `terraform plan` and `apply` against Grafana Cloud are operational actions, run by the owner only. Claude gives the owner these steps, run from `monitoring/` in one terminal:
-  - `set -a; source ../.env; set +a` exports the `TF_VAR_*` values;
-  - `terraform plan -out=<name>.tfplan` saves the plan; Claude states beforehand the count of changes and the resources it expects, and an extra change or any destroy stops the apply until its block of `terraform show -no-color <name>.tfplan` is read;
-  - `terraform apply <name>.tfplan` applies that saved plan only, then the plan file is deleted, since it can hold secrets.
+- `terraform plan` and `apply` against Grafana Cloud are operational actions, run by the owner only, with `bash monitoring/scripts/deploy.sh` from the project root: it loads `.env`, saves the plan, shows how many resources it adds, changes and destroys, and which, asks for confirmation, applies the saved plan only and deletes the plan file. Claude states beforehand the count of changes and the resources it expects; an extra change or any destroy in the summary is answered no until it is explained.
 
 ## Testing
 
