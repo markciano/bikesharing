@@ -19,8 +19,8 @@ Phase: the blocks and reviews completed. A document-only task shows only Spec ·
 Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
 
 - State: Draft 📝
-- Phase: [x] Spec · [x] Plan · [x] Plan review · [ ] Steps · [ ] Steps review
-- Current: Steps, 3.1 Prerequisites. Parked for the Steps: the warm-up apply (D9) as the last step, with its own PR.
+- Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [ ] Steps review
+- Current: Steps review.
 
 ## 1. Spec — what and why
 
@@ -576,6 +576,7 @@ Cloudflare token:
 <!-- Optional. What someone could expect and will not be done, each item pointing to the task that covers it. -->
 
 - Duration and peak memory per phase of the pipeline run (start, discovery, batches, dbt, the page's build and deployment), as one `phase_finished` event per phase with `phase`, `duration_s` and its peak memory, in place of T082's new fields in `run_finished`; once it is registered, REC5 and REC6 add the `phase` label and a panel shows each phase's evolution. This design changes no event of the pipeline — T082
+- ALR21's threshold derived from the run's memory request, once the request moves from `pipeline/modal_image.py` to `run_settings.json`; this design reads that file and never changes it, so the threshold is a fixed local — T083
 
 ## 2. Plan — how
 
@@ -1872,7 +1873,7 @@ The pipeline's rules in production and checked against their logs. Expected summ
 
 #### Scope
 
-- `monitoring/locals.tf`: ALR21's threshold, 1,718 MB, a named local with its reason (80% of the 2,147 MB request) in a comment.
+- `monitoring/locals.tf`: ALR21's threshold, 1,718 MB, a named local with its reason (80% of the 2,147 MB request) in a comment, and `TODO(T083): derive from the memory request in run_settings.json`.
 - `monitoring/pipeline.tf`: ALR21 over REC6 and REC16, ticket, in its own rule group, linked to its DSH4 panel.
 - `contracts/log-events.registry.json`: `ALR21` in the `alerts` of `run_finished` and `page_deployed`.
 - `monitoring/tests/alerting.tftest.hcl`: ALR21's series, threshold, urgency and no-data state.
@@ -2545,9 +2546,10 @@ Slice 7 in production, at least 3 days after Step 21's apply, the latest of the 
 
 #### Do
 
-1. Open PR 7, wait for its checks, and rebase merge it, no sooner than 3 days after Step 21's apply.
-2. Apply with `bash monitoring/scripts/deploy.sh`.
-3. Open the alert rules of Capture, Storage and Pipeline.
+1. Open PR 7 as a draft once Steps 43 to 45 are pushed; until 3 days have passed since Step 21's apply, it stays unmerged, so `main` keeps matching production, and other tasks may run meanwhile on their own branches.
+2. Rebase the branch on `origin/main`, mark PR 7 ready, wait for its checks, and rebase merge it, in the session that applies it.
+3. Apply with `bash monitoring/scripts/deploy.sh`.
+4. Open the alert rules of Capture, Storage and Pipeline.
 
 #### Check
 
