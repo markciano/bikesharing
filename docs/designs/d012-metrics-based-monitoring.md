@@ -688,6 +688,27 @@ rule                                                         ^ evaluates at 10:2
 
 An alert over the pipeline's series sees a run up to 26 min after it starts, and one over capture's up to 2 min after its minute: the cost of reading no window short.
 
+#### ALR6 over series
+
+ALR6 keeps its module, `modules/error_budget_alert/`, one instance per system, with its levels, its error rate (one minus the clean minutes over the passes), the `or 0 * …` that gives a rate of 1 when a window has passes and no clean minute, its guard, and its labels and annotations (D5, R32). Only its source changes, in slice 7 (D9):
+
+- **Queries:** PromQL over REC1 in the metrics data source, in place of LogQL over Loki: a window's count is `sum_over_time(capture:events:count1m{…}[<window>])`.
+- **Clean minute:** the events of the registry that list ALR6 and have level info, selected by `event`, since REC1 has no level label (D4); each event has one level in the registry, so the meaning holds.
+- **Guard:** any series of REC1 over `alr8_capture_silent_s`, so a silent capture is ALR8's, as today.
+
+#### Backtest
+
+P2's procedure is a script, `monitoring/scripts/backtest.sh`, written in slice 3 and run for each recording rule before the alerts that read it are created, following the automation of a check repeated alike:
+
+- **Input:** a rule's ID, e.g. `REC5`; the script takes the rule's expression from the Terraform configuration, so it tests the expression that is deployed.
+- **Checks,** over the previous day in Loki's API: the expression evaluated at each of the rule's intervals, against a direct count of the same events over the day, whose totals must match; and every interval with no matching event, which must give 0, not a gap.
+- **Run by the owner,** since it queries production, with Grafana's read token from `.env`, never printed; Bash with `curl`, as the other scripts of `monitoring/scripts/`.
+- **Output:** the two totals, the result, and the empty intervals with their value, pasted in the slice's PR as its evidence.
+
+Options considered:
+
+- **A written procedure with queries pasted in Grafana's Explore:** no code to keep, but 16 rules compared by hand, and a gap told from a 0 by reading a chart.
+
 ### 2.2 Decision summary
 
 <!-- It logs decisions about the plan, including changes. Oldest first.
