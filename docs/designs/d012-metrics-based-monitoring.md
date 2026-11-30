@@ -455,11 +455,11 @@ One STRIDE pass over D1 to D23 finds three new surfaces: DSH8's public link (D18
 
 | # | Threat (STRIDE) | Impact | Control | Requirement |
 |---|---|---|---|---|
-| `TH1` | Information disclosure: DSH8 shows more than its panels | A visitor sees other dashboards' data, or runs a query of their own | Saved panels only, with no variables and no annotations by tag (D18); a viewer of a shared dashboard runs no query of their own ([Grafana Cloud › Dashboards](../sources/grafana-cloud.md#dashboards)) | |
-| `TH2` | Denial of service: DSH8's link opened in a loop | Every view runs every panel's queries, with no rate limiting on the Free tier, and spends the metrics query allowance the alerts spend | Series only, no logs and no Cloudflare API (D18); a fixed 24 h range bounds a view's cost (D18); ALR13 warns at 80% of the metrics query allowance (D5), and the owner pauses the link | |
-| `TH3` | Information disclosure, elevation of privilege: the Cloudflare token leaks from Grafana | A token with wider permissions changes Workers or R2 | A read-only token for Account Analytics, limited to the project's account; kept in Infinity's secure fields; Infinity's allowed hosts hold `api.cloudflare.com` only, so the token is sent nowhere else | |
-| `TH4` | Information disclosure: the deploy script exposes a secret | A secret in the plan file or in the terminal's output | The plan file is deleted on every exit (D23); the script never prints a `TF_VAR_*` value and never runs with command tracing | |
-| `TH5` | Tampering, repudiation: a deployment of code in no commit | Production holds what Git does not, and no one can rebuild it | The script stops when the working tree has uncommitted changes, so each deployment is a commit ([ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md)) | |
+| `TH1` | Information disclosure: DSH8 shows more than its panels | A visitor sees other dashboards' data, or runs a query of their own | Saved panels only, with no variables and no annotations by tag (D18); a viewer of a shared dashboard runs no query of their own ([Grafana Cloud › Dashboards](../sources/grafana-cloud.md#dashboards)) | R45, R46 |
+| `TH2` | Denial of service: DSH8's link opened in a loop | Every view runs every panel's queries, with no rate limiting on the Free tier, and spends the metrics query allowance the alerts spend | Series only, no logs and no Cloudflare API (D18); a fixed 24 h range bounds a view's cost (D18); ALR13 warns at 80% of the metrics query allowance (D5), and the owner pauses the link | R46, R17 |
+| `TH3` | Information disclosure, elevation of privilege: the Cloudflare token leaks from Grafana | A token with wider permissions changes Workers or R2 | A read-only token for Account Analytics, limited to the project's account; kept in Infinity's secure fields; Infinity's allowed hosts hold `api.cloudflare.com` only, so the token is sent nowhere else | R56, R57 |
+| `TH4` | Information disclosure: the deploy script exposes a secret | A secret in the plan file or in the terminal's output | The plan file is deleted on every exit (D23); the script never prints a `TF_VAR_*` value and never runs with command tracing | R53, R54 |
+| `TH5` | Tampering, repudiation: a deployment of code in no commit | Production holds what Git does not, and no one can rebuild it | The script stops when the working tree has uncommitted changes, so each deployment is a commit ([ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md)) | R55 |
 
 - **Residual, TH2:** the Free tier's handling of the metrics query allowance and its effect on the alerts' own queries are not documented; ALR13 warns before the allowance is spent, and the link pauses in one action.
 
@@ -474,7 +474,83 @@ One behaviour per requirement, verifiable, with a measurable threshold where one
 - Optional: Where <feature is included>, the <system> shall <response>.
 Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) are not repeated. -->
 
-- **R1** `<EARS statement>` (D`<N>`)
+Catalog:
+
+- **R1** The catalog shall hold, for each recording rule, dashboard and alert, its ID, its summary, what it reads or computes, its urgency where it has one and its links, and no expression, threshold, window or panel layout. (D1)
+- **R2** When a slice adds, changes or retires an artefact, its catalog entry shall change in the same commit. (D1)
+- **R3** The catalog shall hold the sections of D2, in D2's order. (D2)
+- **R4** If a REC, DSH or ALR ID of the catalog starts no artefact's title in Terraform, or an artefact's ID has no catalog entry, then CI shall fail the PR, except for a retired alert's row, marked retired. (D3)
+- **R5** If the catalog's Events table differs from the table rendered from the event registry, then CI shall fail the PR. (D3)
+- **R6** Each alert in force shall have a runbook entry under the catalog's Alerts, headed `#### ALRn. <Summary>`, that says what the alert means, how to check it and what to do. (D8)
+- **R7** Each alert's notification shall link to its runbook entry through the `runbook_url` annotation. (D8)
+- **R8** If an alert in force has no runbook entry, or a runbook entry has no alert in force, then CI shall fail the PR. (D8)
+
+Recording rules:
+
+- **R9** Each component shall have one recording rule that counts its events per interval, by the labels of D4's tables: REC1 for capture and REC4 for the pipeline. (D4)
+- **R10** Each numeric field that a panel or an alert reads shall have one recording rule, as D4's tables set (REC2, REC3, REC5 to REC16). (D4)
+- **R11** Capture's recording rules shall evaluate every minute. (D4)
+- **R12** The pipeline's recording rules shall evaluate at the run's cadence, with an offset no shorter than the run's timeout plus the copy's delivery. (D4)
+- **R13** When an interval holds more than one event of a series, a measure shall write the largest value and a counter the sum. (D4)
+- **R14** Each recording rule shall carry only the labels of D4's tables, and never an error's text. (D4)
+
+Alerts:
+
+- **R15** Each alert shall take the action D5 sets for it and read the source D5 names, and no alert shall read logs. (D5)
+- **R16** Each rebuilt alert shall keep its ID, its meaning and its threshold. (D5, D9)
+- **R17** ALR13 shall also fire at 80% of the logs query allowance, of the metrics query allowance and of the 10k active series. (D5)
+- **R18** ALR17 shall fire when an invocation of capture is cut off for CPU or resources, or when, over a day, CPU time's p50 exceeds 8 ms or the most subrequests of an invocation exceed 40. (D5)
+- **R19** From the month's fourth day, ALR18 shall fire when a measure's use, projected to the month's end, exceeds R2's free tier. (D5)
+- **R20** ALR19 shall raise a ticket when, over 24 h, the runs' p90 exceeds 70 s. (D5)
+- **R21** ALR20 shall raise a ticket when, over 24 h, the mean per run on `bikesharing-lakehouse` exceeds 450 Class B or 45 Class A operations. (D5)
+- **R22** The thresholds of ALR19, ALR20 and ALR21 shall be named locals, and those of ALR19 and ALR20 shall carry their baseline in a comment. (D5, D7)
+- **R23** The catalog entries of ALR19 and ALR20 shall hold the steps to measure their baseline again. (D5)
+- **R24** ALR16 shall page when a table has no `table_vacuumed` over 50 h. (D6)
+- **R25** ALR21 shall raise a ticket when a run's `peak_memory_mb` or a deployment's `deploy_peak_memory_mb` exceeds 1,718 MB, in every run, one-off runs included. (D7)
+- **R26** While ALR1, ALR2, ALR3, ALR6, ALR7, ALR10, ALR11, ALR15, ALR19 or ALR21 has no series, it shall stay Normal. (D21)
+- **R27** While ALR8 or ALR16 has no series for what it watches, it shall fire. (D21)
+- **R28** If an alert's query fails, then Grafana shall notify `DatasourceError` with the alert's urgency. (D21)
+- **R29** ALR22 shall raise a ticket when rule evaluations keep failing for 30 min. (D22)
+- **R30** If the metric of failed rule evaluations does not count recording rules, then ALR22 shall be one absence alert per recording rule that always writes a series. (D22)
+
+Deployment:
+
+- **R31** When a slice is deployed, every recording rule of the slice shall write its series, and every alert it rebuilds or adds shall evaluate without NoData or Error. (D9)
+- **R32** The notifications' layout, urgency and routing through IRM, the heartbeat checks, ALR12 and the existing tests of `monitoring/` shall not change. (D9)
+- **R33** ALR6, ALR16, ALR19 and ALR20 shall change to series, or be created, in one apply after the last slice, at least 3 days after the latest series they read started, and ALR6 shall stay paused until then. (D9)
+
+Dashboards:
+
+- **R34** Each component shall have one dashboard, DSH1 to DSH6, with one row per signal, Service before Data, and the panels of each row in its decision's table order. (D10)
+- **R35** Each alert's panel shall draw the alert's threshold as a line and show its state changes. (D10)
+- **R36** DSH1 to DSH7 shall open on the last 24 h, which the reader widens up to 14 days. (D10)
+- **R37** A dashboard whose series carry `system` shall have a `system` variable that shows one system or both. (D10)
+- **R38** DSH1 shall hold the panels, annotations and variable of D11. (D11)
+- **R39** DSH2 shall hold the panels, annotations and variable of D12. (D12)
+- **R40** DSH3 shall hold the panels and annotations of D13. (D13)
+- **R41** DSH4 shall hold the panels, annotations and variable of D14. (D14)
+- **R42** DSH5 shall hold the panels of D15. (D15)
+- **R43** DSH6 shall hold the panels of D16. (D16, D22)
+- **R44** DSH7 shall hold one card per component that links to its dashboard and shows its status, coloured by the highest urgency firing, and its key figure, as D17 sets. (D17)
+- **R45** DSH8, titled `Barcelona bike sharing [live]`, shall be shared read-only with anyone who has its link, and hold the panels of D18. (D18)
+- **R46** DSH8 shall read series only, show a fixed range of the last 24 h, and have no variables, no annotations by tag and no Infinity panel. (D18)
+- **R47** Each panel of DSH8 shall be built from the same panel definition as its panel of origin. (D18)
+- **R48** Every dashboard shall colour its panels as D19 sets. (D19)
+- **R49** A playlist shall show DSH1 to DSH6, in that order, one every 20 s. (D20)
+
+Deploy script:
+
+- **R50** When the owner runs the deploy script, it shall load the `TF_VAR_*` values from `.env`, save the plan to a file and show how many resources it adds, changes and destroys, and which. (D23)
+- **R51** If the owner's answer to the confirmation, which names any destroy apart, is anything but yes, then the deploy script shall apply nothing. (D23)
+- **R52** The deploy script shall apply the saved plan only. (D23)
+- **R53** When the deploy script exits, applied, stopped or failed, it shall delete the plan file. (D23)
+- **R54** The deploy script shall never print a `TF_VAR_*` value or run with command tracing. (D24)
+- **R55** If the working tree has uncommitted changes, then the deploy script shall stop before it plans. (D24)
+
+Cloudflare token:
+
+- **R56** The Cloudflare token that Infinity sends shall be read-only for Account Analytics, limited to the project's account. (D24)
+- **R57** Infinity shall keep the token in its secure fields and allow `api.cloudflare.com` as its only host. (D24)
 
 ### 1.4 Done when
 
