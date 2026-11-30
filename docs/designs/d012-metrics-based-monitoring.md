@@ -602,7 +602,7 @@ Inputs on how to build, from [s020 › Production inputs](../spikes/s020-grafana
 
 #### Slices
 
-The build follows the slices of [s020 › D7](../spikes/s020-grafana-monitoring-approach.md#d7-one-design-built-in-vertical-slices), in their order, each in its own PR, merged to `main` before it is deployed ([ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md)), and deployed and checked (D9) before the next. This design adds what s020 did not foresee, each where its dependencies are met:
+The build follows the slices of [s020 › D7](../spikes/s020-grafana-monitoring-approach.md#d7-one-design-built-in-vertical-slices), in their order, each in its own PR, merged to `main` before it is deployed ([ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md)), and deployed and checked (D9) before the next. Slices 3 and 4 take two PRs each, the recording rules and then the dashboards and alerts, so each rule is applied and backtested before the alerts that read it are created (Backtest). This design adds what s020 did not foresee, each where its dependencies are met:
 
 | Slice | Adds to s020 › D7 | Why there |
 |---|---|---|
@@ -614,7 +614,7 @@ The build follows the slices of [s020 › D7](../spikes/s020-grafana-monitoring-
 | 6 Web and Monitoring | ALR22 and its panel; DSH7 (D17); DSH8 and the playlist; the check of runbooks (D8) | DSH8 repeats panels of DSH2, DSH4 and DSH5 and DSH7's key figures, and the playlist shows DSH1 to DSH6; the slice writes the last runbooks (ALR4, ALR12, ALR13, ALR22), so the check holds once it is added |
 | 7 Warm-up | ALR6, ALR16, ALR19 and ALR20 over series, in its own PR (D9) | Their code is written here, not in slices 3 to 5, so no earlier apply creates them before their series are 3 days old |
 
-Until slice 6, each PR's review checks that the alerts it builds have their runbook.
+Until slice 6, each PR's review checks that the alerts it builds have their runbook. **#6**
 
 #### Terraform layout
 
@@ -730,7 +730,7 @@ P2's procedure is a script, `monitoring/scripts/backtest.sh`, that checks one re
   1. The number of intervals with a sample equals the number of events that carry the field, one per interval (D4).
   2. The day's largest value is the same in the series and in a direct `max_over_time` of the field over the day.
   3. An interval with no event has no sample, as for a counter.
-- **Output:** each check with its two values and pass or fail, and the empty intervals found; the script exits non-zero if any check fails. The owner pastes the output in the slice's PR as its evidence.
+- **Output:** each check with its two values and pass or fail, and the empty intervals found; the script exits non-zero if any check fails. The owner pastes the output in the PR of the slice's dashboards and alerts as its evidence. **#6**
 - **Run by the owner,** since it queries production; Bash with `curl`, as the other scripts of `monitoring/scripts/`; it never prints a `TF_VAR_*` value or runs with command tracing (R54).
 - **Checked first,** when slice 3 writes the script: that the token of `TF_VAR_grafana_auth` may query a data source through the proxy.
 - **After the pipeline's first real runs** (slice 4): the pipeline's delay, which a backtest of past data does not show, is checked on the series, each run counted once in REC4 (D9).
@@ -842,10 +842,11 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 | # | Applies to | Decision | Reason | R | Decided at |
 |---|---|---|---|---|---|
 | 1 | [D4](#d4-one-event-counter-per-component-and-one-rule-per-measure), [D13](#d13-dsh3-storage-shows-r2s-use-per-bucket-per-hour), [Slices](#slices) | Capture's `attempts`, the writes of an object to R2, is renamed `write_attempts`, a descriptive snake_case name as the registry's; REC1's label and DSH3's Write retries read it. **refines [s020 › D7](../spikes/s020-grafana-monitoring-approach.md#d7-one-design-built-in-vertical-slices)** | s020 set the rename and no name; `write_attempts` names what it counts, as the code does, with no provider in it | R14, R40 | Plan |
-| 2 | [D23](#d23-the-monitoring-deploys-with-one-command), [D24](#d24-security-of-the-shared-dashboard-the-cloudflare-token-and-the-deploy-script), [Deploy script](#deploy-script), [Slices](#slices) | The deploy script deploys only the latest commit of `main` and records it as a Grafana annotation tagged `deployment` and `monitoring`, Grafana's deployment marker, as [ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md) sets; each slice is its own PR | Grafana has no deployment tag; an annotation stays out of Terraform's state, so no plan changes with each deployment | R55, R58 | Plan review |
+| 2 | [D23](#d23-the-monitoring-deploys-with-one-command), [D24](#d24-security-of-the-shared-dashboard-the-cloudflare-token-and-the-deploy-script), [Deploy script](#deploy-script), [Slices](#slices) | The deploy script deploys only the latest commit of `main` and records it as a Grafana annotation tagged `deployment` and `monitoring`, Grafana's deployment marker, as [ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md) sets; each slice is its own PR **→ #6** | Grafana has no deployment tag; an annotation stays out of Terraform's state, so no plan changes with each deployment | R55, R58 | Plan review |
 | 3 | [D6](#d6-alr16-warns-on-the-second-day-without-a-vacuum), [D21](#d21-an-alert-with-no-series-follows-its-meaning-and-one-that-fails-notifies) | ALR16 expects the tables with the vacuum task's outcome over 7 d, `table_vacuumed` or its `maintenance_failed`, Prometheus's pattern for a series that disappears; with no series it is Normal | The vacuum task writes one of the two for every Delta table each maintenance day, so new tables are watched with no list to keep | R24, R26, R27 | Plan review |
 | 4 | [D4](#d4-one-event-counter-per-component-and-one-rule-per-measure), [Recording rule windows](#recording-rule-windows) | Capture's rules read with an offset of 200 s, a pass's longest duration plus the push and Loki's margin, the rule the pipeline's offset follows | A shorter offset loses the events of slow passes, the failing ones ALR6 counts; the owner accepts the delay | R11 | Plan review |
 | 5 | [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), [D13](#d13-dsh3-storage-shows-r2s-use-per-bucket-per-hour), [D17](#d17-dsh7-home-shows-each-components-status-and-key-figure), [Infinity](#infinity-and-the-cloudflare-token) | ALR18 compares the last 30 days' use of R2 with its monthly free tier, SRE's resource exhaustion alert over a sliding window, in place of the month's use projected to its end | An alert's range cannot start on the month's first day, and the current time in Infinity's parser is not documented | R19 | Plan review |
+| 6 | [Slices](#slices), [Backtest](#backtest) | Slices 3 and 4 ship in two PRs each, the recording rules and then the dashboards and alerts, so the backtest runs on applied rules before their alerts exist. **refines #2** | The deploy script applies only the latest commit of `main`, so one PR per slice would create the rules and their alerts in one apply | R13, R31 | Steps |
 
 ### 2.3 File layout
 
@@ -1047,6 +1048,10 @@ Each step is one reviewable result and one commit, touching at most 2–3 files.
 ### 3.1 Prerequisites
 
 <!-- Owner actions outside the repo, each with its exact version or value and how to verify it. Write "None" when empty. -->
+
+- **jq 1.7.1,** the build macOS ships at `/usr/bin/jq`, which `deploy.sh` (slice 1) and `backtest.sh` (slice 3) read JSON with; already in place. Verify: `jq --version` prints `jq-1.7.1-apple`.
+
+The Infinity plugin and the Cloudflare token ([Infinity and the Cloudflare token](#infinity-and-the-cloudflare-token)) are Owner steps at the start of slice 5, not prerequisites: only that slice uses them, and a token created when first used is not exposed before.
 
 ### Step 1 — `<Title>`
 
