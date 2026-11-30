@@ -1694,7 +1694,7 @@ Slice 3 in production and checked (D9). Expected summary: to add, Source's and M
 
 #### Check
 
-- Every panel of DSH1 and DSH2 shows data, with the deployment annotation (R31).
+- Every panel of DSH1 and DSH2 shows data, or no data only where its events did not occur in the time range, such as Unknown feeds; DSH1's Schema drift reads REC4, so it shows data only from slice 4 on; no panel shows an error, and the deployment annotation shows (R31).
 - ALR8's capture part, ALR10, ALR11 and ALR15 evaluate without Error; one that fires matches the events that raised it (R31).
 - A notification keeps its layout and urgency, and its link opens the runbook (R7, R32).
 
@@ -1921,7 +1921,8 @@ Slice 4 in production and checked (D9). Expected summary: to add, Web's folder, 
 
 #### Check
 
-- Every panel of DSH4 shows data, with the deployment annotation (R31).
+- Every panel of DSH4 shows data, or no data only where its events did not occur in the time range, such as Maintenance failures; no panel shows an error, and the deployment annotation shows (R31).
+- DSH1's Schema drift reads REC4 without an error (R31).
 - The six alerts evaluate without Error; one that fires matches the events that raised it (R31).
 - REC4 counts each run once (D9).
 
@@ -2170,7 +2171,7 @@ Slice 5 in production and checked (D9). Expected summary: to add, the Infinity d
 
 #### Check
 
-- Every panel of DSH2 and DSH3 shows data (R31).
+- Every panel of DSH2 and DSH3 shows data, or no data only where its events did not occur in the time range, such as Cut-off invocations; no panel shows an error (R31).
 - ALR17 and ALR18 evaluate without Error (R31).
 - ALR18's figures match Cloudflare's within R2's sampling (R19).
 
@@ -2419,7 +2420,7 @@ Slice 6 in production and checked (D9). Expected summary: to add, DSH5 to DSH8, 
 
 #### Check
 
-- Every panel of DSH5 to DSH8 shows data (R31).
+- Every panel of DSH5 to DSH8 shows data, or no data only where its events did not occur in the time range, such as Rule evaluation failures; no panel shows an error (R31).
 - ALR4, ALR13 and ALR22 evaluate without Error (R31).
 - ALR12 is in Monitoring's folder, and Healthchecks.io receives its signal again after the apply (R32).
 - DSH7's cards show their colours on live alerts, and grey for a key figure with no data (R44).
