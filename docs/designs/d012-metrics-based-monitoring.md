@@ -216,7 +216,7 @@ Rejected: one file per alert in `docs/runbooks/`, the usual layout of a runbook 
 The owner accepts a gap in an alert's coverage, or a false alarm, while its slice is deployed, so the simplest cut-over applies: each rebuilt alert keeps its ID and changes its query in its slice's apply, which also removes what the slice retires ([s020 › D7](../spikes/s020-grafana-monitoring-approach.md#d7-one-design-built-in-vertical-slices)).
 
 - **Must not break:** each alert's meaning and threshold (D5); the notification's layout, urgency and routing through IRM; the heartbeat checks and ALR12; the existing tests of `monitoring/`.
-- **Checked after each slice's deployment:** every recording rule of the slice writes its series, and every alert it rebuilds or adds evaluates without NoData or Error; one that fires is checked against the events that raised it.
+- **Checked after each slice's deployment:** every recording rule of the slice writes its series, and every alert it rebuilds or adds evaluates without Error, and the source it reads, without the alert's filters, returns data; one that fires is checked against the events that raised it.
 - **Warm-up:** a new series starts empty, and an alert whose window it does not yet fill can fire falsely, such as ALR16 until the first vacuum or ALR20 while its runs are few. So ALR6, ALR16, ALR19 and ALR20 change to series, or are created, in one apply after the last slice, made at least 3 days after the latest of the series they read started, the longest of their windows that reads them short; the slices do not wait for it, and until then ALR6 stays paused, as today, since no alert reads logs ([ADR-0053](../decisions/0053-monitoring-reads-metrics-from-recording-rules.md)). Every other alert changes in its slice's apply: ALR15's 7-day sum only reads short, which never fires it.
 
 Rejected: running each rebuilt alert beside its log query, without notifications, and comparing their states before the cut-over, which keeps coverage whole but adds a deployment per slice for a gap the owner accepts.
@@ -515,7 +515,7 @@ Alerts:
 
 Deployment:
 
-- **R31** When a slice is deployed, every recording rule of the slice shall write its series, and every alert it rebuilds or adds shall evaluate without NoData or Error. (D9)
+- **R31** When a slice is deployed, every recording rule of the slice shall write its series, and every alert it rebuilds or adds shall evaluate without Error, and the source it reads, without the alert's filters, shall return data. (D9)
 - **R32** The notifications' layout, urgency and routing through IRM, the heartbeat checks, ALR12 and the existing tests of `monitoring/` shall not change. (D9)
 - **R33** ALR6, ALR16, ALR19 and ALR20 shall change to series, or be created, in one apply after the last slice, at least 3 days after the latest series they read started, and ALR6 shall stay paused until then. (D9)
 
