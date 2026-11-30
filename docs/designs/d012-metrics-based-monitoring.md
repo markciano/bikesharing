@@ -118,7 +118,7 @@ The pipeline's rules come from its needs in the same way: the needs that ask whi
 | REC7 | Rows inserted, `rows_inserted` | `run_finished` | — | The rows per run panel |
 | REC8 | Rows per dbt model, `rows` | `node_finished` | `node` | The rows per table panel |
 | REC9 | Failing rows per rule, `num_failures` | `node_finished` | `node` | The failing rows panel, read when ALR1 or ALR2 fires |
-| REC10 | Pending objects per system | `objects_discovered` | `system` | The discovery panel |
+| REC10 | Pending objects per system, each system's `pending` | `objects_discovered` | `system` | The discovery panel |
 | REC11 | Files removed, `files_removed` | `table_compacted` | `table` | The compaction panel |
 | REC12 | Files added, `files_added` | `table_compacted` | `table` | The compaction panel |
 | REC13 | Files deleted, `files_deleted` | `table_vacuumed` | `table` | The vacuum panel |
@@ -126,7 +126,7 @@ The pipeline's rules come from its needs in the same way: the needs that ask whi
 | REC15 | Rows deleted, `rows_deleted` | `retention_applied` | `table` | The retention panel |
 | REC16 | The page deployment's peak memory, `deploy_peak_memory_mb` | `page_deployed` | — | ALR21, the memory panel |
 
-A Grafana recording rule writes one metric, so `node_finished`'s three series take three rules (REC5, REC8, REC9), not one. The pipeline's rules read only its stream, which holds far fewer lines than capture's, so they query less than the ten rules over every line that [s020 › D6](../spikes/s020-grafana-monitoring-approach.md#d6-alerts-and-panels-never-read-logs) estimates. **refines [s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need)** **#1**
+A Grafana recording rule writes one metric, so `node_finished`'s three series take three rules (REC5, REC8, REC9), not one. `objects_discovered` holds one object per system instead of a `system` field, so REC10 reads each system's `pending` and labels it with its system, still one rule. The pipeline's rules read only its stream, which holds far fewer lines than capture's, so they query less than the ten rules over every line that [s020 › D6](../spikes/s020-grafana-monitoring-approach.md#d6-alerts-and-panels-never-read-logs) estimates. **refines [s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need)** **#1**
 
 #### D5. Each alert reads a series, with its threshold of today
 
@@ -675,7 +675,7 @@ Each recording rule writes one series named in Prometheus's `level:metric:operat
 
 Each evaluation of a recording rule reads one window of the past, and consecutive windows touch, so each event is read once (D4). The window lags behind the evaluation by an offset, the longest delay between an event's time and its arrival in Loki: a window still receiving events would be read short, and a rule never reads a window again (D22). Grafana chooses the minute of each evaluation within its interval ([Grafana Cloud › Alerting](../sources/grafana-cloud.md#alerting)), so the window must be complete whatever that minute is, and the offset covers the longest delay, not the usual one; the timeline's 10:26 is one example.
 
-- **Expressions:** Loki's metric queries over logs, as D4 sets: a counter is `sum by (<labels>) (count_over_time(<stream> | json [<interval>]))`, a measure `max by (<labels>) (max_over_time(<stream> | json | unwrap <field> [<interval>]))`, with the conversion of Series names. The window is the query's relative time range, from `now - (interval + offset)` to `now - offset`, and the rule evaluates every interval.
+- **Expressions:** Loki's metric queries over logs, as D4 sets: a counter is `sum by (<labels>) (count_over_time(<stream> | json [<interval>]))`, a measure `max by (<labels>) (max_over_time(<stream> | json | unwrap <field> [<interval>]))`, with the conversion of Series names. A measure over a field held per system, REC10's, joins with `or` one such `max_over_time` per system, each unwrapping `<system>_<field>`, as Loki's `json` parser flattens a nested field, and labelled with its system by `label_replace`; the systems are the event's `fields` in the registry, so a new system changes no rule. The window is the query's relative time range, from `now - (interval + offset)` to `now - offset`, and the rule evaluates every interval.
 - **Capture:** interval 1 min, offset 1 min, as locals: a pass sends its events when it ends, within its minute.
 - **Pipeline:** interval `cadence_min` and offset `timeout_s` plus 60 s, read by Terraform from `pipeline/src/bikesharing/core/run_settings.json` with `jsondecode(file())`, so a change of cadence or timeout reaches the rules in the next apply. The run sends its events when it ends, at most `timeout_s` after the first one, and the export takes up to 10 s; the rest of the 60 s is the margin for Loki's ingestion. The pipeline requires `timeout_s` below the cadence, so a window holds one run.
 
@@ -913,6 +913,7 @@ recording_rules = {
     selector   = "{service_name=\"pipeline\"}"
     events     = ["run_finished", "node_finished", "table_compacted", "table_vacuumed", "retention_applied", "log_cleaned"]
     field      = "duration_s"                        # null for a counter
+    per_system = false                               # true: field is read under each system's object (REC10)
     scale      = 1                                   # to base units, e.g. 0.001 for *_ms, 1000000 for *_mb
     labels     = ["event", "node", "table"]          # D4's tables
     interval_s = local.run_settings.cadence_min * 60
