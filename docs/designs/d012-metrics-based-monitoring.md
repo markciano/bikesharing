@@ -591,6 +591,67 @@ Inputs on how to build, from [s020 › Production inputs](../spikes/s020-grafana
 - **s020 P4:** series follow Prometheus's metric naming, and recording rules its `level:metric:operations` form; the title of each recording rule, alert and dashboard starts with its catalog ID (e.g. `ALR11 New cause of a missed minute`).
 - **Permanent diff in `grafana_rule_group.events`:** every plan proposes `query_type = "instant" -> null` on the `data` block; setting `query_type = "instant"` on the block leaves a plan with only real changes.
 
+#### Slices
+
+The build follows the slices of [s020 › D7](../spikes/s020-grafana-monitoring-approach.md#d7-one-design-built-in-vertical-slices), in their order, each deployed and checked (D9) before the next. This design adds what s020 did not foresee, each where its dependencies are met:
+
+| Slice | Adds to s020 › D7 | Why there |
+|---|---|---|
+| 1 Registry and CI | The deploy script (D23); the catalog's sections of D2; the events table rendered from the registry, with its check, and the check of artefact IDs (D3) | The slice applies `monitoring/` to retire ALR9 and ALR14, so it needs the script; the alerts' titles already start with their ID, so the ID check holds from the start |
+| 2 Capture's `attempts` renamed | — | — |
+| 3 Capture | — | — |
+| 4 Pipeline | ALR21 | It reads REC6 and REC16, built here |
+| 5 Cloudflare | — | — |
+| 6 Web and Monitoring | ALR22 and its panel; DSH7 (D17); DSH8 and the playlist; the check of runbooks (D8) | DSH8 repeats panels of DSH2, DSH4 and DSH5 and DSH7's key figures, and the playlist shows DSH1 to DSH6; the slice writes the last runbooks (ALR4, ALR12, ALR13, ALR22), so the check holds once it is added |
+| 7 Warm-up | ALR6, ALR16, ALR19 and ALR20 over series, in its own PR (D9) | Their code is written here, not in slices 3 to 5, so no earlier apply creates them before their series are 3 days old |
+
+Until slice 6, each PR's review checks that the alerts it builds have their runbook.
+
+#### Terraform layout
+
+`monitoring/` groups its resources by component, following the Terraform style guide's logical grouping of files, and matches the Grafana folders of P3:
+
+- **One file per component:** `source.tf`, `capture.tf`, `storage.tf`, `pipeline.tf`, `web.tf` and `monitoring.tf`, each with its Grafana folder, recording rules, alerts and dashboard, so a slice changes mainly its component's file.
+- **Shared files:** the base files (`versions.tf`, `providers.tf`, `variables.tf`, `locals.tf`), and one file per shared concern: notifications, IRM, contact points, the message template and the Infinity data source.
+- **Modules** only for a repeated pattern, such as ALR6's `error_budget_alert`, never to wrap one component.
+- **When:** slice 1 moves today's resources to these files. A move between files keeps each resource's address, so its plan shows no change; the rule groups split into one group per rule (P3) in the slice that rebuilds their alerts.
+
+#### Dashboards as code
+
+Each dashboard is a `grafana_dashboard` whose `config_json` is `jsonencode()` of Terraform values, so every panel and setting has one definition, following a single source of truth:
+
+- **Panels:** each panel is a local in its component's file, and its dashboard lists the locals of its panels.
+- **Shared settings:** D19's colours and D10's defaults (the 24 h time range, the `system` variable, the deployment annotations) are locals in one shared file, which every dashboard reads.
+- **DSH8:** its panels are the locals of their panels of origin, adjusted only where D18 departs from D10 (no alert state, no variables), so D18's point 4 holds by construction.
+- **Tests:** `terraform test` asserts on the decoded values, such as a panel's colour or DSH8's lack of variables.
+
+Options considered:
+
+- **JSON files in `dashboards/`, loaded with `file()` or `templatefile()`:** a dashboard exported from Grafana's interface is pasted as it is; but DSH8 would copy its panels of origin, or need a template layer over JSON, and D19's colours would repeat in every file.
+
+#### Series names
+
+Each recording rule writes one series named in Prometheus's `level:metric:operations` form (P4): the level is the component, as the usual `job` level; the metric is the measure, in Prometheus's base units, seconds and bytes, so the rule converts `latency_ms`, `duration_s` and the `*_mb` fields; the operations are D4's aggregation and the interval, `1m` for capture and `15m` for the pipeline's four runs an hour. A panel shows ms or MB through its unit, not its series. Each rule's title starts with its ID, e.g. `REC5 Duration`.
+
+| REC | Series |
+|---|---|
+| REC1 | `capture:events:count1m` |
+| REC2 | `capture:provider_latency_seconds:max1m` |
+| REC3 | `capture:response_size_bytes:max1m` |
+| REC4 | `pipeline:events:count15m` |
+| REC5 | `pipeline:duration_seconds:max15m` |
+| REC6 | `pipeline:run_peak_memory_bytes:max15m` |
+| REC7 | `pipeline:run_rows_inserted:max15m` |
+| REC8 | `pipeline:model_rows:max15m` |
+| REC9 | `pipeline:test_failing_rows:max15m` |
+| REC10 | `pipeline:objects_pending:max15m` |
+| REC11 | `pipeline:compaction_files_removed:max15m` |
+| REC12 | `pipeline:compaction_files_added:max15m` |
+| REC13 | `pipeline:vacuum_files_deleted:max15m` |
+| REC14 | `pipeline:retention_partitions_deleted:max15m` |
+| REC15 | `pipeline:retention_rows_deleted:max15m` |
+| REC16 | `pipeline:deploy_peak_memory_bytes:max15m` |
+
 ### 2.2 Decision summary
 
 <!-- It logs decisions about the plan, including changes. Oldest first.
