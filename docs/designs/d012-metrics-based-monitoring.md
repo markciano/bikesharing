@@ -680,7 +680,7 @@ Each evaluation of a recording rule reads one window of the past, and consecutiv
 
 - **Expressions:** Loki's metric queries over logs, as D4 sets: a counter is `sum by (<labels>) (count_over_time(<stream> | json [<interval>] offset <offset>))`, a measure `max by (<labels>) (max_over_time(<stream> | json | unwrap <field> [<interval>] offset <offset>))`, with the conversion of Series names. A measure over a field held per system, REC10's, joins with `or` one such `max_over_time` per system, each unwrapping `<system>_<field>`, as Loki's `json` parser flattens a nested field, and labelled with its system by `label_replace`; the systems are the event's `fields` in the registry, so a new system changes no rule. The window, from `now - (interval + offset)` to `now - offset`, is set by the expression itself, through LogQL's `offset` modifier after its range; the query's relative time range ends at `now`, the fixed form Grafana supports, so the window rests on documented behaviour only, whatever time of that range Grafana evaluates an instant query at ([Grafana Cloud › Logs, Alerting](../sources/grafana-cloud.md#logs)). The rule evaluates every interval.
 - **Capture:** interval 1 min and offset 200 s, as locals. A pass sends its events when it ends, and can chain two fetches, the index's and then the feeds', each up to `timeoutMs`, 60 s, plus a 403 retry of up to `retry403MaxMs`, 5 s; the offset adds those 130 s, the push's `otlpTimeoutMs` of 10 s and the 60 s margin for Loki's ingestion. Capture's `LIMITS` in `capture/src/fetch.js` are JavaScript, which Terraform cannot read, so the local derives its value from them in a comment, and a change to them changes the local.
-- **Pipeline:** interval `cadence_min` and offset `timeout_s` plus 60 s, read by Terraform from `pipeline/src/bikesharing/core/run_settings.json` with `jsondecode(file())`, so a change of cadence or timeout reaches the rules in the next apply. The run sends its events when it ends, at most `timeout_s` after the first one, and the export takes up to 10 s; the rest of the 60 s is the margin for Loki's ingestion. The pipeline requires `timeout_s` below the cadence, so a window holds one run.
+- **Pipeline:** interval `cadence_min` and offset `timeout_s` plus 60 s, read by Terraform from `pipeline/src/bikesharing/core/run_settings.json` with `jsondecode(file())`, so a change of cadence or timeout reaches the rules in the next apply. The run sends its events when it ends, at most `timeout_s` after the first one, and the export takes up to 10 s; the rest of the 60 s is the margin for Loki's ingestion. The pipeline requires `timeout_s` below the cadence, so a window holds one run. A `run_settings` variable, `null` by default, takes the file's place in a test, the only way `terraform test` can change them. **#8**
 
 The pipeline's window, with today's values (cadence 15 min, timeout 600 s, offset 11 min), for a run at 10:00 and an evaluation at 10:26:
 
@@ -850,6 +850,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 | 5 | [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), [D13](#d13-dsh3-storage-shows-r2s-use-per-bucket-per-hour), [D17](#d17-dsh7-home-shows-each-components-status-and-key-figure), [Infinity](#infinity-and-the-cloudflare-token) | ALR18 compares the last 30 days' use of R2 with its monthly free tier, SRE's resource exhaustion alert over a sliding window, in place of the month's use projected to its end | An alert's range cannot start on the month's first day, and the current time in Infinity's parser is not documented | R19 | Plan review |
 | 6 | [Slices](#slices), [Backtest](#backtest) | Slices 3 and 4 ship in two PRs each, the recording rules and then the dashboards and alerts, so the backtest runs on applied rules before their alerts exist. **refines #2** | The deploy script applies only the latest commit of `main`, so one PR per slice would create the rules and their alerts in one apply | R13, R31 | Steps |
 | 7 | [Terraform layout](#terraform-layout) | Each rebuilt alert builds its `events_query`, the notification's link to its events in Explore, from its REC's selector, the registry's events that list it and its own filters; a new alert leaves it empty | D9 keeps the notification's layout, and the alert's expression, now PromQL over series, no longer holds the events' LogQL | R32 | Steps review |
+| 8 | [Recording rule windows](#recording-rule-windows), [Step 20](#step-20--the-pipelines-rules) | The pipeline's cadence and timeout come from a `run_settings` variable, `null` by default, that falls back to `run_settings.json`, so a test sets them; HashiCorp's input variables as the test injection point | `terraform test` overrides variables, resources, data sources and module outputs, never a local ([Tests](https://developer.hashicorp.com/terraform/language/tests)) | R12 | Steps review |
 
 ### 2.3 File layout
 
@@ -874,7 +875,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 │       ├── cloudflare.md                         (modified)  the GraphQL Analytics API facts that slice 5 checks
 │       └── grafana-cloud.md                      (modified)  the facts that slices 3, 6 and 7 check (Stat view, failed recording rules)
 └── monitoring/
-    ├── variables.tf                              (modified)  cloudflare_analytics_token, sensitive, and cloudflare_account_id
+    ├── variables.tf                              (modified)  cloudflare_analytics_token, sensitive, and cloudflare_account_id; run_settings, null but in tests
     ├── locals.tf                                 (modified)  recording_rules, the new thresholds (ALR17 to ALR22), R2's action classes, the events table
     ├── alert_rules.tf                            (removed)   its alerts move to the component files, slice by slice; removed in slice 7
     ├── synthetic_check.tf                        (removed)   moves to web.tf (slice 1)
@@ -1714,7 +1715,8 @@ Slice 3 in production and checked (D9). Expected summary: to add, Source's and M
 
 The first part of slice 4 (PR 4a, #6):
 
-- `monitoring/locals.tf`: `run_settings` read with `jsondecode(file())` from `pipeline/src/bikesharing/core/run_settings.json`; REC4 to REC16 in `recording_rules`, REC10 joining one `max_over_time` per system as Recording rule windows sets.
+- `monitoring/variables.tf`: `run_settings`, of type `object({ cadence_min = number, timeout_s = number })`, `null` by default, its description saying that only tests set it.
+- `monitoring/locals.tf`: `run_settings`, `var.run_settings` when a test sets it, otherwise the `cadence_min` and `timeout_s` of `pipeline/src/bikesharing/core/run_settings.json` read with `jsondecode(file())`, so both sides have one type; REC4 to REC16 in `recording_rules`, REC10 joining one `max_over_time` per system as Recording rule windows sets.
 - `monitoring/pipeline.tf` (new): Pipeline's Grafana folder and one rule group per REC entry of the component.
 - `monitoring/tests/recording_rules.tftest.hcl`: REC4 to REC16, the interval and offset from `run_settings.json`, the time range ending at `now`.
 - `docs/observability.md`: REC4 to REC16's entries.
@@ -1729,7 +1731,7 @@ The first part of slice 4 (PR 4a, #6):
 #### Do
 
 1. Write REC4 to REC16's runs in `monitoring/tests/recording_rules.tftest.hcl` (red).
-2. Add `run_settings` and REC4 to REC16 to `monitoring/locals.tf`.
+2. Add the `run_settings` variable to `monitoring/variables.tf`, and the `run_settings` local and REC4 to REC16 to `monitoring/locals.tf`.
 3. Write Pipeline's folder and rule groups in `monitoring/pipeline.tf` (green).
 4. Write the entries in `docs/observability.md`.
 5. Run `bash monitoring/scripts/check-monitoring.sh`.
@@ -1737,7 +1739,7 @@ The first part of slice 4 (PR 4a, #6):
 #### Check
 
 - `bash monitoring/scripts/check-monitoring.sh` passes.
-- A test with `cadence_min` overridden changes the interval and the `offset` of every pipeline rule (R12).
+- A run that sets `run_settings` to another `cadence_min` and `timeout_s` changes the interval and the `offset` of every pipeline rule, and a run that leaves it `null` reads the values of `run_settings.json` (R12).
 
 ### Step 21 — PR 4a merged, applied and backtested
 
