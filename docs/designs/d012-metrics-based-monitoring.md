@@ -1639,7 +1639,7 @@ The three alerts rebuilt over REC1 ([D5](#d5-each-alert-reads-a-series-with-its-
 - **Status:** 💤 todo
 - **Who:** Claude
 - **Commit:** `feat: d012.s18 ALR8 reads capture's series, and ALR5 retired`
-- **R:** R2, R6, R16, R27, R28, R32
+- **R:** R2, R6, R7, R15, R16, R27, R28, R32
 - **Model:** opus · medium
 - **Review:** code
 
@@ -1648,7 +1648,7 @@ The three alerts rebuilt over REC1 ([D5](#d5-each-alert-reads-a-series-with-its-
 - `monitoring/monitoring.tf`: Monitoring's Grafana folder; ALR8's capture part, firing when REC1 has no series for `alr8_capture_silent_s`, in its own rule group.
 - `monitoring/alert_rules.tf`: ALR8's capture part and ALR5 removed.
 - `contracts/log-events.registry.json`: `ALR5` removed from every event's `alerts`.
-- `monitoring/tests/alerting.tftest.hcl`: ALR8's capture part over REC1; ALR5's runs and assertions removed.
+- `monitoring/tests/alerting.tftest.hcl`: ALR8's capture part over REC1, its `exec_err_state` and `runbook_url`; ALR5's runs and assertions removed.
 - `docs/observability.md`: ALR8's runbook; ALR5's row marked retired.
 
 #### Reads
@@ -1834,7 +1834,7 @@ The pipeline's rules in production and checked against their logs. Expected summ
 - **Status:** 💤 todo
 - **Who:** Claude
 - **Commit:** `feat: d012.s24 ALR3 and ALR8 read the pipeline's series`
-- **R:** R2, R6, R15, R16, R27, R28
+- **R:** R2, R6, R7, R15, R16, R26, R27, R28
 - **Model:** opus · medium
 - **Review:** no
 
@@ -1843,7 +1843,7 @@ The pipeline's rules in production and checked against their logs. Expected summ
 - `monitoring/web.tf`: Web's Grafana folder and ALR3 over REC4, in its own rule group; its panel comes with DSH5 in Step 35.
 - `monitoring/monitoring.tf`: ALR8's pipeline part, firing when REC4 has no series for `alr8_pipeline_silent_s`.
 - `monitoring/alert_rules.tf`: ALR3 and ALR8's pipeline part removed.
-- `monitoring/tests/alerting.tftest.hcl`: their runs over REC4.
+- `monitoring/tests/alerting.tftest.hcl`: their runs over REC4, ALR3's `no_data_state` OK, and each one's `exec_err_state` and `runbook_url`.
 - `docs/observability.md`: their rows and runbooks.
 
 #### Reads
@@ -1867,7 +1867,7 @@ The pipeline's rules in production and checked against their logs. Expected summ
 - **Status:** 💤 todo
 - **Who:** Claude
 - **Commit:** `feat: d012.s25 ALR21 warns when a run's memory nears its request`
-- **R:** R2, R6, R22, R25, R26, R28
+- **R:** R2, R6, R7, R15, R22, R25, R26, R28, R35
 - **Model:** opus · medium
 - **Review:** code
 
@@ -1876,7 +1876,7 @@ The pipeline's rules in production and checked against their logs. Expected summ
 - `monitoring/locals.tf`: ALR21's threshold, 1,718 MB, a named local with its reason (80% of the 2,147 MB request) in a comment, and `TODO(T083): derive from the memory request in run_settings.json`.
 - `monitoring/pipeline.tf`: ALR21 over REC6 and REC16, ticket, in its own rule group, linked to its DSH4 panel.
 - `contracts/log-events.registry.json`: `ALR21` in the `alerts` of `run_finished` and `page_deployed`.
-- `monitoring/tests/alerting.tftest.hcl`: ALR21's series, threshold, urgency and no-data state.
+- `monitoring/tests/alerting.tftest.hcl`: ALR21's series, threshold, urgency, `no_data_state`, `exec_err_state`, `runbook_url` and panel link.
 - `docs/observability.md`: ALR21's row and runbook.
 
 #### Reads
@@ -2086,7 +2086,7 @@ The owner's actions of [Infinity and the Cloudflare token](#infinity-and-the-clo
 - **Status:** 💤 todo
 - **Who:** Claude
 - **Commit:** `feat: d012.s32 ALR17 warns on capture's Workers limits`
-- **R:** R2, R6, R7, R15, R18, R26, R28
+- **R:** R2, R6, R7, R15, R18, R26, R28, R35
 - **Model:** opus · medium
 - **Review:** no
 
@@ -2094,7 +2094,7 @@ The owner's actions of [Infinity and the Cloudflare token](#infinity-and-the-clo
 
 - `monitoring/locals.tf`: ALR17's thresholds, 8 ms and 40 subrequests, each with its reason (80% of the Free plan's limit) in a comment.
 - `monitoring/capture.tf`: ALR17 over the capture's invocations query, ticket, in its own rule group, linked to its DSH2 panel.
-- `monitoring/tests/alerting.tftest.hcl`: ALR17's conditions, urgency and no-data state.
+- `monitoring/tests/alerting.tftest.hcl`: ALR17's conditions, urgency, `no_data_state`, `exec_err_state`, `runbook_url` and panel link.
 - `docs/observability.md`: ALR17's row and runbook.
 
 #### Reads
@@ -2118,7 +2118,7 @@ The owner's actions of [Infinity and the Cloudflare token](#infinity-and-the-clo
 - **Status:** 💤 todo
 - **Who:** Claude
 - **Commit:** `feat: d012.s33 ALR18 warns when R2's 30-day use exceeds its free tier`
-- **R:** R2, R6, R7, R15, R19, R26, R28
+- **R:** R2, R6, R7, R15, R19, R26, R28, R35
 - **Model:** opus · medium
 - **Review:** code
 
@@ -2126,7 +2126,7 @@ The owner's actions of [Infinity and the Cloudflare token](#infinity-and-the-clo
 
 - `monitoring/locals.tf`: R2's monthly free tier (10 GB-month, 1M Class A, 10M Class B), with its source in a comment.
 - `monitoring/storage.tf`: ALR18 over the R2 queries on `now-30d` to `now`, operations summed by class and storage averaged in GB-month, ticket, in its own rule group, linked to its DSH3 stats.
-- `monitoring/tests/alerting.tftest.hcl`: ALR18's range, conditions, urgency and no-data state.
+- `monitoring/tests/alerting.tftest.hcl`: ALR18's range, conditions, urgency, `no_data_state`, `exec_err_state`, `runbook_url` and panel link.
 - `docs/observability.md`: ALR18's row and runbook.
 
 #### Reads
@@ -2210,7 +2210,7 @@ Slice 5 in production and checked (D9). Expected summary: to add, the Infinity d
 - **Status:** 💤 todo
 - **Who:** Claude
 - **Commit:** `feat: d012.s36 DSH6 Monitoring, and ALR13 watches the query allowances and active series`
-- **R:** R2, R6, R17, R32, R34, R35, R36, R43
+- **R:** R2, R6, R7, R15, R17, R26, R28, R32, R34, R35, R36, R43
 - **Model:** opus · medium
 - **Review:** no
 
@@ -2219,7 +2219,7 @@ Slice 5 in production and checked (D9). Expected summary: to add, the Infinity d
 - `monitoring/monitoring.tf`: DSH6's panels as locals and its `grafana_dashboard`, with D16's panels; ALR13 moved to its own rule group, with the three new thresholds at 80%; ALR8's two parts and ALR13 linked to their DSH6 panels; `grafana_rule_group.watchdog` (ALR12) moved to Monitoring's folder, its rule unchanged ([Terraform layout](#terraform-layout)), so that `grafana_folder.alerts` holds only ALR6 until Step 43.
 - `monitoring/alert_rules.tf`: ALR13 removed, and with it the `events` and `thresholds` groups, now empty; `grafana_folder.alerts` stays for ALR6.
 - `monitoring/locals.tf`: the three new thresholds of ALR13.
-- `monitoring/tests/dashboards.tftest.hcl` and `monitoring/tests/alerting.tftest.hcl`: DSH6's panels; ALR13's thresholds; the panel links of ALR8 and ALR13.
+- `monitoring/tests/dashboards.tftest.hcl` and `monitoring/tests/alerting.tftest.hcl`: DSH6's panels; ALR13's thresholds, `no_data_state`, `exec_err_state` and `runbook_url`; the panel links of ALR8 and ALR13.
 - `docs/observability.md`: DSH6's entry, and ALR12's and ALR13's runbooks.
 
 #### Reads
@@ -2245,7 +2245,7 @@ Slice 5 in production and checked (D9). Expected summary: to add, the Infinity d
 - **Status:** 💤 todo
 - **Who:** Claude, with the owner for Do 1
 - **Commit:** `feat: d012.s37 ALR22 warns when rule evaluations keep failing`
-- **R:** R2, R6, R29, R30
+- **R:** R2, R6, R7, R15, R26, R28, R29, R30, R35
 - **Model:** opus · medium
 - **Review:** no
 
@@ -2254,7 +2254,7 @@ Slice 5 in production and checked (D9). Expected summary: to add, the Infinity d
 ALR22 in the form Do 1's result sets ([D22](#d22-alr22-warns-when-rule-evaluations-keep-failing)):
 
 - `monitoring/monitoring.tf`: ALR22, ticket, 30 min, in its own rule group, linked to its DSH6 panel.
-- `monitoring/tests/alerting.tftest.hcl`: ALR22's metric, window and urgency.
+- `monitoring/tests/alerting.tftest.hcl`: ALR22's metric, window, urgency, `no_data_state`, `exec_err_state`, `runbook_url` and panel link.
 - `docs/observability.md`: ALR22's row and runbook.
 - `docs/sources/grafana-cloud.md`: whether the failed evaluations metric counts recording rules, with its date.
 
@@ -2468,7 +2468,7 @@ ALR6 as [ALR6 over series](#alr6-over-series) sets, in slice 7's PR, resumed:
 - **Status:** 💤 todo
 - **Who:** Claude
 - **Commit:** `feat: d012.s44 ALR16 pages on the second day without a vacuum`
-- **R:** R2, R6, R24, R26, R28
+- **R:** R2, R6, R7, R15, R24, R26, R28, R35
 - **Model:** opus · medium
 - **Review:** no
 
@@ -2476,7 +2476,7 @@ ALR6 as [ALR6 over series](#alr6-over-series) sets, in slice 7's PR, resumed:
 
 - `monitoring/pipeline.tf`: ALR16 over REC4, the 7 d reference of `table_vacuumed` or `maintenance_failed` of `task` vacuum `unless` a `table_vacuumed` over 50 h, per `table`, page, in its own rule group, linked to its DSH4 panel.
 - `contracts/log-events.registry.json`: `ALR16` in the `alerts` of `table_vacuumed` and `maintenance_failed`.
-- `monitoring/tests/alerting.tftest.hcl`: ALR16's reference, window, label and urgency, Normal with no series.
+- `monitoring/tests/alerting.tftest.hcl`: ALR16's reference, window, label and urgency, Normal with no series, its `exec_err_state`, `runbook_url` and panel link.
 - `docs/observability.md`: ALR16's row and runbook.
 
 #### Reads
@@ -2500,7 +2500,7 @@ ALR6 as [ALR6 over series](#alr6-over-series) sets, in slice 7's PR, resumed:
 - **Status:** 💤 todo
 - **Who:** Claude
 - **Commit:** `feat: d012.s45 ALR19 and ALR20 report a slower run or more reads per run`
-- **R:** R2, R6, R20, R21, R22, R23, R26, R28
+- **R:** R2, R6, R7, R15, R20, R21, R22, R23, R26, R28, R35
 - **Model:** opus · medium
 - **Review:** code
 
@@ -2509,7 +2509,7 @@ ALR6 as [ALR6 over series](#alr6-over-series) sets, in slice 7's PR, resumed:
 - `monitoring/locals.tf`: ALR19's 70 s, ALR20's 450 Class B and 45 Class A, each a named local with its baseline in a comment.
 - `monitoring/pipeline.tf`: ALR19, the 24 h p90 of REC5's runs, ticket. `monitoring/storage.tf`: ALR20, the 24 h sum of `bikesharing-lakehouse`'s operations by class divided by REC4's `run_finished` count in a Math expression, ticket. Each in its own rule group, linked to its panel.
 - `contracts/log-events.registry.json`: `ALR19` and `ALR20` in `run_finished`'s `alerts`.
-- `monitoring/tests/alerting.tftest.hcl`: their windows, thresholds and urgency.
+- `monitoring/tests/alerting.tftest.hcl`: their windows, thresholds, urgency, `no_data_state`, `exec_err_state`, `runbook_url` and panel links.
 - `docs/observability.md`: their rows and runbooks, with the re-baselining steps (R23).
 
 #### Reads
