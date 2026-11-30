@@ -1,6 +1,6 @@
 // ALR4's synthetic check: reads one file the page serves and fails when the age of its
 // data, the time since its `data_instant`, is over the threshold, or when the file
-// cannot be read or parsed. synthetic_check.tf puts `const CONFIG = {...}` before this
+// cannot be read or parsed. web.tf puts `const CONFIG = {...}` before this
 // script, with the file's URL and the threshold in seconds, because a k6 script
 // receives no variables from Terraform. It fetches the public file only and sends
 // nothing else.

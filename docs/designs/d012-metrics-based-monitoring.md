@@ -7,9 +7,9 @@
 
 ## Status
 
-- State: Ready for implementation 🎬
+- State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 1.
+- Current: Step 2.
 
 ## 1. Spec — what and why
 
@@ -1001,7 +1001,7 @@ Each slice's PR follows CLAUDE.md › Branches, PRs and CI: `Refs #N`, the last 
 
 ### Step 1 — Resources of one component in its file
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `refactor: d012.s1 monitoring resources of one component in its file`
 - **R:** R32
@@ -1015,6 +1015,7 @@ Each slice's PR follows CLAUDE.md › Branches, PRs and CI: `Refs #N`, the last 
 - `monitoring/capture.tf` (new): ALR6's `module "error_budget_alert"`.
 - `monitoring/monitoring.tf` (new): `grafana_rule_group.watchdog` (ALR12).
 - `monitoring/web.tf` (new): `grafana_synthetic_monitoring_check.published_file_age`, from `synthetic_check.tf` (removed).
+- `monitoring/checks/published_file_age.js` (modified): its comment names `web.tf` (**DI1**).
 - `monitoring/alert_rules.tf` (modified): keeps `grafana_folder.alerts` and the `events` and `thresholds` groups; `query_type = "instant"` on the `data` blocks of `events`, so a plan shows only real changes ([Carried-over inputs](#carried-over-inputs)).
 - Tests: `alerting.tftest.hcl` and `irm.tftest.hcl` unchanged and passing (R32).
 
@@ -1035,7 +1036,7 @@ Each slice's PR follows CLAUDE.md › Branches, PRs and CI: `Refs #N`, the last 
 #### Check
 
 - `bash monitoring/scripts/check-monitoring.sh` passes, with no test file changed.
-- The plan of Step 7 shows no change to the moved resources (checked there).
+- The plan of Step 7 shows no change to the moved resources, except the synthetic check's script, for its comment (checked there, **DI1**).
 
 ### Step 2 — An event that needs action lists its alert
 
@@ -1224,7 +1225,7 @@ The runs of [Catalog checks](#catalog-checks) but the runbooks', which Step 40 a
 
 #### Scope
 
-PR 1 merged, `deploy.sh` demonstrated, and ALR9 and ALR14 removed from Grafana. Expected summary: 0 to add, 1 to change (`grafana_rule_group.events`), 0 to destroy.
+PR 1 merged, `deploy.sh` demonstrated, and ALR9 and ALR14 removed from Grafana. Expected summary: 0 to add, 2 to change (`grafana_rule_group.events`, and `grafana_synthetic_monitoring_check.published_file_age["latest-station-count.json"]`, only for its script's comment, **DI1**), 0 to destroy.
 
 #### Reads
 
@@ -2532,4 +2533,4 @@ Slice 7 in production, at least 3 days after Step 21's apply, the latest of the 
 
 | # | Applies to | Decision | Reason | Decided at |
 |---|---|---|---|---|
-| | | | | |
+| DI1 | [Step 1](#step-1--resources-of-one-component-in-its-file), [Step 7](#step-7--slice-1-merged-and-applied) | The check script's comment names `web.tf`, so Step 7's plan also changes the synthetic check | A documented change updates its comments in the same commit, and the comment is part of the deployed script | Step 1 |
