@@ -1924,6 +1924,636 @@ Slice 4 in production and checked (D9). Expected summary: to add, Web's folder, 
 - The six alerts evaluate without Error; one that fires matches the events that raised it (R31).
 - REC4 counts each run once (D9).
 
+### Step 27 — Infinity, the Cloudflare token and the GraphQL facts
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **Commit:** —
+- **R:** R56
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+The owner's actions of [Infinity and the Cloudflare token](#infinity-and-the-cloudflare-token), and the facts slice 5 checks first, on a throwaway Infinity data source made by hand and deleted after. The session writes the queries; the owner runs them. A fact that does not hold returns to the Plan before its panel or alert is built.
+
+#### Reads
+
+- This design › [Infinity and the Cloudflare token](#infinity-and-the-cloudflare-token): the queries and the facts to check.
+- This design › [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), ALR17 and ALR20, and [D13](#d13-dsh3-storage-shows-r2s-use-per-bucket-per-hour), Per hour: the Spec's own checks.
+- [Cloudflare › R2: metrics](../sources/cloudflare.md#r2-metrics): what is known of the API today.
+
+#### Do
+
+1. Install the Infinity plugin from Grafana Cloud's plugin catalog, and note its version.
+2. Create the Cloudflare token, Account Analytics: Read on the project's account only, and set `TF_VAR_cloudflare_analytics_token` and `TF_VAR_cloudflare_account_id` in `.env`.
+3. Query the GraphQL Analytics API for: the most subrequests of an invocation and the status of one cut off for CPU or resources (`workersInvocationsAdaptive`); R2's operations and storage per hour; the response bytes (`r2OperationsAdaptiveGroups`); and the account's `maxDuration` and `notOlderThan`.
+4. Create a throwaway Infinity data source by hand, run the R2 operations query in Explore, and look at its labels.
+5. Preview, without saving, an alert that divides the Infinity operations by REC4's `run_finished` count with a Math expression.
+6. Delete the throwaway data source.
+
+#### Check
+
+- The token's permissions in Cloudflare's console are Account Analytics: Read, on the project's account only (R56).
+- Each fact of Do 3 to 5 holds: the fields exist, a cut-off invocation has a named status, the ranges allow 30 days, the text columns become labels, and the Math expression joins both sources.
+
+### Step 28 — The GraphQL facts recorded
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `docs: d012.s28 Cloudflare's GraphQL Analytics facts that slice 5 checked`
+- **R:** —
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+- `docs/sources/cloudflare.md`: Step 27's facts, each with its date, and the Infinity plugin's version.
+- `docs/sources/grafana-cloud.md`: Infinity's text columns as labels, and an alert that joins Infinity and a metric through a Math expression.
+
+#### Reads
+
+- Step 27's results, from the owner.
+- `.claude/rules/docs/general.md` › References: a citation claims only what its source shows.
+
+#### Do
+
+1. Write the facts in `docs/sources/cloudflare.md` and `docs/sources/grafana-cloud.md`.
+
+#### Check
+
+- Each fact the Plan names as checked first by slice 5 is recorded, with its date.
+
+### Step 29 — Infinity data source
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s29 Infinity data source over Cloudflare's GraphQL Analytics API`
+- **R:** R57
+- **Model:** sonnet · high
+- **Review:** code and security
+
+#### Scope
+
+- `monitoring/infinity.tf` (new): the `grafana_data_source` of Infinity's type, the token in `secure_json_data_encoded` as an `Authorization: Bearer` header, `https://api.cloudflare.com` its only allowed host.
+- `monitoring/variables.tf`: `cloudflare_analytics_token`, `sensitive`, with no default, and `cloudflare_account_id`, each with its `description` and `type`.
+- `.env.example`: both `TF_VAR_*` names, empty.
+- `monitoring/tests/infinity.tftest.hcl` (new): the secure header and the only host, tagged `Verifies d012 R57`.
+
+#### Reads
+
+- This design › [Infinity and the Cloudflare token](#infinity-and-the-cloudflare-token) and [D24](#d24-security-of-the-shared-dashboard-the-cloudflare-token-and-the-deploy-script).
+- `.claude/rules/code/terraform.md` › Structure: secrets as sensitive variables.
+
+#### Do
+
+1. Write `monitoring/tests/infinity.tftest.hcl` (red).
+2. Add the variables to `monitoring/variables.tf`, and write `monitoring/infinity.tf` (green).
+3. Add the names to `.env.example`.
+4. Run `bash monitoring/scripts/check-monitoring.sh`.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh` passes.
+- The token appears in no attribute but `secure_json_data_encoded` (Inspection).
+
+### Step 30 — DSH3 Storage
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s30 DSH3 Storage`
+- **R:** R34, R35, R36, R40
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+- `monitoring/storage.tf` (new): Storage's Grafana folder, the R2 operations, storage and bytes retrieved queries of [Infinity and the Cloudflare token](#infinity-and-the-cloudflare-token), DSH3's panels as locals and its `grafana_dashboard`, with D13's panels and annotations; Write retries over REC1.
+- `monitoring/locals.tf`: the map of R2's action types to Class A and Class B.
+- `monitoring/tests/dashboards.tftest.hcl`: DSH3's rows, panel order, range and annotations.
+- `docs/observability.md`: DSH3's entry.
+
+#### Reads
+
+- This design › [D13](#d13-dsh3-storage-shows-r2s-use-per-bucket-per-hour).
+- [Cloudflare › R2](../sources/cloudflare.md): the action types and their classes; Step 28's facts.
+
+#### Do
+
+1. Write DSH3's runs in `monitoring/tests/dashboards.tftest.hcl` (red).
+2. Write the class map in `monitoring/locals.tf`, and DSH3 in `monitoring/storage.tf` (green).
+3. Write DSH3's entry in `docs/observability.md`.
+4. Run `bash monitoring/scripts/check-monitoring.sh`.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh` passes.
+
+### Step 31 — DSH2's limits
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s31 DSH2 shows capture's Workers limits`
+- **R:** R39
+- **Model:** sonnet · high
+- **Review:** no
+
+#### Scope
+
+- `monitoring/capture.tf`: the capture's invocations query, and DSH2's CPU time, subrequests and cut-off invocations panels of D12.
+- `monitoring/tests/dashboards.tftest.hcl`: those panels in DSH2's order.
+- `docs/observability.md`: DSH2's entry.
+
+#### Reads
+
+- This design › [D12](#d12-dsh2-capture-shows-its-passes-limits-and-completeness): the limits panels.
+- `monitoring/storage.tf`: an Infinity query, the pattern to repeat.
+
+#### Do
+
+1. Write the panels' runs in `monitoring/tests/dashboards.tftest.hcl` (red).
+2. Write the query and the panels in `monitoring/capture.tf` (green).
+3. Update DSH2's entry in `docs/observability.md`.
+4. Run `bash monitoring/scripts/check-monitoring.sh`.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh` passes.
+
+### Step 32 — ALR17
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s32 ALR17 warns on capture's Workers limits`
+- **R:** R2, R6, R7, R15, R18, R26, R28
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+- `monitoring/locals.tf`: ALR17's thresholds, 8 ms and 40 subrequests, each with its reason (80% of the Free plan's limit) in a comment.
+- `monitoring/capture.tf`: ALR17 over the capture's invocations query, ticket, in its own rule group, linked to its DSH2 panel.
+- `monitoring/tests/alerting.tftest.hcl`: ALR17's conditions, urgency and no-data state.
+- `docs/observability.md`: ALR17's row and runbook.
+
+#### Reads
+
+- This design › [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), ALR17.
+- Step 28's facts: the cut-off status's name.
+
+#### Do
+
+1. Write ALR17's runs in `monitoring/tests/alerting.tftest.hcl` (red).
+2. Write its locals in `monitoring/locals.tf` and the alert in `monitoring/capture.tf` (green).
+3. Write its row and runbook in `docs/observability.md`.
+4. Run `bash monitoring/scripts/check-monitoring.sh`.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh` passes.
+
+### Step 33 — ALR18
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s33 ALR18 warns when R2's 30-day use exceeds its free tier`
+- **R:** R2, R6, R7, R15, R19, R26, R28
+- **Model:** opus · medium
+- **Review:** code
+
+#### Scope
+
+- `monitoring/locals.tf`: R2's monthly free tier (10 GB-month, 1M Class A, 10M Class B), with its source in a comment.
+- `monitoring/storage.tf`: ALR18 over the R2 queries on `now-30d` to `now`, operations summed by class and storage averaged in GB-month, ticket, in its own rule group, linked to its DSH3 stats.
+- `monitoring/tests/alerting.tftest.hcl`: ALR18's range, conditions, urgency and no-data state.
+- `docs/observability.md`: ALR18's row and runbook.
+
+#### Reads
+
+- This design › [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), ALR18, and [Infinity and the Cloudflare token](#infinity-and-the-cloudflare-token), ALR18's 30 days.
+
+#### Do
+
+1. Write ALR18's runs in `monitoring/tests/alerting.tftest.hcl` (red).
+2. Write its locals in `monitoring/locals.tf` and the alert in `monitoring/storage.tf` (green).
+3. Write its row and runbook in `docs/observability.md`.
+4. Run `bash monitoring/scripts/check-monitoring.sh`.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh` passes.
+
+### Step 34 — PR 5 merged, applied and checked
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **Commit:** —
+- **R:** R19, R31
+- **Model:** sonnet · low
+- **Review:** no
+
+#### Scope
+
+Slice 5 in production and checked (D9). Expected summary: to add, the Infinity data source, Storage's folder, DSH3 and the rule groups of ALR17 and ALR18; to change, DSH2; nothing to destroy.
+
+#### Reads
+
+- This design › [D9](#d9-each-alert-is-rebuilt-in-place-and-checked-after-its-deployment).
+
+#### Do
+
+1. Open PR 5, wait for its checks, and rebase merge it.
+2. Apply with `bash monitoring/scripts/deploy.sh`.
+3. Open DSH2 and DSH3, and the alert rules of Capture and Storage.
+4. Compare ALR18's three figures with R2's use in Cloudflare's dashboard over the same 30 days.
+
+#### Check
+
+- Every panel of DSH2 and DSH3 shows data (R31).
+- ALR17 and ALR18 evaluate without Error (R31).
+- ALR18's figures match Cloudflare's within R2's sampling (R19).
+
+### Step 35 — DSH5 Web, and ALR4 linked
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s35 DSH5 Web, with ALR3 and ALR4 on its panels`
+- **R:** R2, R6, R7, R34, R35, R36, R42
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+- `monitoring/web.tf`: DSH5's panels as locals and its `grafana_dashboard`, with D15's panels; ALR4 moved from `alert_rules.tf` to its own rule group, unchanged but for its panel link and `runbook_url`; ALR3 linked to its panel.
+- `monitoring/alert_rules.tf`: ALR4 removed.
+- `monitoring/tests/dashboards.tftest.hcl` and `monitoring/tests/alerting.tftest.hcl`: DSH5's panels; ALR4's `runbook_url`, its other assertions unchanged.
+- `docs/observability.md`: DSH5's entry and ALR4's runbook.
+
+#### Reads
+
+- This design › [D15](#d15-dsh5-web-shows-the-pages-deployment-and-its-published-files).
+
+#### Do
+
+1. Write DSH5's and ALR4's runs in the two test files (red).
+2. Write DSH5 and ALR4 in `monitoring/web.tf`, and remove ALR4 from `monitoring/alert_rules.tf` (green).
+3. Write DSH5's entry and ALR4's runbook in `docs/observability.md`.
+4. Run `bash monitoring/scripts/check-monitoring.sh`.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh` passes.
+
+### Step 36 — DSH6 Monitoring, and ALR13 extended
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s36 DSH6 Monitoring, and ALR13 watches the query allowances and active series`
+- **R:** R2, R6, R17, R34, R35, R36, R43
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+- `monitoring/monitoring.tf`: DSH6's panels as locals and its `grafana_dashboard`, with D16's panels; ALR13 moved to its own rule group, with the three new thresholds at 80%.
+- `monitoring/alert_rules.tf`: ALR13 removed, and with it the `events` and `thresholds` groups, now empty; `grafana_folder.alerts` stays for ALR6.
+- `monitoring/locals.tf`: the three new thresholds of ALR13.
+- `monitoring/tests/dashboards.tftest.hcl` and `monitoring/tests/alerting.tftest.hcl`: DSH6's panels; ALR13's thresholds.
+- `docs/observability.md`: DSH6's entry, and ALR12's and ALR13's runbooks.
+
+#### Reads
+
+- This design › [D16](#d16-dsh6-monitoring-shows-the-copy-to-grafana-and-the-free-tiers-use) and [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), ALR13.
+- [Grafana Cloud › Free tier](../sources/grafana-cloud.md#free-tier): the allowances and their metrics.
+
+#### Do
+
+1. Write DSH6's and ALR13's runs in the two test files (red).
+2. Write the thresholds in `monitoring/locals.tf`, DSH6 and ALR13 in `monitoring/monitoring.tf`, and remove ALR13 and the empty groups from `monitoring/alert_rules.tf` (green).
+3. Write DSH6's entry and the two runbooks in `docs/observability.md`.
+4. Run `bash monitoring/scripts/check-monitoring.sh`.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh` passes.
+- `monitoring/alert_rules.tf` holds only `grafana_folder.alerts`.
+
+### Step 37 — ALR22
+
+- **Status:** 💤 todo
+- **Who:** Claude, with the owner for Do 1
+- **Commit:** `feat: d012.s37 ALR22 warns when rule evaluations keep failing`
+- **R:** R2, R6, R29, R30
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+ALR22 in the form Do 1's result sets ([D22](#d22-alr22-warns-when-rule-evaluations-keep-failing)):
+
+- `monitoring/monitoring.tf`: ALR22, ticket, 30 min, in its own rule group, linked to its DSH6 panel.
+- `monitoring/tests/alerting.tftest.hcl`: ALR22's metric, window and urgency.
+- `docs/observability.md`: ALR22's row and runbook.
+- `docs/sources/grafana-cloud.md`: whether the failed evaluations metric counts recording rules, with its date.
+
+#### Reads
+
+- This design › [D22](#d22-alr22-warns-when-rule-evaluations-keep-failing): the check and both forms.
+
+#### Do
+
+1. Ask the owner to create by hand, in a throwaway folder, a recording rule whose query fails, read the failed evaluations metric after 5 min, and delete the rule and the folder.
+2. Write ALR22's runs in `monitoring/tests/alerting.tftest.hcl` (red).
+3. Write ALR22 in `monitoring/monitoring.tf`, over the metric if Do 1 counts the failure, or as one absence alert per recording rule that always writes a series (R30) (green).
+4. Write its row and runbook in `docs/observability.md`, and Do 1's fact in `docs/sources/grafana-cloud.md`.
+5. Run `bash monitoring/scripts/check-monitoring.sh`.
+
+#### Check
+
+- Do 1 shows whether the metric counted the failure (R30).
+- `bash monitoring/scripts/check-monitoring.sh` passes.
+
+### Step 38 — DSH7 Home
+
+- **Status:** 💤 todo
+- **Who:** Claude, with the owner for Do 1
+- **Commit:** `feat: d012.s38 DSH7 Home`
+- **R:** R2, R36, R44
+- **Model:** opus · high
+- **Review:** no
+
+#### Scope
+
+DSH7's cards in the form Do 1's result sets ([D17](#d17-dsh7-home-shows-each-components-status-and-key-figure)):
+
+- `monitoring/dashboards.tf`: DSH7, one card per component, each linking to its dashboard, with its status and key figure.
+- `monitoring/tests/dashboards.tftest.hcl`: DSH7's cards, links and range.
+- `docs/observability.md`: DSH7's entry.
+- `docs/sources/grafana-cloud.md`: whether the Alert list's Stat view colours by the `urgency` label, and how a panel with no data turns grey, with its date.
+
+#### Reads
+
+- This design › [D17](#d17-dsh7-home-shows-each-components-status-and-key-figure): the cards and the check first.
+
+#### Do
+
+1. Ask the owner to try, on a throwaway dashboard made by hand and deleted after, the Alert list's Stat view filtered by folder, its colour by `urgency`, and a stat with no data in Grafana's named grey.
+2. Write DSH7's runs in `monitoring/tests/dashboards.tftest.hcl` (red).
+3. Write DSH7 in `monitoring/dashboards.tf`, with the Stat view, or two panels per card counting pages and tickets if Do 1 shows no colour by label (green).
+4. Write DSH7's entry in `docs/observability.md`, and Do 1's facts in `docs/sources/grafana-cloud.md`.
+5. Run `bash monitoring/scripts/check-monitoring.sh`.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh` passes.
+
+### Step 39 — DSH8 Showcase and the playlist
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s39 DSH8 Showcase, shared read-only, and the playlist`
+- **R:** R2, R45, R46, R47, R49
+- **Model:** opus · high
+- **Review:** code and security
+
+#### Scope
+
+- `monitoring/dashboards.tf`: DSH8, titled `Barcelona bike sharing [live]`, its panels the locals of their panels of origin with D18's departures, shared read-only with anyone who has its link; the playlist of DSH1 to DSH6, 20 s each.
+- `monitoring/tests/dashboards.tftest.hcl`: DSH8's title, share, fixed 24 h, no variables, no tag annotations, no cards, no Infinity panel, no alert state, each panel equal to its origin but for D18's departures; the playlist's dashboards, order and interval.
+- `docs/observability.md`: DSH8's entry and the playlist.
+
+#### Reads
+
+- This design › [D18](#d18-dsh8-showcase-shows-the-portfolios-visitors-how-the-project-runs), [D20](#d20-a-playlist-shows-dsh1-to-dsh6-in-turn-to-present-the-project) and [D24](#d24-security-of-the-shared-dashboard-the-cloudflare-token-and-the-deploy-script).
+- This design › [Dashboards as code](#dashboards-as-code), DSH8.
+
+#### Do
+
+1. Write DSH8's and the playlist's runs in `monitoring/tests/dashboards.tftest.hcl` (red).
+2. Write DSH8, its share and the playlist in `monitoring/dashboards.tf` (green).
+3. Write DSH8's and the playlist's entries in `docs/observability.md`.
+4. Run `bash monitoring/scripts/check-monitoring.sh`.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh` passes.
+
+### Step 40 — Runbook check
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s40 CI checks every alert in force against its runbook`
+- **R:** R8
+- **Model:** sonnet · high
+- **Review:** code
+
+#### Scope
+
+- `monitoring/tests/catalog.tftest.hcl`: the run of [Catalog checks](#catalog-checks) for runbooks, both ways, tagged `Verifies d012 R8`.
+
+#### Reads
+
+- This design › [Catalog checks](#catalog-checks) and [D8](#d8-each-alert-links-to-its-runbook-in-the-catalog).
+
+#### Do
+
+1. Write the run in `monitoring/tests/catalog.tftest.hcl`.
+2. Run `bash monitoring/scripts/check-monitoring.sh`.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh` passes.
+- The run fails with its `error_message` when a runbook heading is removed, and when one is added with no alert; each reverted.
+
+### Step 41 — Architecture
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `docs: d012.s41 architecture monitors through recording rules and dashboards`
+- **R:** —
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+- `docs/architecture.md`: monitoring through recording rules and dashboards; Monitoring security with DSH8's shared dashboard and the Cloudflare token.
+
+#### Reads
+
+- `docs/architecture.md`, its monitoring sections.
+- This design › [D24](#d24-security-of-the-shared-dashboard-the-cloudflare-token-and-the-deploy-script).
+
+#### Do
+
+1. Update `docs/architecture.md`.
+
+#### Check
+
+- No section of `docs/architecture.md` says an alert reads logs (Inspection).
+
+### Step 42 — PR 6 merged, applied and checked
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **Commit:** —
+- **R:** R31, R44, R45
+- **Model:** sonnet · low
+- **Review:** no
+
+#### Scope
+
+Slice 6 in production and checked (D9). Expected summary: to add, DSH5 to DSH8, DSH8's share, the playlist and the rule groups of ALR4, ALR13 and ALR22; to change, ALR3's group; to destroy, the `events` and `thresholds` groups, now empty, their alerts in their own groups.
+
+#### Reads
+
+- This design › [D9](#d9-each-alert-is-rebuilt-in-place-and-checked-after-its-deployment).
+
+#### Do
+
+1. Open PR 6, wait for its checks, and rebase merge it.
+2. Apply with `bash monitoring/scripts/deploy.sh`.
+3. Open DSH5 to DSH7, the alert rules of Web and Monitoring, and the playlist.
+4. Open DSH8's link in a private window, with no Grafana session.
+
+#### Check
+
+- Every panel of DSH5 to DSH8 shows data (R31).
+- ALR4, ALR13 and ALR22 evaluate without Error (R31).
+- DSH7's cards show their colours on live alerts, and grey for a key figure with no data (R44).
+- DSH8 opens read-only with no session (R45).
+
+### Step 43 — ALR6 over REC1
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s43 ALR6 reads REC1 and is resumed`
+- **R:** R2, R6, R7, R15, R16, R26, R28, R33
+- **Model:** opus · high
+- **Review:** no
+
+#### Scope
+
+ALR6 as [ALR6 over series](#alr6-over-series) sets, in slice 7's PR, resumed:
+
+- `monitoring/modules/error_budget_alert/`: PromQL over REC1 in the metrics data source; clean minutes by the registry's events of level info that list ALR6; the guard over `alr8_capture_silent_s`; `runbook_url`.
+- `monitoring/capture.tf`: the module's instances in Capture's folder, not paused.
+- `monitoring/alert_rules.tf` (removed): `grafana_folder.alerts`, now empty.
+- `monitoring/tests/alerting.tftest.hcl`: ALR6's queries over REC1, its levels, guard and labels unchanged.
+- `docs/observability.md`: ALR6's runbook.
+
+#### Reads
+
+- This design › [ALR6 over series](#alr6-over-series).
+- `monitoring/modules/error_budget_alert/`: today's LogQL queries.
+- `docs/observability.md` › Error budget alerts: the levels, which do not change.
+
+#### Do
+
+1. Rewrite ALR6's runs in `monitoring/tests/alerting.tftest.hcl` over REC1 (red).
+2. Rewrite the module's queries in `monitoring/modules/error_budget_alert/`.
+3. Move its instances to Capture's folder, resumed, in `monitoring/capture.tf`, and remove `monitoring/alert_rules.tf` (green).
+4. Write ALR6's runbook in `docs/observability.md`.
+5. Run `bash monitoring/scripts/check-monitoring.sh`.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh` passes.
+- No query of the module reads Loki (R15).
+
+### Step 44 — ALR16
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s44 ALR16 pages on the second day without a vacuum`
+- **R:** R2, R6, R24, R26, R28
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+- `monitoring/pipeline.tf`: ALR16 over REC4, the 7 d reference of `table_vacuumed` or `maintenance_failed` of `task` vacuum `unless` a `table_vacuumed` over 50 h, per `table`, page, in its own rule group, linked to its DSH4 panel.
+- `contracts/log-events.registry.json`: `ALR16` in the `alerts` of `table_vacuumed` and `maintenance_failed`.
+- `monitoring/tests/alerting.tftest.hcl`: ALR16's reference, window, label and urgency, Normal with no series.
+- `docs/observability.md`: ALR16's row and runbook.
+
+#### Reads
+
+- This design › [D6](#d6-alr16-warns-on-the-second-day-without-a-vacuum).
+
+#### Do
+
+1. Write ALR16's runs in `monitoring/tests/alerting.tftest.hcl` (red).
+2. Write ALR16 in `monitoring/pipeline.tf` (green).
+3. Add `ALR16` to the registry's events.
+4. Write its row and runbook in `docs/observability.md`.
+5. Run every check.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh`, `npm test --prefix capture` and `bash pipeline/scripts/check-pipeline.sh` pass.
+
+### Step 45 — ALR19 and ALR20
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s45 ALR19 and ALR20 report a slower run or more reads per run`
+- **R:** R2, R6, R20, R21, R22, R23, R26, R28
+- **Model:** opus · medium
+- **Review:** code
+
+#### Scope
+
+- `monitoring/locals.tf`: ALR19's 70 s, ALR20's 450 Class B and 45 Class A, each a named local with its baseline in a comment.
+- `monitoring/pipeline.tf`: ALR19, the 24 h p90 of REC5's runs, ticket. `monitoring/storage.tf`: ALR20, the 24 h sum of `bikesharing-lakehouse`'s operations by class divided by REC4's `run_finished` count in a Math expression, ticket. Each in its own rule group, linked to its panel.
+- `contracts/log-events.registry.json`: `ALR19` and `ALR20` in `run_finished`'s `alerts`.
+- `monitoring/tests/alerting.tftest.hcl`: their windows, thresholds and urgency.
+- `docs/observability.md`: their rows and runbooks, with the re-baselining steps (R23).
+
+#### Reads
+
+- This design › [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), ALR19 and ALR20, and [Infinity and the Cloudflare token](#infinity-and-the-cloudflare-token), ALR20's operations per run.
+- Step 28's facts: the Math expression across data sources.
+
+#### Do
+
+1. Write their runs in `monitoring/tests/alerting.tftest.hcl` (red).
+2. Write their locals in `monitoring/locals.tf`, ALR19 in `monitoring/pipeline.tf` and ALR20 in `monitoring/storage.tf` (green).
+3. Add them to the registry's `run_finished`.
+4. Write their rows and runbooks in `docs/observability.md`.
+5. Run every check.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh`, `npm test --prefix capture` and `bash pipeline/scripts/check-pipeline.sh` pass.
+
+### Step 46 — PR 7 merged, applied and checked
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **Commit:** —
+- **R:** R31, R33
+- **Model:** sonnet · low
+- **Review:** no
+
+#### Scope
+
+Slice 7 in production, at least 3 days after Step 21's apply, the latest of the series ALR6, ALR16, ALR19 and ALR20 read (D9). Expected summary: to add, the rule groups of ALR16, ALR19 and ALR20; ALR6's groups replaced in Capture's folder and changed to REC1; to destroy, `grafana_folder.alerts`, now empty. The PR carries `Closes #N`.
+
+#### Reads
+
+- This design › [D9](#d9-each-alert-is-rebuilt-in-place-and-checked-after-its-deployment), Warm-up.
+
+#### Do
+
+1. Open PR 7, wait for its checks, and rebase merge it, no sooner than 3 days after Step 21's apply.
+2. Apply with `bash monitoring/scripts/deploy.sh`.
+3. Open the alert rules of Capture, Storage and Pipeline.
+
+#### Check
+
+- ALR6, ALR16, ALR19 and ALR20 evaluate without Error, and ALR6 is not paused (R31, R33).
+- None fires on the warm-up; one that fires matches the events that raised it (R31).
+
 ## 4. Close
 
 <!-- The record of what the task delivered, for whoever opens this design later. -->
