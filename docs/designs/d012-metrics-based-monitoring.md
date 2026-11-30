@@ -226,7 +226,7 @@ Rejected: running each rebuilt alert beside its log query, without notifications
 Each component of [s020 › D1](../spikes/s020-grafana-monitoring-approach.md#d1-monitoring-needs-by-component-and-signal) has one dashboard, numbered in that order: DSH1 Source, DSH2 Capture, DSH3 Storage, DSH4 Pipeline, DSH5 Web and DSH6 Monitoring. They share one layout, following Grafana's dashboard practice of a consistent structure across dashboards, so that a reader who knows one reads them all:
 
 1. **Rows:** one per signal of s020 › D1, Service and then Data, the key of its needs and of the catalog, so each panel maps to one need. A signal with many panels splits into one row per group, titled after the signal and the group (e.g. Service · Runs).
-2. **Panels:** one per need whose technique is a dashboard, and one per signal an alert reads ([s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need)). An alert's panel reads the alert's series, draws its threshold as a line and shows the alert's state changes. Within a row, panels follow their dashboard's table, left to right and top to bottom; the table opens with the panel that tells whether the component is doing well.
+2. **Panels:** one per need whose technique is a dashboard, and one per signal an alert reads ([s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need)). An alert's panel reads the alert's series and shows the alert's state changes, and draws its threshold as a line when the alert compares a value with one; an alert that fires on any count or on an absence has no line. Within a row, panels follow their dashboard's table, left to right and top to bottom; the table opens with the panel that tells whether the component is doing well.
 3. **Visualization:** a time series by default, since a panel shows how its signal evolves; a stat only for a current figure, such as the month's use against its quota; a state timeline for a pass or fail, such as a check's result.
 4. **Time range:** the last 24 h by default, the window of the daily alerts, for the whole dashboard at once; the reader widens it up to the 14 days metrics are kept, and it returns to 24 h when the dashboard is opened again.
 5. **Variable:** `system`, on DSH1, DSH2 and DSH4, the dashboards whose panels compare the two systems, to show one system or both.
@@ -243,7 +243,7 @@ DSH1 holds the needs of Source in [s020 › D4](../spikes/s020-grafana-monitorin
 | Service | Blocked requests | REC1: `fetch_retried`, by `feed` | Bars |
 | Service | Response time | REC2, by `feed`, the index's included | Time series, in ms |
 | Service | Feed index | REC1: `index_rejected`, by `system` | Bars |
-| Service | Unknown feeds (ALR10) | REC1: `index_refreshed` with a non-empty `unknown_feeds` | Bars, with ALR10's threshold and state |
+| Service | Unknown feeds (ALR10) | REC1: `index_refreshed` with a non-empty `unknown_feeds` | Bars, with ALR10's state |
 | Data | Schema drift | REC4: `schema_drift_field`, by `system` and `change` | Bars |
 
 - **The provider's minutes:** the stat sums the time range the reader chooses, so over 7 days it gives the figure that the catalog's query in Explore gives today, which it replaces.
@@ -525,7 +525,7 @@ Deployment:
 Dashboards:
 
 - **R34** Each component shall have one dashboard, DSH1 to DSH6, with one row per signal, Service before Data, and the panels of each row in its decision's table order. (D10)
-- **R35** Each alert's panel shall draw the alert's threshold as a line and show its state changes. (D10)
+- **R35** Each alert's panel shall show the alert's state changes and, where the alert compares a value with a threshold, draw that threshold as a line. (D10)
 - **R36** DSH1 to DSH7 shall open on the last 24 h, which the reader widens up to 14 days. (D10)
 - **R37** DSH1, DSH2 and DSH4 shall each have a `system` variable that shows one system or both. (D10)
 - **R38** DSH1 shall hold the panels, annotations and variable of D11. (D11)
