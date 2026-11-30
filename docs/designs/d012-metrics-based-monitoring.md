@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan › every section written. Next, Plan step 5: `.claude/rules/code/terraform.md` (Structure by component, plan and apply through deploy.sh). Parked for the Steps: the warm-up apply (D9) as the last step, with its own PR.
+- Current: Plan › approval; every section and `.claude/rules/code/terraform.md` written. Parked for the Steps: the warm-up apply (D9) as the last step, with its own PR.
 
 ## 1. Spec — what and why
 
