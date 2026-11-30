@@ -9,7 +9,7 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 4.
+- Current: Step 5.
 
 ## 1. Spec — what and why
 
@@ -1113,7 +1113,7 @@ ALR9 and ALR14 retired ([D5](#d5-each-alert-reads-a-series-with-its-threshold-of
 
 ### Step 4 — Catalog sections and events table
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d012.s4 catalog sections and events table rendered from the registry`
 - **R:** R1, R3, R5
