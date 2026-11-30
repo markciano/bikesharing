@@ -146,7 +146,7 @@ Each alert takes the action that [s020 › D5](../spikes/s020-grafana-monitoring
 | ALR10 | Rebuilt | REC1: `index_refreshed` with a non-empty `unknown_feeds` | any is counted |
 | ALR11 | Rebuilt | REC1: an `error_type` that DQM11 does not classify | any is counted |
 | ALR12 | Kept | The watchdog | as today |
-| ALR13 | Kept, and extended | `grafanacloud-usage` | as today for logs and check executions; and 80% of the logs query allowance and of the 10k active series |
+| ALR13 | Kept, and extended | `grafanacloud-usage` | as today for logs and check executions; and 80% of the logs query allowance, of the metrics query allowance and of the 10k active series |
 | ALR14 | Retired | — | — |
 | ALR15 | Rebuilt, and resumed | REC1 | as today: `alr15_minutes_given_to_capture` over `alr15_window` |
 | ALR16 | New | REC4: `table_vacuumed`, per `table` | none is counted over 50 h (D6) |
@@ -158,8 +158,8 @@ Each alert takes the action that [s020 › D5](../spikes/s020-grafana-monitoring
 
 The thresholds that are not today's:
 
-- **ALR13** gains the query allowance and the active series.
-  - Why: the recording rules spend both, and [s020 › D6](../spikes/s020-grafana-monitoring-approach.md#d6-alerts-and-panels-never-read-logs) rests on ALR13 warning before either runs out, in place of a usage budget kept by hand.
+- **ALR13** gains the logs query allowance, the metrics query allowance and the active series.
+  - Why: the recording rules spend the logs queries and the active series, and the alerts and dashboards, DSH8's visitors among them, spend the metrics queries ([Grafana Cloud › Free tier](../sources/grafana-cloud.md#free-tier)); [s020 › D6](../spikes/s020-grafana-monitoring-approach.md#d6-alerts-and-panels-never-read-logs) rests on ALR13 warning before any runs out, in place of a usage budget kept by hand.
   - Margin: 80%, the one ALR13 already uses.
 - **ALR17** pairs a signal of harm with an early one, since Cloudflare does not document the statistic its CPU limit is enforced on. **refines [s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need)**
   - Limits on the Free plan: 10 ms of CPU per Cron Trigger invocation, with infrequent overruns tolerated and an invocation cut off only when they are consistent; 50 subrequests per invocation ([Workers limits](https://developers.cloudflare.com/workers/platform/limits/), read on 2026-11-29).
@@ -334,7 +334,7 @@ DSH6 holds the needs of Monitoring in [s020 › D4](../spikes/s020-grafana-monit
 | Row | Panel | Reads | Visualization |
 |---|---|---|---|
 | Service | Events reaching Grafana (ALR8) | REC1 and REC4, all their events summed, by component | Bars per hour, with ALR8's state |
-| Service | The month's use of the Free tier (ALR13) | `grafanacloud-usage`: logs ingested, logs queried, active series and check executions | One stat per measure against its limit, with ALR13's state |
+| Service | The month's use of the Free tier (ALR13) | `grafanacloud-usage`: logs ingested, logs queried, metrics queried, active series and check executions | One stat per measure against its limit, with ALR13's state |
 | Service | The Free tier's use over time | The same measures, as a percentage of their limits | Time series, with a line at 80% |
 | Service | Rule evaluation failures (ALR22) | `grafanacloud-usage`: failed rule evaluations | Time series, with ALR22's state |
 
@@ -368,7 +368,7 @@ DSH8 is a separate dashboard, shared read-only with anyone who has its link (an 
 2. **No status cards:** the Alert list panel's support in a shared dashboard is not documented, and each alert's state shows on the panel it links to, on the full dashboards; DSH8's panels draw their thresholds as lines only.
 3. **No variables and no annotations by tag:** a shared dashboard supports no template variables, and an annotation query filtered by tag returns the matches of every dashboard in the organization.
 4. **Same definitions as the full dashboards:** a shared dashboard supports no library panels, so each panel of DSH8 is built from the same panel definition as its panel of origin.
-5. **Time range:** the last 24 h by default, which the visitor widens up to 14 days, as D10 sets.
+5. **Time range:** the last 24 h, fixed, since the share does not enable the time picker. Every view reads the same samples, which count against the metrics query allowance like the alerts' own queries, so a visit's cost is bounded; this departs from D10 on DSH8 only, and the longer history stays on the full dashboards.
 6. **The link** can be paused or revoked without deleting the dashboard.
 7. **Title:** `Barcelona bike sharing [live]`, the first thing a visitor from the portfolio reads, so it names the project and says its data is live.
 
@@ -448,6 +448,20 @@ The owner deploys `monitoring/` with one command, a deploy script that wraps the
 5. **Deletes the plan file** whether it applied, stopped or failed, since the plan can hold secrets.
 
 Rejected: applying from CI when a PR merges to `main`, the GitOps pattern for infrastructure as code, which approves a deployment with its merge but needs a remote Terraform state, the tokens as GitHub secrets, and a change to [ADR-0013](../decisions/0013-github-flow-with-rebase-merge.md) and to the rule that the owner deploys; it is cross-cutting, for capture and the pipeline too, so it would be its own task.
+
+#### D24. Security of the shared dashboard, the Cloudflare token and the deploy script
+
+One STRIDE pass over D1 to D23 finds three new surfaces: DSH8's public link (D18), the Cloudflare token that Infinity sends (D12, D13, D5), and the deploy script (D23). The rest reads series or reuses what d009 secured: the alerts, IRM's notifications and the watchdog.
+
+| # | Threat (STRIDE) | Impact | Control | Requirement |
+|---|---|---|---|---|
+| `TH1` | Information disclosure: DSH8 shows more than its panels | A visitor sees other dashboards' data, or runs a query of their own | Saved panels only, with no variables and no annotations by tag (D18); a viewer of a shared dashboard runs no query of their own ([Grafana Cloud › Dashboards](../sources/grafana-cloud.md#dashboards)) | |
+| `TH2` | Denial of service: DSH8's link opened in a loop | Every view runs every panel's queries, with no rate limiting on the Free tier, and spends the metrics query allowance the alerts spend | Series only, no logs and no Cloudflare API (D18); a fixed 24 h range bounds a view's cost (D18); ALR13 warns at 80% of the metrics query allowance (D5), and the owner pauses the link | |
+| `TH3` | Information disclosure, elevation of privilege: the Cloudflare token leaks from Grafana | A token with wider permissions changes Workers or R2 | A read-only token for Account Analytics, limited to the project's account; kept in Infinity's secure fields; Infinity's allowed hosts hold `api.cloudflare.com` only, so the token is sent nowhere else | |
+| `TH4` | Information disclosure: the deploy script exposes a secret | A secret in the plan file or in the terminal's output | The plan file is deleted on every exit (D23); the script never prints a `TF_VAR_*` value and never runs with command tracing | |
+| `TH5` | Tampering, repudiation: a deployment of code in no commit | Production holds what Git does not, and no one can rebuild it | The script stops when the working tree has uncommitted changes, so each deployment is a commit ([ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md)) | |
+
+- **Residual, TH2:** the Free tier's handling of the metrics query allowance and its effect on the alerts' own queries are not documented; ALR13 warns before the allowance is spent, and the link pauses in one action.
 
 ### 1.3 Requirements
 
