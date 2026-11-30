@@ -635,6 +635,7 @@ Until slice 6, each PR's review checks that the alerts it builds have their runb
   | Web, `web.tf` | ALR3, ALR4 |
   | Monitoring, `monitoring.tf` | ALR8, ALR12, ALR13, ALR22 |
 
+- **The events link:** each rebuilt alert keeps its `events_query` annotation, which the notification turns into its link to the events in Explore. It is the LogQL of the events the alert counts, built from its REC's `selector` in `recording_rules`, the registry's events that list the alert, and the alert's own filters (e.g. ALR11's `error_type`). It is a link the owner opens, never a query the alert runs ([ADR-0053](../decisions/0053-monitoring-reads-metrics-from-recording-rules.md)). A new alert leaves it empty, as ALR13 does today. **#7**
 - **When:** slice 1 moves the resources of one component to its file: ALR6's module to `capture.tf`, the watchdog to `monitoring.tf` and the synthetic check to `web.tf`. A move between files keeps each resource's address, so its plan shows no change. The `events` and `thresholds` rule groups hold alerts of several components, so they stay in `alert_rules.tf` with today's folder; each slice moves out the alerts it rebuilds or keeps, one group per rule (P3). The groups go in slice 6, with the last kept alerts, and the folder and the file in slice 7, with ALR6.
 
 #### Dashboards as code
@@ -848,6 +849,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 | 4 | [D4](#d4-one-event-counter-per-component-and-one-rule-per-measure), [Recording rule windows](#recording-rule-windows) | Capture's rules read with an offset of 200 s, a pass's longest duration plus the push and Loki's margin, the rule the pipeline's offset follows | A shorter offset loses the events of slow passes, the failing ones ALR6 counts; the owner accepts the delay | R11 | Plan review |
 | 5 | [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), [D13](#d13-dsh3-storage-shows-r2s-use-per-bucket-per-hour), [D17](#d17-dsh7-home-shows-each-components-status-and-key-figure), [Infinity](#infinity-and-the-cloudflare-token) | ALR18 compares the last 30 days' use of R2 with its monthly free tier, SRE's resource exhaustion alert over a sliding window, in place of the month's use projected to its end | An alert's range cannot start on the month's first day, and the current time in Infinity's parser is not documented | R19 | Plan review |
 | 6 | [Slices](#slices), [Backtest](#backtest) | Slices 3 and 4 ship in two PRs each, the recording rules and then the dashboards and alerts, so the backtest runs on applied rules before their alerts exist. **refines #2** | The deploy script applies only the latest commit of `main`, so one PR per slice would create the rules and their alerts in one apply | R13, R31 | Steps |
+| 7 | [Terraform layout](#terraform-layout) | Each rebuilt alert builds its `events_query`, the notification's link to its events in Explore, from its REC's selector, the registry's events that list it and its own filters; a new alert leaves it empty | D9 keeps the notification's layout, and the alert's expression, now PromQL over series, no longer holds the events' LogQL | R32 | Steps review |
 
 ### 2.3 File layout
 
@@ -1604,7 +1606,7 @@ DSH2 with D12's panels over series; the panels over Infinity are added by Step 3
 - **Status:** 💤 todo
 - **Who:** Claude
 - **Commit:** `feat: d012.s17 ALR10, ALR11 and ALR15 read REC1`
-- **R:** R2, R6, R7, R15, R16, R26, R28, R35
+- **R:** R2, R6, R7, R15, R16, R26, R28, R32, R35
 - **Model:** opus · medium
 - **Review:** no
 
@@ -1614,7 +1616,7 @@ The three alerts rebuilt over REC1 ([D5](#d5-each-alert-reads-a-series-with-its-
 
 - `monitoring/alert_rules.tf`: their rules removed from `events` and `thresholds`.
 - `monitoring/source.tf`: ALR10. `monitoring/capture.tf`: ALR11 and ALR15.
-- `monitoring/tests/alerting.tftest.hcl`: each alert's series, threshold local, labels, `no_data_state` OK, `exec_err_state` Error and `runbook_url`.
+- `monitoring/tests/alerting.tftest.hcl`: each alert's series, threshold local, labels, `no_data_state` OK, `exec_err_state` Error and `runbook_url`; its `events_query` built from REC1's selector and its events ([Terraform layout](#terraform-layout), the events link), in place of the shared assertion that the expression contains `events_query`, rewritten for the alerts that move to series.
 - `docs/observability.md`: their rows and runbooks.
 
 #### Reads
@@ -1649,7 +1651,7 @@ The three alerts rebuilt over REC1 ([D5](#d5-each-alert-reads-a-series-with-its-
 - `monitoring/monitoring.tf`: Monitoring's Grafana folder; ALR8's capture part, firing when REC1 has no series for `alr8_capture_silent_s`, in its own rule group.
 - `monitoring/alert_rules.tf`: ALR8's capture part and ALR5 removed.
 - `contracts/log-events.registry.json`: `ALR5` removed from every event's `alerts`.
-- `monitoring/tests/alerting.tftest.hcl`: ALR8's capture part over REC1, its `exec_err_state` and `runbook_url`; ALR5's runs and assertions removed.
+- `monitoring/tests/alerting.tftest.hcl`: ALR8's capture part over REC1, its `exec_err_state`, `runbook_url` and `events_query`; ALR5's runs and assertions removed.
 - `docs/observability.md`: ALR8's runbook; ALR5's row marked retired.
 
 #### Reads
@@ -1804,7 +1806,7 @@ The pipeline's rules in production and checked against their logs. Expected summ
 - **Status:** 💤 todo
 - **Who:** Claude
 - **Commit:** `feat: d012.s23 ALR1, ALR2 and ALR7 read the pipeline's series`
-- **R:** R2, R6, R7, R15, R16, R26, R28, R35
+- **R:** R2, R6, R7, R15, R16, R26, R28, R32, R35
 - **Model:** opus · medium
 - **Review:** no
 
@@ -1812,7 +1814,7 @@ The pipeline's rules in production and checked against their logs. Expected summ
 
 - `monitoring/alert_rules.tf`: their rules removed.
 - `monitoring/pipeline.tf`: ALR1 and ALR2 over REC4, ALR7 over REC5 and REC6, each in its own rule group, linked to its DSH4 panel.
-- `monitoring/tests/alerting.tftest.hcl`: their runs over the series.
+- `monitoring/tests/alerting.tftest.hcl`: their runs over the series, each with its `events_query` built from its REC's selector and its events.
 - `docs/observability.md`: their rows and runbooks.
 
 #### Reads
@@ -1836,7 +1838,7 @@ The pipeline's rules in production and checked against their logs. Expected summ
 - **Status:** 💤 todo
 - **Who:** Claude
 - **Commit:** `feat: d012.s24 ALR3 and ALR8 read the pipeline's series`
-- **R:** R2, R6, R7, R15, R16, R26, R27, R28
+- **R:** R2, R6, R7, R15, R16, R26, R27, R28, R32
 - **Model:** opus · medium
 - **Review:** no
 
@@ -1845,7 +1847,7 @@ The pipeline's rules in production and checked against their logs. Expected summ
 - `monitoring/web.tf`: Web's Grafana folder and ALR3 over REC4, in its own rule group; its panel comes with DSH5 in Step 35.
 - `monitoring/monitoring.tf`: ALR8's pipeline part, firing when REC4 has no series for `alr8_pipeline_silent_s`.
 - `monitoring/alert_rules.tf`: ALR3 and ALR8's pipeline part removed.
-- `monitoring/tests/alerting.tftest.hcl`: their runs over REC4, ALR3's `no_data_state` OK, and each one's `exec_err_state` and `runbook_url`.
+- `monitoring/tests/alerting.tftest.hcl`: their runs over REC4, ALR3's `no_data_state` OK, and each one's `exec_err_state`, `runbook_url` and `events_query`.
 - `docs/observability.md`: their rows and runbooks.
 
 #### Reads
@@ -2435,7 +2437,7 @@ Slice 6 in production and checked (D9). Expected summary: to add, DSH5 to DSH8, 
 - **Status:** 💤 todo
 - **Who:** Claude
 - **Commit:** `feat: d012.s43 ALR6 reads REC1 and is resumed`
-- **R:** R2, R6, R7, R15, R16, R26, R28, R33, R35
+- **R:** R2, R6, R7, R15, R16, R26, R28, R32, R33, R35
 - **Model:** opus · high
 - **Review:** no
 
@@ -2446,7 +2448,7 @@ ALR6 as [ALR6 over series](#alr6-over-series) sets, in slice 7's PR, resumed:
 - `monitoring/modules/error_budget_alert/`: PromQL over REC1 in the metrics data source; clean minutes by the registry's events of level info that list ALR6; the guard over `alr8_capture_silent_s`; `runbook_url`; the dashboard's UID and the panel's ID as inputs, for the link to its panel.
 - `monitoring/capture.tf`: the module's instances in Capture's folder, not paused, each linked to DSH2's Burn rate panel.
 - `monitoring/alert_rules.tf` (removed): `grafana_folder.alerts`, now empty.
-- `monitoring/tests/alerting.tftest.hcl`: ALR6's queries over REC1, its levels, guard and labels unchanged, and its panel link.
+- `monitoring/tests/alerting.tftest.hcl`: ALR6's queries over REC1, its levels, guard and labels unchanged, its panel link, and its `events_query` built from REC1's selector and its events.
 - `docs/observability.md`: ALR6's runbook; its burn rates and windows removed from Error budget alerts, which keeps the SQL query of the budget left in the month (D1).
 
 #### Reads
