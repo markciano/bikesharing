@@ -42,11 +42,15 @@ describe("log events registry", () => {
   });
 
   // Verifies d009 R25
-  it("can read the name of every event the source code logs in a pass", () => {
-    const calls = source.match(/\bpass\.log\(/g) ?? [];
-    const readable = literalCalls.filter(([, call]) => call === "pass.log");
+  it("can read the name of every event the source code writes", () => {
+    // The only calls that pass a name on instead of writing it: the definition of
+    // `buildEvent` and the function behind `pass.log`.
+    const calls = source
+      .replace("function buildEvent(", "")
+      .replace("buildEvent(ctx, now(), level, event, fields)", "")
+      .match(/\b(?:pass\.log|buildEvent)\(/g);
 
-    expect(readable.length).toBe(calls.length);
+    expect(literalCalls.length).toBe(calls?.length);
   });
 
   // Verifies d009 R27
