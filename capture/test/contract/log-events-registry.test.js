@@ -53,6 +53,13 @@ describe("log events registry", () => {
     expect(literalCalls.length).toBe(calls?.length);
   });
 
+  // Verifies d009 R25
+  it("has a valid capture log vector for each of its capture events", () => {
+    const covered = new Set(vectors.valid.flatMap((v) => v.inputs.map((i) => i.event)));
+
+    expect(captureEvents.map((e) => e.event).filter((event) => !covered.has(event))).toEqual([]);
+  });
+
   // Verifies d009 R27
   it("registers each valid vector at one of the levels of its event", () => {
     const levels = new Map(captureEvents.map((e) => [e.event, e.levels]));
