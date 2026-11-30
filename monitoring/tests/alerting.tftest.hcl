@@ -113,24 +113,6 @@ run "each_alert_selects_the_events_that_list_it" {
   }
 }
 
-# Verifies d009 R16
-run "alr9_selects_the_actionable_events_that_no_alert_reads" {
-  command = plan
-
-  assert {
-    condition = toset(local.alr9_events) == toset([
-      for e in jsondecode(file("../contracts/log-events.registry.json")).events : e.event
-      if e.needs_action && length(e.alerts) == 0
-    ])
-    error_message = "ALR9 must select the events with needs_action and no alert."
-  }
-
-  assert {
-    condition     = contains(local.alr9_events, "stage_drained") && !contains(local.alr9_events, "batch_failed")
-    error_message = "ALR9 must hold an actionable event with no alert and none that an alert covers."
-  }
-}
-
 # Verifies d009 R22
 run "alr14_knows_every_registered_event" {
   command = plan

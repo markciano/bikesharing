@@ -9,7 +9,7 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 2.
+- Current: Step 3.
 
 ## 1. Spec — what and why
 
@@ -1040,7 +1040,7 @@ Each slice's PR follows CLAUDE.md › Branches, PRs and CI: `Refs #N`, the last 
 
 ### Step 2 — An event that needs action lists its alert
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d012.s2 an event that needs action lists its alert`
 - **R:** —
@@ -1054,6 +1054,7 @@ The registry contract of s020 › D7's slice 1, with capture's test reading its 
 - `contracts/log-events.schema.json`: an event with `needs_action` true has `alerts` with at least one item.
 - `contracts/log-events.registry.json`: `stage_drained`'s `needs_action` false, in the same commit ([Breaking changes](#26-breaking-changes)).
 - `capture/test/contract/log-events-registry.test.js`: the events capture writes are taken from its source code, not from a list in the test, and each is registered.
+- `monitoring/tests/alerting.tftest.hcl`: the run of ALR9's selection removed, since no actionable event is left without an alert (**DI2**).
 - Tests: capture's contract test, and the pipeline's tests that validate the registry against its schema.
 
 #### Reads
@@ -1090,7 +1091,7 @@ The registry contract of s020 › D7's slice 1, with capture's test reading its 
 ALR9 and ALR14 retired ([D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today)), now that Step 2's check replaces them:
 
 - `monitoring/alert_rules.tf`: their rules removed from `grafana_rule_group.events`, with any local only they read.
-- `monitoring/tests/alerting.tftest.hcl`: their runs removed, and their part of shared assertions (D9).
+- `monitoring/tests/alerting.tftest.hcl`: their remaining runs removed, and their part of shared assertions (D9).
 - `docs/observability.md`: their rows marked retired, with no runbook (D8).
 
 #### Reads
@@ -2534,3 +2535,4 @@ Slice 7 in production, at least 3 days after Step 21's apply, the latest of the 
 | # | Applies to | Decision | Reason | Decided at |
 |---|---|---|---|---|
 | DI1 | [Step 1](#step-1--resources-of-one-component-in-its-file), [Step 7](#step-7--slice-1-merged-and-applied) | The check script's comment names `web.tf`, so Step 7's plan also changes the synthetic check | A documented change updates its comments in the same commit, and the comment is part of the deployed script | Step 1 |
+| DI2 | [Step 2](#step-2--an-event-that-needs-action-lists-its-alert), [Step 3](#step-3--alr9-and-alr14-retired) | The test of ALR9's selection is removed in Step 2, not Step 3 | It named `stage_drained`, ALR9's only event, so it would fail on Step 2's commit, and Step 3 removes it anyway | Step 2 |
