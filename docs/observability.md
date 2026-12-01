@@ -249,15 +249,15 @@ Each check is a dead man's switch of Healthchecks.io ([ADR-0031](decisions/0031-
 Every notification uses one message template, managed by Terraform, that reads only the alert's labels and annotations, never an event's body, so it carries no credentials and no visitor data:
 
 ```text
-[FIRING] [ALR5] A feed has had no clean capture for too many minutes in a row
-  capture · system: bicing · feed: station_status · version: 7f3c2a9
-  14 minutes in a row · threshold: over 10 · since 11:12 CET
+[FIRING] [ALR15] A feed's minutes given to capture over 7d are above the target's share · checks: DQM11
+  capture · system: bicing · feed: station_status
+  9 minutes in 7d · threshold: over 7 minutes · since 11:12 CET
   → rule in the catalog   → this alert   → events in Grafana
 ```
 
 - **First line:** the state, the alert's ID and summary, and the catalog IDs it checks, when it checks any.
 - **Second line:** where it happens: the component, system, feed and version, those the alert carries.
 - **Third line:** the value that raised the alert and its threshold, when it has one, and since when, in Madrid's local time with its zone (`CET` or `CEST`); stored times stay in UTC.
-- **Links:** the section of [data-quality.md](data-quality.md) that holds the checked item (Runtime rules for a `DQR`, Quality indicators for a `DQM`), the alert's row in [Alerts](#alerts), and Grafana's Explore on the events that raised it, filtered by their labels and time.
+- **Links:** the section of [data-quality.md](data-quality.md) that holds the checked item (Runtime rules for a `DQR`, Quality indicators for a `DQM`), the alert's entry in [Runbooks](#runbooks), or its row in [Alerts](#alerts) when it has none, and Grafana's Explore on the events that raised it, filtered by their labels and time.
 
 The rule's text is not copied into the notification: the summary names the kind of failure and the item is one link away.
