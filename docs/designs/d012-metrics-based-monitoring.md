@@ -716,8 +716,8 @@ D23's script is `monitoring/scripts/deploy.sh`, run by the owner from the projec
 
 1. **Commit:** stops before anything else when `git status --porcelain` prints anything, or when `HEAD` differs from `origin/main` after `git fetch origin main` (R55).
 2. **Secrets:** exports `.env` with `set -a`, so Terraform reads the `TF_VAR_*` values; no value is printed (R50, R54).
-3. **Plan:** `terraform -chdir=monitoring plan -out=<file>`, the file made by `mktemp`, and a `trap` on `EXIT` that deletes it whether the script applies, stops or fails (R50, R53).
-4. **Summary:** `terraform show -json <file>` read with `jq`, Terraform's documented machine-readable interface, since its text output is not stable across versions: the count of resources added, changed and destroyed, each resource by address under its action, the moved and imported ones under their own lists, even with nothing else to change, since only an apply writes them to the state, and the destroys apart, after the other actions (R50).
+3. **Plan:** the file is made by `mktemp`, and a `trap` on `EXIT` deletes it whether the script applies, stops or fails (R53). The script stops without `monitoring/terraform.tfstate`, since a folder without the local state, such as a new worktree, would plan to create every resource again; it then runs `terraform -chdir=monitoring init -lockfile=readonly`, which installs the locked provider, and `terraform -chdir=monitoring plan -out=<file>` (R50).
+4. **Summary:** `terraform show -json <file>` read with `jq`, Terraform's documented machine-readable interface, since its text output is not stable across versions: the count of resources added, changed and destroyed, each resource by address under its action, any other action, such as forget, under its own list with the action's name, the moved and imported ones under their own lists, even with nothing else to change, since only an apply writes them to the state, and the destroys apart, after the other actions (R50).
 5. **Confirmation:** only `yes`, typed as is, goes on; any other answer exits with nothing applied (R51).
 6. **Apply:** `terraform -chdir=monitoring apply <file>`, the saved plan only (R52).
 7. **Record:** a `POST` to Grafana's `/api/annotations` with `curl`, `TF_VAR_grafana_url` and `TF_VAR_grafana_auth`, tags `deployment` and `monitoring` and the SHA of `HEAD` as its text; a failure is reported with the SHA, for the owner to add the annotation by hand, and exits 1, the apply already done (R58).
@@ -882,7 +882,7 @@ recording_rules = {
 ```bash
 # Checks the commit, plans, shows the summary, asks, applies, records the deployment (Deploy script).
 # Exit 0: applied and recorded, or no change to apply (said, with no question).
-# Exit 1: stopped (uncommitted changes, a commit that is not the latest of main, an answer other than yes) or failed (the annotation's included).
+# Exit 1: stopped (a missing tool, .env or Terraform state, uncommitted changes, a commit that is not the latest of main, an answer other than yes) or failed (the annotation's included).
 bash monitoring/scripts/deploy.sh
 
 # Checks one recording rule against the logs of one UTC day, yesterday by default (Backtest).

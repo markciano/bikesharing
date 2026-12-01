@@ -5,8 +5,9 @@
 # deployment as a Grafana annotation with the commit's SHA (ADR-0044, Deployments tagged
 # with their commit by a deploy script per component).
 # Exit 0: applied and recorded, or no change to apply (said, with no question).
-# Exit 1: stopped (uncommitted changes, a commit that is not the latest of main, an answer
-# other than yes) or failed (the annotation's included).
+# Exit 1: stopped (a missing tool, .env or Terraform state, uncommitted changes, a commit
+# that is not the latest of main, an answer other than yes) or failed (the annotation's
+# included).
 #
 # Never turn on command tracing (bash's xtrace option): it would print the secrets loaded from .env
 # (d012 D24, Security of the deploy script).
