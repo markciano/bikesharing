@@ -76,6 +76,7 @@ attr() {
 kind="$(attr '.kind')"
 expr="$(attr '.expr')"
 field="$(attr '.field // ""')"
+systems="$(attr '.systems | join(" ")')"
 scale="$(attr '.scale')"
 interval_s="$(attr '.interval_s')"
 offset_s="$(attr '.offset_s')"
@@ -102,6 +103,20 @@ scaled=""
 if [[ "$scale" != "1" ]]; then
   scaled=" * $scale"
 fi
+# A range aggregation over each field the rule reads, from a template whose @field@ names
+# it: the rule's own field, or, for a field held once per system, each system's
+# <system>_<field> labelled with its system and joined with `or`, as the rule reads them.
+over_fields() {
+  local template="$1" system joined=""
+  if [[ -z "$systems" ]]; then
+    echo "${template//@field@/$field}"
+    return
+  fi
+  for system in $systems; do
+    joined+="${joined:+ or }label_replace(${template//@field@/${system}_$field}, \"system\", \"$system\", \"\", \"\")"
+  done
+  echo "$joined"
+}
 
 # 4. Queries: through Grafana's data source proxy to Loki. The token goes in a header read
 # from a file descriptor, so it is not in curl's arguments. Times are in nanoseconds, the
@@ -216,22 +231,22 @@ if [[ "$kind" == "counter" ]]; then
     [.data.result[] | key as $k | .values[] | select(.[1] | tonumber == 0) | "\($k) at \(window(.[0]))"]' <<< "$series")"
   expect_none "Samples of 0" "$zeros"
 else
-  carrying="$stream | $field != \"\""
-  direct_count="$(over_day "sum by ($labels) (count_over_time($carrying [86400s]))")"
+  carrying="$stream | @field@ != \"\""
+  direct_count="$(over_day "sum by ($labels) ($(over_fields "count_over_time($carrying [86400s])"))")"
   events_total="$(jq '[.data.result[].value[1] | tonumber] | add // 0' <<< "$direct_count")"
   if [[ "$events_total" == "0" ]]; then
     echo "Failed: no event of $id's stream carries $field on $day, so there is nothing to check." >&2
     exit 1
   fi
   # The events that carry the field, counted window by window.
-  per_interval="$(over_intervals "sum by ($labels) (count_over_time($carrying [${interval_s}s]))")"
+  per_interval="$(over_intervals "sum by ($labels) ($(over_fields "count_over_time($carrying [${interval_s}s])"))")"
   # Check 1: each event falls in one window of the day, and each window with an event has a
   # sample. A window can hold several events, such as when a slow pass ends in the next
   # one's window, and the rule writes one value for them.
   compare "Events counted by window = events that carry $field over the day" sum "$(per_series "$per_interval" add)" "$(per_vector "$direct_count")"
   compare "Samples of the series = windows with an event that carries $field" sum "$(per_series "$series" length)" "$(per_series "$per_interval" length)"
   # Check 2: the day's largest value, in the field's base units.
-  direct_max="$(over_day "max by ($labels) (max_over_time($stream | unwrap $field [86400s]))$scaled")"
+  direct_max="$(over_day "max by ($labels) ($(over_fields "max_over_time($stream | unwrap @field@ [86400s])"))$scaled")"
   compare "Largest value of the series = largest $field over the day" max "$(per_series "$series" max)" "$(per_vector "$direct_max")"
   # Check 3: an interval with no event that carries the field has no sample.
   # Both responses are read as files, since a day of samples can exceed the size of a
