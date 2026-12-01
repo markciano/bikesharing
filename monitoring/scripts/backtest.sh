@@ -6,12 +6,17 @@
 # with direct queries of the same events over the whole day.
 # Usage: bash monitoring/scripts/backtest.sh <REC ID> [YYYY-MM-DD], yesterday by default.
 # Exit 0: every check passes.
-# Exit 1: a check fails, a query fails, or the day has no event to check.
+# Exit 1: a check fails, a query fails or its answer cannot be read, or the day has no
+# event to check.
 # Exit 2: unknown ID, bad date, or a missing tool, .env or variable.
 #
 # Never turn on command tracing (bash's xtrace option): it would print the secrets loaded
 # from .env (d012, Backtest).
-set -euo pipefail
+set -Eeuo pipefail
+
+# Any other failure, such as an answer jq cannot read, is a failed run, not a usage error.
+# A failure that exits 1 has said why already, so it is not reported twice.
+trap 'status=$?; if ((status != 1)); then echo "Failed: the command at line $LINENO of backtest.sh exited $status." >&2; fi; exit 1' ERR
 
 cd "$(dirname "$0")/../.."
 
@@ -39,9 +44,9 @@ if [[ $# -eq 2 ]]; then
   [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || stop "bad date $day; expected YYYY-MM-DD."
   # Parsing accepts a day that does not exist, such as 02-30, and rolls it over; the round
   # trip rejects it.
-  day_start="$(jq -n --arg d "$day" '"\($d)T00:00:00Z" | fromdateiso8601
-    | if (todateiso8601 | .[0:10]) == $d then . else error("bad date") end' 2> /dev/null)" \
-    || stop "bad date $day; no such day."
+  day_start="$(jq -n --arg d "$day" 'try ("\($d)T00:00:00Z" | fromdateiso8601
+    | select((todateiso8601 | .[0:10]) == $d)) catch empty')"
+  [[ -n "$day_start" ]] || stop "bad date $day; no such day."
 else
   day_start=$((now - now % 86400 - 86400))
   day="$(jq -nr --argjson t "$day_start" '$t | todateiso8601 | .[0:10]')"
