@@ -67,8 +67,8 @@ run "rec2_and_rec3_take_the_largest_value_of_their_field_in_base_units" {
 run "capture_rules_evaluate_every_minute_over_a_window_200_s_behind" {
   command = plan
 
-  # Two fetches of up to 60 s, each with a 403 retry of up to 5 s, the push's 10 s and
-  # Loki's margin of 60 s.
+  # A pass's fetches within 60 s, its heartbeat's and its push's 10 s each, 60 s for its
+  # writes to R2 and Loki's margin of 60 s.
   assert {
     condition     = local.capture_rule_interval_s == 60 && local.capture_rule_offset_s == 200
     error_message = "Capture's rules must evaluate every 60 s with an offset of 200 s."
