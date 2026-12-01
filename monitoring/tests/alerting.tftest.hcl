@@ -699,11 +699,12 @@ run "every_alr6_data_block_whose_model_has_a_query_type_declares_it" {
   }
 }
 
-# ALR6's module is planned on its own: it has no outputs, so a run block that names it
-# reads its rule group directly. The rules are looked up by name; one() fails the run if
-# a level is missing or declared twice. A rule has five steps: the error rate over the
-# long window (A) and over the short one (B), the guard's query (C), the math that holds
-# both windows over the threshold while C has data (D) and its threshold (E).
+# ALR6's module is planned on its own: its only output holds the titles, and a run block
+# that names the module reads its whole rule group directly. The rules are looked up by
+# name; one() fails the run if a level is missing or declared twice. A rule has five
+# steps: the error rate over the long window (A) and over the short one (B), the guard's
+# query (C), the math that holds both windows over the threshold while C has data (D) and
+# its threshold (E).
 
 # Verifies d009 R12
 run "alr6_has_three_levels_per_system_with_their_burn_rates_windows_and_thresholds" {
