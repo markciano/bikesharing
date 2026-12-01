@@ -35,7 +35,7 @@ variable "loki_datasource_uid" {
 }
 
 variable "prometheus_datasource_uid" {
-  description = "UID of the stack's Prometheus data source, where the synthetic check's results land."
+  description = "UID of the stack's Prometheus data source, where the synthetic check's results and the recording rules' series land."
   type        = string
 }
 
