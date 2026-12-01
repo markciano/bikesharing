@@ -9,7 +9,7 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 13
+- Current: Step 14
 - Notes:
   - Step 12: Do 1 to 3 done; pending the backtest of 2026-12-02, from 2026-12-03 UTC (the runs of 2026-11-30 were trials) (DI9).
   - For Step 14: `index_refreshed` and `index_rejected` carry no `feed`, so the index's values are REC2's and REC3's series with no `feed` label; DSH1's panels decide how to show them (review of Step 10).
@@ -1425,7 +1425,7 @@ Capture's rules in production and checked against their logs. Expected summary: 
 
 ### Step 13 — Shared dashboard settings
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d012.s13 dashboards' shared settings and colours`
 - **R:** R36, R48
