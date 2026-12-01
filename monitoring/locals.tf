@@ -45,15 +45,6 @@ locals {
   # Prefix of every check's job, which ALR4 selects in Prometheus.
   synthetic_check_job_prefix = "published_file_age_"
 
-  # Twice the longest run of minutes with no clean capture measured, 5; stays quiet in
-  # normal operation (d009, Thresholds).
-  alr5_minutes_in_a_row = 10
-
-  # ALR5 watches a feed seen in the last 24 h, so a feed that exists but sends no event
-  # is still watched through a day of silence; a longer silence is ALR8's and the
-  # heartbeat's.
-  alr5_feed_seen_window = "24h"
-
   # The feeds capture fetches in every pass (d004 D3, Feed cadence): station_status
   # of each source and free_bike_status of AMBici. A static feed is fetched once a day,
   # so the alerts that count a feed's minutes leave it out. It duplicates capture's
