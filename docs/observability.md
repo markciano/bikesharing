@@ -210,9 +210,9 @@ One entry per alert in force: what it means, how to check it and what to do. Its
 
 #### ALR8. A component sends no events to Grafana
 
-- **Means:** no event of the component has reached Grafana within its silence threshold: for capture, REC1 has written no series for 5 min. The copy to Grafana is best-effort, so the component may still be working: capture stores its data in R2 whether or not its events reach Grafana. While capture is silent, ALR6 is not evaluated, so this alert stands for it.
-- **Check:** the [Capture heartbeat check](#heartbeat-checks) tells a capture that stores nothing from one whose events do not reach Grafana; the notification's events link opens the component's last events in Explore; capture's logs in R2 hold every event, Grafana's copy or not.
-- **Do:** if the heartbeat check also reports, capture is down: find the cause in its logs in R2 and open a task to fix it. Otherwise the send over OTLP is broken: find in the same logs why it fails, such as a rejected credential, and open a task to fix it. The alert clears with REC1's first series.
+- **Means:** no event of the component has reached Grafana within its silence threshold: for capture, REC1 has written no series for 5 min, which it reads 200 s behind. The copy to Grafana is best-effort, so the component may still be working: capture stores its data in R2 whether or not its events reach Grafana. A REC1 that stops writing raises it too, while capture's events still reach Loki. While capture is silent, ALR6 is not evaluated, so this alert stands for it.
+- **Check:** the [Capture heartbeat check](#heartbeat-checks) tells a capture that stores nothing from one whose events do not reach Grafana; the notification's events link opens the component's last events in Explore, which shows whether they reach Loki; capture's logs in R2 hold every event, Grafana's copy or not.
+- **Do:** if the heartbeat check also reports, capture is down: find the cause in its logs in R2 and open a task to fix it. If the events reach Loki, REC1 is failing: read its state and error in Grafana's alert rules and open a task to fix it. Otherwise the send over OTLP is broken: find in capture's logs why it fails, such as a rejected credential, and open a task to fix it. The alert clears with REC1's first series.
 
 #### ALR10. A provider's index lists a feed capture does not know
 
