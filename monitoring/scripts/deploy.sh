@@ -63,7 +63,11 @@ plan_json="$(terraform -chdir=monitoring show -json "$plan_file")"
 summary() {
   jq -r "$1" <<< "$plan_json"
 }
-changes='[.resource_changes[]? | select(.change.actions != ["no-op"] and .change.actions != ["read"])]'
+# A move or an import with nothing else to do is a no-op that only an apply writes to the
+# state, so it is a change too.
+is_move='.previous_address != null'
+is_import='.change.importing != null'
+changes="[.resource_changes[]? | select((.change.actions != [\"no-op\"] and .change.actions != [\"read\"]) or $is_move or $is_import)]"
 if [[ "$(summary "$changes | length")" == "0" ]]; then
   echo "No changes to apply."
   exit 0
@@ -88,11 +92,18 @@ list "Add" "$is_add"
 list "Change" "$is_change"
 # Whatever no other list names, such as forget from a removed block, is still a change to
 # confirm, so it is shown with its actions.
-others="$(summary "$changes | map(select(($is_add or $is_change or $is_replace or $is_destroy) | not)) | .[] | \"\(.address) (\(.change.actions | join(\", \")))\"")"
+others="$(summary "$changes | map(select(($is_add or $is_change or $is_replace or $is_destroy or .change.actions == [\"no-op\"]) | not)) | .[] | \"\(.address) (\(.change.actions | join(\", \")))\"")"
 if [[ -n "$others" ]]; then
   echo "Other:"
   sed 's/^/  /' <<< "$others"
 fi
+# A moved or imported resource is listed here even when another list names it too.
+moves="$(summary "$changes | map(select($is_move)) | .[] | \"\(.previous_address) -> \(.address)\"")"
+if [[ -n "$moves" ]]; then
+  echo "Move:"
+  sed 's/^/  /' <<< "$moves"
+fi
+list "Import" "$is_import"
 # Destroys come last and apart, a replacement included, so none goes unnoticed.
 list "Replace (destroy, then add)" "$is_replace"
 list "Destroy" "$is_destroy"
