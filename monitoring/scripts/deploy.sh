@@ -44,6 +44,15 @@ set +a
 plan_file="$(mktemp)"
 trap 'rm -f "$plan_file"' EXIT
 trap 'exit 1' INT TERM
+# The state is local and ignored by Git (ADR-0051, Monitoring configuration as code): a
+# folder without it, such as a new worktree, would plan to create every resource again.
+if [[ ! -f monitoring/terraform.tfstate ]]; then
+  echo "Stopped: monitoring/terraform.tfstate not found; deploy from the folder that holds the state." >&2
+  exit 1
+fi
+echo "== terraform init"
+# A new worktree, or a changed lock file, lacks the locked provider until it is initialised.
+terraform -chdir=monitoring init -input=false -lockfile=readonly > /dev/null
 echo "== terraform plan"
 # The plan's text output is not shown: the summary below reads the saved plan instead.
 terraform -chdir=monitoring plan -input=false -out="$plan_file" > /dev/null
