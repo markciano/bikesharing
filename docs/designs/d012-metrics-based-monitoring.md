@@ -12,7 +12,7 @@
 - Current: Step 19
 - Notes:
   - Approved, to write as DI15 on `t078-2-slice-4a` once it is on `main` after Step 19: the pipeline's rules evaluate every 5 min, a fixed local, with the offset unchanged and a test that the interval is at most half the cadence. A window as long as the runs' spacing can hold the end of two runs, and the next one none. It changes D4, R12, Recording rule windows and its timeline, and Step 20's code and tests; the line panels stay as they are, with gaps between runs.
-  - Step 20 runs meanwhile on `t078-2-slice-4a`, branched at `93bc031`; Steps 12 and 19 run on the task branch. After PR 3b merges, Step 20's commits move onto `main` with `git rebase --onto` (DI12).
+  - Step 20 is done on `t078-2-slice-4a`, branched at `93bc031`, pending its code review; Steps 12 and 19 run on the task branch. After PR 3b merges, Step 20's commits move onto `main` with `git rebase --onto` (DI12).
 
 ## 1. Spec — what and why
 
@@ -1654,7 +1654,7 @@ Slice 3 in production and checked (D9). Expected summary: to add, Source's and M
 
 ### Step 20 — The pipeline's rules
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d012.s20 the pipeline's recording rules REC4 to REC16`
 - **R:** R9, R10, R12, R13, R14

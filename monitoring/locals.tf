@@ -5,19 +5,26 @@
 # registry, never written by hand (d009 D5, Observability catalog; d009, Thresholds).
 
 locals {
-  registry     = jsondecode(file("${path.module}/../contracts/log-events.registry.json"))
-  run_settings = jsondecode(file("${path.module}/../pipeline/src/bikesharing/core/run_settings.json"))
+  registry          = jsondecode(file("${path.module}/../contracts/log-events.registry.json"))
+  run_settings_file = jsondecode(file("${path.module}/../pipeline/src/bikesharing/core/run_settings.json"))
+
+  # The pipeline's cadence and timeout, which a test sets through var.run_settings, since
+  # terraform test cannot change the file (d012, Recording rule windows).
+  run_settings = var.run_settings != null ? var.run_settings : {
+    cadence_min = local.run_settings_file.cadence_min
+    timeout_s   = local.run_settings_file.timeout_s
+  }
 
   # Thresholds derived from the pipeline's settings.
 
   # ALR4 fires at the target the page promises its visitor: a run's cadence plus its
   # time budget (d009 D8, Page data age keeps its target).
-  alr4_max_age_s = local.run_settings.cadence_min * 60 + local.run_settings.time_budget_s
+  alr4_max_age_s = local.run_settings.cadence_min * 60 + local.run_settings_file.time_budget_s
 
   # ALR7 warns at 80% of each limit that ends a run, the practice for capacity limits.
   alr7_duration_s = local.run_settings.timeout_s * 0.8
   # Modal sizes the container in MiB and the event's peak_memory_mb is decimal MB.
-  alr7_memory_mb = ceil(local.run_settings.container_memory_mib * 1048576 / 1000000 * 0.8)
+  alr7_memory_mb = ceil(local.run_settings_file.container_memory_mib * 1048576 / 1000000 * 0.8)
 
   # ALR8 lets one lost send go, since the copy is best-effort (d009 D2, The copy to
   # Grafana never affects a run): the pipeline is silent after 2 cadences.
@@ -94,9 +101,24 @@ locals {
   # (d012, Recording rule windows).
   capture_rule_offset_s = 240
 
+  # The pipeline runs once per cadence, so its rules read one cadence each; a run ends
+  # within its timeout, below the cadence, so a window holds one run.
+  pipeline_rule_interval_s = local.run_settings.cadence_min * 60
+
+  # The longest an event of the pipeline can take to be queryable in Loki after its own
+  # time. A run sends its events when it ends, at most timeout_s after the first one; the
+  # export takes up to 10 s and the rest of the 60 s is Loki's ingestion margin.
+  pipeline_rule_offset_s = local.run_settings.timeout_s + 60
+
+  # The systems of objects_discovered, which holds one object per system: its fields in
+  # the registry, so a new system changes no rule.
+  discovered_systems = one([for e in local.registry.events : e.fields if e.component == "pipeline" && e.event == "objects_discovered"])
+
   # Each rule's attributes, by REC ID; recording_rules adds the expression built from
   # them. An empty `events` list reads every event of the stream; `field` is null for a
-  # counter; `scale` converts the field to Prometheus's base units.
+  # counter; `systems` lists the systems of an event that holds the field once per system,
+  # as <system>_<field>, and is empty otherwise; `scale` converts the field to Prometheus's
+  # base units.
   recording_rule_specs = {
     REC1 = {
       title      = "REC1 Capture events"
@@ -106,6 +128,7 @@ locals {
       selector   = "{service_name=\"capture\"}"
       events     = []
       field      = null
+      systems    = []
       scale      = 1
       labels     = ["event", "system", "feed", "error_type", "write_attempts", "unknown_feeds", "version"]
       interval_s = local.capture_rule_interval_s
@@ -119,6 +142,7 @@ locals {
       selector   = "{service_name=\"capture\"}"
       events     = ["feed_captured", "feed_failed", "index_refreshed", "index_rejected"]
       field      = "latency_ms"
+      systems    = []
       scale      = 0.001
       labels     = ["system", "feed"]
       interval_s = local.capture_rule_interval_s
@@ -132,30 +156,234 @@ locals {
       selector   = "{service_name=\"capture\"}"
       events     = ["feed_captured", "index_refreshed"]
       field      = "bytes"
+      systems    = []
       scale      = 1
       labels     = ["system", "feed"]
       interval_s = local.capture_rule_interval_s
       offset_s   = local.capture_rule_offset_s
     }
+    REC4 = {
+      title      = "REC4 Pipeline events"
+      component  = "pipeline"
+      metric     = "pipeline:events:count_run"
+      kind       = "counter"
+      selector   = "{service_name=\"pipeline\"}"
+      events     = []
+      field      = null
+      systems    = []
+      scale      = 1
+      labels     = ["event", "outcome", "rule", "rule_severity", "status", "system", "change", "table", "task", "version"]
+      interval_s = local.pipeline_rule_interval_s
+      offset_s   = local.pipeline_rule_offset_s
+    }
+    REC5 = {
+      title      = "REC5 Duration"
+      component  = "pipeline"
+      metric     = "pipeline:duration_seconds:max_run"
+      kind       = "measure"
+      selector   = "{service_name=\"pipeline\"}"
+      events     = ["run_finished", "node_finished", "table_compacted", "table_vacuumed", "retention_applied", "log_cleaned"]
+      field      = "duration_s"
+      systems    = []
+      scale      = 1
+      labels     = ["event", "node", "table"]
+      interval_s = local.pipeline_rule_interval_s
+      offset_s   = local.pipeline_rule_offset_s
+    }
+    # The *_mb fields are decimal MB, so their rules scale them to bytes.
+    REC6 = {
+      title      = "REC6 Run peak memory"
+      component  = "pipeline"
+      metric     = "pipeline:run_peak_memory_bytes:max_run"
+      kind       = "measure"
+      selector   = "{service_name=\"pipeline\"}"
+      events     = ["run_finished"]
+      field      = "peak_memory_mb"
+      systems    = []
+      scale      = 1000000
+      labels     = []
+      interval_s = local.pipeline_rule_interval_s
+      offset_s   = local.pipeline_rule_offset_s
+    }
+    REC7 = {
+      title      = "REC7 Rows inserted"
+      component  = "pipeline"
+      metric     = "pipeline:run_rows_inserted:max_run"
+      kind       = "measure"
+      selector   = "{service_name=\"pipeline\"}"
+      events     = ["run_finished"]
+      field      = "rows_inserted"
+      systems    = []
+      scale      = 1
+      labels     = []
+      interval_s = local.pipeline_rule_interval_s
+      offset_s   = local.pipeline_rule_offset_s
+    }
+    REC8 = {
+      title      = "REC8 Model rows"
+      component  = "pipeline"
+      metric     = "pipeline:model_rows:max_run"
+      kind       = "measure"
+      selector   = "{service_name=\"pipeline\"}"
+      events     = ["node_finished"]
+      field      = "rows"
+      systems    = []
+      scale      = 1
+      labels     = ["node"]
+      interval_s = local.pipeline_rule_interval_s
+      offset_s   = local.pipeline_rule_offset_s
+    }
+    REC9 = {
+      title      = "REC9 Failing rows"
+      component  = "pipeline"
+      metric     = "pipeline:test_failing_rows:max_run"
+      kind       = "measure"
+      selector   = "{service_name=\"pipeline\"}"
+      events     = ["node_finished"]
+      field      = "num_failures"
+      systems    = []
+      scale      = 1
+      labels     = ["node"]
+      interval_s = local.pipeline_rule_interval_s
+      offset_s   = local.pipeline_rule_offset_s
+    }
+    REC10 = {
+      title      = "REC10 Pending objects"
+      component  = "pipeline"
+      metric     = "pipeline:objects_pending:max_run"
+      kind       = "measure"
+      selector   = "{service_name=\"pipeline\"}"
+      events     = ["objects_discovered"]
+      field      = "pending"
+      systems    = local.discovered_systems
+      scale      = 1
+      labels     = ["system"]
+      interval_s = local.pipeline_rule_interval_s
+      offset_s   = local.pipeline_rule_offset_s
+    }
+    REC11 = {
+      title      = "REC11 Compaction files removed"
+      component  = "pipeline"
+      metric     = "pipeline:compaction_files_removed:max_run"
+      kind       = "measure"
+      selector   = "{service_name=\"pipeline\"}"
+      events     = ["table_compacted"]
+      field      = "files_removed"
+      systems    = []
+      scale      = 1
+      labels     = ["table"]
+      interval_s = local.pipeline_rule_interval_s
+      offset_s   = local.pipeline_rule_offset_s
+    }
+    REC12 = {
+      title      = "REC12 Compaction files added"
+      component  = "pipeline"
+      metric     = "pipeline:compaction_files_added:max_run"
+      kind       = "measure"
+      selector   = "{service_name=\"pipeline\"}"
+      events     = ["table_compacted"]
+      field      = "files_added"
+      systems    = []
+      scale      = 1
+      labels     = ["table"]
+      interval_s = local.pipeline_rule_interval_s
+      offset_s   = local.pipeline_rule_offset_s
+    }
+    REC13 = {
+      title      = "REC13 Vacuum files deleted"
+      component  = "pipeline"
+      metric     = "pipeline:vacuum_files_deleted:max_run"
+      kind       = "measure"
+      selector   = "{service_name=\"pipeline\"}"
+      events     = ["table_vacuumed"]
+      field      = "files_deleted"
+      systems    = []
+      scale      = 1
+      labels     = ["table"]
+      interval_s = local.pipeline_rule_interval_s
+      offset_s   = local.pipeline_rule_offset_s
+    }
+    REC14 = {
+      title      = "REC14 Retention partitions deleted"
+      component  = "pipeline"
+      metric     = "pipeline:retention_partitions_deleted:max_run"
+      kind       = "measure"
+      selector   = "{service_name=\"pipeline\"}"
+      events     = ["retention_applied"]
+      field      = "partitions_deleted"
+      systems    = []
+      scale      = 1
+      labels     = ["table"]
+      interval_s = local.pipeline_rule_interval_s
+      offset_s   = local.pipeline_rule_offset_s
+    }
+    REC15 = {
+      title      = "REC15 Retention rows deleted"
+      component  = "pipeline"
+      metric     = "pipeline:retention_rows_deleted:max_run"
+      kind       = "measure"
+      selector   = "{service_name=\"pipeline\"}"
+      events     = ["retention_applied"]
+      field      = "rows_deleted"
+      systems    = []
+      scale      = 1
+      labels     = ["table"]
+      interval_s = local.pipeline_rule_interval_s
+      offset_s   = local.pipeline_rule_offset_s
+    }
+    REC16 = {
+      title      = "REC16 Page deployment peak memory"
+      component  = "pipeline"
+      metric     = "pipeline:deploy_peak_memory_bytes:max_run"
+      kind       = "measure"
+      selector   = "{service_name=\"pipeline\"}"
+      events     = ["page_deployed"]
+      field      = "deploy_peak_memory_mb"
+      systems    = []
+      scale      = 1000000
+      labels     = []
+      interval_s = local.pipeline_rule_interval_s
+      offset_s   = local.pipeline_rule_offset_s
+    }
   }
 
-  # The single definition of every recording rule, which the rules, backtest.sh and the
-  # tests read. Each expression reads one interval that ends `offset_s` before the
-  # evaluation, set by LogQL's `offset` after the range, so consecutive windows touch and
-  # each event is read once. A counter sums its events and a measure takes the largest
-  # value of its field, scaled to base units.
-  recording_rules = {
-    for id, r in local.recording_rule_specs : id => merge(r, {
-      expr = format(
-        "%s by (%s) (%s(%s%s | json%s [%ds] offset %ds))%s",
-        r.kind == "counter" ? "sum" : "max",
-        join(", ", r.labels),
+  # The field each rule reads: its own, or one per system, as Loki's json parser flattens a
+  # nested field.
+  recording_rule_fields = {
+    for id, r in local.recording_rule_specs : id => length(r.systems) > 0 ? [for s in r.systems : "${s}_${r.field}"] : [r.field]
+  }
+
+  # Each rule's range aggregations over its window: one per field. Each reads one interval
+  # that ends `offset_s` before the evaluation, set by LogQL's `offset` after the range, so
+  # consecutive windows touch and each event is read once. A counter counts its events and
+  # a measure takes the largest value of its field.
+  recording_rule_ranges = {
+    for id, r in local.recording_rule_specs : id => [
+      for field in local.recording_rule_fields[id] : format(
+        "%s(%s%s | json%s [%ds] offset %ds)",
         r.kind == "counter" ? "count_over_time" : "max_over_time",
         r.selector,
         length(r.events) > 0 ? " | event=~\"${join("|", r.events)}\"" : "",
-        r.kind == "counter" ? "" : " | unwrap ${r.field}",
+        r.kind == "counter" ? "" : " | unwrap ${field}",
         r.interval_s,
         r.offset_s,
+      )
+    ]
+  }
+
+  # The single definition of every recording rule, which the rules, backtest.sh and the
+  # tests read. A counter sums its events and a measure takes the largest value, scaled to
+  # base units; a field held per system joins its systems' values with `or`, each labelled
+  # with its system.
+  recording_rules = {
+    for id, r in local.recording_rule_specs : id => merge(r, {
+      expr = format(
+        "%s by (%s) (%s)%s",
+        r.kind == "counter" ? "sum" : "max",
+        join(", ", r.labels),
+        length(r.systems) > 0 ? join(" or ", [
+          for i, s in r.systems : format("label_replace(%s, \"system\", \"%s\", \"\", \"\")", local.recording_rule_ranges[id][i], s)
+        ]) : one(local.recording_rule_ranges[id]),
         r.scale == 1 ? "" : " * ${r.scale}",
       )
     })
@@ -210,6 +438,8 @@ locals {
       flatten([for m in module.error_budget_alert : m.titles]),
       [for g in grafana_rule_group.capture_recording : g.name],
       flatten([for g in grafana_rule_group.capture_recording : [for r in g.rule : r.name]]),
+      [for g in grafana_rule_group.pipeline_recording : g.name],
+      flatten([for g in grafana_rule_group.pipeline_recording : [for r in g.rule : r.name]]),
       [jsondecode(grafana_dashboard.source.config_json).title],
       [jsondecode(grafana_dashboard.capture.config_json).title],
     ) : regexall("^(?:REC|DSH|ALR)[0-9]+", title)

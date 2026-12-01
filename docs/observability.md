@@ -28,7 +28,7 @@ TODO(T078.2): remove the dashed path once every alert reads a series.
 | Source | — | — | [DSH1](#dashboards) | [ALR10](#alerts) | — |
 | Capture | [capture](#events) | [REC1, REC2, REC3](#recording-rules) | [DSH2](#dashboards) | [ALR6, ALR11, ALR15](#alerts) | [Capture](#heartbeat-checks) |
 | Storage | — | — | — | — | — |
-| Pipeline | [pipeline](#events) | — | — | [ALR1, ALR2, ALR7](#alerts) | [Pipeline](#heartbeat-checks) |
+| Pipeline | [pipeline](#events) | [REC4 to REC16](#recording-rules) | — | [ALR1, ALR2, ALR7](#alerts) | [Pipeline](#heartbeat-checks) |
 | Web | — | — | — | [ALR3, ALR4](#alerts) | — |
 | Monitoring | — | — | — | [ALR8, ALR12, ALR13](#alerts) | [Watchdog](#heartbeat-checks) |
 
@@ -149,6 +149,19 @@ A recording rule queries the events in Loki over its last interval and writes a 
 | REC1 | Capture events | Capture's events per minute, by event, system, feed, error type, write attempts, unknown feeds and version |
 | REC2 | Provider latency | The provider's longest response time per minute, by system and feed, from the captures and failures of feeds and indexes |
 | REC3 | Response size | The largest response per minute, by system and feed, from the captured feeds and refreshed indexes |
+| REC4 | Pipeline events | The pipeline's events per run, by event, outcome, rule, rule severity, status, system, change, table, task and version |
+| REC5 | Duration | The longest duration per run, by event, dbt node and table, from the run, its dbt nodes and its maintenance tasks |
+| REC6 | Run peak memory | The run's peak memory |
+| REC7 | Rows inserted | The rows the run inserted |
+| REC8 | Model rows | The rows of each dbt model per run |
+| REC9 | Failing rows | The failing rows of each dbt test per run |
+| REC10 | Pending objects | The objects discovery left pending per run, by system |
+| REC11 | Compaction files removed | The files compaction removed per run, by table |
+| REC12 | Compaction files added | The files compaction added per run, by table |
+| REC13 | Vacuum files deleted | The files vacuum deleted per run, by table |
+| REC14 | Retention partitions deleted | The partitions retention deleted per run, by table |
+| REC15 | Retention rows deleted | The rows retention deleted per run, by table |
+| REC16 | Page deployment peak memory | The page deployment's peak memory per run |
 
 ## Dashboards
 

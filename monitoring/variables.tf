@@ -83,6 +83,22 @@ variable "github_base_url" {
   default     = "https://github.com/markciano/bikesharing"
 }
 
+variable "run_settings" {
+  description = "The pipeline's cadence in minutes and timeout in seconds, in place of run_settings.json's; only tests set it, since terraform test cannot change a file a local reads (d012, Recording rule windows)."
+  type = object({
+    cadence_min = number
+    timeout_s   = number
+  })
+  default = null
+
+  # A window of the pipeline's rules holds one run only while a run ends within its cadence,
+  # as the pipeline requires.
+  validation {
+    condition     = var.run_settings == null ? true : var.run_settings.timeout_s > 0 && var.run_settings.timeout_s < var.run_settings.cadence_min * 60
+    error_message = "The timeout must be positive and below the cadence."
+  }
+}
+
 variable "dqm7_targets" {
   description = "Each system's DQM7 target as a fraction of the minutes of a calendar month; its error budget is 1 - target (d009 D7)."
   type        = map(number)
