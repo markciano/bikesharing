@@ -152,7 +152,7 @@ Rejected:
 
 - Daily compaction in capture: reading 1,440 objects does not fit the 10 ms CPU limit.
 - Logging failures only: it loses the latency and sizes of clean captures, which revealed the latency shifts and set the timeout in D8.
-- Showing the origin only through a prefix in the event name (`capture.feed_captured`): it needs no ADR change, but mixes two meanings in one field and depends on a naming convention. **DL4** **DL7** **DL14** **[d006 › D4](d006-capture-retry-on-403.md#d4-a-retry-is-logged-as-its-own-event)** **[d005 › D26](d005-data-model.md#d26-timeliness-and-completeness-of-the-feeds)** **[d009 › #4, #5](d009-monitoring.md#22-decision-summary)**
+- Showing the origin only through a prefix in the event name (`capture.feed_captured`): it needs no ADR change, but mixes two meanings in one field and depends on a naming convention. **DL4** **DL7** **DL14** **[d006 › D4](d006-capture-retry-on-403.md#d4-a-retry-is-logged-as-its-own-event)** **[d005 › D26](d005-data-model.md#d26-timeliness-and-completeness-of-the-feeds)** **[d009 › #4, #5](d009-monitoring.md#22-decision-summary)** **→ [d012 › #1](d012-metrics-based-monitoring.md#22-decision-summary)**
 
 #### D10. Capture heartbeat
 
@@ -784,6 +784,8 @@ export async function putState(bucket, key, text, limits);
 export async function getState(bucket, key);
 ```
 
+**→ [d012 › #1](d012-metrics-based-monitoring.md#22-decision-summary)**
+
 #### `index-state.js`
 
 - **Responsibility:** Reads and stores each source's last valid index under `state/`, through `storage.js` ([Index state](#index-state)).
@@ -953,8 +955,8 @@ Integration tests run the `scheduled` handler in workerd with in-memory R2 and t
 | R5 | Test | Over the 1,440 minutes of a day, `extraFetch` returns each source's index 24 times, at `:07` and `:37` | unit |
 | R6 | Test | With an index in `state/` that points a feed to a new URL, the pass fetches that URL and stores its response | integration |
 | R7 | Test | A source whose body stalls beyond `timeoutMs` is logged as `feed_failed` with `error_type: timeout`; the other feeds are stored | integration |
-| R8 | Test | A source answering HTTP 500 is requested once in the pass and logged as `feed_failed` with `error_type: http` and `attempts: 0` | integration |
-| R9 | Test | `putOnce` with a bucket that fails twice writes on the third attempt with `attempts: 3`; one that always fails returns `ok: false` with `attempts: 3` | unit |
+| R8 | Test | A source answering HTTP 500 is requested once in the pass and logged as `feed_failed` with `error_type: http` and `attempts: 0` **→ [d012 › #1](d012-metrics-based-monitoring.md#22-decision-summary)** | integration |
+| R9 | Test | `putOnce` with a bucket that fails twice writes on the third attempt with `attempts: 3`; one that always fails returns `ok: false` with `attempts: 3` **→ [d012 › #1](d012-metrics-based-monitoring.md#22-decision-summary)** | unit |
 | R10 | Test | `putOnce` with a bucket that answers `null` returns `ok: true`; with a bucket whose put throws and whose `head` finds the object, it returns `ok: true` after 1 attempt; whose `head` finds nothing, it retries | unit |
 | R10 | Test | A pass whose key is already in R2 leaves the object unchanged and logs `feed_captured` | integration |
 | R10 | Demonstration | Write-once probe against R2 and Miniflare's R2, with and without the lock ([Write-once](#write-once)) | — |
