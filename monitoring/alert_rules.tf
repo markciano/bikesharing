@@ -368,6 +368,7 @@ resource "grafana_rule_group" "thresholds" {
       data {
         ref_id         = "A"
         datasource_uid = rule.value.datasource_uid
+        query_type     = "instant"
 
         relative_time_range {
           from = local.event_rules_window_s
@@ -406,6 +407,7 @@ resource "grafana_rule_group" "thresholds" {
         content {
           ref_id         = "C"
           datasource_uid = var.loki_datasource_uid
+          query_type     = "instant"
 
           relative_time_range {
             from = local.event_rules_window_s

@@ -80,6 +80,7 @@ resource "grafana_rule_group" "this" {
       data {
         ref_id         = "A"
         datasource_uid = var.loki_datasource_uid
+        query_type     = "instant"
 
         relative_time_range {
           from = 300
@@ -97,6 +98,7 @@ resource "grafana_rule_group" "this" {
       data {
         ref_id         = "B"
         datasource_uid = var.loki_datasource_uid
+        query_type     = "instant"
 
         relative_time_range {
           from = 300
@@ -114,6 +116,7 @@ resource "grafana_rule_group" "this" {
       data {
         ref_id         = "C"
         datasource_uid = var.loki_datasource_uid
+        query_type     = "instant"
 
         relative_time_range {
           from = 300

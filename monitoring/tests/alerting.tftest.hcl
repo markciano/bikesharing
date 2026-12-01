@@ -652,6 +652,53 @@ run "every_threshold_rule_carries_its_id_urgency_and_a_summary" {
   }
 }
 
+# Grafana copies a query model's queryType to the data block's query_type; a block that
+# leaves it unset gets a change in every plan.
+run "every_data_block_whose_model_has_a_query_type_declares_it" {
+  command = plan
+
+  assert {
+    condition = alltrue(flatten([
+      for r in concat(
+        tolist(grafana_rule_group.events.rule),
+        tolist(grafana_rule_group.thresholds.rule),
+        tolist(grafana_rule_group.watchdog.rule),
+        ) : [
+        for d in r.data : try(d.query_type == jsondecode(d.model).queryType, false)
+        if can(jsondecode(d.model).queryType)
+      ]
+    ]))
+    error_message = "A data block must set query_type to its model's queryType."
+  }
+}
+
+run "every_alr6_data_block_whose_model_has_a_query_type_declares_it" {
+  command = plan
+
+  module {
+    source = "./modules/error_budget_alert"
+  }
+
+  variables {
+    system              = "ambici"
+    target              = 0.995
+    folder_uid          = "folder-uid"
+    loki_datasource_uid = "loki-uid"
+    capture_silent_s    = 300
+    stock_feed          = "station_status"
+  }
+
+  assert {
+    condition = alltrue(flatten([
+      for r in grafana_rule_group.this.rule : [
+        for d in r.data : try(d.query_type == jsondecode(d.model).queryType, false)
+        if can(jsondecode(d.model).queryType)
+      ]
+    ]))
+    error_message = "A data block of ALR6 must set query_type to its model's queryType."
+  }
+}
+
 # ALR6's module is planned on its own: it has no outputs, so a run block that names it
 # reads its rule group directly. The rules are looked up by name; one() fails the run if
 # a level is missing or declared twice. A rule has five steps: the error rate over the
