@@ -19,6 +19,10 @@ table="$(mktemp)"
 output="$(mktemp)"
 trap 'rm -f "$table" "$output"' EXIT
 
+# The console needs the locked provider installed, which a new worktree lacks; with no
+# backend, as check-monitoring.sh does, it reads no state.
+terraform -chdir="$root/monitoring" init -backend=false -lockfile=readonly >/dev/null
+
 # The console prints a string of several lines as a heredoc: its first and last lines are
 # the delimiters, not the table.
 echo 'local.events_table' | terraform -chdir="$root/monitoring" console | sed '1d;$d' >"$table"
