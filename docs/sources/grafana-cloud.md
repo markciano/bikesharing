@@ -58,6 +58,7 @@ Facts about the Grafana Cloud services the project uses, one section per service
 | The `json` parser flattens a nested object's keys with `_`, e.g. `request.headers.User-Agent` into `request_headers_User_Agent`, and skips arrays | [Loki › Log queries](https://grafana.com/docs/loki/latest/query/log_queries/) | 2026-11-30 |
 | The `json` parser sets no label for a key whose value is `null` | [`parser.go`](https://github.com/grafana/loki/blob/main/pkg/logql/log/parser.go), `parseObject` | 2026-12-01 |
 | `unwrap` skips, with no error, a line whose label is missing or empty, so it yields no sample; a value that is not a number sets `__error__="SampleExtractionErr"` instead. Since Loki 2.7.0 | [`metrics_extraction.go`](https://github.com/grafana/loki/blob/main/pkg/logql/log/metrics_extraction.go), `Process`; [issue #6713](https://github.com/grafana/loki/issues/6713) | 2026-12-01 |
+| A range query's evaluations are moved to multiples of its step: one requested every 60 s from `12:00:20` returns samples at `:00` | A range query to the stack's Loki through Grafana's data source proxy | 2026-12-01 |
 | Grafana Cloud documents no delay between an OTLP push and its logs being queryable in Loki | [Send logs with OpenTelemetry](https://grafana.com/docs/grafana-cloud/send-data/logs/collect-logs-with-otel/) | 2026-11-30 |
 
 ### Security

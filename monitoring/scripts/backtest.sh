@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Checks one recording rule against the logs of one UTC day, run by the owner from the
 # project root (d012, Backtest): reads the rule's entry of the recording_rules local, so the
-# expression checked is the one deployed; runs it over the day through Grafana's data source
-# proxy to Loki, one sample per interval as the rule writes them; and compares that series
-# with direct queries of the same events over the whole day.
+# expression checked is the deployed one, less its offset; runs it over the day through
+# Grafana's data source proxy to Loki, one sample per window as the rule writes them; and
+# compares that series with direct queries of the same events over the whole day.
 # Usage: bash monitoring/scripts/backtest.sh <REC ID> [YYYY-MM-DD], yesterday by default.
 # Exit 0: every check passes.
 # Exit 1: a check fails, a query fails or its answer cannot be read, or the day has no
@@ -122,14 +122,14 @@ loki() {
   fi
   echo "$response"
 }
-# The rule's expression evaluated once per interval: the first evaluation reads the day's
-# first window and the last one its last, so the series is the one the rule would have
-# written that day.
+# An expression with no offset, evaluated once per interval: the first evaluation reads the
+# day's first window and the last one its last, so the series holds the windows the rule
+# reads for that day.
 over_intervals() {
-  local first=$((day_start + interval_s + offset_s)) response misaligned
+  local first=$((day_start + interval_s)) response misaligned
   response="$(loki query_range --data-urlencode "query=$1" \
     --data-urlencode "start=${first}000000000" \
-    --data-urlencode "end=$((day_end + offset_s))000000000" \
+    --data-urlencode "end=${day_end}000000000" \
     --data-urlencode "step=${interval_s}s")"
   # Loki can align a range query's evaluations to its step, which would move every window
   # off the day, so each sample must fall on a time requested.
@@ -183,12 +183,24 @@ expect_none() {
   fi
 }
 # The time a window starts, from the time of the evaluation that reads it.
-window='def window(t): (t - $offset - $step) | todateiso8601;'
+window='def window(t): (t - $step) | todateiso8601;'
 
 echo "Backtest of $id ($kind) on $day, UTC"
 echo "Expression: $expr"
 
-series="$(over_intervals "$expr")"
+# Loki aligns a range query's evaluations to multiples of its step, which an offset that is
+# not one cannot be added to. So the expression runs without its offset, evaluated at the
+# ends of the day's windows: it reads the same windows the deployed rule does. Every offset
+# must be the rule's, so that nothing else in the expression changes.
+rule_offset=" offset ${offset_s}s"
+unshifted="${expr//"$rule_offset"/}"
+if [[ "$unshifted" == "$expr" || "$unshifted" =~ [[:space:]]offset[[:space:]] ]]; then
+  echo "Failed: the expression's offsets are not all$rule_offset, so it cannot be checked." >&2
+  exit 1
+fi
+echo "Run without$rule_offset, at the end of each window of the day."
+
+series="$(over_intervals "$unshifted")"
 if [[ "$kind" == "counter" ]]; then
   direct="$(over_day "sum by ($labels) (count_over_time($stream [86400s]))")"
   events_total="$(jq '[.data.result[].value[1] | tonumber] | add // 0' <<< "$direct")"
@@ -200,7 +212,7 @@ if [[ "$kind" == "counter" ]]; then
   compare "Sum of the series = count over the day" sum "$(per_series "$series" add)" "$(per_vector "$direct")"
   # Check 2: a rule never writes 0; an interval with no event has no sample, which is what
   # ALR8 reads as silence.
-  zeros="$(jq -c --argjson offset "$offset_s" --argjson step "$interval_s" "$key $window"'
+  zeros="$(jq -c --argjson step "$interval_s" "$key $window"'
     [.data.result[] | key as $k | .values[] | select(.[1] | tonumber == 0) | "\($k) at \(window(.[0]))"]' <<< "$series")"
   expect_none "Samples of 0" "$zeros"
 else
@@ -218,10 +230,10 @@ else
   direct_max="$(over_day "max by ($labels) (max_over_time($stream | unwrap $field [86400s]))$scaled")"
   compare "Largest value of the series = largest $field over the day" max "$(per_series "$series" max)" "$(per_vector "$direct_max")"
   # Check 3: an interval with no event that carries the field has no sample.
-  per_interval="$(over_intervals "sum by ($labels) (count_over_time($carrying [${interval_s}s] offset ${offset_s}s))")"
+  per_interval="$(over_intervals "sum by ($labels) (count_over_time($carrying [${interval_s}s]))")"
   # Both responses are read as files, since a day of samples can exceed the size of a
   # command's arguments.
-  stray="$(jq -c -s --argjson offset "$offset_s" --argjson step "$interval_s" "$key $window"'
+  stray="$(jq -c -s --argjson step "$interval_s" "$key $window"'
     .[0] as $s | .[1] as $c
     | ([$c.data.result[] | key as $k | .values[] | {key: "\($k)@\(.[0])", value: true}] | from_entries) as $with_events
     | [$s.data.result[] | key as $k | .values[] | select($with_events["\($k)@\(.[0])"] | not)
@@ -231,12 +243,12 @@ fi
 
 # Output: the intervals in which no series has a sample, merged into runs of windows.
 echo "Empty intervals, by window:"
-jq -r --argjson offset "$offset_s" --argjson step "$interval_s" \
-  --argjson first "$((day_start + interval_s + offset_s))" --argjson last "$((day_end + offset_s))" "$window"'
+jq -r --argjson step "$interval_s" \
+  --argjson first "$((day_start + interval_s))" --argjson last "$day_end" "$window"'
   ([.data.result[].values[][0] | floor] | unique) as $seen
   | ([range($first; $last + 1; $step)] - $seen)
   | reduce .[] as $t ([]; if length > 0 and .[-1][1] + $step == $t then .[-1][1] = $t else . + [[$t, $t]] end)
-  | if length == 0 then "  none" else .[] | "  \(window(.[0])) to \((.[1] - $offset) | todateiso8601)" end' <<< "$series"
+  | if length == 0 then "  none" else .[] | "  \(window(.[0])) to \(.[1] | todateiso8601)" end' <<< "$series"
 
 if ((failed)); then
   echo "Result: FAIL"
