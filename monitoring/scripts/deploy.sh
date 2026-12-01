@@ -18,7 +18,8 @@ for tool in git terraform jq curl; do
   command -v "$tool" > /dev/null || { echo "Stopped: $tool is not installed." >&2; exit 1; }
 done
 
-# 1. Commit: only committed code on the latest main reaches production (ADR-0044).
+# 1. Commit: only committed code on the latest main reaches production
+# (ADR-0044, Deployments tagged with their commit by a deploy script per component).
 if [[ -n "$(git status --porcelain)" ]]; then
   echo "Stopped: the working tree has uncommitted changes." >&2
   exit 1
@@ -106,7 +107,8 @@ echo "== terraform apply"
 terraform -chdir=monitoring apply -input=false "$plan_file"
 
 # 7. Record: a Grafana annotation tagged with the commit, since Grafana has no deployment
-# tag (ADR-0044); it stays out of Terraform's state, so it adds no change to any plan.
+# tag (ADR-0044, Deployments tagged with their commit by a deploy script per component);
+# it stays out of Terraform's state, so it adds no change to any plan.
 # The token goes in a header read from a file descriptor, so it is not in curl's arguments.
 echo "== deployment annotation"
 body="$(jq -n --arg sha "$sha" '{tags: ["deployment", "monitoring"], text: $sha}')"
