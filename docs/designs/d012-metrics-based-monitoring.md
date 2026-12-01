@@ -9,7 +9,10 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 12. For Step 14: `index_refreshed` and `index_rejected` carry no `feed`, so the index's values are REC2's and REC3's series with no `feed` label; DSH1's panels decide how to show them (review of Step 10).
+- Current: Step 13
+- Notes:
+  - Step 12: Do 1 to 3 done; pending the backtest of 2026-12-02, from 2026-12-03 UTC (the runs of 2026-11-30 were trials) (DI9).
+  - For Step 14: `index_refreshed` and `index_rejected` carry no `feed`, so the index's values are REC2's and REC3's series with no `feed` label; DSH1's panels decide how to show them (review of Step 10).
 
 ## 1. Spec — what and why
 
@@ -1635,10 +1638,11 @@ Slice 3 in production and checked (D9). Expected summary: to add, Source's and M
 
 #### Do
 
-1. Open PR 3b with Step 12's backtest outputs in its description, wait for its checks, and rebase merge it.
-2. Apply with `bash monitoring/scripts/deploy.sh`.
-3. Open DSH1 and DSH2, and the alert rules of Source, Capture and Monitoring.
-4. Read the notification of the first alert that fires, if any.
+1. Before opening PR 3b, finish Step 12: run its pending backtests, record their results and mark it ✅; a backtest that fails stops the merge. **DI9**
+2. Open PR 3b with Step 12's backtest outputs in its description, wait for its checks, and rebase merge it.
+3. Apply with `bash monitoring/scripts/deploy.sh`.
+4. Open DSH1 and DSH2, and the alert rules of Source, Capture and Monitoring.
+5. Read the notification of the first alert that fires, if any.
 
 #### Check
 
@@ -2545,3 +2549,4 @@ Slice 7 in production, at least 3 days after Step 21's apply, the latest of the 
 | DI6 | [Recording rule windows](#recording-rule-windows) | Capture's offset stays at 200 s, derived from one fetch's `timeoutMs`, the heartbeat's and the push's timeouts, 60 s for the writes to R2 and Loki's margin | The review of Step 10 found that a pass runs its fetches in parallel, with the 403 retry inside `timeoutMs`, and sends its heartbeat before the push; its R2 writes have no timeout, so they keep a generous share | Step 10 |
 | DI7 | [Backtest](#backtest) | The backtest runs the rule's expression without its `offset`, as a range query aligned to its step, evaluated at the end of each window of the day | Loki moves a range query's evaluations to multiples of the step, so the deployed expression could not read the day's windows; one instant query per interval would take 1,440 requests per query for capture | Step 12 |
 | DI8 | [Backtest](#backtest) | A measure's first check reconciles by interval: the events counted per interval add up to the day's count, and each interval with an event has a sample | A pass with a slow fetch ends in the next minute, so an interval holds two events, of which the rule keeps the largest as D4 sets; one sample per event failed a correct series | Step 12 |
+| DI9 | [Step 12](#step-12--pr-3a-merged-applied-and-backtested), [Step 19](#step-19--pr-3b-merged-applied-and-checked) | Steps 13 to 18 proceed with Step 12 open; its backtest runs before PR 3b is opened | The first full day to backtest is 2026-12-02, and Steps 13 to 18 reach production only in Step 19, so the rules are still checked before their alerts are created | Step 12 |
