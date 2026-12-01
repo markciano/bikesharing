@@ -1,9 +1,8 @@
-# Every threshold and event list the alert rules use, and the catalog's events table. A
-# threshold that depends on the pipeline's settings is derived from run_settings.json, so
-# a change of cadence, time budget or container size changes it with no rewrite; a fixed
-# one states its reason.
-# Event lists come from the event registry, never written by hand (d009 D5, Observability
-# catalog; d009, Thresholds).
+# Every threshold and event list the alert rules use, and the catalog's events table and
+# artefact IDs. A threshold that depends on the pipeline's settings is derived from
+# run_settings.json, so a change of cadence, time budget or container size changes it
+# with no rewrite; a fixed one states its reason. Event lists come from the event
+# registry, never written by hand (d009 D5, Observability catalog; d009, Thresholds).
 
 locals {
   registry     = jsondecode(file("${path.module}/../contracts/log-events.registry.json"))
@@ -118,4 +117,17 @@ locals {
       )
     ],
   ))
+
+  # The REC, DSH and ALR IDs that start the titles of the artefacts, which the catalog
+  # tests match against the catalog's rows (d012, Catalog checks). Kept in one place, so
+  # a new artefact's titles are added here once; titles with no ID, such as a rule
+  # group's, add nothing.
+  artefact_ids = toset(flatten([
+    for title in concat(
+      [grafana_rule_group.events.name], [for r in grafana_rule_group.events.rule : r.name],
+      [grafana_rule_group.thresholds.name], [for r in grafana_rule_group.thresholds.rule : r.name],
+      [grafana_rule_group.watchdog.name], [for r in grafana_rule_group.watchdog.rule : r.name],
+      flatten([for m in module.error_budget_alert : m.titles]),
+    ) : regexall("^(?:REC|DSH|ALR)[0-9]+", title)
+  ]))
 }

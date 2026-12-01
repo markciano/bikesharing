@@ -1,10 +1,10 @@
 # Tests that the observability catalog, docs/observability.md, stays in step with the
 # configuration: every artefact has an entry, every entry an artefact, and its events
 # table is the one rendered from the event registry (d012 D3, CI keeps the catalog in step
-# with the code). An artefact's ID is the REC, DSH or ALR ID that starts its title in the
-# plan; a step that adds an artefact adds its titles to the list each run reads. A test
-# file holds no locals, so each assert repeats the lists it compares. Nothing reaches
-# Grafana Cloud and the values below are placeholders, never real secrets.
+# with the code). The artefacts' IDs are the artefact_ids local, taken from the titles in
+# the plan. A test file holds no locals, so each assert repeats the catalog's IDs it
+# compares. Nothing reaches Grafana Cloud and the values below are placeholders, never
+# real secrets.
 mock_provider "grafana" {
   # The probes' IDs exist only in Grafana; the check looks them up by name.
   mock_data "grafana_synthetic_monitoring_probes" {
@@ -37,25 +37,11 @@ run "every_artefact_has_a_catalog_entry" {
 
   assert {
     condition = length(setsubtract(
-      toset(flatten([
-        for title in concat(
-          [grafana_rule_group.events.name], [for r in grafana_rule_group.events.rule : r.name],
-          [grafana_rule_group.thresholds.name], [for r in grafana_rule_group.thresholds.rule : r.name],
-          [grafana_rule_group.watchdog.name], [for r in grafana_rule_group.watchdog.rule : r.name],
-          flatten([for m in module.error_budget_alert : m.titles]),
-        ) : regexall("^(?:REC|DSH|ALR)[0-9]+", title)
-      ])),
+      local.artefact_ids,
       toset(flatten(regexall("(?m)^\\| ((?:REC|DSH|ALR)[0-9]+) \\|", file("../docs/observability.md")))),
     )) == 0
     error_message = "Artefacts with no catalog entry: ${join(", ", sort(setsubtract(
-      toset(flatten([
-        for title in concat(
-          [grafana_rule_group.events.name], [for r in grafana_rule_group.events.rule : r.name],
-          [grafana_rule_group.thresholds.name], [for r in grafana_rule_group.thresholds.rule : r.name],
-          [grafana_rule_group.watchdog.name], [for r in grafana_rule_group.watchdog.rule : r.name],
-          flatten([for m in module.error_budget_alert : m.titles]),
-        ) : regexall("^(?:REC|DSH|ALR)[0-9]+", title)
-      ])),
+      local.artefact_ids,
       toset(flatten(regexall("(?m)^\\| ((?:REC|DSH|ALR)[0-9]+) \\|", file("../docs/observability.md")))),
     )))}"
   }
@@ -72,28 +58,14 @@ run "every_catalog_entry_has_an_artefact" {
         toset(flatten(regexall("(?m)^\\| ((?:REC|DSH|ALR)[0-9]+) \\|", file("../docs/observability.md")))),
         toset(flatten(regexall("(?m)^\\| ((?:REC|DSH|ALR)[0-9]+) \\| Retired:", file("../docs/observability.md")))),
       ),
-      toset(flatten([
-        for title in concat(
-          [grafana_rule_group.events.name], [for r in grafana_rule_group.events.rule : r.name],
-          [grafana_rule_group.thresholds.name], [for r in grafana_rule_group.thresholds.rule : r.name],
-          [grafana_rule_group.watchdog.name], [for r in grafana_rule_group.watchdog.rule : r.name],
-          flatten([for m in module.error_budget_alert : m.titles]),
-        ) : regexall("^(?:REC|DSH|ALR)[0-9]+", title)
-      ])),
+      local.artefact_ids,
     )) == 0
     error_message = "Catalog entries with no artefact: ${join(", ", sort(setsubtract(
       setsubtract(
         toset(flatten(regexall("(?m)^\\| ((?:REC|DSH|ALR)[0-9]+) \\|", file("../docs/observability.md")))),
         toset(flatten(regexall("(?m)^\\| ((?:REC|DSH|ALR)[0-9]+) \\| Retired:", file("../docs/observability.md")))),
       ),
-      toset(flatten([
-        for title in concat(
-          [grafana_rule_group.events.name], [for r in grafana_rule_group.events.rule : r.name],
-          [grafana_rule_group.thresholds.name], [for r in grafana_rule_group.thresholds.rule : r.name],
-          [grafana_rule_group.watchdog.name], [for r in grafana_rule_group.watchdog.rule : r.name],
-          flatten([for m in module.error_budget_alert : m.titles]),
-        ) : regexall("^(?:REC|DSH|ALR)[0-9]+", title)
-      ])),
+      local.artefact_ids,
     )))}"
   }
 }
