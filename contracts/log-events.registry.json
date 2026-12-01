@@ -7,7 +7,7 @@
       "levels": ["info"],
       "fields": ["system", "feed", "status", "latency_ms", "bytes", "write_attempts", "recompressed"],
       "needs_action": false,
-      "alerts": ["ALR5", "ALR6", "ALR15"],
+      "alerts": ["ALR6", "ALR15"],
       "description": "A feed's response was fetched and stored in bronze."
     },
     {
@@ -16,7 +16,7 @@
       "levels": ["error"],
       "fields": ["system", "feed", "status", "latency_ms", "write_attempts", "error_type", "error"],
       "needs_action": false,
-      "alerts": ["ALR5", "ALR6", "ALR11", "ALR15"],
+      "alerts": ["ALR6", "ALR11", "ALR15"],
       "description": "A feed was not stored in the pass, because the source failed or the write to R2 did."
     },
     {

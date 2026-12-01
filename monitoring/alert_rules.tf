@@ -134,9 +134,8 @@ resource "grafana_rule_group" "events" {
   }
 }
 
-# Rules that fire on a count or a measure over a window. Each rule is one query (A), its
-# threshold (B) and, for a rule held only while capture's events reach Grafana, a guard
-# query (C) and the math that joins both (D) (d009, Thresholds and Capture silence).
+# Rules that fire on a count or a measure over a window. Each rule is one query (A) and
+# its threshold (B).
 
 locals {
   # The causes d009 D9 gives to the provider; every other failure of a feed is a minute
@@ -144,19 +143,6 @@ locals {
   provider_error_types = ["http", "timeout"]
 
   dynamic_feeds_filter = "feed=~\"${join("|", local.capture_dynamic_feeds)}\""
-
-  # ALR5 looks at one minute more than its threshold, so a feed with no clean capture
-  # for more minutes than the threshold fires, whatever the cause: a failure or a pass
-  # with no event. The feeds it watches are the dynamic ones with an event of its alert
-  # in the seen window; a clean capture is an event of info level, as the registry gives
-  # them.
-  alr5_window_min = local.alr5_minutes_in_a_row + 1
-  alr5_events     = "{service_name=\"capture\"} | event=~\"${local.alert_event_regex["ALR5"]}\" | ${local.dynamic_feeds_filter}"
-  alr5_clean      = "{service_name=\"capture\"} | detected_level=\"info\" | event=~\"${local.alert_event_regex["ALR5"]}\" | ${local.dynamic_feeds_filter}"
-
-  # The window ALR8 gives capture: while its events reach Grafana within it, ALR5 holds
-  # (d009, Capture silence), so a broken send never pages for data that R2 holds.
-  capture_reaches_grafana = "sum(count_over_time({service_name=\"capture\"} [${local.alr8_capture_silent_s}s]))"
 
   # ALR7 reads the largest value of the runs finished in one cadence, so every run is
   # seen by at least one evaluation. A run that ends in error and wrote no measure is
@@ -176,28 +162,12 @@ locals {
       datasource_uid  = var.prometheus_datasource_uid
       expr            = "sum by (job, instance) (1 - last_over_time(probe_success{job=~\"${local.synthetic_check_job_prefix}.+\"}[${local.synthetic_check_frequency_s * 2 / 60}m]))"
       threshold       = local.alr4_probes_to_confirm - 1
-      guard_expr      = ""
       value           = "{{ printf \"%.0f\" $values.A.Value }} of ${length(var.probes)} probes failing"
       threshold_text  = "at least ${local.alr4_probes_to_confirm} probes"
       events_query    = ""
       checks          = "DQM10"
       catalog_section = "quality-indicators"
       labels          = { component = "page" }
-    }
-    ALR5 = {
-      alert_id        = "ALR5"
-      urgency         = "page"
-      summary         = "A feed has had no clean capture for too many minutes in a row"
-      datasource_uid  = var.loki_datasource_uid
-      expr            = "sum by (system, feed, service_name, service_version) (count_over_time(${local.alr5_events} [${local.alr5_feed_seen_window}])) unless on (system, feed) sum by (system, feed) (count_over_time(${local.alr5_clean} [${local.alr5_window_min}m]))"
-      threshold       = 0
-      guard_expr      = local.capture_reaches_grafana
-      value           = "no clean capture in the last ${local.alr5_window_min} minutes"
-      threshold_text  = "over ${local.alr5_minutes_in_a_row} minutes in a row"
-      events_query    = local.alr5_events
-      checks          = ""
-      catalog_section = ""
-      labels          = { component = "{{ $labels.service_name }}", version = "{{ $labels.service_version }}" }
     }
     "ALR7 duration" = {
       alert_id        = "ALR7"
@@ -206,7 +176,6 @@ locals {
       datasource_uid  = var.loki_datasource_uid
       expr            = "max by (service_name, service_version) (max_over_time(${local.alr7_events} | unwrap duration_s | __error__=\"\" [${local.alr7_window}]))"
       threshold       = local.alr7_duration_s
-      guard_expr      = ""
       value           = "{{ printf \"%.0f\" $values.A.Value }} s"
       threshold_text  = "over ${local.alr7_duration_s} s"
       events_query    = local.alr7_events
@@ -221,28 +190,12 @@ locals {
       datasource_uid  = var.loki_datasource_uid
       expr            = "max by (service_name, service_version) (max_over_time(${local.alr7_events} | unwrap peak_memory_mb | __error__=\"\" [${local.alr7_window}]))"
       threshold       = local.alr7_memory_mb
-      guard_expr      = ""
       value           = "{{ printf \"%.0f\" $values.A.Value }} MB"
       threshold_text  = "over ${local.alr7_memory_mb} MB"
       events_query    = local.alr7_events
       checks          = ""
       catalog_section = ""
       labels          = { component = "{{ $labels.service_name }}", version = "{{ $labels.service_version }}" }
-    }
-    "ALR8 capture" = {
-      alert_id        = "ALR8"
-      urgency         = "ticket"
-      summary         = "A component has sent no event to Grafana"
-      datasource_uid  = var.loki_datasource_uid
-      expr            = "absent_over_time({service_name=\"capture\"} [${local.alr8_capture_silent_s}s])"
-      threshold       = 0
-      guard_expr      = ""
-      value           = ""
-      threshold_text  = "no event in ${local.alr8_capture_silent_s / 60} min"
-      events_query    = "{service_name=\"capture\"}"
-      checks          = ""
-      catalog_section = ""
-      labels          = { component = "{{ $labels.service_name }}" }
     }
     "ALR8 pipeline" = {
       alert_id        = "ALR8"
@@ -251,7 +204,6 @@ locals {
       datasource_uid  = var.loki_datasource_uid
       expr            = "absent_over_time({service_name=\"pipeline\"} [${local.alr8_pipeline_silent_s}s])"
       threshold       = 0
-      guard_expr      = ""
       value           = ""
       threshold_text  = "no event in ${local.alr8_pipeline_silent_s / 60} min"
       events_query    = "{service_name=\"pipeline\"}"
@@ -266,7 +218,6 @@ locals {
       datasource_uid  = var.usage_datasource_uid
       expr            = "max(grafanacloud_org_logs_usage)"
       threshold       = local.alr13_logs_gb
-      guard_expr      = ""
       value           = "{{ printf \"%.1f\" $values.A.Value }} GB"
       threshold_text  = "over ${local.alr13_logs_gb} GB"
       events_query    = ""
@@ -281,7 +232,6 @@ locals {
       datasource_uid  = var.usage_datasource_uid
       expr            = "max(grafanacloud_org_sm_billable_check_executions)"
       threshold       = local.alr13_synthetic_executions
-      guard_expr      = ""
       value           = "{{ printf \"%.0f\" $values.A.Value }} executions"
       threshold_text  = "over ${local.alr13_synthetic_executions} executions"
       events_query    = ""
@@ -302,7 +252,7 @@ resource "grafana_rule_group" "thresholds" {
 
     content {
       name      = rule.key
-      condition = rule.value.guard_expr == "" ? "B" : "D"
+      condition = "B"
       for       = "0s"
       is_paused = contains(local.paused_alerts, rule.value.alert_id)
       # No series means the condition does not hold, not a missing measure.
@@ -357,50 +307,6 @@ resource "grafana_rule_group" "thresholds" {
           expression = "A"
           conditions = [{ evaluator = { type = "gt", params = [rule.value.threshold] } }]
         })
-      }
-
-      dynamic "data" {
-        for_each = rule.value.guard_expr == "" ? [] : [rule.value.guard_expr]
-
-        content {
-          ref_id         = "C"
-          datasource_uid = var.loki_datasource_uid
-          query_type     = "instant"
-
-          relative_time_range {
-            from = local.event_rules_window_s
-            to   = 0
-          }
-
-          model = jsonencode({
-            refId     = "C"
-            queryType = "instant"
-            instant   = true
-            expr      = data.value
-          })
-        }
-      }
-
-      # The guard is a single series with no labels, which Grafana joins with every
-      # series of the threshold.
-      dynamic "data" {
-        for_each = rule.value.guard_expr == "" ? [] : [1]
-
-        content {
-          ref_id         = "D"
-          datasource_uid = "__expr__"
-
-          relative_time_range {
-            from = 0
-            to   = 0
-          }
-
-          model = jsonencode({
-            refId      = "D"
-            type       = "math"
-            expression = "$B && $C"
-          })
-        }
       }
     }
   }
