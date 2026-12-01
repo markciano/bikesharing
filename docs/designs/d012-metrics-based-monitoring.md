@@ -9,7 +9,7 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 5.
+- Current: Step 6.
 
 ## 1. Spec — what and why
 
@@ -831,7 +831,7 @@ Options considered:
     ├── monitoring.tf                             (new)       Monitoring's folder, DSH6, ALR8, ALR12, ALR13 and ALR22
     ├── dashboards.tf                             (new)       D10's and D19's shared settings, DSH7, DSH8 and the playlist
     ├── infinity.tf                               (new)       the Infinity data source (slice 5)
-    ├── modules/error_budget_alert/               (modified)  ALR6 over REC1 (slice 7)
+    ├── modules/error_budget_alert/               (modified)  the titles of its rule group and rules as outputs (slice 1); ALR6 over REC1 (slice 7)
     ├── templates/notification.tmpl               (modified)  the alert's link targets its runbook_url (D8)
     ├── scripts/
     │   ├── deploy.sh                             (new)       D23's deploy script (slice 1)
@@ -1151,7 +1151,7 @@ The catalog's structure of [D2](#d2-the-catalog-opens-with-a-map-by-component-th
 
 ### Step 5 — Catalog checks in CI
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d012.s5 CI checks the catalog against the artefacts and the registry`
 - **R:** R4, R5
@@ -1163,6 +1163,7 @@ The catalog's structure of [D2](#d2-the-catalog-opens-with-a-map-by-component-th
 The runs of [Catalog checks](#catalog-checks) but the runbooks', which Step 40 adds:
 
 - `monitoring/tests/catalog.tftest.hcl` (new): artefacts with no catalog entry, catalog entries with no artefact (retired rows excepted), and the events table against the registry, each with its `error_message`.
+- `monitoring/modules/error_budget_alert/outputs.tf` (new): the titles of the module's rule group and rules, which the test reads (DI3).
 - `.github/workflows/ci.yml`: the `monitoring` filter adds `docs/observability.md`.
 - `docs/testing-strategy.md` › Monitoring: the catalog tests and the filter.
 - Tests: `catalog.tftest.hcl`, tagged `Verifies d012 R4` and `Verifies d012 R5`.
@@ -2536,3 +2537,4 @@ Slice 7 in production, at least 3 days after Step 21's apply, the latest of the 
 |---|---|---|---|---|
 | DI1 | [Step 1](#step-1--resources-of-one-component-in-its-file), [Step 7](#step-7--slice-1-merged-and-applied) | The check script's comment names `web.tf`, so Step 7's plan also changes the synthetic check | A documented change updates its comments in the same commit, and the comment is part of the deployed script | Step 1 |
 | DI2 | [Step 2](#step-2--an-event-that-needs-action-lists-its-alert), [Step 3](#step-3--alr9-and-alr14-retired) | The test of ALR9's selection is removed in Step 2, not Step 3 | It named `stage_drained`, ALR9's only event, so it would fail on Step 2's commit, and Step 3 removes it anyway | Step 2 |
+| DI3 | [Step 5](#step-5--catalog-checks-in-ci), [File layout](#23-file-layout) | The `error_budget_alert` module outputs the titles of its rule group and rules, which the catalog test reads | A test reads a module only through its outputs (HashiCorp, Standard Module Structure), so ALR6's title is read from the plan, not written by hand | Step 5 |

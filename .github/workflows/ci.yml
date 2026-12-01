@@ -44,6 +44,7 @@ jobs:
               - 'contracts/log-events.registry.json'
               - 'contracts/log-events.schema.json'
               - 'pipeline/src/bikesharing/core/run_settings.json'
+              - 'docs/observability.md'
               - '.github/workflows/ci.yml'
 
   docs:
