@@ -89,9 +89,10 @@ run "the_system_variable_shows_one_system_or_both" {
 run "a_deployment_annotation_marks_each_new_version_of_a_component" {
   command = plan
 
-  # Only the rules that carry `version` give a component's deployments: REC1 for capture.
+  # Only the rules that carry `version` give a component's deployments: REC1 for capture and
+  # REC4 for the pipeline.
   assert {
-    condition     = toset(keys(local.deployment_annotations)) == toset(["capture"])
+    condition     = toset(keys(local.deployment_annotations)) == toset(["capture", "pipeline"])
     error_message = "Each component whose events rule carries version must have one deployment annotation."
   }
 
@@ -103,6 +104,14 @@ run "a_deployment_annotation_marks_each_new_version_of_a_component" {
       "count by (version) (capture:events:count1m) unless count by (version) (last_over_time(capture:events:count1m[1d] offset $__interval))"
     )
     error_message = "Capture's annotation must mark the first sample of each version of REC1."
+  }
+
+  assert {
+    condition = (
+      local.deployment_annotations["pipeline"].expr ==
+      "count by (version) (pipeline:events:count_run) unless count by (version) (last_over_time(pipeline:events:count_run[1d] offset $__interval))"
+    )
+    error_message = "The pipeline's annotation must mark the first sample of each version of REC4."
   }
 
   assert {
