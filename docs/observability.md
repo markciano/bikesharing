@@ -26,7 +26,7 @@ TODO(T078.2): remove the dashed path once every alert reads a series.
 | Component | Events | Recording rules | Dashboards | Alerts | Checks |
 |---|---|---|---|---|---|
 | Source | — | — | [DSH1](#dashboards) | [ALR10](#alerts) | — |
-| Capture | [capture](#events) | [REC1, REC2, REC3](#recording-rules) | — | [ALR5, ALR6, ALR11, ALR15](#alerts) | [Capture](#heartbeat-checks) |
+| Capture | [capture](#events) | [REC1, REC2, REC3](#recording-rules) | [DSH2](#dashboards) | [ALR5, ALR6, ALR11, ALR15](#alerts) | [Capture](#heartbeat-checks) |
 | Storage | — | — | — | — | — |
 | Pipeline | [pipeline](#events) | — | — | [ALR1, ALR2, ALR7](#alerts) | [Pipeline](#heartbeat-checks) |
 | Web | — | — | — | [ALR3, ALR4](#alerts) | — |
@@ -157,6 +157,7 @@ A dashboard reads the series of the recording rules, opens on the last 24 h, and
 | ID | Summary | Shows |
 |---|---|---|
 | DSH1 | Source | The provider as capture sees it: the minutes DQM11 gives to the provider per feed, with their total over the time range; blocked requests, response time, the feed index's rejections and unknown feeds (ALR10); and the schema drift the pipeline finds |
+| DSH2 | Capture | Capture's passes and completeness: its passes as its heartbeat pings show them, and the causes of a missed minute DQM11 does not classify (ALR11); its captured and missed minutes per feed, each system's error budget burn rate (ALR6), the minutes given to capture over 7 days per feed (ALR15), and the size of the provider's responses |
 
 DQM11 gives a minute with no capture of a feed to the provider when the pass logs an HTTP error status or a timeout from the provider, and to capture otherwise. Grafana keeps 14 days of events, so the month's value is queried with SQL over R2.
 
