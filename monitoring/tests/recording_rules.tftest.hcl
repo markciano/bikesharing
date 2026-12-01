@@ -226,12 +226,10 @@ run "rec5_to_rec16_take_the_largest_value_of_their_field_in_base_units" {
 
   assert {
     condition = (
-      jsondecode(one(one(grafana_rule_group.pipeline_recording["REC8"].rule).data).model).expr ==
-      "max by (node) (max_over_time({service_name=\"pipeline\"} | event=~\"node_finished\" | json | unwrap rows [600s] offset 360s))" &&
       jsondecode(one(one(grafana_rule_group.pipeline_recording["REC9"].rule).data).model).expr ==
       "max by (node) (max_over_time({service_name=\"pipeline\"} | event=~\"node_finished\" | json | unwrap num_failures [600s] offset 360s))"
     )
-    error_message = "REC8 and REC9 must take each dbt node's largest rows and num_failures."
+    error_message = "REC9 must take each dbt node's largest num_failures."
   }
 
   assert {
@@ -337,7 +335,6 @@ run "each_pipeline_rule_groups_by_d4s_labels" {
       local.recording_rules["REC5"].labels == ["event", "node", "table"] &&
       local.recording_rules["REC6"].labels == [] &&
       local.recording_rules["REC7"].labels == [] &&
-      local.recording_rules["REC8"].labels == ["node"] &&
       local.recording_rules["REC9"].labels == ["node"] &&
       local.recording_rules["REC10"].labels == ["system"] &&
       local.recording_rules["REC11"].labels == ["table"] &&
@@ -347,7 +344,7 @@ run "each_pipeline_rule_groups_by_d4s_labels" {
       local.recording_rules["REC15"].labels == ["table"] &&
       local.recording_rules["REC16"].labels == []
     )
-    error_message = "REC4 to REC16's labels must be D4's."
+    error_message = "The pipeline's rules' labels must be D4's."
   }
 }
 
@@ -367,9 +364,11 @@ run "each_pipeline_rule_writes_its_series_under_its_title_in_its_own_group" {
     override_during = plan
   }
 
+  # REC8, rows per dbt model, is retired: node_finished carries no rows (d012 D4, One event
+  # counter per component, and one rule per measure).
   assert {
     condition = (
-      toset(keys(grafana_rule_group.pipeline_recording)) == toset([for n in range(4, 17) : "REC${n}"]) &&
+      toset(keys(grafana_rule_group.pipeline_recording)) == toset([for n in range(4, 17) : "REC${n}" if n != 8]) &&
       grafana_folder.pipeline.title == "Pipeline" &&
       grafana_folder.pipeline.parent_folder_uid == "bikesharing-folder"
     )
@@ -383,7 +382,6 @@ run "each_pipeline_rule_writes_its_series_under_its_title_in_its_own_group" {
         REC5  = "pipeline:duration_seconds:max_run"
         REC6  = "pipeline:run_peak_memory_bytes:max_run"
         REC7  = "pipeline:run_rows_inserted:max_run"
-        REC8  = "pipeline:model_rows:max_run"
         REC9  = "pipeline:test_failing_rows:max_run"
         REC10 = "pipeline:objects_pending:max_run"
         REC11 = "pipeline:compaction_files_removed:max_run"

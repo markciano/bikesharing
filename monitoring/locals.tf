@@ -222,20 +222,8 @@ locals {
       interval_s = local.pipeline_rule_interval_s
       offset_s   = local.pipeline_rule_offset_s
     }
-    REC8 = {
-      title      = "REC8 Model rows"
-      component  = "pipeline"
-      metric     = "pipeline:model_rows:max_run"
-      kind       = "measure"
-      selector   = "{service_name=\"pipeline\"}"
-      events     = ["node_finished"]
-      field      = "rows"
-      systems    = []
-      scale      = 1
-      labels     = ["node"]
-      interval_s = local.pipeline_rule_interval_s
-      offset_s   = local.pipeline_rule_offset_s
-    }
+    # REC8, rows per dbt model, is retired: node_finished carries no rows, which dbt-duckdb
+    # does not report (d012 D4, One event counter per component, and one rule per measure).
     REC9 = {
       title      = "REC9 Failing rows"
       component  = "pipeline"
