@@ -9,7 +9,7 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 9.
+- Current: Step 10. For its record of the rename: capture writes `write_attempts` from Worker version `af31c3c4-82ba-4686-bf78-d8c091639b5f`, deployed on 2026-12-01 at 01:15 UTC with tag `ec925189447e4c2a213588f71dd74a5cd1fcf321`, by hand with `wrangler deploy --tag`, since capture's deploy script is T065.
 
 ## 1. Spec — what and why
 
@@ -1291,7 +1291,7 @@ The rename of #1 in `feed_captured`, `feed_failed`, `index_refreshed` and `index
 
 ### Step 9 — Slice 2 merged and capture deployed
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Owner
 - **Commit:** —
 - **R:** —
