@@ -84,6 +84,9 @@ labels="$(attr '.labels | join(", ")')"
 # The rule's last window of the day is read offset_s after midnight; before that the day is
 # not complete in Loki.
 if ((day_end + offset_s > now)); then
+  if [[ $# -eq 1 ]]; then
+    stop "yesterday's last window is not complete in Loki yet; run again in $((day_end + offset_s - now)) s."
+  fi
   stop "bad date $day; its last window is complete in Loki only $offset_s s after its end."
 fi
 
