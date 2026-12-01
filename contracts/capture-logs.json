@@ -16,12 +16,12 @@
             "status": 200,
             "latency_ms": 412,
             "bytes": 48213,
-            "attempts": 1,
+            "write_attempts": 1,
             "recompressed": false
           }
         }
       ],
-      "jsonl": "{\"ts\":\"2026-10-18T12:00:03.871Z\",\"level\":\"info\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"feed_captured\",\"system\":\"bicing\",\"feed\":\"station_status\",\"status\":200,\"latency_ms\":412,\"bytes\":48213,\"attempts\":1,\"recompressed\":false}\n"
+      "jsonl": "{\"ts\":\"2026-10-18T12:00:03.871Z\",\"level\":\"info\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"feed_captured\",\"system\":\"bicing\",\"feed\":\"station_status\",\"status\":200,\"latency_ms\":412,\"bytes\":48213,\"write_attempts\":1,\"recompressed\":false}\n"
     },
     {
       "name": "feed_failed from an HTTP error",
@@ -37,13 +37,13 @@
             "feed": "station_status",
             "status": 503,
             "latency_ms": 230,
-            "attempts": 0,
+            "write_attempts": 0,
             "error_type": "http",
             "error": "HTTP 503"
           }
         }
       ],
-      "jsonl": "{\"ts\":\"2026-10-18T12:00:04.102Z\",\"level\":\"error\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"feed_failed\",\"system\":\"ambici\",\"feed\":\"station_status\",\"status\":503,\"latency_ms\":230,\"attempts\":0,\"error_type\":\"http\",\"error\":\"HTTP 503\"}\n"
+      "jsonl": "{\"ts\":\"2026-10-18T12:00:04.102Z\",\"level\":\"error\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"feed_failed\",\"system\":\"ambici\",\"feed\":\"station_status\",\"status\":503,\"latency_ms\":230,\"write_attempts\":0,\"error_type\":\"http\",\"error\":\"HTTP 503\"}\n"
     },
     {
       "name": "feed_failed from a network failure: status and latency_ms are null",
@@ -59,13 +59,13 @@
             "feed": "vehicle_status",
             "status": null,
             "latency_ms": null,
-            "attempts": 0,
+            "write_attempts": 0,
             "error_type": "network",
             "error": "Network connection lost."
           }
         }
       ],
-      "jsonl": "{\"ts\":\"2026-10-18T12:00:04.315Z\",\"level\":\"error\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"feed_failed\",\"system\":\"ambici\",\"feed\":\"vehicle_status\",\"status\":null,\"latency_ms\":null,\"attempts\":0,\"error_type\":\"network\",\"error\":\"Network connection lost.\"}\n"
+      "jsonl": "{\"ts\":\"2026-10-18T12:00:04.315Z\",\"level\":\"error\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"feed_failed\",\"system\":\"ambici\",\"feed\":\"vehicle_status\",\"status\":null,\"latency_ms\":null,\"write_attempts\":0,\"error_type\":\"network\",\"error\":\"Network connection lost.\"}\n"
     },
     {
       "name": "index_refreshed",
@@ -81,13 +81,13 @@
             "status": 200,
             "latency_ms": 188,
             "bytes": 1342,
-            "attempts": 1,
+            "write_attempts": 1,
             "recompressed": false,
             "unknown_feeds": []
           }
         }
       ],
-      "jsonl": "{\"ts\":\"2026-10-18T12:00:04.520Z\",\"level\":\"info\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"index_refreshed\",\"system\":\"bicing\",\"status\":200,\"latency_ms\":188,\"bytes\":1342,\"attempts\":1,\"recompressed\":false,\"unknown_feeds\":[]}\n"
+      "jsonl": "{\"ts\":\"2026-10-18T12:00:04.520Z\",\"level\":\"info\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"index_refreshed\",\"system\":\"bicing\",\"status\":200,\"latency_ms\":188,\"bytes\":1342,\"write_attempts\":1,\"recompressed\":false,\"unknown_feeds\":[]}\n"
     },
     {
       "name": "index_refreshed with unknown feeds",
@@ -103,7 +103,7 @@
             "status": 200,
             "latency_ms": 201,
             "bytes": 1517,
-            "attempts": 1,
+            "write_attempts": 1,
             "recompressed": true,
             "unknown_feeds": [
               "geofencing_zones",
@@ -112,7 +112,7 @@
           }
         }
       ],
-      "jsonl": "{\"ts\":\"2026-10-18T12:00:04.733Z\",\"level\":\"info\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"index_refreshed\",\"system\":\"ambici\",\"status\":200,\"latency_ms\":201,\"bytes\":1517,\"attempts\":1,\"recompressed\":true,\"unknown_feeds\":[\"geofencing_zones\",\"vehicle_availability\"]}\n"
+      "jsonl": "{\"ts\":\"2026-10-18T12:00:04.733Z\",\"level\":\"info\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"index_refreshed\",\"system\":\"ambici\",\"status\":200,\"latency_ms\":201,\"bytes\":1517,\"write_attempts\":1,\"recompressed\":true,\"unknown_feeds\":[\"geofencing_zones\",\"vehicle_availability\"]}\n"
     },
     {
       "name": "index_rejected",
@@ -127,13 +127,13 @@
             "system": "bicing",
             "status": 200,
             "latency_ms": 175,
-            "attempts": 0,
+            "write_attempts": 0,
             "error_type": "invalid_index",
             "error": "required feed station_status is missing"
           }
         }
       ],
-      "jsonl": "{\"ts\":\"2026-10-18T12:00:04.946Z\",\"level\":\"error\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"index_rejected\",\"system\":\"bicing\",\"status\":200,\"latency_ms\":175,\"attempts\":0,\"error_type\":\"invalid_index\",\"error\":\"required feed station_status is missing\"}\n"
+      "jsonl": "{\"ts\":\"2026-10-18T12:00:04.946Z\",\"level\":\"error\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"index_rejected\",\"system\":\"bicing\",\"status\":200,\"latency_ms\":175,\"write_attempts\":0,\"error_type\":\"invalid_index\",\"error\":\"required feed station_status is missing\"}\n"
     },
     {
       "name": "heartbeat_sent",
@@ -202,7 +202,7 @@
             "status": 200,
             "latency_ms": 412,
             "bytes": 48213,
-            "attempts": 1,
+            "write_attempts": 1,
             "recompressed": false
           }
         },
@@ -218,7 +218,7 @@
           }
         }
       ],
-      "jsonl": "{\"ts\":\"2026-10-18T12:00:03.871Z\",\"level\":\"info\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"feed_captured\",\"system\":\"bicing\",\"feed\":\"station_status\",\"status\":200,\"latency_ms\":412,\"bytes\":48213,\"attempts\":1,\"recompressed\":false}\n{\"ts\":\"2026-10-18T12:00:05.158Z\",\"level\":\"info\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"heartbeat_sent\",\"status\":200,\"latency_ms\":96}\n"
+      "jsonl": "{\"ts\":\"2026-10-18T12:00:03.871Z\",\"level\":\"info\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"feed_captured\",\"system\":\"bicing\",\"feed\":\"station_status\",\"status\":200,\"latency_ms\":412,\"bytes\":48213,\"write_attempts\":1,\"recompressed\":false}\n{\"ts\":\"2026-10-18T12:00:05.158Z\",\"level\":\"info\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"heartbeat_sent\",\"status\":200,\"latency_ms\":96}\n"
     },
     {
       "name": "fetch_retried of a feed",
@@ -349,54 +349,54 @@
             "status": 200,
             "latency_ms": 640,
             "bytes": 48213,
-            "attempts": 1,
+            "write_attempts": 1,
             "recompressed": false
           }
         }
       ],
-      "jsonl": "{\"ts\":\"2026-10-18T12:00:03.650Z\",\"level\":\"warn\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"fetch_retried\",\"system\":\"bicing\",\"feed\":\"station_status\",\"status\":403,\"latency_ms\":85,\"headers\":{\"content-type\":\"text/html\",\"server\":\"nginx\"},\"body\":\"<html><body>403 Forbidden</body></html>\"}\n{\"ts\":\"2026-10-18T12:00:07.980Z\",\"level\":\"info\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"feed_captured\",\"system\":\"bicing\",\"feed\":\"station_status\",\"status\":200,\"latency_ms\":640,\"bytes\":48213,\"attempts\":1,\"recompressed\":false}\n"
+      "jsonl": "{\"ts\":\"2026-10-18T12:00:03.650Z\",\"level\":\"warn\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"fetch_retried\",\"system\":\"bicing\",\"feed\":\"station_status\",\"status\":403,\"latency_ms\":85,\"headers\":{\"content-type\":\"text/html\",\"server\":\"nginx\"},\"body\":\"<html><body>403 Forbidden</body></html>\"}\n{\"ts\":\"2026-10-18T12:00:07.980Z\",\"level\":\"info\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"feed_captured\",\"system\":\"bicing\",\"feed\":\"station_status\",\"status\":200,\"latency_ms\":640,\"bytes\":48213,\"write_attempts\":1,\"recompressed\":false}\n"
     }
   ],
   "invalid": [
     {
-      "line": "{\"ts\":\"2026-10-18T12:00:03.871Z\",\"level\":\"info\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"feed_captured\",\"system\":\"bicing\",\"feed\":\"station_status\",\"status\":200,\"latency_ms\":412,\"bytes\":48213,\"attempts\":1,\"recompressed\":false}",
+      "line": "{\"ts\":\"2026-10-18T12:00:03.871Z\",\"level\":\"info\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"feed_captured\",\"system\":\"bicing\",\"feed\":\"station_status\",\"status\":200,\"latency_ms\":412,\"bytes\":48213,\"write_attempts\":1,\"recompressed\":false}",
       "reason": "component is missing"
     },
     {
-      "line": "{\"ts\":\"2026-10-18T12:00:03Z\",\"level\":\"info\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"feed_captured\",\"system\":\"bicing\",\"feed\":\"station_status\",\"status\":200,\"latency_ms\":412,\"bytes\":48213,\"attempts\":1,\"recompressed\":false}",
+      "line": "{\"ts\":\"2026-10-18T12:00:03Z\",\"level\":\"info\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"feed_captured\",\"system\":\"bicing\",\"feed\":\"station_status\",\"status\":200,\"latency_ms\":412,\"bytes\":48213,\"write_attempts\":1,\"recompressed\":false}",
       "reason": "ts has no milliseconds"
     },
     {
-      "line": "{\"ts\":\"2026-10-18T14:00:03.871+02:00\",\"level\":\"info\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"feed_captured\",\"system\":\"bicing\",\"feed\":\"station_status\",\"status\":200,\"latency_ms\":412,\"bytes\":48213,\"attempts\":1,\"recompressed\":false}",
+      "line": "{\"ts\":\"2026-10-18T14:00:03.871+02:00\",\"level\":\"info\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"feed_captured\",\"system\":\"bicing\",\"feed\":\"station_status\",\"status\":200,\"latency_ms\":412,\"bytes\":48213,\"write_attempts\":1,\"recompressed\":false}",
       "reason": "ts has an offset other than Z"
     },
     {
-      "line": "{\"ts\":\"2026-10-18T12:00:03.871Z\",\"level\":\"warning\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"feed_captured\",\"system\":\"bicing\",\"feed\":\"station_status\",\"status\":200,\"latency_ms\":412,\"bytes\":48213,\"attempts\":1,\"recompressed\":false}",
+      "line": "{\"ts\":\"2026-10-18T12:00:03.871Z\",\"level\":\"warning\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"feed_captured\",\"system\":\"bicing\",\"feed\":\"station_status\",\"status\":200,\"latency_ms\":412,\"bytes\":48213,\"write_attempts\":1,\"recompressed\":false}",
       "reason": "level warning is not one of info, warn, error"
     },
     {
-      "line": "{\"ts\":\"2026-10-18T12:00:03.871Z\",\"level\":\"info\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"feed_captured\",\"source\":\"bicing\",\"feed\":\"station_status\",\"status\":200,\"latency_ms\":412,\"bytes\":48213,\"attempts\":1,\"recompressed\":false}",
+      "line": "{\"ts\":\"2026-10-18T12:00:03.871Z\",\"level\":\"info\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"feed_captured\",\"source\":\"bicing\",\"feed\":\"station_status\",\"status\":200,\"latency_ms\":412,\"bytes\":48213,\"write_attempts\":1,\"recompressed\":false}",
       "reason": "feed_captured has source, the field is named system"
     },
     {
-      "line": "{\"ts\":\"2026-10-18T12:00:03.871Z\",\"level\":\"info\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"feed_skipped\",\"system\":\"bicing\",\"feed\":\"station_status\",\"status\":200,\"latency_ms\":412,\"bytes\":48213,\"attempts\":1,\"recompressed\":false}",
+      "line": "{\"ts\":\"2026-10-18T12:00:03.871Z\",\"level\":\"info\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"feed_skipped\",\"system\":\"bicing\",\"feed\":\"station_status\",\"status\":200,\"latency_ms\":412,\"bytes\":48213,\"write_attempts\":1,\"recompressed\":false}",
       "reason": "event is not one of the events of D9"
     },
     {
-      "line": "{\"ts\":\"2026-10-18T12:00:04.102Z\",\"level\":\"error\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"feed_failed\",\"system\":\"ambici\",\"feed\":\"station_status\",\"status\":503,\"latency_ms\":230,\"attempts\":0,\"error_type\":\"dns\",\"error\":\"HTTP 503\"}",
+      "line": "{\"ts\":\"2026-10-18T12:00:04.102Z\",\"level\":\"error\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"feed_failed\",\"system\":\"ambici\",\"feed\":\"station_status\",\"status\":503,\"latency_ms\":230,\"write_attempts\":0,\"error_type\":\"dns\",\"error\":\"HTTP 503\"}",
       "reason": "error_type is not one of the types of D9"
     },
     {
-      "line": "{\"ts\":\"2026-10-18T12:00:03.871Z\",\"level\":\"info\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"2026-10-18T12:00:03Z\",\"event\":\"feed_captured\",\"system\":\"bicing\",\"feed\":\"station_status\",\"status\":200,\"latency_ms\":412,\"bytes\":48213,\"attempts\":1,\"recompressed\":false}",
+      "line": "{\"ts\":\"2026-10-18T12:00:03.871Z\",\"level\":\"info\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"2026-10-18T12:00:03Z\",\"event\":\"feed_captured\",\"system\":\"bicing\",\"feed\":\"station_status\",\"status\":200,\"latency_ms\":412,\"bytes\":48213,\"write_attempts\":1,\"recompressed\":false}",
       "reason": "run_id is not in the key format YYYYMMDDTHHMMSSZ"
     },
     {
-      "line": "{\"ts\":\"2026-10-18T12:00:03.871Z\",\"level\":\"info\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"feed_captured\",\"system\":\"bicing\",\"feed\":\"station_status\",\"status\":200,\"latencyMs\":412,\"bytes\":48213,\"attempts\":1,\"recompressed\":false}",
+      "line": "{\"ts\":\"2026-10-18T12:00:03.871Z\",\"level\":\"info\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"feed_captured\",\"system\":\"bicing\",\"feed\":\"station_status\",\"status\":200,\"latencyMs\":412,\"bytes\":48213,\"write_attempts\":1,\"recompressed\":false}",
       "reason": "field name is in camelCase, not snake_case"
     },
     {
       "line": "{\"ts\":\"2026-10-18T12:00:03.871Z\",\"level\":\"info\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"feed_captured\",\"system\":\"bicing\",\"feed\":\"station_status\",\"status\":200,\"latency_ms\":412,\"bytes\":48213,\"recompressed\":false}",
-      "reason": "feed_captured has no attempts"
+      "reason": "feed_captured has no write_attempts"
     },
     {
       "line": "{\"ts\":\"2026-10-18T12:00:03.650Z\",\"level\":\"warn\",\"component\":\"capture\",\"version\":\"7f3c2a9e-1b4d-4c6a-8e2f-5d9b0a1c3e47\",\"run_id\":\"20261018T120003Z\",\"event\":\"fetch_retried\",\"system\":\"bicing\",\"feed\":\"station_status\",\"status\":403,\"latency_ms\":85,\"headers\":{\"content-type\":\"text/html\",\"set-cookie\":\"session=abc123; Path=/; HttpOnly\",\"server\":\"nginx\"},\"body\":\"<html><body>403 Forbidden</body></html>\"}",

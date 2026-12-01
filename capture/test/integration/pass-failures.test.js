@@ -22,10 +22,10 @@ const SEEDED_AT = "2026-11-07T00:07:00Z";
 /** The fields every event carries, and the own fields of each event (d004 D9, Capture logs). */
 const COMMON_FIELDS = ["ts", "level", "component", "version", "run_id", "event"];
 const OWN_FIELDS = {
-  feed_captured: ["system", "feed", "status", "latency_ms", "bytes", "attempts", "recompressed"],
-  feed_failed: ["system", "feed", "status", "latency_ms", "attempts", "error_type", "error"],
-  index_refreshed: ["system", "status", "latency_ms", "bytes", "attempts", "recompressed", "unknown_feeds"],
-  index_rejected: ["system", "status", "latency_ms", "attempts", "error_type", "error"],
+  feed_captured: ["system", "feed", "status", "latency_ms", "bytes", "write_attempts", "recompressed"],
+  feed_failed: ["system", "feed", "status", "latency_ms", "write_attempts", "error_type", "error"],
+  index_refreshed: ["system", "status", "latency_ms", "bytes", "write_attempts", "recompressed", "unknown_feeds"],
+  index_rejected: ["system", "status", "latency_ms", "write_attempts", "error_type", "error"],
   heartbeat_sent: ["status", "latency_ms"],
   heartbeat_failed: ["status", "latency_ms", "error_type", "error"],
   fetch_retried: ["system", "feed", "status", "latency_ms", "headers", "body"],
@@ -213,7 +213,7 @@ describe("a capture pass with a failing source", () => {
         feed: "station_status",
         status: 500,
         error_type: "http",
-        attempts: 0,
+        write_attempts: 0,
       }),
     );
   });

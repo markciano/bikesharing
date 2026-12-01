@@ -68,5 +68,5 @@ export async function writeLog(bucket, runId, lines, limits) {
   if (result.ok) return;
   // The log explains the pass's failures; if R2 cannot keep it, Workers Logs still can.
   for (const line of lines) console.log(line);
-  console.error(`log write failed for ${key} after ${result.attempts} attempts: ${result.error}`);
+  console.error(`log write failed for ${key} after ${result.write_attempts} attempts: ${result.error}`);
 }

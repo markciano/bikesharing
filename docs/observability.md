@@ -71,13 +71,13 @@ Every event of every component, as the registry holds it.
 
 | Component | Event | Levels | Fields | Needs action | Alerts | Description |
 |---|---|---|---|---|---|---|
-| capture | `feed_captured` | `info` | `system`, `feed`, `status`, `latency_ms`, `bytes`, `attempts`, `recompressed` | no | ALR5, ALR6, ALR15 | A feed's response was fetched and stored in bronze. |
-| capture | `feed_failed` | `error` | `system`, `feed`, `status`, `latency_ms`, `attempts`, `error_type`, `error` | no | ALR5, ALR6, ALR11, ALR15 | A feed was not stored in the pass, because the source failed or the write to R2 did. |
+| capture | `feed_captured` | `info` | `system`, `feed`, `status`, `latency_ms`, `bytes`, `write_attempts`, `recompressed` | no | ALR5, ALR6, ALR15 | A feed's response was fetched and stored in bronze. |
+| capture | `feed_failed` | `error` | `system`, `feed`, `status`, `latency_ms`, `write_attempts`, `error_type`, `error` | no | ALR5, ALR6, ALR11, ALR15 | A feed was not stored in the pass, because the source failed or the write to R2 did. |
 | capture | `fetch_retried` | `warn` | `system`, `feed`, `status`, `latency_ms`, `headers`, `body` | no | — | A request answered with a 403 is about to be retried, with the first attempt's response. |
 | capture | `heartbeat_failed` | `warn` | `status`, `latency_ms`, `error_type`, `error` | no | — | The pass's ping to the heartbeat check failed. |
 | capture | `heartbeat_sent` | `info` | `status`, `latency_ms` | no | — | The pass pinged the heartbeat check. |
-| capture | `index_refreshed` | `info` | `system`, `status`, `latency_ms`, `bytes`, `attempts`, `recompressed`, `unknown_feeds` | no | ALR10 | A system's feed index was fetched, validated and stored, with the feeds it lists that capture does not know. |
-| capture | `index_rejected` | `error` | `system`, `status`, `latency_ms`, `attempts`, `error_type`, `error` | no | ALR11, ALR15 | A system's feed index could not be fetched, was invalid or could not be stored. |
+| capture | `index_refreshed` | `info` | `system`, `status`, `latency_ms`, `bytes`, `write_attempts`, `recompressed`, `unknown_feeds` | no | ALR10 | A system's feed index was fetched, validated and stored, with the feeds it lists that capture does not know. |
+| capture | `index_rejected` | `error` | `system`, `status`, `latency_ms`, `write_attempts`, `error_type`, `error` | no | ALR11, ALR15 | A system's feed index could not be fetched, was invalid or could not be stored. |
 | capture | `otlp_send_failed` | `warn` | `error_type` | no | — | The pass's copy of its events to Grafana failed; written to Workers Logs only. |
 | pipeline | `batch_committed` | `info` | `batch`, `rows_inserted`, `objects` | no | — | A batch's rows were committed to the lakehouse. |
 | pipeline | `batch_failed` | `error` | `batch`, `reason`, `error_type`, `error` | yes | ALR1 | A batch failed and the pipeline halts at it. |
@@ -135,6 +135,8 @@ A design that adds or changes an event classifies it when it designs its logs, a
 Every component writes `warn` for a failure that does not affect the data and `system` for the bike sharing system, as the pipeline does ([d009 › Warning level and Field mapping](designs/d009-monitoring.md#warning-level)). Capture's code and bronze keys keep `source`.
 
 Logs are append-only, so capture's logs in R2 written before the change keep `warning` and `source`. Capture writes `warn` and `system` from its Worker version `2f68178a-be4f-4bfc-99d7-a29ce8f9d544`, deployed on 2026-11-23. A query over both periods accepts `warn` or `warning` and `system` or `source`.
+
+Capture writes `write_attempts`, the writes of an object to R2, in `feed_captured`, `feed_failed`, `index_refreshed` and `index_rejected`. Its logs written before the change keep the name `attempts`, and a query over both periods accepts `write_attempts` or `attempts`.
 
 The pipeline's `rule_checked` writes the rule's configured severity as `rule_severity`, since Loki reads an attribute named `severity` as the log level ([d009 › DI10](designs/d009-monitoring.md#43-decisions-taken-during-implementation)). The pipeline writes `rule_severity` from version `8b20ef7ca29e0cebdacf07fcb59b0fa598c01874`, deployed on 2026-11-23. Its logs written before that keep `severity`, and a query over both periods accepts `rule_severity` or `severity`.
 

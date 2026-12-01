@@ -166,7 +166,7 @@ async function captureFeed(pass, source, feed, url) {
     status: fetched.status,
     latency_ms: fetched.latencyMs,
     bytes: fetched.body.byteLength,
-    attempts: put.attempts,
+    write_attempts: put.write_attempts,
     recompressed: fetched.recompressed,
   });
   return true;
@@ -192,7 +192,7 @@ async function refreshIndex(pass, source) {
   const put = await putOnce(pass.bucket, rawKey(source.id, adapter.indexFeed, pass.runId), fetched.body, pass.limits);
   if (!put.ok) return reject(writeFailedFields(fetched, put));
 
-  const response = { status: fetched.status, latency_ms: fetched.latencyMs, attempts: put.attempts };
+  const response = { status: fetched.status, latency_ms: fetched.latencyMs, write_attempts: put.write_attempts };
   const text = await gunzipText(fetched.body, pass.limits.maxBytes);
   if (!text.ok) return reject({ ...response, error_type: text.errorType, error: text.error });
   const parsed = adapter.parseIndex(text.text, requiredFeeds(source));
@@ -206,7 +206,7 @@ async function refreshIndex(pass, source) {
     status: fetched.status,
     latency_ms: fetched.latencyMs,
     bytes: fetched.body.byteLength,
-    attempts: put.attempts,
+    write_attempts: put.write_attempts,
     recompressed: fetched.recompressed,
     unknown_feeds: parsed.unknownFeeds,
   });
@@ -262,13 +262,13 @@ async function heartbeat(pass, url) {
 /**
  * The fields of a failed source fetch, in the order of the failure events.
  * @param {import("./fetch.js").FetchFailed} fetched
- * @param {number} attempts
+ * @param {number} writeAttempts Writes of the object tried
  */
-function failedFields(fetched, attempts) {
+function failedFields(fetched, writeAttempts) {
   return {
     status: fetched.status,
     latency_ms: fetched.latencyMs,
-    attempts,
+    write_attempts: writeAttempts,
     error_type: fetched.errorType,
     error: fetched.error,
   };
@@ -277,13 +277,13 @@ function failedFields(fetched, attempts) {
 /**
  * The fields of a response fetched but not stored.
  * @param {import("./fetch.js").FetchOk} fetched
- * @param {{ attempts: number, error?: string }} put
+ * @param {{ write_attempts: number, error?: string }} put
  */
 function writeFailedFields(fetched, put) {
   return {
     status: fetched.status,
     latency_ms: fetched.latencyMs,
-    attempts: put.attempts,
+    write_attempts: put.write_attempts,
     error_type: "write",
     error: put.error ?? "write failed",
   };

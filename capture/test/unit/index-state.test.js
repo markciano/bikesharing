@@ -18,7 +18,7 @@ describe("writeIndex and readIndex", () => {
   it("reads back a written state unchanged", async () => {
     const result = await writeIndex(env.BUCKET, "roundtrip", STATE, LIMITS);
 
-    expect(result).toEqual({ ok: true, attempts: 1 });
+    expect(result).toEqual({ ok: true, write_attempts: 1 });
     expect(await readIndex(env.BUCKET, "roundtrip")).toEqual(STATE);
   });
 

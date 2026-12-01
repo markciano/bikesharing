@@ -43,7 +43,7 @@ describe("putOnce", () => {
 
     const result = await putOnce(bucket, KEY, "body", LIMITS);
 
-    expect(result).toEqual({ ok: true, attempts: 1 });
+    expect(result).toEqual({ ok: true, write_attempts: 1 });
     expect(bucket.calls.put).toHaveLength(1);
     expect(bucket.calls.put[0].key).toBe(KEY);
     expect(bucket.calls.put[0].body).toBe("body");
@@ -56,7 +56,7 @@ describe("putOnce", () => {
 
     const result = await putOnce(bucket, KEY, "body", LIMITS);
 
-    expect(result).toEqual({ ok: true, attempts: 1 });
+    expect(result).toEqual({ ok: true, write_attempts: 1 });
     expect(bucket.calls.head).toHaveLength(0);
   });
 
@@ -66,7 +66,7 @@ describe("putOnce", () => {
 
     const result = await putOnce(bucket, KEY, "body", LIMITS);
 
-    expect(result).toEqual({ ok: true, attempts: 3 });
+    expect(result).toEqual({ ok: true, write_attempts: 3 });
     expect(bucket.calls.put).toHaveLength(3);
   });
 
@@ -76,7 +76,7 @@ describe("putOnce", () => {
 
     const result = await putOnce(bucket, KEY, "body", LIMITS);
 
-    expect(result).toEqual({ ok: false, attempts: 3, error: "boom" });
+    expect(result).toEqual({ ok: false, write_attempts: 3, error: "boom" });
     expect(bucket.calls.put).toHaveLength(3);
   });
 
@@ -89,7 +89,7 @@ describe("putOnce", () => {
 
     const result = await putOnce(bucket, KEY, "body", LIMITS);
 
-    expect(result).toEqual({ ok: true, attempts: 1 });
+    expect(result).toEqual({ ok: true, write_attempts: 1 });
     expect(bucket.calls.put).toHaveLength(1);
     expect(bucket.calls.head).toEqual([KEY]);
   });
@@ -100,7 +100,7 @@ describe("putOnce", () => {
 
     const result = await putOnce(bucket, KEY, "body", LIMITS);
 
-    expect(result).toEqual({ ok: true, attempts: 2 });
+    expect(result).toEqual({ ok: true, write_attempts: 2 });
     expect(bucket.calls.put).toHaveLength(2);
   });
 
@@ -109,7 +109,7 @@ describe("putOnce", () => {
 
     const result = await putOnce(bucket, KEY, "body", LIMITS);
 
-    expect(result).toEqual({ ok: true, attempts: 2 });
+    expect(result).toEqual({ ok: true, write_attempts: 2 });
   });
 });
 
@@ -121,7 +121,7 @@ describe("putState", () => {
 
     const result = await putState(bucket, STATE_KEY, "{}", LIMITS);
 
-    expect(result).toEqual({ ok: true, attempts: 1 });
+    expect(result).toEqual({ ok: true, write_attempts: 1 });
     expect(bucket.calls.put[0].options?.onlyIf).toBeUndefined();
   });
 
@@ -130,7 +130,7 @@ describe("putState", () => {
 
     const result = await putState(bucket, STATE_KEY, "{}", LIMITS);
 
-    expect(result).toEqual({ ok: true, attempts: 3 });
+    expect(result).toEqual({ ok: true, write_attempts: 3 });
   });
 
   it("returns ok false after 3 attempts when the bucket always fails", async () => {
@@ -138,7 +138,7 @@ describe("putState", () => {
 
     const result = await putState(bucket, STATE_KEY, "{}", LIMITS);
 
-    expect(result).toEqual({ ok: false, attempts: 3, error: "boom" });
+    expect(result).toEqual({ ok: false, write_attempts: 3, error: "boom" });
   });
 });
 

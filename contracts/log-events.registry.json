@@ -5,7 +5,7 @@
       "event": "feed_captured",
       "component": "capture",
       "levels": ["info"],
-      "fields": ["system", "feed", "status", "latency_ms", "bytes", "attempts", "recompressed"],
+      "fields": ["system", "feed", "status", "latency_ms", "bytes", "write_attempts", "recompressed"],
       "needs_action": false,
       "alerts": ["ALR5", "ALR6", "ALR15"],
       "description": "A feed's response was fetched and stored in bronze."
@@ -14,7 +14,7 @@
       "event": "feed_failed",
       "component": "capture",
       "levels": ["error"],
-      "fields": ["system", "feed", "status", "latency_ms", "attempts", "error_type", "error"],
+      "fields": ["system", "feed", "status", "latency_ms", "write_attempts", "error_type", "error"],
       "needs_action": false,
       "alerts": ["ALR5", "ALR6", "ALR11", "ALR15"],
       "description": "A feed was not stored in the pass, because the source failed or the write to R2 did."
@@ -50,7 +50,7 @@
       "event": "index_refreshed",
       "component": "capture",
       "levels": ["info"],
-      "fields": ["system", "status", "latency_ms", "bytes", "attempts", "recompressed", "unknown_feeds"],
+      "fields": ["system", "status", "latency_ms", "bytes", "write_attempts", "recompressed", "unknown_feeds"],
       "needs_action": false,
       "alerts": ["ALR10"],
       "description": "A system's feed index was fetched, validated and stored, with the feeds it lists that capture does not know."
@@ -59,7 +59,7 @@
       "event": "index_rejected",
       "component": "capture",
       "levels": ["error"],
-      "fields": ["system", "status", "latency_ms", "attempts", "error_type", "error"],
+      "fields": ["system", "status", "latency_ms", "write_attempts", "error_type", "error"],
       "needs_action": false,
       "alerts": ["ALR11", "ALR15"],
       "description": "A system's feed index could not be fetched, was invalid or could not be stored."
