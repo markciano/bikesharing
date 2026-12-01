@@ -95,11 +95,12 @@ run "a_deployment_annotation_marks_each_new_version_of_a_component" {
     error_message = "Each component whose events rule carries version must have one deployment annotation."
   }
 
-  # A version is new at the first sample with no sample of it in the day before.
+  # A version is new at the first sample with no sample of it in the day before the
+  # previous step, whatever step Grafana chooses for the range.
   assert {
     condition = (
       local.deployment_annotations["capture"].expr ==
-      "count by (version) (capture:events:count1m) unless count by (version) (last_over_time(capture:events:count1m[1d] offset 60s))"
+      "count by (version) (capture:events:count1m) unless count by (version) (last_over_time(capture:events:count1m[1d] offset $__interval))"
     )
     error_message = "Capture's annotation must mark the first sample of each version of REC1."
   }

@@ -43,8 +43,9 @@ locals {
 
   # One annotation per component whose events rule carries `version`, by component: it
   # marks a deployment at the first sample of a version with none of it in the day before.
-  # The step is the rule's interval and the look-back ends one interval earlier, so each
-  # version is marked once.
+  # The step is at least the rule's interval, and Grafana raises it over a wide range; the
+  # look-back ends one step earlier, at $__interval, the step Grafana uses, so each version
+  # is marked once whatever the range.
   deployment_annotations = {
     for id, r in local.recording_rules : r.component => {
       name       = "${title(r.component)} deployments"
@@ -52,8 +53,8 @@ locals {
       enable     = true
       iconColor  = local.colours.neutral
       expr = format(
-        "count by (version) (%s) unless count by (version) (last_over_time(%s[1d] offset %ds))",
-        r.metric, r.metric, r.interval_s,
+        "count by (version) (%s) unless count by (version) (last_over_time(%s[1d] offset $__interval))",
+        r.metric, r.metric,
       )
       step            = "${r.interval_s}s"
       titleFormat     = "${title(r.component)} deployed"
