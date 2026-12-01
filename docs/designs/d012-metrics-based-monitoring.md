@@ -551,7 +551,7 @@ Inputs on how to build, from [s020 › Production inputs](../spikes/s020-grafana
 - **s020 P2:** one backtest procedure, written once and reused by every slice: a recording rule's expression over the previous day's logs, compared with a direct count of the same events, including a window with no matching event.
 - **s020 P3:** one folder tree, `bikesharing/`, with one folder per component of s020 › D1 that holds its dashboard, its recording rules and its alerts, each rule in its own evaluation group; severity and network are labels, not folders.
 - **s020 P4:** series follow Prometheus's metric naming, and recording rules its `level:metric:operations` form; the title of each recording rule, alert and dashboard starts with its catalog ID (e.g. `ALR11 New cause of a missed minute`).
-- **Permanent diff in `grafana_rule_group.events`:** every plan proposes `query_type = "instant" -> null` on the `data` block; setting `query_type = "instant"` on the block leaves a plan with only real changes.
+- **Permanent diff in the rule groups that query data:** every plan proposes `query_type = "instant" -> null` on each `data` block whose model has a `queryType`, in `events`, `thresholds` and ALR6's groups; setting `query_type = "instant"` on those blocks leaves a plan with only real changes (**DI4**).
 
 #### Slices
 
@@ -1218,7 +1218,7 @@ The runs of [Catalog checks](#catalog-checks) but the runbooks', which Step 40 a
 
 ### Step 7 — Slice 1 merged and applied
 
-- **Status:** 💤 todo
+- **Status:** 🔄 in progress
 - **Who:** Owner
 - **Commit:** —
 - **R:** R50, R51, R52, R53, R54, R55, R58
@@ -2538,3 +2538,4 @@ Slice 7 in production, at least 3 days after Step 21's apply, the latest of the 
 | DI1 | [Step 1](#step-1--resources-of-one-component-in-its-file), [Step 7](#step-7--slice-1-merged-and-applied) | The check script's comment names `web.tf`, so Step 7's plan also changes the synthetic check | A documented change updates its comments in the same commit, and the comment is part of the deployed script | Step 1 |
 | DI2 | [Step 2](#step-2--an-event-that-needs-action-lists-its-alert), [Step 3](#step-3--alr9-and-alr14-retired) | The test of ALR9's selection is removed in Step 2, not Step 3 | It named `stage_drained`, ALR9's only event, so it would fail on Step 2's commit, and Step 3 removes it anyway | Step 2 |
 | DI3 | [Step 5](#step-5--catalog-checks-in-ci), [File layout](#23-file-layout) | The `error_budget_alert` module outputs the titles of its rule group and rules, which the catalog test reads | A test reads a module only through its outputs (HashiCorp, Standard Module Structure), so ALR6's title is read from the plan, not written by hand | Step 5 |
+| DI4 | [Carried-over inputs](#carried-over-inputs), [Step 7](#step-7--slice-1-merged-and-applied) | `query_type = "instant"` is also set in `thresholds` and ALR6's module, in its own PR before slice 1 is applied | Step 7's first plan changed those three groups only to remove it, and a plan shows only real changes | Step 7 |
