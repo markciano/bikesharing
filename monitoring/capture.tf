@@ -263,8 +263,9 @@ locals {
   }
 
   # D12's rows over series, Service before Data, each as lines of panels in D12's order,
-  # placed by the shared grid of dashboards.tf. Step 31 adds the Service row's panels over
-  # Infinity, with IDs 4 to 6. Response size, out of the playlist, takes the last line.
+  # placed by the shared grid of dashboards.tf. The Service row's panels over Infinity take
+  # IDs 4 to 6 (d012 Step 31, DSH2's limits). Response size, out of the playlist, takes the
+  # last line.
   # IDs are fixed, since an alert's link to its panel cites one.
   dsh2_rows = [
     {

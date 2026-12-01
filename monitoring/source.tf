@@ -12,8 +12,8 @@ resource "grafana_folder" "source" {
 locals {
   dsh1_capture_events = local.recording_rules["REC1"].metric
 
-  # REC4's series, named by d012, Series names; slice 4 adds the rule, so the panel shows
-  # no data until then.
+  # REC4's series (d012, Series names); slice 4 adds its rule, so the panel shows no data
+  # until then.
   # TODO(T078.2): read REC4's series from recording_rules once slice 4 adds it.
   dsh1_pipeline_events = "pipeline:events:count_run"
 
