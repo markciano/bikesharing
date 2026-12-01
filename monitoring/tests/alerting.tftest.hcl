@@ -343,44 +343,200 @@ run "alr3_selects_the_failed_page_deployment_as_a_ticket" {
   }
 }
 
-# Verifies d009 R17
-run "alr10_counts_index_refreshes_with_unknown_feeds_as_a_ticket" {
+# The alerts over REC1 are each the one rule of their own group (s020 P3); one() fails
+# the run if a group holds none or several. Each counts REC1's samples over the window the
+# event rules read today, so an event fires them for as long as before.
+
+# Verifies d009 R17, d012 R15, R16
+run "alr10_counts_rec1s_index_refreshes_with_unknown_feeds_as_a_ticket" {
   command = plan
 
   # Capture's sender writes an array field as its JSON text, so no unknown feed is "[]".
   assert {
     condition = (
-      jsondecode(one([for r in grafana_rule_group.events.rule : r if r.labels.alert_id == "ALR10"]).data[0].model).expr ==
-      "sum by (system, service_name, service_version) (count_over_time({service_name=\"capture\"} | event=~\"index_refreshed\" | unknown_feeds!=\"\" | unknown_feeds!=\"[]\" [5m]))"
+      jsondecode(one(grafana_rule_group.alr10.rule).data[0].model).expr ==
+      "sum by (system, version) (sum_over_time(capture:events:count1m{event=~\"index_refreshed\", unknown_feeds!=\"\", unknown_feeds!=\"[]\"}[5m]))"
     )
-    error_message = "ALR10 must count capture's index refreshes whose unknown_feeds is not empty."
+    error_message = "ALR10 must count REC1's index refreshes whose unknown_feeds is not empty."
   }
 
   assert {
-    condition     = one([for r in grafana_rule_group.events.rule : r if r.labels.alert_id == "ALR10"]).labels.urgency == "ticket"
-    error_message = "ALR10 must be a ticket."
+    condition = (
+      jsondecode(one(grafana_rule_group.alr10.rule).data[1].model).conditions[0].evaluator.type == "gt" &&
+      jsondecode(one(grafana_rule_group.alr10.rule).data[1].model).conditions[0].evaluator.params[0] == 0 &&
+      one(grafana_rule_group.alr10.rule).labels == tomap({ alert_id = "ALR10", urgency = "ticket", component = "capture" })
+    )
+    error_message = "ALR10 must be a ticket of capture that fires on any count."
   }
 }
 
-# Verifies d009 R18
-run "alr11_counts_the_missed_minute_causes_outside_d9s_table_as_a_ticket" {
+# Verifies d009 R18, d012 R15, R16
+run "alr11_counts_rec1s_missed_minute_causes_outside_d9s_table_as_a_ticket" {
+  command = plan
+
+  # A failure with no error_type has no such label, which the matcher reads as "", so it
+  # fires too: the fail-safe default of d009 D9.
+  assert {
+    condition = (
+      jsondecode(one(grafana_rule_group.alr11.rule).data[0].model).expr ==
+      "sum by (system, version, feed, error_type) (sum_over_time(capture:events:count1m{event=~\"feed_failed|index_rejected\", error_type!~\"http|timeout|write\"}[5m]))"
+    )
+    error_message = "ALR11 must count REC1's failures whose error_type is none of D9's causes."
+  }
+
+  assert {
+    condition = (
+      jsondecode(one(grafana_rule_group.alr11.rule).data[1].model).conditions[0].evaluator.type == "gt" &&
+      jsondecode(one(grafana_rule_group.alr11.rule).data[1].model).conditions[0].evaluator.params[0] == 0 &&
+      one(grafana_rule_group.alr11.rule).labels == tomap({ alert_id = "ALR11", urgency = "ticket", component = "capture" }) &&
+      one(grafana_rule_group.alr11.rule).annotations.checks == "DQM11" &&
+      one(grafana_rule_group.alr11.rule).annotations.catalog_section == "quality-indicators"
+    )
+    error_message = "ALR11 must be a ticket of capture that fires on any count and checks DQM11, in the quality indicators' section."
+  }
+}
+
+# Verifies d009 R39, d012 R15, R16
+run "alr15_adds_rec1s_passes_with_no_event_to_the_failures_given_to_capture_over_seven_days" {
+  command = plan
+
+  # The passes are the largest count of a system's feeds; the passes with no event are
+  # counted for the dynamic feeds only, since a static feed is fetched less often. REC1 has
+  # no level label, so the failures are the registry's events of level error that list ALR15.
+  assert {
+    condition = (
+      jsondecode(one(grafana_rule_group.alr15.rule).data[0].model).expr ==
+      "((max by (system) (sum by (system, feed) (sum_over_time(capture:events:count1m{event=~\"feed_captured|feed_failed|index_rejected\"}[7d]))) - on (system) group_right () (sum by (system, feed) (sum_over_time(capture:events:count1m{event=~\"feed_captured|feed_failed|index_rejected\", feed=~\"free_bike_status|station_status\"}[7d])))) + on (system, feed) (sum by (system, feed) (sum_over_time(capture:events:count1m{event=~\"feed_failed|index_rejected\", error_type!~\"http|timeout\"}[7d])))) or (max by (system) (sum by (system, feed) (sum_over_time(capture:events:count1m{event=~\"feed_captured|feed_failed|index_rejected\"}[7d]))) - on (system) group_right () (sum by (system, feed) (sum_over_time(capture:events:count1m{event=~\"feed_captured|feed_failed|index_rejected\", feed=~\"free_bike_status|station_status\"}[7d]))))"
+    )
+    error_message = "ALR15 must add a feed's failures the provider is not given to its passes with no event, over REC1."
+  }
+
+  assert {
+    condition = (
+      jsondecode(one(grafana_rule_group.alr15.rule).data[1].model).conditions[0].evaluator.type == "gt" &&
+      jsondecode(one(grafana_rule_group.alr15.rule).data[1].model).conditions[0].evaluator.params[0] == local.alr15_minutes_given_to_capture &&
+      one(grafana_rule_group.alr15.rule).labels == tomap({ alert_id = "ALR15", urgency = "ticket", component = "capture" }) &&
+      one(grafana_rule_group.alr15.rule).annotations.checks == "DQM11"
+    )
+    error_message = "ALR15 must be a ticket of capture that fires over the minutes given to capture of 7 days and checks DQM11."
+  }
+
+  # The panel draws the alert's own expression, with the dashboard's system variable.
+  assert {
+    condition = (
+      replace(local.alr15_expr.panel, ", system=~\"$system\"", "") == local.alr15_expr.alert &&
+      jsondecode(one(grafana_rule_group.alr15.rule).data[0].model).expr == local.alr15_expr.alert
+    )
+    error_message = "ALR15 and its panel must share one expression."
+  }
+}
+
+# D5 resumes ALR15 as it rebuilds it; ALR6 resumes in slice 7.
+# Verifies d012 R15
+run "alr15_is_resumed_and_only_alr6_stays_paused" {
+  command = plan
+
+  assert {
+    condition     = !coalesce(one(grafana_rule_group.alr15.rule).is_paused, false) && local.paused_alerts == ["ALR6"]
+    error_message = "ALR15 must be evaluated, and only ALR6 stay paused until slice 7."
+  }
+}
+
+# Verifies d012 R15
+run "the_alerts_over_rec1_read_the_metrics_data_source_never_loki" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for r in [one(grafana_rule_group.alr10.rule), one(grafana_rule_group.alr11.rule), one(grafana_rule_group.alr15.rule)] :
+      r.data[0].datasource_uid == var.prometheus_datasource_uid &&
+      strcontains(jsondecode(r.data[0].model).expr, "capture:events:count1m{") &&
+      !strcontains(jsondecode(r.data[0].model).expr, "{service_name=") &&
+      alltrue([for d in r.data : d.datasource_uid != var.loki_datasource_uid])
+    ])
+    error_message = "ALR10, ALR11 and ALR15 must read REC1 in the metrics data source, and no query of theirs Loki."
+  }
+}
+
+# Verifies d012 R26, R28
+run "the_alerts_over_rec1_stay_normal_with_no_series_and_notify_a_failed_query" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for r in [one(grafana_rule_group.alr10.rule), one(grafana_rule_group.alr11.rule), one(grafana_rule_group.alr15.rule)] :
+      r.no_data_state == "OK" && r.exec_err_state == "Error" && r.condition == "B" && r.for == "0s"
+    ])
+    error_message = "ALR10, ALR11 and ALR15 must stay Normal with no series, notify a failed query and fire at once."
+  }
+}
+
+# Verifies d012 R7
+run "the_alerts_over_rec1_link_their_runbook_entry" {
+  command = plan
+
+  # Each runbook is a catalog heading `#### ALRn. <Summary>`; its anchor is the heading's
+  # text in lower case, with GitHub's rule: punctuation dropped, spaces as hyphens.
+  assert {
+    condition = alltrue([
+      for r in [one(grafana_rule_group.alr10.rule), one(grafana_rule_group.alr11.rule), one(grafana_rule_group.alr15.rule)] :
+      r.annotations.runbook_url == lookup({
+        for h in regexall("(?m)^#### ((ALR[0-9]+)\\. .+)$", file("../docs/observability.md")) :
+        h[1] => "${var.github_base_url}/blob/main/docs/observability.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
+      }, r.labels.alert_id, "no runbook")
+    ])
+    error_message = "ALR10, ALR11 and ALR15 must link the anchor of their runbook entry in the catalog."
+  }
+}
+
+# Verifies d012 R35
+run "the_alerts_over_rec1_link_their_panel" {
   command = plan
 
   assert {
     condition = (
-      jsondecode(one([for r in grafana_rule_group.events.rule : r if r.labels.alert_id == "ALR11"]).data[0].model).expr ==
-      "sum by (system, service_name, service_version, feed, error_type) (count_over_time({service_name=\"capture\"} | event=~\"feed_failed|index_rejected\" | error_type!~\"http|timeout|write\" [5m]))"
+      one(grafana_rule_group.alr10.rule).annotations.__dashboardUid__ == "dsh1-source" &&
+      one(grafana_rule_group.alr10.rule).annotations.__panelId__ == tostring(one([for p in jsondecode(grafana_dashboard.source.config_json).panels : p.id if p.title == "Unknown feeds (ALR10)"])) &&
+      one(grafana_rule_group.alr11.rule).annotations.__dashboardUid__ == "dsh2-capture" &&
+      one(grafana_rule_group.alr11.rule).annotations.__panelId__ == tostring(one([for p in jsondecode(grafana_dashboard.capture.config_json).panels : p.id if p.title == "New causes of a missed minute (ALR11)"])) &&
+      one(grafana_rule_group.alr15.rule).annotations.__dashboardUid__ == "dsh2-capture" &&
+      one(grafana_rule_group.alr15.rule).annotations.__panelId__ == tostring(one([for p in jsondecode(grafana_dashboard.capture.config_json).panels : p.id if p.title == "Capture's minutes over 7 days (ALR15)"]))
     )
-    error_message = "ALR11 must count capture's failures whose error_type is none of D9's causes."
+    error_message = "ALR10, ALR11 and ALR15 must link the panel that shows their state."
   }
+}
 
+# Verifies d012 R32
+run "the_alerts_over_rec1_link_the_events_they_count" {
+  command = plan
+
+  # The link is REC1's selector, the registry's events that list the alert and the
+  # alert's own filters, in LogQL; the alert never runs it.
   assert {
     condition = (
-      one([for r in grafana_rule_group.events.rule : r if r.labels.alert_id == "ALR11"]).labels.urgency == "ticket" &&
-      one([for r in grafana_rule_group.events.rule : r if r.labels.alert_id == "ALR11"]).annotations.checks == "DQM11" &&
-      one([for r in grafana_rule_group.events.rule : r if r.labels.alert_id == "ALR11"]).annotations.catalog_section == "quality-indicators"
+      one(grafana_rule_group.alr10.rule).annotations.events_query == "{service_name=\"capture\"} | event=~\"index_refreshed\" | unknown_feeds!=\"\" | unknown_feeds!=\"[]\"" &&
+      one(grafana_rule_group.alr11.rule).annotations.events_query == "{service_name=\"capture\"} | event=~\"feed_failed|index_rejected\" | error_type!~\"http|timeout|write\"" &&
+      one(grafana_rule_group.alr15.rule).annotations.events_query == "{service_name=\"capture\"} | event=~\"feed_captured|feed_failed|index_rejected\"" &&
+      alltrue([
+        for r in [one(grafana_rule_group.alr10.rule), one(grafana_rule_group.alr11.rule), one(grafana_rule_group.alr15.rule)] :
+        startswith(r.annotations.events_query, local.recording_rules["REC1"].selector)
+      ])
     )
-    error_message = "ALR11 must be a ticket that checks DQM11, in the quality indicators' section."
+    error_message = "ALR10, ALR11 and ALR15 must link the events they count, from REC1's selector."
+  }
+}
+
+# Verifies d009 R41
+run "the_alerts_over_rec1_group_by_system_and_name_none" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for r in [one(grafana_rule_group.alr10.rule), one(grafana_rule_group.alr11.rule), one(grafana_rule_group.alr15.rule)] :
+      length(regexall("by \\(system[,)]", jsondecode(r.data[0].model).expr)) > 0 &&
+      length(regexall("(?i)ambici|bicing", join("", [for d in r.data : d.model]))) == 0
+    ])
+    error_message = "ALR10, ALR11 and ALR15 must group by system and name no system."
   }
 }
 
@@ -389,8 +545,8 @@ run "every_event_rule_carries_its_id_component_and_the_annotations_the_template_
   command = plan
 
   assert {
-    condition     = toset([for r in grafana_rule_group.events.rule : r.labels.alert_id]) == toset(["ALR1", "ALR2", "ALR3", "ALR10", "ALR11"])
-    error_message = "The event rules must be ALR1, ALR2, ALR3, ALR10 and ALR11."
+    condition     = toset([for r in grafana_rule_group.events.rule : r.labels.alert_id]) == toset(["ALR1", "ALR2", "ALR3"])
+    error_message = "The event rules must be ALR1, ALR2 and ALR3."
   }
 
   assert {
@@ -583,29 +739,6 @@ run "alr13_alerts_on_the_free_tiers_logs_and_check_executions_as_tickets" {
   }
 }
 
-# Verifies d009 R39
-run "alr15_adds_the_passes_with_no_event_to_the_failures_given_to_capture_over_seven_days" {
-  command = plan
-
-  # The passes are the largest count of a system's feeds; the passes with no event are
-  # counted for the dynamic feeds only, since a static feed is fetched less often.
-  assert {
-    condition = (
-      jsondecode(one([for r in grafana_rule_group.thresholds.rule : r if r.name == "ALR15"]).data[0].model).expr ==
-      "((max by (system) (sum by (system, feed) (count_over_time({service_name=\"capture\"} | event=~\"feed_captured|feed_failed|index_rejected\" [7d]))) - on (system) group_right () (sum by (system, feed) (count_over_time({service_name=\"capture\"} | event=~\"feed_captured|feed_failed|index_rejected\" | feed=~\"free_bike_status|station_status\" [7d])))) + on (system, feed) (sum by (system, feed) (count_over_time({service_name=\"capture\"} | detected_level=\"error\" | event=~\"feed_captured|feed_failed|index_rejected\" | error_type!~\"http|timeout\" [7d])))) or (max by (system) (sum by (system, feed) (count_over_time({service_name=\"capture\"} | event=~\"feed_captured|feed_failed|index_rejected\" [7d]))) - on (system) group_right () (sum by (system, feed) (count_over_time({service_name=\"capture\"} | event=~\"feed_captured|feed_failed|index_rejected\" | feed=~\"free_bike_status|station_status\" [7d]))))"
-    )
-    error_message = "ALR15 must add a feed's failures the provider is not given to its passes with no event."
-  }
-
-  assert {
-    condition = (
-      jsondecode(one([for r in grafana_rule_group.thresholds.rule : r if r.name == "ALR15"]).data[1].model).conditions[0].evaluator.params[0] == local.alr15_minutes_given_to_capture &&
-      one([for r in grafana_rule_group.thresholds.rule : r if r.name == "ALR15"]).labels.urgency == "ticket"
-    )
-    error_message = "ALR15 must be a ticket that fires over the minutes given to capture of 7 days."
-  }
-}
-
 # Verifies d009 R19
 run "alr12_always_holds_and_a_missing_condition_still_fires" {
   command = plan
@@ -640,9 +773,9 @@ run "every_threshold_rule_that_splits_by_system_groups_by_it_and_none_names_one"
     condition = alltrue([
       for r in grafana_rule_group.thresholds.rule :
       length(regexall("by \\(system[,)]", jsondecode(r.data[0].model).expr)) > 0
-      if contains(["ALR5", "ALR15"], r.labels.alert_id)
+      if r.labels.alert_id == "ALR5"
     ])
-    error_message = "ALR5 and ALR15 must group by system."
+    error_message = "ALR5 must group by system."
   }
 
   assert {
@@ -659,8 +792,8 @@ run "every_threshold_rule_carries_its_id_urgency_and_a_summary" {
   command = plan
 
   assert {
-    condition     = toset([for r in grafana_rule_group.thresholds.rule : r.labels.alert_id]) == toset(["ALR4", "ALR5", "ALR7", "ALR8", "ALR13", "ALR15"])
-    error_message = "The threshold rules must be ALR4, ALR5, ALR7, ALR8, ALR13 and ALR15."
+    condition     = toset([for r in grafana_rule_group.thresholds.rule : r.labels.alert_id]) == toset(["ALR4", "ALR5", "ALR7", "ALR8", "ALR13"])
+    error_message = "The threshold rules must be ALR4, ALR5, ALR7, ALR8 and ALR13."
   }
 
   assert {
@@ -683,6 +816,9 @@ run "every_data_block_whose_model_has_a_query_type_declares_it" {
         tolist(grafana_rule_group.events.rule),
         tolist(grafana_rule_group.thresholds.rule),
         tolist(grafana_rule_group.watchdog.rule),
+        tolist(grafana_rule_group.alr10.rule),
+        tolist(grafana_rule_group.alr11.rule),
+        tolist(grafana_rule_group.alr15.rule),
         ) : [
         for d in r.data : try(d.query_type == jsondecode(d.model).queryType, false)
         if can(jsondecode(d.model).queryType)
@@ -1004,6 +1140,7 @@ run "every_alert_the_registry_cites_is_declared_by_terraform" {
         [for r in grafana_rule_group.events.rule : r.labels.alert_id],
         [for r in grafana_rule_group.thresholds.rule : r.labels.alert_id],
         [for r in grafana_rule_group.watchdog.rule : r.labels.alert_id],
+        [for g in [grafana_rule_group.alr10, grafana_rule_group.alr11, grafana_rule_group.alr15] : one(g.rule).labels.alert_id],
         ["ALR6"],
       ), id)
     ])

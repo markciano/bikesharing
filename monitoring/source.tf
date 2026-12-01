@@ -173,3 +173,68 @@ resource "grafana_dashboard" "source" {
     panels      = local.dashboard_panels["DSH1"]
   })
 }
+
+# ALR10, a feed the provider's index lists and capture does not know (d012 D5): any of
+# REC1's index refreshes with a non-empty unknown_feeds over the event rules' window, in
+# its own rule group (s020 P3). Capture's sender writes an array field as its JSON text,
+# so an empty list is "[]". The system and version come from the series.
+resource "grafana_rule_group" "alr10" {
+  name             = "ALR10 Unknown feeds"
+  folder_uid       = grafana_folder.source.uid
+  interval_seconds = local.event_rules_interval_s
+
+  rule {
+    name      = "ALR10 Unknown feeds"
+    condition = "B"
+    for       = "0s"
+    # No series is nothing to count; a failed query notifies as DatasourceError with the
+    # alert's urgency (d012 D21).
+    no_data_state  = "OK"
+    exec_err_state = "Error"
+
+    labels = { alert_id = "ALR10", urgency = "ticket", component = "capture" }
+
+    annotations = {
+      summary          = "A provider's index lists a feed capture does not know"
+      events_query     = "${local.recording_rules["REC1"].selector} | event=~\"${local.alert_event_regex["ALR10"]}\" | unknown_feeds!=\"\" | unknown_feeds!=\"[]\""
+      runbook_url      = "${local.runbook_base_url}#alr10-a-providers-index-lists-a-feed-capture-does-not-know"
+      __dashboardUid__ = jsondecode(grafana_dashboard.source.config_json).uid
+      __panelId__      = tostring(local.dsh1_unknown_feeds.id)
+    }
+
+    data {
+      ref_id         = "A"
+      datasource_uid = var.prometheus_datasource_uid
+      query_type     = "instant"
+
+      relative_time_range {
+        from = local.event_rules_window_s
+        to   = 0
+      }
+
+      model = jsonencode({
+        refId     = "A"
+        queryType = "instant"
+        instant   = true
+        expr      = "sum by (system, version) (sum_over_time(${local.dsh1_capture_events}{event=~\"${local.alert_event_regex["ALR10"]}\", unknown_feeds!=\"\", unknown_feeds!=\"[]\"}[${local.event_rules_window_s / 60}m]))"
+      })
+    }
+
+    data {
+      ref_id         = "B"
+      datasource_uid = "__expr__"
+
+      relative_time_range {
+        from = 0
+        to   = 0
+      }
+
+      model = jsonencode({
+        refId      = "B"
+        type       = "threshold"
+        expression = "A"
+        conditions = [{ evaluator = { type = "gt", params = [0] } }]
+      })
+    }
+  }
+}

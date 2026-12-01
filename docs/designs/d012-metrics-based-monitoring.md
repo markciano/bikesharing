@@ -9,7 +9,7 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 17
+- Current: Step 18
 - Notes:
   - Step 12: Do 1 to 3 done; pending the backtest of 2026-12-02, from 2026-12-03 UTC (the runs of 2026-11-30 were trials) (DI9).
 
@@ -1551,7 +1551,7 @@ DSH2 with D12's panels over series; the panels over Infinity are added by Step 3
 
 ### Step 17 — ALR10, ALR11 and ALR15 over REC1
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d012.s17 ALR10, ALR11 and ALR15 read REC1`
 - **R:** R2, R6, R7, R15, R16, R26, R28, R32, R35

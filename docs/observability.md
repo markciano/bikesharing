@@ -183,7 +183,7 @@ One row per alert. The urgency follows [d009 › D11](designs/d009-monitoring.md
 | ALR14 | Retired: an event the registry does not hold reached Grafana | — | — |
 | ALR15 | A feed's minutes given to capture over the last 7 days exceed the 7-day share of DQM11's target | DQM11 | ticket |
 
-ALR6 and ALR15 are paused: their rules stay defined but Grafana does not evaluate them, since their queries read days of capture's logs every minute. TODO(T078): review their cost and resume them.
+ALR6 is paused: its rules stay defined but Grafana does not evaluate them, since its queries read days of capture's logs every minute. TODO(T078): review its cost and resume it.
 
 ALR12 never goes through Grafana's notifications or IRM, since every other alert is silent when Grafana is. The limits and costs of Cloudflare and Modal are watched by each provider's own usage and budget notifications.
 
@@ -203,6 +203,28 @@ ALR6 follows the multiwindow, multi-burn-rate alert of the SRE Workbook, written
 | Ticket | 1 | 3 d | 6 h | 10% |
 
 ALR5 and ALR6 are evaluated only while capture's events reach Grafana. A capture silent altogether raises ALR8 instead, so a broken send never pages the owner for data that R2 holds. ALR15 counts a feed's minutes given to capture the same way, over 7 days. The budget left in the month is queried with SQL over R2 ([ADR-0036](decisions/0036-log-convention-across-components.md)).
+
+### Runbooks
+
+One entry per alert in force: what it means, how to check it and what to do. Its notification links to it.
+
+#### ALR10. A provider's index lists a feed capture does not know
+
+- **Means:** a system's feed index, refreshed by capture, lists a feed that capture does not fetch: the provider added a feed, or renamed one that capture fetches. Capture keeps fetching the feeds it knows, so no data is lost yet.
+- **Check:** DSH1 › Unknown feeds shows the system and the feeds; the notification's events link opens the `index_refreshed` events that list them.
+- **Do:** read the provider's index and the feed. If it replaces a feed that capture fetches, or holds data the project needs, open a task to add it to capture. Otherwise, silence the alert for that system while a task records the feed as one capture leaves out.
+
+#### ALR11. A pass logged a cause of a missed minute that DQM11 does not classify
+
+- **Means:** a feed or the index failed with an `error_type` that [DQM11](data-quality.md#quality-indicators) gives no cause, or with none. DQM11 gives such a minute to capture, so it counts against capture's target until the cause is classified.
+- **Check:** DSH2 › New causes of a missed minute shows the system, feed and error type; the notification's events link opens the failures, whose `error` holds the cause.
+- **Do:** read the `error`. A fault of capture's code goes to a task that fixes it; a cause on the provider's side goes to a task that adds its error type to DQM11's causes and to the alert's classified types.
+
+#### ALR15. A feed's minutes given to capture over the last 7 days exceed the 7-day share of DQM11's target
+
+- **Means:** a dynamic feed has more minutes missed by capture's own fault over the last 7 days than its share of [DQM11](data-quality.md#quality-indicators)'s monthly target: failures with an error type DQM11 does not give to the provider, and passes that logged no event for the feed.
+- **Check:** DSH2 › Capture's minutes over 7 days shows which feed and since when; DSH2 › Captured and missed minutes shows the failures, and the notification's events link opens them with their `error_type`. The month's value is queried with SQL over R2, as [Error budget alerts](#error-budget-alerts) says.
+- **Do:** find the cause, a failed write to R2, a new error type (which also raises ALR11) or passes cut short, and open a task to fix it. The alert clears as the bad minutes leave the 7-day window.
 
 ## Checks
 
