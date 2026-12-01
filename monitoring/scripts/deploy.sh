@@ -81,6 +81,12 @@ list() {
 }
 list "Add" '.change.actions == ["create"]'
 list "Change" '.change.actions == ["update"]'
+# Any other action, such as forget from a removed block, is still a change to confirm.
+others="$(summary "$changes | map(select(.change.actions | (index(\"create\") or index(\"update\") or index(\"delete\")) | not)) | .[] | \"\(.address) (\(.change.actions | join(\", \")))\"")"
+if [[ -n "$others" ]]; then
+  echo "Other:"
+  sed 's/^/  /' <<< "$others"
+fi
 # Destroys come last and apart, a replacement included, so none goes unnoticed.
 list "Replace (destroy, then add)" '.change.actions == ["delete","create"] or .change.actions == ["create","delete"]'
 list "Destroy" '.change.actions == ["delete"]'
