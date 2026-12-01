@@ -262,6 +262,26 @@ run "the_template_shows_the_ids_and_links_the_catalogs_and_the_events" {
   }
 }
 
+# Verifies d012 R7
+run "the_template_links_this_alert_to_its_runbook_url" {
+  command = plan
+
+  assert {
+    condition     = strcontains(grafana_message_template.notification.template, "\n  → this alert: {{ with .Annotations.runbook_url }}{{ . }}{{ else }}")
+    error_message = "The alert's link must target its runbook_url annotation."
+  }
+}
+
+# Verifies d012 R32
+run "the_template_links_the_catalogs_alerts_when_there_is_no_runbook_url" {
+  command = plan
+
+  assert {
+    condition     = strcontains(grafana_message_template.notification.template, "{{ else }}${var.github_base_url}/blob/main/docs/observability.md#alerts{{ end }}\n")
+    error_message = "An alert with no runbook_url must keep its link to the catalog's Alerts."
+  }
+}
+
 # Verifies d009 R38
 run "the_template_reads_no_event_body_or_value" {
   command = plan
