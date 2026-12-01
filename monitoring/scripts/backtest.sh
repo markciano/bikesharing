@@ -118,10 +118,20 @@ loki() {
 # first window and the last one its last, so the series is the one the rule would have
 # written that day.
 over_intervals() {
-  loki query_range --data-urlencode "query=$1" \
-    --data-urlencode "start=$((day_start + interval_s + offset_s))000000000" \
+  local first=$((day_start + interval_s + offset_s)) response misaligned
+  response="$(loki query_range --data-urlencode "query=$1" \
+    --data-urlencode "start=${first}000000000" \
     --data-urlencode "end=$((day_end + offset_s))000000000" \
-    --data-urlencode "step=${interval_s}s"
+    --data-urlencode "step=${interval_s}s")"
+  # Loki can align a range query's evaluations to its step, which would move every window
+  # off the day, so each sample must fall on a time requested.
+  misaligned="$(jq --argjson first "$first" --argjson step "$interval_s" \
+    '[.data.result[].values[][0] | floor | select((. - $first) % $step != 0)] | length' <<< "$response")"
+  if [[ "$misaligned" != "0" ]]; then
+    echo "Failed: Loki moved the evaluations off the times requested; the windows do not read the day." >&2
+    exit 1
+  fi
+  echo "$response"
 }
 # One query over the whole day.
 over_day() {
