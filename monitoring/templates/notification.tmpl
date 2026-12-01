@@ -6,7 +6,8 @@
   Labels read:      alert_id, component, system, feed, version (those the alert carries).
   Annotations read: summary, checks (catalog IDs), value, threshold,
                     catalog_section (anchor in docs/data-quality.md: runtime-rules or
-                    quality-indicators), events_query (the LogQL of the events that raised it).
+                    quality-indicators), events_query (the LogQL of the events that raised it),
+                    runbook_url (the alert's runbook; without it, the link to the catalog's Alerts).
   Terraform fills github_base_url and loki_datasource_uid when it renders the file.
 */}}
 {{ define "project.message" -}}
