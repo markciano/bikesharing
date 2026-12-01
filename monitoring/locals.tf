@@ -101,8 +101,11 @@ locals {
   # (d012, Recording rule windows).
   capture_rule_offset_s = 240
 
-  # The pipeline runs once per cadence, so its rules read one cadence each; a run ends
-  # within its timeout, below the cadence, so a window holds one run.
+  # The pipeline runs once per cadence, so its rules read one cadence each. Grafana sets the
+  # minute of each evaluation, not the runs' schedule, so a run's events may fall in two
+  # windows and a window may hold the end of two runs or of none: a measure keeps the
+  # largest and a count the sum (d012 D4, One event counter per component, and one rule per
+  # measure).
   pipeline_rule_interval_s = local.run_settings.cadence_min * 60
 
   # The longest an event of the pipeline can take to be queryable in Loki after its own

@@ -91,8 +91,7 @@ variable "run_settings" {
   })
   default = null
 
-  # A window of the pipeline's rules holds one run only while a run ends within its cadence,
-  # as the pipeline requires.
+  # The pipeline requires a run to end within its cadence, so runs never overlap.
   validation {
     condition     = var.run_settings == null ? true : var.run_settings.timeout_s > 0 && var.run_settings.timeout_s < var.run_settings.cadence_min * 60
     error_message = "The timeout must be positive and below the cadence."
