@@ -9,10 +9,10 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 14
+- Current: Step 15
 - Notes:
   - Step 12: Do 1 to 3 done; pending the backtest of 2026-12-02, from 2026-12-03 UTC (the runs of 2026-11-30 were trials) (DI9).
-  - For Step 14: `index_refreshed` and `index_rejected` carry no `feed`, so the index's values are REC2's and REC3's series with no `feed` label; DSH1's panels decide how to show them (review of Step 10).
+  - For Step 15: `index_refreshed` carries no `feed`, so REC3's index values have no `feed` label; DSH1's Response time names them `index` with `label_replace`.
 
 ## 1. Spec — what and why
 
@@ -1456,7 +1456,7 @@ The shared settings every dashboard reads ([Dashboards as code](#dashboards-as-c
 
 ### Step 14 — DSH1 Source
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d012.s14 DSH1 Source`
 - **R:** R34, R35, R36, R37, R38

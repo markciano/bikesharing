@@ -25,7 +25,7 @@ TODO(T078.2): remove the dashed path once every alert reads a series.
 
 | Component | Events | Recording rules | Dashboards | Alerts | Checks |
 |---|---|---|---|---|---|
-| Source | — | — | [Minutes given to the provider](#minutes-given-to-the-provider) | [ALR10](#alerts) | — |
+| Source | — | — | [DSH1](#dashboards) | [ALR10](#alerts) | — |
 | Capture | [capture](#events) | [REC1, REC2, REC3](#recording-rules) | — | [ALR5, ALR6, ALR11, ALR15](#alerts) | [Capture](#heartbeat-checks) |
 | Storage | — | — | — | — | — |
 | Pipeline | [pipeline](#events) | — | — | [ALR1, ALR2, ALR7](#alerts) | [Pipeline](#heartbeat-checks) |
@@ -152,27 +152,13 @@ A recording rule queries the events in Loki over its last interval and writes a 
 
 ## Dashboards
 
-No dashboard is defined yet. Meanwhile, the minutes given to the provider are a query in Grafana's Explore, not a dashboard.
+A dashboard reads the series of the recording rules, opens on the last 24 h, and lays its panels out in one row per signal, Service before Data.
 
-### Minutes given to the provider
+| ID | Summary | Shows |
+|---|---|---|
+| DSH1 | Source | The provider as capture sees it: the minutes DQM11 gives to the provider per feed, with their total over the time range; blocked requests, response time, the feed index's rejections and unknown feeds (ALR10); and the schema drift the pipeline finds |
 
-DQM11 gives a minute with no capture of a feed to the provider when the pass logs an HTTP error status or a timeout from the provider, and to capture otherwise. Grafana shows the provider's minutes of each feed over the last 7 days, with no target, in Explore on the Loki data source, over the minutes in which capture's events reach Grafana:
-
-```text
-sum by (system, feed) (
-  count_over_time({service_name="capture"} | event="feed_failed" | error_type=~"http|timeout" [7d])
-)
-```
-
-A system's index has no feed, so its minutes come from `index_rejected`:
-
-```text
-sum by (system) (
-  count_over_time({service_name="capture"} | event="index_rejected" | error_type=~"http|timeout" [7d])
-)
-```
-
-Grafana keeps 14 days of events, so the month's value is queried with SQL over R2.
+DQM11 gives a minute with no capture of a feed to the provider when the pass logs an HTTP error status or a timeout from the provider, and to capture otherwise. Grafana keeps 14 days of events, so the month's value is queried with SQL over R2.
 
 ## Alerts
 
