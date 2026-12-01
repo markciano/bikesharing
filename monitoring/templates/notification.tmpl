@@ -17,7 +17,7 @@
 {{- with .Annotations.catalog_section }}
   → rule: ${github_base_url}/blob/main/docs/data-quality.md#{{ . }}
 {{- end }}
-  → this alert: ${github_base_url}/blob/main/docs/observability.md#alerts
+  → this alert: {{ with .Annotations.runbook_url }}{{ . }}{{ else }}${github_base_url}/blob/main/docs/observability.md#alerts{{ end }}
 {{- with .Annotations.events_query }}
   → events: {{ $.ExternalURL }}/explore?left={{ printf "{\"datasource\":\"${loki_datasource_uid}\",\"queries\":[{\"refId\":\"A\",\"expr\":%q}],\"range\":{\"from\":\"now-6h\",\"to\":\"now\"}}" . | urlquery }}
 {{- end }}

@@ -9,7 +9,7 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 16
+- Current: Step 17
 - Notes:
   - Step 12: Do 1 to 3 done; pending the backtest of 2026-12-02, from 2026-12-03 UTC (the runs of 2026-11-30 were trials) (DI9).
 
@@ -1521,7 +1521,7 @@ DSH2 with D12's panels over series; the panels over Infinity are added by Step 3
 
 ### Step 16 — The notification links to the runbook
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d012.s16 notifications link to the alert's runbook`
 - **R:** R7, R32
