@@ -2,13 +2,13 @@
 // overwrite for state, with retries. The only module that calls the R2 binding
 // (d004, Write-once).
 
-/** Write attempts per object: the first one and up to 2 retries (d004 D8, Capture failure behaviour). */
+/** Cap of `write_attempts` per object: the first one and up to 2 retries (d004 D8, Capture failure behaviour). */
 const MAX_ATTEMPTS = 3;
 
 /**
- * @typedef {{ ok: true, attempts: number }
- *         | { ok: false, attempts: number, error: string }} PutResult
- * `attempts`: write attempts made, 1 to 3.
+ * @typedef {{ ok: true, write_attempts: number }
+ *         | { ok: false, write_attempts: number, error: string }} PutResult
+ * `write_attempts`: writes of the object tried, 1 to 3.
  */
 
 /**
@@ -72,12 +72,12 @@ async function withRetries(attempt, retryDelayMs) {
     if (n > 1) await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
     try {
       await attempt();
-      return { ok: true, attempts: n };
+      return { ok: true, write_attempts: n };
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }
   }
-  return { ok: false, attempts: MAX_ATTEMPTS, error };
+  return { ok: false, write_attempts: MAX_ATTEMPTS, error };
 }
 
 /**

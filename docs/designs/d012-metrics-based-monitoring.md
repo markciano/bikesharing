@@ -9,7 +9,7 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 8.
+- Current: Step 9.
 
 ## 1. Spec — what and why
 
@@ -1254,7 +1254,7 @@ PR 1 merged, `deploy.sh` demonstrated, and ALR9 and ALR14 removed from Grafana. 
 
 ### Step 8 — Capture's `attempts` renamed `write_attempts`
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d012.s8 capture logs write_attempts in place of attempts`
 - **R:** R14
