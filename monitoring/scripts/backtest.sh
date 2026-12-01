@@ -223,14 +223,17 @@ else
     echo "Failed: no event of $id's stream carries $field on $day, so there is nothing to check." >&2
     exit 1
   fi
-  # Check 1: one sample per interval with an event that carries the field, and one such
-  # event per interval.
-  compare "Samples of the series = events that carry $field" sum "$(per_series "$series" length)" "$(per_vector "$direct_count")"
+  # The events that carry the field, counted window by window.
+  per_interval="$(over_intervals "sum by ($labels) (count_over_time($carrying [${interval_s}s]))")"
+  # Check 1: each event falls in one window of the day, and each window with an event has a
+  # sample. A window can hold several events, such as when a slow pass ends in the next
+  # one's window, and the rule writes one value for them.
+  compare "Events counted by window = events that carry $field over the day" sum "$(per_series "$per_interval" add)" "$(per_vector "$direct_count")"
+  compare "Samples of the series = windows with an event that carries $field" sum "$(per_series "$series" length)" "$(per_series "$per_interval" length)"
   # Check 2: the day's largest value, in the field's base units.
   direct_max="$(over_day "max by ($labels) (max_over_time($stream | unwrap $field [86400s]))$scaled")"
   compare "Largest value of the series = largest $field over the day" max "$(per_series "$series" max)" "$(per_vector "$direct_max")"
   # Check 3: an interval with no event that carries the field has no sample.
-  per_interval="$(over_intervals "sum by ($labels) (count_over_time($carrying [${interval_s}s]))")"
   # Both responses are read as files, since a day of samples can exceed the size of a
   # command's arguments.
   stray="$(jq -c -s --argjson step "$interval_s" "$key $window"'
@@ -239,6 +242,12 @@ else
     | [$s.data.result[] | key as $k | .values[] | select($with_events["\($k)@\(.[0])"] | not)
        | "\($k) at \(window(.[0]))"]' <(echo "$series") <(echo "$per_interval"))"
   expect_none "Samples in an interval with no event" "$stray"
+  # Output: the windows whose sample stands for several events; they fail no check.
+  echo "Windows with several events:"
+  jq -r --argjson step "$interval_s" "$key $window"'
+    [.data.result[] | key as $k | .values[] | select(.[1] | tonumber > 1)
+     | "  \($k) at \(window(.[0])): \(.[1])"]
+    | if length == 0 then "  none" else .[] end' <<< "$per_interval"
 fi
 
 # Output: the intervals in which no series has a sample, merged into runs of windows.
