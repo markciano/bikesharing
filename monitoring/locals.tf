@@ -210,6 +210,7 @@ locals {
       [grafana_rule_group.events.name], [for r in grafana_rule_group.events.rule : r.name],
       [grafana_rule_group.thresholds.name], [for r in grafana_rule_group.thresholds.rule : r.name],
       [grafana_rule_group.watchdog.name], [for r in grafana_rule_group.watchdog.rule : r.name],
+      flatten([for g in [grafana_rule_group.alr10, grafana_rule_group.alr11, grafana_rule_group.alr15] : concat([g.name], [for r in g.rule : r.name])]),
       flatten([for m in module.error_budget_alert : m.titles]),
       [for g in grafana_rule_group.capture_recording : g.name],
       flatten([for g in grafana_rule_group.capture_recording : [for r in g.rule : r.name]]),

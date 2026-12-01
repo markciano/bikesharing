@@ -74,8 +74,8 @@ locals {
   # REC1 has no level label, so an event's level is read from the registry (d012, ALR6 over
   # series): ALR6's clean minutes are its events of info level, and ALR15's failures its
   # events of error level.
-  dsh2_alr6_clean_events    = join("|", sort(distinct([for e in local.registry.events : e.event if contains(e.alerts, "ALR6") && contains(e.levels, "info")])))
-  dsh2_alr15_failure_events = join("|", sort(distinct([for e in local.registry.events : e.event if contains(e.alerts, "ALR15") && contains(e.levels, "error")])))
+  dsh2_alr6_clean_events = join("|", sort(distinct([for e in local.registry.events : e.event if contains(e.alerts, "ALR6") && contains(e.levels, "info")])))
+  alr15_failure_events   = join("|", sort(distinct([for e in local.registry.events : e.event if contains(e.alerts, "ALR15") && contains(e.levels, "error")])))
 
   # ALR6's levels are the same for every system, so any instance of the module gives them.
   dsh2_alr6_levels = module.error_budget_alert[keys(var.dqm7_targets)[0]].levels
@@ -109,16 +109,23 @@ locals {
     for level in local.dsh2_burn_rate_levels : { color = local.threshold_colours[level.urgency], value = level.burn_rate }
   ]
 
-  # ALR15's count over REC1, as its rule counts over the logs: the passes are the largest
-  # count of a system's feeds; a dynamic feed's passes with no event are the passes minus
-  # its events; the failures given to capture are its failures with an error type that
-  # DQM11 does not give to the provider. A feed with no such failure keeps its passes with
-  # no event through `or`.
-  dsh2_alr15_events   = "${local.dsh2_capture_events}{event=~\"${local.alert_event_regex["ALR15"]}\", system=~\"$system\"}"
-  dsh2_alr15_passes   = "max by (system) (sum by (system, feed) (sum_over_time(${local.dsh2_alr15_events}[${local.alr15_window}])))"
-  dsh2_alr15_dynamic  = "sum by (system, feed) (sum_over_time(${local.dsh2_capture_events}{event=~\"${local.alert_event_regex["ALR15"]}\", ${local.dynamic_feeds_filter}, system=~\"$system\"}[${local.alr15_window}]))"
-  dsh2_alr15_no_event = "(${local.dsh2_alr15_passes} - on (system) group_right () (${local.dsh2_alr15_dynamic}))"
-  dsh2_alr15_given    = "sum by (system, feed) (sum_over_time(${local.dsh2_capture_events}{event=~\"${local.dsh2_alr15_failure_events}\", error_type!~\"${join("|", local.provider_error_types)}\", system=~\"$system\"}[${local.alr15_window}]))"
+  # ALR15's count over REC1, one definition that the alert reads and its panel draws with
+  # the dashboard's system variable: the passes are the largest count of a system's feeds;
+  # a dynamic feed's passes with no event are the passes minus its events; the failures
+  # given to capture are its failures with an error type that DQM11 does not give to the
+  # provider. A feed with no such failure keeps its passes with no event through `or`.
+  alr15_expr = {
+    for use, matchers in { alert = "", panel = ", system=~\"$system\"" } : use => format(
+      "(%[1]s + on (system, feed) (%[2]s)) or %[1]s",
+      format(
+        "(max by (system) (sum by (system, feed) (sum_over_time(%s{event=~\"%s\"%s}[%s]))) - on (system) group_right () (sum by (system, feed) (sum_over_time(%s{event=~\"%s\", %s%s}[%s]))))",
+        local.dsh2_capture_events, local.alert_event_regex["ALR15"], matchers, local.alr15_window,
+        local.dsh2_capture_events, local.alert_event_regex["ALR15"], local.dynamic_feeds_filter, matchers, local.alr15_window,
+      ),
+      "sum by (system, feed) (sum_over_time(${local.dsh2_capture_events}{event=~\"${local.alr15_failure_events}\", error_type!~\"${join("|", local.provider_error_types)}\"${matchers}}[${local.alr15_window}]))",
+    )
+  }
+  alr15_urgency = "ticket"
 
   # A series of an event takes its meaning's colour, matched by its name in the legend.
   dsh2_colour_by_event = {
@@ -225,7 +232,7 @@ locals {
     interval   = "1h"
     targets = [{
       refId        = "A"
-      expr         = "(${local.dsh2_alr15_no_event} + on (system, feed) (${local.dsh2_alr15_given})) or ${local.dsh2_alr15_no_event}"
+      expr         = local.alr15_expr.panel
       legendFormat = "{{system}} · {{feed}}"
     }]
     fieldConfig = {
@@ -237,7 +244,7 @@ locals {
           mode = "absolute"
           steps = [
             { color = "transparent", value = null },
-            { color = local.threshold_colours[local.threshold_rules["ALR15"].urgency], value = local.alr15_minutes_given_to_capture },
+            { color = local.threshold_colours[local.alr15_urgency], value = local.alr15_minutes_given_to_capture },
           ]
         }
       }
@@ -294,4 +301,138 @@ resource "grafana_dashboard" "capture" {
     annotations = { list = [local.alert_annotation, local.deployment_annotations["capture"]] }
     panels      = local.dashboard_panels["DSH2"]
   })
+}
+
+# ALR11 and ALR15 over REC1 (d012 D5), each in its own rule group (s020 P3), linked to its
+# panel of DSH2 and to its runbook. No series is nothing to count or measure; a failed
+# query notifies as DatasourceError with the alert's urgency (d012 D21). The system, feed,
+# error type and version come from the series.
+
+# ALR11, a cause of a missed minute that DQM11 does not classify: any of REC1's failures
+# with such an error_type over the event rules' window. A failure with no error_type also
+# fires: an unknown cause goes to capture and is reported, the fail-safe default of d009 D9.
+resource "grafana_rule_group" "alr11" {
+  name             = "ALR11 New causes of a missed minute"
+  folder_uid       = grafana_folder.capture.uid
+  interval_seconds = local.event_rules_interval_s
+
+  rule {
+    name           = "ALR11 New causes of a missed minute"
+    condition      = "B"
+    for            = "0s"
+    no_data_state  = "OK"
+    exec_err_state = "Error"
+
+    labels = { alert_id = "ALR11", urgency = "ticket", component = "capture" }
+
+    annotations = {
+      summary          = "A pass logged a cause of a missed minute that DQM11 does not classify"
+      checks           = "DQM11"
+      catalog_section  = "quality-indicators"
+      events_query     = "${local.recording_rules["REC1"].selector} | event=~\"${local.alert_event_regex["ALR11"]}\" | error_type!~\"${join("|", local.classified_error_types)}\""
+      runbook_url      = "${local.runbook_base_url}#alr11-a-pass-logged-a-cause-of-a-missed-minute-that-dqm11-does-not-classify"
+      __dashboardUid__ = jsondecode(grafana_dashboard.capture.config_json).uid
+      __panelId__      = tostring(local.dsh2_new_causes.id)
+    }
+
+    data {
+      ref_id         = "A"
+      datasource_uid = var.prometheus_datasource_uid
+      query_type     = "instant"
+
+      relative_time_range {
+        from = local.event_rules_window_s
+        to   = 0
+      }
+
+      model = jsonencode({
+        refId     = "A"
+        queryType = "instant"
+        instant   = true
+        expr      = "sum by (system, version, feed, error_type) (sum_over_time(${local.dsh2_capture_events}{event=~\"${local.alert_event_regex["ALR11"]}\", error_type!~\"${join("|", local.classified_error_types)}\"}[${local.event_rules_window_s / 60}m]))"
+      })
+    }
+
+    data {
+      ref_id         = "B"
+      datasource_uid = "__expr__"
+
+      relative_time_range {
+        from = 0
+        to   = 0
+      }
+
+      model = jsonencode({
+        refId      = "B"
+        type       = "threshold"
+        expression = "A"
+        conditions = [{ evaluator = { type = "gt", params = [0] } }]
+      })
+    }
+  }
+}
+
+# ALR15, a feed's minutes given to capture over its window above the share of DQM11's
+# target, the expression its panel draws.
+resource "grafana_rule_group" "alr15" {
+  name             = "ALR15 Capture's minutes over 7 days"
+  folder_uid       = grafana_folder.capture.uid
+  interval_seconds = local.event_rules_interval_s
+
+  rule {
+    name           = "ALR15 Capture's minutes over 7 days"
+    condition      = "B"
+    for            = "0s"
+    no_data_state  = "OK"
+    exec_err_state = "Error"
+
+    labels = { alert_id = "ALR15", urgency = local.alr15_urgency, component = "capture" }
+
+    annotations = {
+      summary          = "A feed's minutes given to capture over ${local.alr15_window} are above the target's share"
+      value            = "{{ printf \"%.0f\" $values.A.Value }} minutes in ${local.alr15_window}"
+      threshold        = "over ${local.alr15_minutes_given_to_capture} minutes"
+      checks           = "DQM11"
+      catalog_section  = "quality-indicators"
+      events_query     = "${local.recording_rules["REC1"].selector} | event=~\"${local.alert_event_regex["ALR15"]}\""
+      runbook_url      = "${local.runbook_base_url}#alr15-a-feeds-minutes-given-to-capture-over-the-last-7-days-exceed-the-7-day-share-of-dqm11s-target"
+      __dashboardUid__ = jsondecode(grafana_dashboard.capture.config_json).uid
+      __panelId__      = tostring(local.dsh2_given_minutes.id)
+    }
+
+    data {
+      ref_id         = "A"
+      datasource_uid = var.prometheus_datasource_uid
+      query_type     = "instant"
+
+      relative_time_range {
+        from = local.event_rules_window_s
+        to   = 0
+      }
+
+      model = jsonencode({
+        refId     = "A"
+        queryType = "instant"
+        instant   = true
+        expr      = local.alr15_expr.alert
+      })
+    }
+
+    data {
+      ref_id         = "B"
+      datasource_uid = "__expr__"
+
+      relative_time_range {
+        from = 0
+        to   = 0
+      }
+
+      model = jsonencode({
+        refId      = "B"
+        type       = "threshold"
+        expression = "A"
+        conditions = [{ evaluator = { type = "gt", params = [local.alr15_minutes_given_to_capture] } }]
+      })
+    }
+  }
 }

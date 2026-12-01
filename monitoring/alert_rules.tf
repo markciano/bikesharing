@@ -9,9 +9,13 @@ resource "grafana_folder" "alerts" {
 
 # Alerts whose rules stay defined but Grafana does not evaluate: their queries read days
 # of logs every minute, so they are paused until their cost is reviewed.
-# TODO(T078): review the cost of ALR6's and ALR15's queries and resume them.
+# TODO(T078): review the cost of ALR6's queries and resume it.
 locals {
-  paused_alerts = ["ALR6", "ALR15"]
+  paused_alerts = ["ALR6"]
+
+  # The catalog that holds each alert's runbook; an alert's runbook_url adds its entry's
+  # anchor (d012 D8, Each alert links to its runbook in the catalog).
+  runbook_base_url = "${var.github_base_url}/blob/main/docs/observability.md"
 }
 
 # Rules that fire on an event: one event selected in the window fires the rule at once.
@@ -54,23 +58,6 @@ locals {
       group_by        = []
       checks          = ""
       catalog_section = ""
-    }
-    # Capture's sender writes an array field as its JSON text, so an empty list is "[]".
-    ALR10 = {
-      summary         = "A provider's index lists a feed capture does not know"
-      selector        = "{service_name=\"capture\"} | event=~\"${local.alert_event_regex["ALR10"]}\" | unknown_feeds!=\"\" | unknown_feeds!=\"[]\""
-      group_by        = []
-      checks          = ""
-      catalog_section = ""
-    }
-    # A failure with no error_type also fires: an unknown cause goes to capture and is
-    # reported, the fail-safe default of d009 D9.
-    ALR11 = {
-      summary         = "A pass logged a cause of a missed minute that DQM11 does not classify"
-      selector        = "{service_name=\"capture\"} | event=~\"${local.alert_event_regex["ALR11"]}\" | error_type!~\"${join("|", local.classified_error_types)}\""
-      group_by        = ["feed", "error_type"]
-      checks          = "DQM11"
-      catalog_section = "quality-indicators"
     }
   }
 }
@@ -176,20 +163,6 @@ locals {
   # left out (`__error__=""`) rather than failing the query.
   alr7_window = "${local.run_settings.cadence_min}m"
   alr7_events = "{service_name=\"pipeline\"} | event=~\"${local.alert_event_regex["ALR7"]}\""
-
-  # ALR15's count, as ALR6 counts: the passes are the largest count of a system's feeds
-  # of feed_captured and feed_failed events; a feed's passes with no event are the
-  # passes minus its events, for the dynamic feeds only, since a static feed is fetched
-  # less often.
-  alr15_events     = "{service_name=\"capture\"} | event=~\"${local.alert_event_regex["ALR15"]}\""
-  alr15_per_feed   = "sum by (system, feed) (count_over_time(${local.alr15_events} [${local.alr15_window}]))"
-  alr15_passes     = "max by (system) (${local.alr15_per_feed})"
-  alr15_dynamic    = "sum by (system, feed) (count_over_time(${local.alr15_events} | ${local.dynamic_feeds_filter} [${local.alr15_window}]))"
-  alr15_no_event   = "(${local.alr15_passes} - on (system) group_right () (${local.alr15_dynamic}))"
-  alr15_given_fail = "sum by (system, feed) (count_over_time({service_name=\"capture\"} | detected_level=\"error\" | event=~\"${local.alert_event_regex["ALR15"]}\" | error_type!~\"${join("|", local.provider_error_types)}\" [${local.alr15_window}]))"
-  # A feed with no failure given to capture has no second series, so `or` keeps its
-  # passes with no event.
-  alr15_expr = "(${local.alr15_no_event} + on (system, feed) (${local.alr15_given_fail})) or ${local.alr15_no_event}"
 
   # Fields every rule defines, so the rules share one type.
   threshold_rules = {
@@ -315,21 +288,6 @@ locals {
       checks          = ""
       catalog_section = ""
       labels          = { component = "grafana" }
-    }
-    ALR15 = {
-      alert_id        = "ALR15"
-      urgency         = "ticket"
-      summary         = "A feed's minutes given to capture over ${local.alr15_window} are above the target's share"
-      datasource_uid  = var.loki_datasource_uid
-      expr            = local.alr15_expr
-      threshold       = local.alr15_minutes_given_to_capture
-      guard_expr      = ""
-      value           = "{{ printf \"%.0f\" $values.A.Value }} minutes in ${local.alr15_window}"
-      threshold_text  = "over ${local.alr15_minutes_given_to_capture} minutes"
-      events_query    = local.alr15_events
-      checks          = "DQM11"
-      catalog_section = "quality-indicators"
-      labels          = { component = "capture" }
     }
   }
 }
