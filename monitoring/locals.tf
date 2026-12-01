@@ -214,6 +214,7 @@ locals {
       [for g in grafana_rule_group.capture_recording : g.name],
       flatten([for g in grafana_rule_group.capture_recording : [for r in g.rule : r.name]]),
       [jsondecode(grafana_dashboard.source.config_json).title],
+      [jsondecode(grafana_dashboard.capture.config_json).title],
     ) : regexall("^(?:REC|DSH|ALR)[0-9]+", title)
   ]))
 }

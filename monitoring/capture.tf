@@ -1,4 +1,7 @@
-# Capture's folder, recording rules and alerts.
+# Capture's folder, recording rules, alerts and DSH2 Capture, which shows its passes, limits
+# and completeness (d012 D12, DSH2 Capture shows its passes, limits and completeness). Each
+# panel is one local; the grid, draw styles and colours are the shared ones of
+# dashboards.tf.
 
 resource "grafana_folder" "capture" {
   title             = "Capture"
@@ -62,4 +65,232 @@ module "error_budget_alert" {
   stock_feed          = local.alr6_stock_feed
   capture_silent_s    = local.alr8_capture_silent_s
   paused              = contains(local.paused_alerts, "ALR6")
+}
+
+locals {
+  dsh2_capture_events = local.recording_rules["REC1"].metric
+  dsh2_datasource     = { type = "prometheus", uid = var.prometheus_datasource_uid }
+
+  # REC1 has no level label, so an event's level is read from the registry (d012, ALR6 over
+  # series): ALR6's clean minutes are its events of info level, and ALR15's failures its
+  # events of error level.
+  dsh2_alr6_clean_events    = join("|", sort(distinct([for e in local.registry.events : e.event if contains(e.alerts, "ALR6") && contains(e.levels, "info")])))
+  dsh2_alr15_failure_events = join("|", sort(distinct([for e in local.registry.events : e.event if contains(e.alerts, "ALR15") && contains(e.levels, "error")])))
+
+  # ALR6's levels are the same for every system, so any instance of the module gives them.
+  dsh2_alr6_levels = module.error_budget_alert[keys(var.dqm7_targets)[0]].levels
+
+  # Each system's burn rate in each level's long window, as ALR6 computes its error rate:
+  # one minus the clean minutes of the stock feed over the passes, with 0 clean minutes
+  # when a window has passes and none; then over the system's budget, one minus its target.
+  dsh2_burn_rate_targets = flatten([
+    for system, target in var.dqm7_targets : [
+      for name, level in local.dsh2_alr6_levels : {
+        refId        = "${system}_${name}"
+        legendFormat = "{{system}} · ${level.long}"
+        expr = format(
+          "(1 - (%s or (0 * %s)) / %s) / (1 - %s)",
+          "max by (system) (sum by (system, feed) (sum_over_time(${local.dsh2_capture_events}{event=~\"${local.dsh2_alr6_clean_events}\", feed=\"${local.alr6_stock_feed}\", system=\"${system}\", system=~\"$system\"}[${level.long}])))",
+          "max by (system) (sum by (system, feed) (sum_over_time(${local.dsh2_capture_events}{event=~\"${local.alert_event_regex["ALR6"]}\", system=\"${system}\", system=~\"$system\"}[${level.long}])))",
+          "max by (system) (sum by (system, feed) (sum_over_time(${local.dsh2_capture_events}{event=~\"${local.alert_event_regex["ALR6"]}\", system=\"${system}\", system=~\"$system\"}[${level.long}])))",
+          target,
+        )
+      }
+    ]
+  ])
+
+  # ALR6's burn rates as threshold steps, in ascending order as Grafana reads them, each in
+  # its urgency's colour.
+  dsh2_burn_rate_levels = [
+    for key in sort([for name, level in local.dsh2_alr6_levels : format("%012.4f %s", level.burn_rate, name)]) :
+    local.dsh2_alr6_levels[split(" ", key)[1]]
+  ]
+  dsh2_burn_rate_steps = [
+    for level in local.dsh2_burn_rate_levels : { color = local.threshold_colours[level.urgency], value = level.burn_rate }
+  ]
+
+  # ALR15's count over REC1, as its rule counts over the logs: the passes are the largest
+  # count of a system's feeds; a dynamic feed's passes with no event are the passes minus
+  # its events; the failures given to capture are its failures with an error type that
+  # DQM11 does not give to the provider. A feed with no such failure keeps its passes with
+  # no event through `or`.
+  dsh2_alr15_events   = "${local.dsh2_capture_events}{event=~\"${local.alert_event_regex["ALR15"]}\", system=~\"$system\"}"
+  dsh2_alr15_passes   = "max by (system) (sum by (system, feed) (sum_over_time(${local.dsh2_alr15_events}[${local.alr15_window}])))"
+  dsh2_alr15_dynamic  = "sum by (system, feed) (sum_over_time(${local.dsh2_capture_events}{event=~\"${local.alert_event_regex["ALR15"]}\", ${local.dynamic_feeds_filter}, system=~\"$system\"}[${local.alr15_window}]))"
+  dsh2_alr15_no_event = "(${local.dsh2_alr15_passes} - on (system) group_right () (${local.dsh2_alr15_dynamic}))"
+  dsh2_alr15_given    = "sum by (system, feed) (sum_over_time(${local.dsh2_capture_events}{event=~\"${local.dsh2_alr15_failure_events}\", error_type!~\"${join("|", local.provider_error_types)}\", system=~\"$system\"}[${local.alr15_window}]))"
+
+  # A series of an event takes its meaning's colour, matched by its name in the legend.
+  dsh2_colour_by_event = {
+    heartbeat_sent   = local.colours.ok
+    heartbeat_failed = local.colours.warning
+    feed_captured    = local.colours.ok
+    feed_failed      = local.colours.failure
+  }
+  dsh2_event_overrides = {
+    for event, colour in local.dsh2_colour_by_event : event => {
+      matcher    = { id = "byRegexp", options = ".*${event}.*" }
+      properties = [{ id = "color", value = { mode = "fixed", fixedColor = colour } }]
+    }
+  }
+
+  # Panels, by row. `height` places the panel on the grid and is not sent to Grafana.
+
+  # The heartbeat's events carry no system, so the panel shows both systems' passes as one.
+  dsh2_passes = {
+    id         = 2
+    type       = "timeseries"
+    title      = "Passes"
+    height     = local.panel_grid.height
+    datasource = local.dsh2_datasource
+    interval   = "1h"
+    targets = [{
+      refId        = "A"
+      expr         = "sum by (event) (sum_over_time(${local.dsh2_capture_events}{event=~\"heartbeat_failed|heartbeat_sent\"}[$__interval]))"
+      legendFormat = "{{event}}"
+    }]
+    fieldConfig = {
+      defaults  = { color = local.colour_by_label, custom = local.bars }
+      overrides = [local.dsh2_event_overrides["heartbeat_sent"], local.dsh2_event_overrides["heartbeat_failed"]]
+    }
+    options = local.timeseries_options
+  }
+
+  # ALR11 fires on any count, so its panel draws no threshold line. The index's events
+  # carry no feed, so their series is named `index` beside the feeds.
+  dsh2_new_causes = {
+    id         = 3
+    type       = "timeseries"
+    title      = "New causes of a missed minute (ALR11)"
+    height     = local.panel_grid.height
+    datasource = local.dsh2_datasource
+    interval   = "1h"
+    targets = [{
+      refId        = "A"
+      expr         = "label_replace(sum by (system, feed, error_type) (sum_over_time(${local.dsh2_capture_events}{event=~\"${local.alert_event_regex["ALR11"]}\", error_type!~\"${join("|", local.classified_error_types)}\", system=~\"$system\"}[$__interval])), \"feed\", \"index\", \"feed\", \"\")"
+      legendFormat = "{{system}} · {{feed}} · {{error_type}}"
+    }]
+    fieldConfig = { defaults = { color = local.colour_by_label, custom = local.bars }, overrides = [] }
+    options     = local.timeseries_options
+  }
+
+  dsh2_minutes = {
+    id         = 8
+    type       = "timeseries"
+    title      = "Captured and missed minutes"
+    height     = local.panel_grid.height
+    datasource = local.dsh2_datasource
+    interval   = "1h"
+    targets = [{
+      refId        = "A"
+      expr         = "sum by (system, feed, event) (sum_over_time(${local.dsh2_capture_events}{event=~\"feed_captured|feed_failed\", system=~\"$system\"}[$__interval]))"
+      legendFormat = "{{system}} · {{feed}} · {{event}}"
+    }]
+    fieldConfig = {
+      defaults  = { color = local.colour_by_label, custom = local.bars }
+      overrides = [local.dsh2_event_overrides["feed_captured"], local.dsh2_event_overrides["feed_failed"]]
+    }
+    options = local.timeseries_options
+  }
+
+  # A point every 5 min, ALR6's shortest window, so the 3-day window is not read again
+  # every minute of the range.
+  dsh2_burn_rate = {
+    id         = 9
+    type       = "timeseries"
+    title      = "Burn rate (ALR6)"
+    height     = local.panel_grid.height
+    datasource = local.dsh2_datasource
+    interval   = "5m"
+    targets    = local.dsh2_burn_rate_targets
+    fieldConfig = {
+      defaults = {
+        color      = local.colour_by_label
+        unit       = "none"
+        custom     = merge(local.line, { thresholdsStyle = local.threshold_style })
+        thresholds = { mode = "absolute", steps = concat([{ color = "transparent", value = null }], local.dsh2_burn_rate_steps) }
+      }
+      overrides = []
+    }
+    options = local.timeseries_options
+  }
+
+  # A moving 7-day sum changes slowly, so a point an hour shows it.
+  dsh2_given_minutes = {
+    id         = 10
+    type       = "timeseries"
+    title      = "Capture's minutes over 7 days (ALR15)"
+    height     = local.panel_grid.height
+    datasource = local.dsh2_datasource
+    interval   = "1h"
+    targets = [{
+      refId        = "A"
+      expr         = "(${local.dsh2_alr15_no_event} + on (system, feed) (${local.dsh2_alr15_given})) or ${local.dsh2_alr15_no_event}"
+      legendFormat = "{{system}} · {{feed}}"
+    }]
+    fieldConfig = {
+      defaults = {
+        color  = local.colour_by_label
+        unit   = "none"
+        custom = merge(local.line, { thresholdsStyle = local.threshold_style })
+        thresholds = {
+          mode = "absolute"
+          steps = [
+            { color = "transparent", value = null },
+            { color = local.threshold_colours[local.threshold_rules["ALR15"].urgency], value = local.alr15_minutes_given_to_capture },
+          ]
+        }
+      }
+      overrides = []
+    }
+    options = local.timeseries_options
+  }
+
+  # The index's events carry no feed, so its series is named `index` beside the feeds.
+  dsh2_response_size = {
+    id         = 11
+    type       = "timeseries"
+    title      = "Response size"
+    height     = local.panel_grid.height
+    datasource = local.dsh2_datasource
+    targets = [{
+      refId        = "A"
+      expr         = "label_replace(max by (system, feed) (${local.recording_rules["REC3"].metric}{system=~\"$system\"}), \"feed\", \"index\", \"feed\", \"\")"
+      legendFormat = "{{system}} · {{feed}}"
+    }]
+    fieldConfig = { defaults = { color = local.colour_by_label, unit = "decbytes", custom = local.line }, overrides = [] }
+    options     = local.timeseries_options
+  }
+
+  # D12's rows over series, Service before Data, each as lines of panels in D12's order,
+  # placed by the shared grid of dashboards.tf. Step 31 adds the Service row's panels over
+  # Infinity, with IDs 4 to 6. Response size, out of the playlist, takes the last line.
+  # IDs are fixed, since an alert's link to its panel cites one.
+  dsh2_rows = [
+    {
+      id    = 1
+      title = "Service"
+      lines = [[local.dsh2_passes, local.dsh2_new_causes]]
+    },
+    {
+      id    = 7
+      title = "Data"
+      lines = [
+        [local.dsh2_minutes, local.dsh2_burn_rate, local.dsh2_given_minutes],
+        [local.dsh2_response_size],
+      ]
+    },
+  ]
+}
+
+resource "grafana_dashboard" "capture" {
+  folder = grafana_folder.capture.uid
+  config_json = jsonencode({
+    uid         = "dsh2-capture"
+    title       = "DSH2 Capture"
+    time        = local.dashboard_defaults.time
+    templating  = { list = [local.system_variable] }
+    annotations = { list = [local.alert_annotation, local.deployment_annotations["capture"]] }
+    panels      = local.dashboard_panels["DSH2"]
+  })
 }
