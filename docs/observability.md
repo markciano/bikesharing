@@ -144,7 +144,7 @@ A recording rule queries the events in Loki over its last interval and writes a 
 
 ## Dashboards
 
-None is defined yet.
+No dashboard is defined yet. Meanwhile, the minutes given to the provider are a query in Grafana's Explore, not a dashboard.
 
 ### Minutes given to the provider
 
