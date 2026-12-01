@@ -65,6 +65,7 @@ Facts about the Grafana Cloud services the project uses, one section per service
 | Fact | Evidence | Confirmed |
 |---|---|---|
 | An access policy can hold the `logs:write` scope alone, realm limited to one stack, with several tokens that are revoked one by one | Grafana Cloud console, Access Policies | 2026-11-22 |
+| The stack service account token that Terraform uses may query a data source through Grafana's data source proxy, `<grafana_url>/api/datasources/proxy/uid/<uid>/…` | Loki's `labels` endpoint, through the proxy, answered 200 to a request with the token | 2026-12-01 |
 
 ### Alerting
 

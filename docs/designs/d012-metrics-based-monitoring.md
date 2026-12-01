@@ -9,7 +9,7 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 11. For Step 14: `index_refreshed` and `index_rejected` carry no `feed`, so the index's values are REC2's and REC3's series with no `feed` label; DSH1's panels decide how to show them (review of Step 10).
+- Current: Step 12. For Step 14: `index_refreshed` and `index_rejected` carry no `feed`, so the index's values are REC2's and REC3's series with no `feed` label; DSH1's panels decide how to show them (review of Step 10).
 
 ## 1. Spec — what and why
 
@@ -1360,7 +1360,7 @@ The [`recording_rules`](#recording_rules) local and capture's rules, the first p
 
 ### Step 11 — Backtest script
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude, with the owner for Do 1
 - **Commit:** `feat: d012.s11 backtest of a recording rule against its logs`
 - **R:** R13
