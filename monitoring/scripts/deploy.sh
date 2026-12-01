@@ -80,17 +80,22 @@ list() {
     sed 's/^/  /' <<< "$addresses"
   fi
 }
-list "Add" '.change.actions == ["create"]'
-list "Change" '.change.actions == ["update"]'
-# Any other action, such as forget from a removed block, is still a change to confirm.
-others="$(summary "$changes | map(select(.change.actions | (index(\"create\") or index(\"update\") or index(\"delete\")) | not)) | .[] | \"\(.address) (\(.change.actions | join(\", \")))\"")"
+is_add='.change.actions == ["create"]'
+is_change='.change.actions == ["update"]'
+is_replace='.change.actions == ["delete","create"] or .change.actions == ["create","delete"]'
+is_destroy='.change.actions == ["delete"]'
+list "Add" "$is_add"
+list "Change" "$is_change"
+# Whatever no other list names, such as forget from a removed block, is still a change to
+# confirm, so it is shown with its actions.
+others="$(summary "$changes | map(select(($is_add or $is_change or $is_replace or $is_destroy) | not)) | .[] | \"\(.address) (\(.change.actions | join(\", \")))\"")"
 if [[ -n "$others" ]]; then
   echo "Other:"
   sed 's/^/  /' <<< "$others"
 fi
 # Destroys come last and apart, a replacement included, so none goes unnoticed.
-list "Replace (destroy, then add)" '.change.actions == ["delete","create"] or .change.actions == ["create","delete"]'
-list "Destroy" '.change.actions == ["delete"]'
+list "Replace (destroy, then add)" "$is_replace"
+list "Destroy" "$is_destroy"
 
 # 5. Confirmation: only "yes", typed as is, goes on.
 if [[ "$destroyed" != "0" ]]; then
