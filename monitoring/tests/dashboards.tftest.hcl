@@ -144,6 +144,24 @@ run "panels_follow_the_grid_of_panel_sizes" {
   }
 }
 
+# Verifies d012 R34
+run "no_line_holds_more_panels_than_its_dashboards_width_allows" {
+  command = plan
+
+  # Three panels a line at width 8 and two at width 12, so no panel falls off the grid's
+  # 24 columns.
+  assert {
+    condition = alltrue(flatten([
+      for id, rows in local.dashboard_rows : [
+        for r in rows : [
+          for l in r.lines : length(l) <= floor(local.panel_grid.columns / local.panel_width[id])
+        ]
+      ]
+    ]))
+    error_message = "A line of a dashboard holds more panels than its width allows on the grid's 24 columns."
+  }
+}
+
 # DSH1 Source (d012 D11).
 
 # Verifies d012 R34, R38
