@@ -9,7 +9,7 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 6.
+- Current: Step 7.
 
 ## 1. Spec — what and why
 
@@ -1189,7 +1189,7 @@ The runs of [Catalog checks](#catalog-checks) but the runbooks', which Step 40 a
 
 ### Step 6 — Deploy script
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d012.s6 deploy script for the monitoring`
 - **R:** R50, R51, R52, R53, R54, R55, R58
