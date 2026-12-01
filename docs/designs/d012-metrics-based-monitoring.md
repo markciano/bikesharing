@@ -9,7 +9,7 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 7.
+- Current: Step 8.
 
 ## 1. Spec — what and why
 
@@ -1218,7 +1218,7 @@ The runs of [Catalog checks](#catalog-checks) but the runbooks', which Step 40 a
 
 ### Step 7 — Slice 1 merged and applied
 
-- **Status:** 🔄 in progress
+- **Status:** ✅ done
 - **Who:** Owner
 - **Commit:** —
 - **R:** R50, R51, R52, R53, R54, R55, R58
