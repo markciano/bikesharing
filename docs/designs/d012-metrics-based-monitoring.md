@@ -12,7 +12,7 @@
 - Current: Step 19
 - Notes:
   - Approved, to write as DI15 on `t078-2-slice-4a` once it is on `main` after Step 19: the pipeline's rules evaluate every 5 min, a fixed local, with the offset unchanged and a test that the interval is at most half the cadence. A window as long as the runs' spacing can hold the end of two runs, and the next one none. It changes D4, R12, Recording rule windows and its timeline, and Step 20's code and tests; the line panels stay as they are, with gaps between runs.
-  - Step 20 is done on `t078-2-slice-4a`, branched at `93bc031`, pending its code review; Steps 12 and 19 run on the task branch. After PR 3b merges, Step 20's commits move onto `main` with `git rebase --onto` (DI12).
+  - Step 20 is done and reviewed on `t078-2-slice-4a`, branched at `93bc031`; Steps 12 and 19 run on the task branch. After PR 3b merges, Step 20's commits move onto `main` with `git rebase --onto` (DI12).
 
 ## 1. Spec — what and why
 
@@ -91,7 +91,6 @@ The pipeline's rules come from its needs in the same way: the needs that ask whi
 | REC5 | Duration, `duration_s` | `run_finished`, `node_finished`, `table_compacted`, `table_vacuumed`, `retention_applied`, `log_cleaned` | `event`, `node`, `table` | ALR7 and ALR19 (the run's time), the panels of run time, dbt node time and maintenance time |
 | REC6 | Peak memory, `peak_memory_mb` | `run_finished` | — | ALR7 (the run's memory), ALR21, the memory panel |
 | REC7 | Rows inserted, `rows_inserted` | `run_finished` | — | The rows per run panel |
-| REC8 | Rows per dbt model, `rows` | `node_finished` | `node` | The rows per table panel |
 | REC9 | Failing rows per rule, `num_failures` | `node_finished` | `node` | The failing rows panel, read when ALR1 or ALR2 fires |
 | REC10 | Pending objects per system, each system's `pending` | `objects_discovered` | `system` | The discovery panel |
 | REC11 | Files removed, `files_removed` | `table_compacted` | `table` | The compaction panel |
@@ -101,7 +100,7 @@ The pipeline's rules come from its needs in the same way: the needs that ask whi
 | REC15 | Rows deleted, `rows_deleted` | `retention_applied` | `table` | The retention panel |
 | REC16 | The page deployment's peak memory, `deploy_peak_memory_mb` | `page_deployed` | — | ALR21, the memory panel |
 
-A Grafana recording rule writes one metric, so `node_finished`'s three series take three rules (REC5, REC8, REC9), not one. `objects_discovered` holds one object per system instead of a `system` field, so REC10 reads each system's `pending` and labels it with its system, still one rule. The pipeline's rules read only its stream, which holds far fewer lines than capture's, so they query less than the ten rules over every line that [s020 › D6](../spikes/s020-grafana-monitoring-approach.md#d6-alerts-and-panels-never-read-logs) estimates. **refines [s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need)** **#1**
+A Grafana recording rule writes one metric, so `node_finished`'s two series take two rules (REC5, REC9), not one. REC8, rows per dbt model, is retired: `node_finished` carries no rows (s017 F9) until T084. **DI13** `objects_discovered` holds one object per system instead of a `system` field, so REC10 reads each system's `pending` and labels it with its system, still one rule. The pipeline's rules read only its stream, which holds far fewer lines than capture's, so they query less than the ten rules over every line that [s020 › D6](../spikes/s020-grafana-monitoring-approach.md#d6-alerts-and-panels-never-read-logs) estimates. **refines [s020 › D4](../spikes/s020-grafana-monitoring-approach.md#d4-a-technique-per-need)** **#1**
 
 #### D5. Each alert reads a series, with its threshold of today
 
@@ -287,8 +286,8 @@ DSH4 holds the needs of Pipeline in [s020 › D4](../spikes/s020-grafana-monitor
 | Data | Failing rules and batches (ALR1, ALR2) | REC4: `rule_checked` with `status` fail, by `rule` and `rule_severity`; `batch_failed`; `file_invalid` | Stacked bars, with the states of ALR1 and ALR2 |
 | Data | Failing rows per test | REC9 of the `test.*` nodes, by `node` | Bars, read when ALR1 or ALR2 fires |
 | Data | Rows per run | REC7 | Points per run |
-| Data | Rows per table | REC8 of the `model.*` nodes, by `node` | Time series |
 
+- **Rows per table:** s020's need has no panel until the pipeline reports each model's rows (T084). **DI13**
 - **dbt's nodes:** a panel filters the `node` label by its prefix, so models and tests take separate panels with no further rule; tests are short and many, and would hide the models' time.
 - **Alerts on a panel:** each alert links to one panel, and a panel can show several. ALR7 links to Run time, and its memory threshold shows on Peak memory as a line only.
 - **On other dashboards:** the page's deployment (ALR3) on DSH5, the pipeline's silence (ALR8) on DSH6.
@@ -466,7 +465,7 @@ Catalog:
 Recording rules:
 
 - **R9** Capture and the pipeline shall each have one recording rule that counts its events per interval, by the labels of D4's tables: REC1 for capture and REC4 for the pipeline. (D4)
-- **R10** Each numeric field that a panel or an alert reads shall have one recording rule, as D4's tables set (REC2, REC3, REC5 to REC16). (D4)
+- **R10** Each numeric field that a panel or an alert reads shall have one recording rule, as D4's tables set (REC2, REC3, REC5 to REC7, REC9 to REC16). (D4) **DI13**
 - **R11** Capture's recording rules shall evaluate every minute, with an offset no shorter than a pass's longest duration plus the copy's delivery. (D4)
 - **R12** The pipeline's recording rules shall evaluate at the run's cadence, with an offset no shorter than the run's timeout plus the copy's delivery. (D4)
 - **R13** When an interval holds more than one event of a series, a measure shall write the largest value and a counter the sum. (D4)
@@ -609,7 +608,7 @@ Options considered:
 
 #### Series names
 
-Each recording rule writes one series named in Prometheus's `level:metric:operations` form (P4): the level is the component, as the usual `job` level; the metric is the measure, in Prometheus's base units, seconds and bytes, so the rule converts `latency_ms`, `duration_s` and the `*_mb` fields; the operations are D4's aggregation and its interval: `1m` for capture, whose pace the sources set, and `run` for the pipeline, whose interval follows its cadence (Recording rule windows), so a change of cadence renames no series. A panel shows ms or MB through its unit, not its series. Each rule's title starts with its ID, e.g. `REC5 Duration`.
+Each recording rule writes one series named in Prometheus's `level:metric:operations` form (P4): the level is the component, as the usual `job` level; the metric is the measure, in Prometheus's base units, seconds and bytes, so the rule converts `latency_ms`, `duration_s` and the `*_mb` fields; the operations are D4's aggregation and its interval: `1m` for capture, whose pace the sources set, and `run` for the pipeline, whose interval follows its cadence (Recording rule windows), so a change of cadence renames no series. A panel shows ms or MB through its unit, not its series. Each rule's title starts with its ID, e.g. `REC5 Duration`. REC8 is retired. **DI13**
 
 | REC | Series |
 |---|---|
@@ -620,7 +619,6 @@ Each recording rule writes one series named in Prometheus's `level:metric:operat
 | REC5 | `pipeline:duration_seconds:max_run` |
 | REC6 | `pipeline:run_peak_memory_bytes:max_run` |
 | REC7 | `pipeline:run_rows_inserted:max_run` |
-| REC8 | `pipeline:model_rows:max_run` |
 | REC9 | `pipeline:test_failing_rows:max_run` |
 | REC10 | `pipeline:objects_pending:max_run` |
 | REC11 | `pipeline:compaction_files_removed:max_run` |
@@ -830,7 +828,7 @@ Options considered:
     ├── source.tf                                 (new)       Source's folder, DSH1 and ALR10
     ├── capture.tf                                (new)       Capture's folder, REC1 to REC3, DSH2, ALR6, ALR11, ALR15 and ALR17
     ├── storage.tf                                (new)       Storage's folder, DSH3, ALR18 and ALR20
-    ├── pipeline.tf                               (new)       Pipeline's folder, REC4 to REC16, DSH4, ALR1, ALR2, ALR7, ALR16, ALR19 and ALR21
+    ├── pipeline.tf                               (new)       Pipeline's folder, REC4 to REC7 and REC9 to REC16, DSH4, ALR1, ALR2, ALR7, ALR16, ALR19 and ALR21
     ├── web.tf                                    (new)       Web's folder, the synthetic check, DSH5, ALR3 and ALR4
     ├── monitoring.tf                             (new)       Monitoring's folder, DSH6, ALR8, ALR12, ALR13 and ALR22
     ├── dashboards.tf                             (new)       D10's and D19's shared settings, DSH7, DSH8 and the playlist
@@ -913,7 +911,7 @@ A Test is a `terraform test` run with the mock provider (Tests), at unit level; 
 | R7 | Test | `alerting.tftest.hcl`: every alert but ALR12 carries `runbook_url` to its entry | unit |
 | R8 | Test | `catalog.tftest.hcl`: alerts in force against runbook headings, both ways | unit |
 | R9 | Test | `recording_rules.tftest.hcl`: REC1 and REC4 count their component's events by D4's labels | unit |
-| R10 | Test | `recording_rules.tftest.hcl`: REC2, REC3 and REC5 to REC16 read their field, scaled to base units | unit |
+| R10 | Test | `recording_rules.tftest.hcl`: REC2, REC3, REC5 to REC7 and REC9 to REC16 read their field, scaled to base units | unit |
 | R11 | Test | `recording_rules.tftest.hcl`: capture's rules evaluate every 60 s, with an `offset` of 240 s in the expression | unit |
 | R12 | Test | `recording_rules.tftest.hcl`: the pipeline's interval and the expression's `offset` follow `run_settings.json`, and the relative time range ends at `now` | unit |
 | R13 | Test, Demonstration | `recording_rules.tftest.hcl`: a counter sums and a measure takes the largest; `backtest.sh` on real logs | unit; — |
@@ -1703,7 +1701,7 @@ The first part of slice 4 (PR 4a, #6), on a stacked branch while Steps 12 and 19
 
 #### Scope
 
-The pipeline's rules in production and checked against their logs. Expected summary: to add, Pipeline's folder and the 13 rule groups of REC4 to REC16; nothing to change or destroy.
+The pipeline's rules in production and checked against their logs. Expected summary: to add, Pipeline's folder and the 12 rule groups of REC4 to REC16, REC8 retired; nothing to change or destroy. **DI13**
 
 #### Reads
 
@@ -2547,7 +2545,7 @@ Slice 7 in production, at least 3 days after Step 21's apply, the latest of the 
 
 <!-- What the task leaves undone or imperfect, each with its `TODO(TNNN)` marker, which names the task that covers it (CLAUDE.md › Pending items): requirements not fully met, File layout items not delivered, TODOs citing this task. "None" is valid. -->
 
-- `<gap>` — TNNN
+- TODO(T084): rows per dbt model, s020's need "Rows per table follow their trend", has no rule or panel, since `node_finished` carries no rows (DI13) — T084
 
 ### 4.3 Decisions taken during implementation
 
@@ -2572,4 +2570,5 @@ Slice 7 in production, at least 3 days after Step 21's apply, the latest of the 
 | DI10 | [Dashboards as code](#dashboards-as-code), [Step 15](#step-15--dsh2-capture) | The grid's placement of panels and the draw styles move from `source.tf` to `dashboards.tf`, as one local by dashboard ID that each dashboard's rows feed | Step 14 wrote them for DSH1 alone, so each of the eight dashboards would repeat them; one definition per setting, as Dashboards as code sets | Step 15 |
 | DI11 | [Step 18](#step-18--alr8-over-captures-series-and-alr5-retired), [Step 43](#step-43--alr6-over-rec1) | From Step 19 to Step 43, no alert pages on a feed that fails while capture stores the others: ALR5 is retired and ALR6 stays paused; the Capture heartbeat pages only when nothing is stored, and ALR15 tickets | ALR6 resumes over REC1 in Step 43, and keeping ALR5 until then would keep a Loki query that D5 retires (ADR-0053) | Step 18 |
 | DI12 | [Step 19](#step-19--pr-3b-merged-applied-and-checked), [Step 20](#step-20--the-pipelines-rules) | Step 20 proceeds with Steps 12 and 19 open, on a branch stacked on the task branch (stacked branches, which adapt ADR-0013's one branch per task, here for this step only); it moves onto `main` after PR 3b merges, and PR 4a opens only once Step 19 is ✅ **extends DI9** | Its code does not depend on the pending backtest, and the separate branch keeps the pipeline's rules out of PR 3b and its apply | Step 19 |
+| DI13 | [D4](#d4-one-event-counter-per-component-and-one-rule-per-measure), [D14](#d14-dsh4-pipeline-shows-its-runs-its-maintenance-and-its-data), [Series names](#series-names), [Step 21](#step-21--pr-4a-merged-applied-and-backtested) | REC8 and DSH4's Rows per table panel are retired until T084 makes the pipeline report each model's rows (no metric without a source) | `node_finished` always carries `rows` null (s017 F9), so REC8 would write no series and fail Step 21's backtest | Step 20 |
 | DI14 | [Recording rule windows](#recording-rule-windows), [Step 19](#step-19--pr-3b-merged-applied-and-checked) | Capture's offset is 240 s, the 200 s rounded up to a whole minute, so the rules' cuts stay away from the passes' events. **refines #4** **refines DI6** | REC2 cut its windows at `:40`, where the passes write, and held 21 samples for 30 events of one feed; REC1 and REC3, which cut elsewhere, held 30. The owner accepts the 40 s of delay | Step 12 |

@@ -153,7 +153,7 @@ A recording rule queries the events in Loki over its last interval and writes a 
 | REC5 | Duration | The longest duration per run, by event, dbt node and table, from the run, its dbt nodes and its maintenance tasks |
 | REC6 | Run peak memory | The run's peak memory |
 | REC7 | Rows inserted | The rows the run inserted |
-| REC8 | Model rows | The rows of each dbt model per run |
+| REC8 | Retired: rows per dbt model, which the pipeline's events do not carry | — |
 | REC9 | Failing rows | The failing rows of each dbt test per run |
 | REC10 | Pending objects | The objects discovery left pending per run, by system |
 | REC11 | Compaction files removed | The files compaction removed per run, by table |
