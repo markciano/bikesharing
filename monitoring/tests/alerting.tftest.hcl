@@ -85,7 +85,6 @@ run "fixed_thresholds_hold_the_values_of_the_design" {
   assert {
     condition = alltrue([
       local.synthetic_check_frequency_s == 300,
-      local.alr5_minutes_in_a_row == 10,
       local.alr12_repeat_interval == "5m",
       local.alr13_logs_gb == 40,
       local.alr13_synthetic_executions == 80000,
@@ -108,8 +107,8 @@ run "each_alert_selects_the_events_that_list_it" {
   }
 
   assert {
-    condition     = local.alert_events["ALR1"] == tolist(["batch_failed", "file_invalid"]) && local.alert_event_regex["ALR5"] == "feed_captured|feed_failed"
-    error_message = "ALR1's events or ALR5's regular expression differ from the registry's."
+    condition     = local.alert_events["ALR1"] == tolist(["batch_failed", "file_invalid"]) && local.alert_event_regex["ALR15"] == "feed_captured|feed_failed|index_rejected"
+    error_message = "ALR1's events or ALR15's regular expression differ from the registry's."
   }
 }
 
@@ -597,59 +596,7 @@ run "every_event_rule_fires_on_one_event" {
 }
 
 # The threshold rules are looked up by name; one() fails the run if a rule is missing
-# or declared twice. A rule with a guard has four steps: the query (A), its threshold
-# (B), the guard's query (C) and the math that holds B only while C has data (D).
-
-# Verifies d009 R11
-run "alr5_selects_the_dynamic_feeds_seen_that_have_no_clean_capture_in_the_window_and_is_a_page" {
-  command = plan
-
-  # The window is one minute more than the threshold, so over 10 minutes in a row with
-  # no clean capture of a feed fires, whatever the cause: a failure or a pass with no
-  # event. Only a dynamic feed seen in the last 24 h is watched.
-  assert {
-    condition = (
-      jsondecode(one([for r in grafana_rule_group.thresholds.rule : r if r.name == "ALR5"]).data[0].model).expr ==
-      "sum by (system, feed, service_name, service_version) (count_over_time({service_name=\"capture\"} | event=~\"feed_captured|feed_failed\" | feed=~\"free_bike_status|station_status\" [24h])) unless on (system, feed) sum by (system, feed) (count_over_time({service_name=\"capture\"} | detected_level=\"info\" | event=~\"feed_captured|feed_failed\" | feed=~\"free_bike_status|station_status\" [11m]))"
-    )
-    error_message = "ALR5 must select the dynamic feeds seen in the last 24 h that have no clean capture in the last 11 minutes."
-  }
-
-  assert {
-    condition = (
-      jsondecode(one([for r in grafana_rule_group.thresholds.rule : r if r.name == "ALR5"]).data[1].model).conditions[0].evaluator.type == "gt" &&
-      jsondecode(one([for r in grafana_rule_group.thresholds.rule : r if r.name == "ALR5"]).data[1].model).conditions[0].evaluator.params[0] == 0 &&
-      local.alr5_minutes_in_a_row + 1 == 11
-    )
-    error_message = "ALR5 must fire on any feed left by the query, whose window is the threshold plus one minute."
-  }
-
-  assert {
-    condition     = local.capture_dynamic_feeds == ["free_bike_status", "station_status"]
-    error_message = "The dynamic feeds must be those capture fetches every minute."
-  }
-
-  assert {
-    condition     = one([for r in grafana_rule_group.thresholds.rule : r if r.name == "ALR5"]).labels.urgency == "page"
-    error_message = "ALR5 must be a page."
-  }
-}
-
-# Verifies d009 R42
-run "alr5_holds_only_while_capture_has_events_within_alr8s_threshold" {
-  command = plan
-
-  assert {
-    condition = (
-      jsondecode(one([for r in grafana_rule_group.thresholds.rule : r if r.name == "ALR5"]).data[2].model).expr ==
-      "sum(count_over_time({service_name=\"capture\"} [${local.alr8_capture_silent_s}s]))" &&
-      jsondecode(one([for r in grafana_rule_group.thresholds.rule : r if r.name == "ALR5"]).data[3].model).type == "math" &&
-      jsondecode(one([for r in grafana_rule_group.thresholds.rule : r if r.name == "ALR5"]).data[3].model).expression == "$B && $C" &&
-      one([for r in grafana_rule_group.thresholds.rule : r if r.name == "ALR5"]).condition == "D"
-    )
-    error_message = "ALR5 must fire only when its threshold holds and capture has events in ALR8's window."
-  }
-}
+# or declared twice.
 
 # Verifies d009 R14
 run "alr7_alerts_on_the_run_duration_and_the_peak_memory_as_tickets" {
@@ -684,17 +631,15 @@ run "alr7_alerts_on_the_run_duration_and_the_peak_memory_as_tickets" {
 }
 
 # Verifies d009 R15
-run "alr8_alerts_per_component_when_it_has_no_event_within_its_threshold_as_a_ticket" {
+run "alr8_alerts_on_the_pipeline_when_it_has_no_event_within_its_threshold_as_a_ticket" {
   command = plan
 
   assert {
     condition = (
-      jsondecode(one([for r in grafana_rule_group.thresholds.rule : r if r.name == "ALR8 capture"]).data[0].model).expr ==
-      "absent_over_time({service_name=\"capture\"} [${local.alr8_capture_silent_s}s])" &&
       jsondecode(one([for r in grafana_rule_group.thresholds.rule : r if r.name == "ALR8 pipeline"]).data[0].model).expr ==
       "absent_over_time({service_name=\"pipeline\"} [${local.alr8_pipeline_silent_s}s])"
     )
-    error_message = "ALR8 must watch each component's events over its own threshold."
+    error_message = "ALR8 must watch the pipeline's events over its own threshold."
   }
 
   assert {
@@ -703,7 +648,73 @@ run "alr8_alerts_per_component_when_it_has_no_event_within_its_threshold_as_a_ti
       r.labels.urgency == "ticket" && r.labels.component == "{{ $labels.service_name }}"
       if r.labels.alert_id == "ALR8"
     ])
-    error_message = "ALR8 must be a ticket that names the silent component."
+    error_message = "ALR8 on the pipeline must be a ticket that names the silent component."
+  }
+}
+
+# Verifies d012 R15, R27
+run "alr8_fires_when_rec1_has_no_series_within_captures_threshold" {
+  command = plan
+
+  # The absence is the alert's own series, so it fires on it and no series is the normal
+  # state (d012 D21).
+  assert {
+    condition = (
+      jsondecode(one(grafana_rule_group.alr8_capture.rule).data[0].model).expr ==
+      "absent_over_time(capture:events:count1m[${local.alr8_capture_silent_s}s])" &&
+      one(grafana_rule_group.alr8_capture.rule).data[0].datasource_uid == var.prometheus_datasource_uid &&
+      alltrue([for d in one(grafana_rule_group.alr8_capture.rule).data : d.datasource_uid != var.loki_datasource_uid]) &&
+      jsondecode(one(grafana_rule_group.alr8_capture.rule).data[1].model).conditions[0].evaluator.type == "gt" &&
+      jsondecode(one(grafana_rule_group.alr8_capture.rule).data[1].model).conditions[0].evaluator.params[0] == 0 &&
+      one(grafana_rule_group.alr8_capture.rule).condition == "B" &&
+      one(grafana_rule_group.alr8_capture.rule).for == "0s"
+    )
+    error_message = "ALR8 on capture must fire at once when REC1 has no series in the metrics data source over capture's threshold."
+  }
+}
+
+# Verifies d012 R16, R26, R28
+run "alr8_on_capture_is_a_ticket_in_monitorings_folder_and_notifies_a_failed_query" {
+  command = plan
+
+  # A folder's uid exists only after apply; a known one lets the plan compare it.
+  override_resource {
+    target          = grafana_folder.bikesharing
+    values          = { uid = "bikesharing-folder" }
+    override_during = plan
+  }
+
+  override_resource {
+    target          = grafana_folder.monitoring
+    values          = { uid = "monitoring-folder" }
+    override_during = plan
+  }
+
+  assert {
+    condition = (
+      one(grafana_rule_group.alr8_capture.rule).labels == tomap({ alert_id = "ALR8", urgency = "ticket", component = "capture" }) &&
+      one(grafana_rule_group.alr8_capture.rule).no_data_state == "OK" &&
+      one(grafana_rule_group.alr8_capture.rule).exec_err_state == "Error" &&
+      grafana_rule_group.alr8_capture.folder_uid == grafana_folder.monitoring.uid &&
+      grafana_folder.monitoring.parent_folder_uid == grafana_folder.bikesharing.uid
+    )
+    error_message = "ALR8 on capture must be a ticket that names capture, in Monitoring's folder, and notify a failed query."
+  }
+}
+
+# Verifies d012 R7, R32
+run "alr8_on_capture_links_its_runbook_entry_and_captures_events" {
+  command = plan
+
+  assert {
+    condition = (
+      one(grafana_rule_group.alr8_capture.rule).annotations.runbook_url == lookup({
+        for h in regexall("(?m)^#### ((ALR[0-9]+)\\. .+)$", file("../docs/observability.md")) :
+        h[1] => "${var.github_base_url}/blob/main/docs/observability.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
+      }, "ALR8", "no runbook") &&
+      one(grafana_rule_group.alr8_capture.rule).annotations.events_query == local.recording_rules["REC1"].selector
+    )
+    error_message = "ALR8 on capture must link its runbook entry and every event of capture, from REC1's selector."
   }
 }
 
@@ -766,21 +777,12 @@ run "alr12_always_holds_and_a_missing_condition_still_fires" {
 }
 
 # Verifies d009 R41
-run "every_threshold_rule_that_splits_by_system_groups_by_it_and_none_names_one" {
+run "no_threshold_rule_names_a_system" {
   command = plan
 
   assert {
     condition = alltrue([
-      for r in grafana_rule_group.thresholds.rule :
-      length(regexall("by \\(system[,)]", jsondecode(r.data[0].model).expr)) > 0
-      if r.labels.alert_id == "ALR5"
-    ])
-    error_message = "ALR5 must group by system."
-  }
-
-  assert {
-    condition = alltrue([
-      for r in concat(grafana_rule_group.thresholds.rule, grafana_rule_group.watchdog.rule) :
+      for r in concat(grafana_rule_group.thresholds.rule, grafana_rule_group.watchdog.rule, grafana_rule_group.alr8_capture.rule) :
       length(regexall("(?i)ambici|bicing", join("", [for d in r.data : d.model]))) == 0
     ])
     error_message = "No threshold rule may name a system."
@@ -792,8 +794,8 @@ run "every_threshold_rule_carries_its_id_urgency_and_a_summary" {
   command = plan
 
   assert {
-    condition     = toset([for r in grafana_rule_group.thresholds.rule : r.labels.alert_id]) == toset(["ALR4", "ALR5", "ALR7", "ALR8", "ALR13"])
-    error_message = "The threshold rules must be ALR4, ALR5, ALR7, ALR8 and ALR13."
+    condition     = toset([for r in grafana_rule_group.thresholds.rule : r.name]) == toset(["ALR4", "ALR7 duration", "ALR7 memory", "ALR8 pipeline", "ALR13 logs", "ALR13 checks"])
+    error_message = "The threshold rules must be ALR4, ALR7, ALR8 on the pipeline and ALR13."
   }
 
   assert {
@@ -816,6 +818,7 @@ run "every_data_block_whose_model_has_a_query_type_declares_it" {
         tolist(grafana_rule_group.events.rule),
         tolist(grafana_rule_group.thresholds.rule),
         tolist(grafana_rule_group.watchdog.rule),
+        tolist(grafana_rule_group.alr8_capture.rule),
         tolist(grafana_rule_group.alr10.rule),
         tolist(grafana_rule_group.alr11.rule),
         tolist(grafana_rule_group.alr15.rule),
@@ -938,7 +941,7 @@ run "alr6_computes_the_error_rate_from_the_clean_captures_over_the_passes_that_r
   }
 
   # The passes are the largest count of a feed's events; a clean capture is an event of
-  # info level, as ALR5 reads it, of the feed that holds the station stock, which is what
+  # info level, as the registry gives it, of the feed that holds the station stock, which is what
   # DQM7 counts. The events come from the registry.
   assert {
     condition = (
@@ -1140,7 +1143,7 @@ run "every_alert_the_registry_cites_is_declared_by_terraform" {
         [for r in grafana_rule_group.events.rule : r.labels.alert_id],
         [for r in grafana_rule_group.thresholds.rule : r.labels.alert_id],
         [for r in grafana_rule_group.watchdog.rule : r.labels.alert_id],
-        [for g in [grafana_rule_group.alr10, grafana_rule_group.alr11, grafana_rule_group.alr15] : one(g.rule).labels.alert_id],
+        [for g in [grafana_rule_group.alr8_capture, grafana_rule_group.alr10, grafana_rule_group.alr11, grafana_rule_group.alr15] : one(g.rule).labels.alert_id],
         ["ALR6"],
       ), id)
     ])

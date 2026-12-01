@@ -26,7 +26,7 @@ TODO(T078.2): remove the dashed path once every alert reads a series.
 | Component | Events | Recording rules | Dashboards | Alerts | Checks |
 |---|---|---|---|---|---|
 | Source | — | — | [DSH1](#dashboards) | [ALR10](#alerts) | — |
-| Capture | [capture](#events) | [REC1, REC2, REC3](#recording-rules) | [DSH2](#dashboards) | [ALR5, ALR6, ALR11, ALR15](#alerts) | [Capture](#heartbeat-checks) |
+| Capture | [capture](#events) | [REC1, REC2, REC3](#recording-rules) | [DSH2](#dashboards) | [ALR6, ALR11, ALR15](#alerts) | [Capture](#heartbeat-checks) |
 | Storage | — | — | — | — | — |
 | Pipeline | [pipeline](#events) | — | — | [ALR1, ALR2, ALR7](#alerts) | [Pipeline](#heartbeat-checks) |
 | Web | — | — | — | [ALR3, ALR4](#alerts) | — |
@@ -71,8 +71,8 @@ Every event of every component, as the registry holds it.
 
 | Component | Event | Levels | Fields | Needs action | Alerts | Description |
 |---|---|---|---|---|---|---|
-| capture | `feed_captured` | `info` | `system`, `feed`, `status`, `latency_ms`, `bytes`, `write_attempts`, `recompressed` | no | ALR5, ALR6, ALR15 | A feed's response was fetched and stored in bronze. |
-| capture | `feed_failed` | `error` | `system`, `feed`, `status`, `latency_ms`, `write_attempts`, `error_type`, `error` | no | ALR5, ALR6, ALR11, ALR15 | A feed was not stored in the pass, because the source failed or the write to R2 did. |
+| capture | `feed_captured` | `info` | `system`, `feed`, `status`, `latency_ms`, `bytes`, `write_attempts`, `recompressed` | no | ALR6, ALR15 | A feed's response was fetched and stored in bronze. |
+| capture | `feed_failed` | `error` | `system`, `feed`, `status`, `latency_ms`, `write_attempts`, `error_type`, `error` | no | ALR6, ALR11, ALR15 | A feed was not stored in the pass, because the source failed or the write to R2 did. |
 | capture | `fetch_retried` | `warn` | `system`, `feed`, `status`, `latency_ms`, `headers`, `body` | no | — | A request answered with a 403 is about to be retried, with the first attempt's response. |
 | capture | `heartbeat_failed` | `warn` | `status`, `latency_ms`, `error_type`, `error` | no | — | The pass's ping to the heartbeat check failed. |
 | capture | `heartbeat_sent` | `info` | `status`, `latency_ms` | no | — | The pass pinged the heartbeat check. |
@@ -171,7 +171,7 @@ One row per alert. The urgency follows [d009 › D11](designs/d009-monitoring.md
 | ALR2 | A runtime rule of severity warn failed | `DQR`, the failing rule | ticket |
 | ALR3 | The page's deployment failed | — | ticket |
 | ALR4 | A published file is older than its target | DQM10 | page |
-| ALR5 | A feed has had no clean capture for too many minutes in a row | DQM11 | page |
+| ALR5 | Retired: a feed has had no clean capture for too many minutes in a row | — | — |
 | ALR6 | Capture burns a system's monthly error budget at a rate that would exhaust it | DQM7 | page at a fast burn, ticket at a slow one |
 | ALR7 | A run nears its time or memory limit | — | ticket |
 | ALR8 | A component sends no events to Grafana | — | ticket |
@@ -202,11 +202,17 @@ ALR6 follows the multiwindow, multi-burn-rate alert of the SRE Workbook, written
 | Page | 6 | 6 h | 30 min | 5% |
 | Ticket | 1 | 3 d | 6 h | 10% |
 
-ALR5 and ALR6 are evaluated only while capture's events reach Grafana. A capture silent altogether raises ALR8 instead, so a broken send never pages the owner for data that R2 holds. ALR15 counts a feed's minutes given to capture the same way, over 7 days. The budget left in the month is queried with SQL over R2 ([ADR-0036](decisions/0036-log-convention-across-components.md)).
+ALR6 is evaluated only while capture's events reach Grafana. A capture silent altogether raises ALR8 instead, so a broken send never pages the owner for data that R2 holds. ALR15 counts a feed's minutes given to capture the same way, over 7 days. The budget left in the month is queried with SQL over R2 ([ADR-0036](decisions/0036-log-convention-across-components.md)).
 
 ### Runbooks
 
 One entry per alert in force: what it means, how to check it and what to do. Its notification links to it.
+
+#### ALR8. A component sends no events to Grafana
+
+- **Means:** no event of the component has reached Grafana within its silence threshold: for capture, REC1 has written no series for 5 min. The copy to Grafana is best-effort, so the component may still be working: capture stores its data in R2 whether or not its events reach Grafana. While capture is silent, ALR6 is not evaluated, so this alert stands for it.
+- **Check:** the [Capture heartbeat check](#heartbeat-checks) tells a capture that stores nothing from one whose events do not reach Grafana; the notification's events link opens the component's last events in Explore; capture's logs in R2 hold every event, Grafana's copy or not.
+- **Do:** if the heartbeat check also reports, capture is down: find the cause in its logs in R2 and open a task to fix it. Otherwise the send over OTLP is broken: find in the same logs why it fails, such as a rejected credential, and open a task to fix it. The alert clears with REC1's first series.
 
 #### ALR10. A provider's index lists a feed capture does not know
 

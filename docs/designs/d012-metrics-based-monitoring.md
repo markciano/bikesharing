@@ -9,7 +9,7 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 18
+- Current: Step 19
 - Notes:
   - Step 12: Do 1 to 3 done; pending the backtest of 2026-12-02, from 2026-12-03 UTC (the runs of 2026-11-30 were trials) (DI9).
 
@@ -1587,7 +1587,7 @@ The three alerts rebuilt over REC1 ([D5](#d5-each-alert-reads-a-series-with-its-
 
 ### Step 18 — ALR8 over capture's series, and ALR5 retired
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d012.s18 ALR8 reads capture's series, and ALR5 retired`
 - **R:** R2, R6, R7, R15, R16, R27, R28, R32
