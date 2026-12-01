@@ -26,7 +26,7 @@ TODO(T078.2): remove the dashed path once every alert reads a series.
 | Component | Events | Recording rules | Dashboards | Alerts | Checks |
 |---|---|---|---|---|---|
 | Source | — | — | [Minutes given to the provider](#minutes-given-to-the-provider) | [ALR10](#alerts) | — |
-| Capture | [capture](#events) | — | — | [ALR5, ALR6, ALR11, ALR15](#alerts) | [Capture](#heartbeat-checks) |
+| Capture | [capture](#events) | [REC1, REC2, REC3](#recording-rules) | — | [ALR5, ALR6, ALR11, ALR15](#alerts) | [Capture](#heartbeat-checks) |
 | Storage | — | — | — | — | — |
 | Pipeline | [pipeline](#events) | — | — | [ALR1, ALR2, ALR7](#alerts) | [Pipeline](#heartbeat-checks) |
 | Web | — | — | — | [ALR3, ALR4](#alerts) | — |
@@ -136,13 +136,19 @@ Every component writes `warn` for a failure that does not affect the data and `s
 
 Logs are append-only, so capture's logs in R2 written before the change keep `warning` and `source`. Capture writes `warn` and `system` from its Worker version `2f68178a-be4f-4bfc-99d7-a29ce8f9d544`, deployed on 2026-11-23. A query over both periods accepts `warn` or `warning` and `system` or `source`.
 
-Capture writes `write_attempts`, the writes of an object to R2, in `feed_captured`, `feed_failed`, `index_refreshed` and `index_rejected`. Its logs written before the change keep the name `attempts`, and a query over both periods accepts `write_attempts` or `attempts`.
+Capture writes `write_attempts`, the writes of an object to R2, in `feed_captured`, `feed_failed`, `index_refreshed` and `index_rejected`, from its Worker version `af31c3c4-82ba-4686-bf78-d8c091639b5f`, deployed on 2026-12-01. Its logs written before the change keep the name `attempts`, and a query over both periods accepts `write_attempts` or `attempts`.
 
 The pipeline's `rule_checked` writes the rule's configured severity as `rule_severity`, since Loki reads an attribute named `severity` as the log level ([d009 › DI10](designs/d009-monitoring.md#43-decisions-taken-during-implementation)). The pipeline writes `rule_severity` from version `8b20ef7ca29e0cebdacf07fcb59b0fa598c01874`, deployed on 2026-11-23. Its logs written before that keep `severity`, and a query over both periods accepts `rule_severity` or `severity`.
 
 ## Recording rules
 
-A recording rule queries the events in Loki over its last interval and writes a series, which dashboards and alerts read instead of the logs ([ADR-0053](decisions/0053-monitoring-reads-metrics-from-recording-rules.md)). None is defined yet.
+A recording rule queries the events in Loki over its last interval and writes a series, which dashboards and alerts read instead of the logs ([ADR-0053](decisions/0053-monitoring-reads-metrics-from-recording-rules.md)).
+
+| ID | Summary | Computes |
+|---|---|---|
+| REC1 | Capture events | Capture's events per minute, by event, system, feed, error type, write attempts, unknown feeds and version |
+| REC2 | Provider latency | The provider's longest response time per minute, by system and feed, from the captures and failures of feeds and indexes |
+| REC3 | Response size | The largest response per minute, by system and feed, from the captured feeds and refreshed indexes |
 
 ## Dashboards
 

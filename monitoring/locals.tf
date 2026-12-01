@@ -1,5 +1,5 @@
-# Every threshold and event list the alert rules use, and the catalog's events table and
-# artefact IDs. A threshold that depends on the pipeline's settings is derived from
+# Every threshold and event list the alert rules use, the recording rules, and the
+# catalog's events table and artefact IDs. A threshold that depends on the pipeline's settings is derived from
 # run_settings.json, so a change of cadence, time budget or container size changes it
 # with no rewrite; a fixed one states its reason. Event lists come from the event
 # registry, never written by hand (d009 D5, Observability catalog; d009, Thresholds).
@@ -82,6 +82,89 @@ locals {
   # a rolling window of the 7 days the threshold above is shared for.
   alr15_window = "7d"
 
+  # Recording rules (d012 D4, One event counter per component, and one rule per measure;
+  # d012, Recording rule windows).
+
+  # Capture runs one pass a minute (d004, Bronze data capture), so its rules read one
+  # minute each.
+  capture_rule_interval_s = 60
+
+  # The longest an event of capture can take to be queryable in Loki after its own time,
+  # so a window is read only once it is complete. A pass sends its events when it ends,
+  # and can chain two fetches, the index's and then the feeds', each up to timeoutMs
+  # (60 s) plus a 403 retry of up to retry403MaxMs (5 s); then the push takes up to
+  # otlpTimeoutMs (10 s), and Loki's ingestion a margin of 60 s. Those limits are LIMITS
+  # in capture/src/fetch.js, which Terraform cannot read, so a change there changes this
+  # sum.
+  capture_rule_offset_s = 2 * (60 + 5) + 10 + 60
+
+  # Each rule's attributes, by REC ID; recording_rules adds the expression built from
+  # them. An empty `events` list reads every event of the stream; `field` is null for a
+  # counter; `scale` converts the field to Prometheus's base units.
+  recording_rule_specs = {
+    REC1 = {
+      title      = "REC1 Capture events"
+      component  = "capture"
+      metric     = "capture:events:count1m"
+      kind       = "counter"
+      selector   = "{service_name=\"capture\"}"
+      events     = []
+      field      = null
+      scale      = 1
+      labels     = ["event", "system", "feed", "error_type", "write_attempts", "unknown_feeds", "version"]
+      interval_s = local.capture_rule_interval_s
+      offset_s   = local.capture_rule_offset_s
+    }
+    REC2 = {
+      title      = "REC2 Provider latency"
+      component  = "capture"
+      metric     = "capture:provider_latency_seconds:max1m"
+      kind       = "measure"
+      selector   = "{service_name=\"capture\"}"
+      events     = ["feed_captured", "feed_failed", "index_refreshed", "index_rejected"]
+      field      = "latency_ms"
+      scale      = 0.001
+      labels     = ["system", "feed"]
+      interval_s = local.capture_rule_interval_s
+      offset_s   = local.capture_rule_offset_s
+    }
+    REC3 = {
+      title      = "REC3 Response size"
+      component  = "capture"
+      metric     = "capture:response_size_bytes:max1m"
+      kind       = "measure"
+      selector   = "{service_name=\"capture\"}"
+      events     = ["feed_captured", "index_refreshed"]
+      field      = "bytes"
+      scale      = 1
+      labels     = ["system", "feed"]
+      interval_s = local.capture_rule_interval_s
+      offset_s   = local.capture_rule_offset_s
+    }
+  }
+
+  # The single definition of every recording rule, which the rules, backtest.sh and the
+  # tests read. Each expression reads one interval that ends `offset_s` before the
+  # evaluation, set by LogQL's `offset` after the range, so consecutive windows touch and
+  # each event is read once. A counter sums its events and a measure takes the largest
+  # value of its field, scaled to base units.
+  recording_rules = {
+    for id, r in local.recording_rule_specs : id => merge(r, {
+      expr = format(
+        "%s by (%s) (%s(%s%s | json%s [%ds] offset %ds))%s",
+        r.kind == "counter" ? "sum" : "max",
+        join(", ", r.labels),
+        r.kind == "counter" ? "count_over_time" : "max_over_time",
+        r.selector,
+        length(r.events) > 0 ? " | event=~\"${join("|", r.events)}\"" : "",
+        r.kind == "counter" ? "" : " | unwrap ${r.field}",
+        r.interval_s,
+        r.offset_s,
+        r.scale == 1 ? "" : " * ${r.scale}",
+      )
+    })
+  }
+
   # Event selectors, built from the registry.
 
   # The same event name may be registered by two components, so every list is distinct.
@@ -128,6 +211,8 @@ locals {
       [grafana_rule_group.thresholds.name], [for r in grafana_rule_group.thresholds.rule : r.name],
       [grafana_rule_group.watchdog.name], [for r in grafana_rule_group.watchdog.rule : r.name],
       flatten([for m in module.error_budget_alert : m.titles]),
+      [for g in grafana_rule_group.capture_recording : g.name],
+      flatten([for g in grafana_rule_group.capture_recording : [for r in g.rule : r.name]]),
     ) : regexall("^(?:REC|DSH|ALR)[0-9]+", title)
   ]))
 }

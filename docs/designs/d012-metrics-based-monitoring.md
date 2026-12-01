@@ -9,7 +9,7 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 10. For its record of the rename: capture writes `write_attempts` from Worker version `af31c3c4-82ba-4686-bf78-d8c091639b5f`, deployed on 2026-12-01 at 01:15 UTC with tag `ec925189447e4c2a213588f71dd74a5cd1fcf321`, by hand with `wrangler deploy --tag`, since capture's deploy script is T065.
+- Current: Step 11.
 
 ## 1. Spec — what and why
 
@@ -574,7 +574,7 @@ Until slice 6, each PR's review checks that the alerts it builds have their runb
 `monitoring/` groups its resources by component, following the Terraform style guide's logical grouping of files, and matches the Grafana folders of P3:
 
 - **One file per component:** `source.tf`, `capture.tf`, `storage.tf`, `pipeline.tf`, `web.tf` and `monitoring.tf`, each with its Grafana folder, recording rules, alerts and dashboard, so a slice changes mainly its component's file.
-- **Shared files:** the base files (`versions.tf`, `providers.tf`, `variables.tf`, `locals.tf`), and one file per shared concern: notifications, IRM, contact points, the message template and the Infinity data source.
+- **Shared files:** the base files (`versions.tf`, `providers.tf`, `variables.tf`, `locals.tf`), and one file per shared concern: notifications, IRM, contact points, the message template, the Infinity data source and P3's root folder, `bikesharing`, in `folders.tf`, which every component's folder has as its parent. **DI5**
 - **Modules** only for a repeated pattern, such as ALR6's `error_budget_alert`, never to wrap one component.
 - **Alerts by folder:** an alert lives in the folder, and the file, of the component whose dashboard holds its panel (D10 to D16), so DSH7's card of each component (D17) summarizes the alerts its dashboard shows. ALR12, with no panel (D16), is Monitoring's.
 
@@ -830,6 +830,7 @@ Options considered:
     ├── web.tf                                    (new)       Web's folder, the synthetic check, DSH5, ALR3 and ALR4
     ├── monitoring.tf                             (new)       Monitoring's folder, DSH6, ALR8, ALR12, ALR13 and ALR22
     ├── dashboards.tf                             (new)       D10's and D19's shared settings, DSH7, DSH8 and the playlist
+    ├── folders.tf                                (new)       the root folder, bikesharing, parent of each component's folder (slice 3)
     ├── infinity.tf                               (new)       the Infinity data source (slice 5)
     ├── modules/error_budget_alert/               (modified)  the titles of its rule group and rules as outputs (slice 1); ALR6 over REC1 (slice 7)
     ├── templates/notification.tmpl               (modified)  the alert's link targets its runbook_url (D8)
@@ -1319,7 +1320,7 @@ PR 2 merged and capture deployed with `write_attempts`.
 
 ### Step 10 — `recording_rules` and capture's rules
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d012.s10 capture's recording rules REC1 to REC3`
 - **R:** R9, R10, R11, R13, R14
@@ -1331,7 +1332,8 @@ PR 2 merged and capture deployed with `write_attempts`.
 The [`recording_rules`](#recording_rules) local and capture's rules, the first part of slice 3 (PR 3a, #6):
 
 - `monitoring/locals.tf`: the `recording_rules` map with REC1 to REC3, each `expr` derived from its attributes as [Recording rule windows](#recording-rule-windows) sets; capture's interval (60 s) and offset (200 s) as locals, the offset's derivation from `capture/src/fetch.js`'s `LIMITS` in a comment.
-- `monitoring/capture.tf`: Capture's Grafana folder, and one rule group per REC entry of the component, each writing its series of [Series names](#series-names) to the metrics data source.
+- `monitoring/folders.tf` (new): the root folder, `bikesharing`. **DI5**
+- `monitoring/capture.tf`: Capture's Grafana folder, inside the root folder, and one rule group per REC entry of the component, each writing its series of [Series names](#series-names) to the metrics data source.
 - `monitoring/tests/recording_rules.tftest.hcl` (new): REC1 to REC3's expression, interval, offset, labels and title.
 - `docs/observability.md`: the REC section's entries for REC1 to REC3; Level and field names gets Step 9's Worker version and date.
 - Tests: `recording_rules.tftest.hcl`, tagged `Verifies d012 R9`, `R10`, `R11`, `R13`, `R14` as each run checks.
@@ -1399,7 +1401,7 @@ The [`recording_rules`](#recording_rules) local and capture's rules, the first p
 
 #### Scope
 
-Capture's rules in production and checked against their logs. Expected summary: to add, Capture's folder and the three rule groups of REC1 to REC3; nothing to change or destroy.
+Capture's rules in production and checked against their logs. Expected summary: to add, the root folder `bikesharing`, Capture's folder and the three rule groups of REC1 to REC3; nothing to change or destroy. **DI5**
 
 #### Reads
 
@@ -2539,3 +2541,4 @@ Slice 7 in production, at least 3 days after Step 21's apply, the latest of the 
 | DI2 | [Step 2](#step-2--an-event-that-needs-action-lists-its-alert), [Step 3](#step-3--alr9-and-alr14-retired) | The test of ALR9's selection is removed in Step 2, not Step 3 | It named `stage_drained`, ALR9's only event, so it would fail on Step 2's commit, and Step 3 removes it anyway | Step 2 |
 | DI3 | [Step 5](#step-5--catalog-checks-in-ci), [File layout](#23-file-layout) | The `error_budget_alert` module outputs the titles of its rule group and rules, which the catalog test reads | A test reads a module only through its outputs (HashiCorp, Standard Module Structure), so ALR6's title is read from the plan, not written by hand | Step 5 |
 | DI4 | [Carried-over inputs](#carried-over-inputs), [Step 7](#step-7--slice-1-merged-and-applied) | `query_type = "instant"` is also set in `thresholds` and ALR6's module, in its own PR before slice 1 is applied | Step 7's first plan changed those three groups only to remove it, and a plan shows only real changes | Step 7 |
+| DI5 | [Terraform layout](#terraform-layout), [File layout](#23-file-layout), [Step 10](#step-10--recording_rules-and-captures-rules), [Step 12](#step-12--pr-3a-merged-applied-and-backtested) | P3's root folder, `bikesharing`, is declared in a new shared file, `folders.tf`, in Step 10, and each component's folder is created inside it | No step created it, and a folder created at the top level would have to be moved later; the root is shared, so it goes in a shared file (HashiCorp's logical grouping of files) | Step 10 |
