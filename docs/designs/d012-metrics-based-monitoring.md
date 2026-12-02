@@ -11,7 +11,8 @@
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
 - Current: Step 19
 - Notes:
-  - Step 12: Do 1 to 3 done; pending the backtest of 2026-12-02, from 2026-12-03 UTC (the runs of 2026-11-30 were trials) (DI9).
+  - Step 12: Do 1 to 3 done; pending the backtest of 2026-12-02, from 2026-12-03 00:04 UTC (the runs of 2026-11-30 were trials) (DI9).
+  - Approved, to write as DI15 on `t078-2-slice-4a` once it is on `main` after Step 19: the pipeline's rules evaluate every 5 min, a fixed local, with the offset unchanged and a test that the interval is at most half the cadence. A window as long as the runs' spacing can hold the end of two runs, and the next one none. It changes D4, R12, Recording rule windows and its timeline, and Step 20's code and tests; the line panels stay as they are, with gaps between runs.
 
 ## 1. Spec — what and why
 
