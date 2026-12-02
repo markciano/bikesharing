@@ -35,7 +35,7 @@ run "rec1_sums_every_capture_event_by_d4s_labels" {
   assert {
     condition = (
       jsondecode(one(one(grafana_rule_group.capture_recording["REC1"].rule).data).model).expr ==
-      "sum by (event, system, feed, error_type, write_attempts, unknown_feeds, version) (count_over_time({service_name=\"capture\"} | json [60s] offset 200s))"
+      "sum by (event, system, feed, error_type, write_attempts, unknown_feeds, version) (count_over_time({service_name=\"capture\"} | json [60s] offset 240s))"
     )
     error_message = "REC1 must sum every capture event of its window by D4's labels."
   }
@@ -49,7 +49,7 @@ run "rec2_and_rec3_take_the_largest_value_of_their_field_in_base_units" {
   assert {
     condition = (
       jsondecode(one(one(grafana_rule_group.capture_recording["REC2"].rule).data).model).expr ==
-      "max by (system, feed) (max_over_time({service_name=\"capture\"} | event=~\"feed_captured|feed_failed|index_refreshed|index_rejected\" | json | unwrap latency_ms [60s] offset 200s)) * 0.001"
+      "max by (system, feed) (max_over_time({service_name=\"capture\"} | event=~\"feed_captured|feed_failed|index_refreshed|index_rejected\" | json | unwrap latency_ms [60s] offset 240s)) * 0.001"
     )
     error_message = "REC2 must take the largest latency_ms of its events, in seconds."
   }
@@ -57,36 +57,36 @@ run "rec2_and_rec3_take_the_largest_value_of_their_field_in_base_units" {
   assert {
     condition = (
       jsondecode(one(one(grafana_rule_group.capture_recording["REC3"].rule).data).model).expr ==
-      "max by (system, feed) (max_over_time({service_name=\"capture\"} | event=~\"feed_captured|index_refreshed\" | json | unwrap bytes [60s] offset 200s))"
+      "max by (system, feed) (max_over_time({service_name=\"capture\"} | event=~\"feed_captured|index_refreshed\" | json | unwrap bytes [60s] offset 240s))"
     )
     error_message = "REC3 must take the largest bytes of its events."
   }
 }
 
 # Verifies d012 R11
-run "capture_rules_evaluate_every_minute_over_a_window_200_s_behind" {
+run "capture_rules_evaluate_every_minute_over_a_window_240_s_behind" {
   command = plan
 
   # A pass's fetches within 60 s, its heartbeat's and its push's 10 s each, 60 s for its
-  # writes to R2 and Loki's margin of 60 s.
+  # writes to R2 and Loki's margin of 60 s, rounded up to a whole minute.
   assert {
-    condition     = local.capture_rule_interval_s == 60 && local.capture_rule_offset_s == 200
-    error_message = "Capture's rules must evaluate every 60 s with an offset of 200 s."
+    condition     = local.capture_rule_interval_s == 60 && local.capture_rule_offset_s == 240
+    error_message = "Capture's rules must evaluate every 60 s with an offset of 240 s."
   }
 
   assert {
     condition = alltrue([
       for id, g in grafana_rule_group.capture_recording :
-      g.interval_seconds == 60 && strcontains(jsondecode(one(one(g.rule).data).model).expr, " [60s] offset 200s))")
+      g.interval_seconds == 60 && strcontains(jsondecode(one(one(g.rule).data).model).expr, " [60s] offset 240s))")
     ])
-    error_message = "Every capture rule must evaluate every 60 s and read 60 s, 200 s behind."
+    error_message = "Every capture rule must evaluate every 60 s and read 60 s, 240 s behind."
   }
 
   # The expression sets the window; the query's range only has to hold it and end at now.
   assert {
     condition = alltrue([
       for id, g in grafana_rule_group.capture_recording :
-      one(one(g.rule).data).relative_time_range[0].from == 260 && one(one(g.rule).data).relative_time_range[0].to == 0
+      one(one(g.rule).data).relative_time_range[0].from == 300 && one(one(g.rule).data).relative_time_range[0].to == 0
     ])
     error_message = "Every capture rule's query range must cover its window and end at now."
   }

@@ -80,14 +80,19 @@ locals {
   # minute each.
   capture_rule_interval_s = 60
 
-  # The longest an event of capture can take to be queryable in Loki after its own time,
-  # so a window is read only once it is complete. A pass sends its events when it ends:
-  # its fetches run in parallel, each within timeoutMs (60 s), its 403 retry included;
-  # then its heartbeat takes up to heartbeatTimeoutMs (10 s) and its push up to
-  # otlpTimeoutMs (10 s). Its writes to R2 have no time limit, so they are given 60 s,
-  # and Loki's ingestion a margin of 60 s. Those limits are LIMITS in
-  # capture/src/fetch.js, which Terraform cannot read, so a change there changes this sum.
-  capture_rule_offset_s = 60 + 10 + 10 + 60 + 60
+  # An event of capture takes at most 200 s to be queryable in Loki after its own time, and
+  # a window is read only once it is complete. A pass sends its events when it ends:
+  #   60 s  its fetches, in parallel, each within timeoutMs, its 403 retry included
+  #   10 s  its heartbeat, within heartbeatTimeoutMs
+  #   10 s  its push, within otlpTimeoutMs
+  #   60 s  its writes to R2, which have no time limit
+  #   60 s  the margin for Loki's ingestion
+  # The limits are LIMITS in capture/src/fetch.js, which Terraform cannot read, so a change
+  # there changes this value. The 200 s are rounded up to 240 s, a whole minute, so each
+  # rule cuts its windows at the second it evaluates, away from the second the passes'
+  # events carry: a cut next to them puts two events in one window and none in the next
+  # (d012, Recording rule windows).
+  capture_rule_offset_s = 240
 
   # Each rule's attributes, by REC ID; recording_rules adds the expression built from
   # them. An empty `events` list reads every event of the stream; `field` is null for a
