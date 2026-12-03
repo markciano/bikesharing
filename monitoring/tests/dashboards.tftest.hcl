@@ -708,23 +708,23 @@ run "dsh4_panels_read_the_pipelines_series" {
       if p.type != "row"
       } == {
       "Runs by outcome"        = ["sum by (outcome) (sum_over_time(pipeline:events:count5m{event=\"run_finished\"}[$__interval]))"]
-      "Run time (ALR7, ALR19)" = ["max(pipeline:duration_seconds:max5m{event=\"run_finished\"})", "quantile_over_time(0.9, pipeline:duration_seconds:max5m{event=\"run_finished\"}[24h])"]
-      "Peak memory (ALR21)"    = ["max(pipeline:run_peak_memory_bytes:max5m)", "max(pipeline:deploy_peak_memory_bytes:max5m)"]
-      "dbt model time"         = ["max by (node) (pipeline:duration_seconds:max5m{event=\"node_finished\", node=~\"model[.].*\"})"]
-      "dbt test time"          = ["max by (node) (pipeline:duration_seconds:max5m{event=\"node_finished\", node=~\"test[.].*\"})"]
-      "Discovery backlog"      = ["max by (system) (pipeline:objects_pending:max5m{system=~\"$system\"})"]
+      "Run time (ALR7, ALR19)" = ["max(max_over_time(pipeline:duration_seconds:max5m{event=\"run_finished\"}[$__interval]))", "quantile_over_time(0.9, pipeline:duration_seconds:max5m{event=\"run_finished\"}[24h])"]
+      "Peak memory (ALR21)"    = ["max(max_over_time(pipeline:run_peak_memory_bytes:max5m[$__interval]))", "max(max_over_time(pipeline:deploy_peak_memory_bytes:max5m[$__interval]))"]
+      "dbt model time"         = ["max by (node) (max_over_time(pipeline:duration_seconds:max5m{event=\"node_finished\", node=~\"model[.].*\"}[$__interval]))"]
+      "dbt test time"          = ["max by (node) (max_over_time(pipeline:duration_seconds:max5m{event=\"node_finished\", node=~\"test[.].*\"}[$__interval]))"]
+      "Discovery backlog"      = ["max by (system) (max_over_time(pipeline:objects_pending:max5m{system=~\"$system\"}[$__interval]))"]
       "Stage drained"          = ["sum by (event) (sum_over_time(pipeline:events:count5m{event=\"stage_drained\"}[$__interval]))"]
       "Compaction"             = ["sum by (table) (sum_over_time(pipeline:compaction_files_removed:max5m[$__interval]))", "sum by (table) (sum_over_time(pipeline:compaction_files_added:max5m[$__interval]))"]
       "Vacuum (ALR16)"         = ["sum by (table) (sum_over_time(pipeline:events:count5m{event=\"table_vacuumed\"}[$__interval]))", "sum by (table) (sum_over_time(pipeline:vacuum_files_deleted:max5m[$__interval]))"]
       "Retention"              = ["sum by (table) (sum_over_time(pipeline:retention_partitions_deleted:max5m[$__interval]))", "sum by (table) (sum_over_time(pipeline:retention_rows_deleted:max5m[$__interval]))"]
-      "Maintenance time"       = ["max by (event, table) (pipeline:duration_seconds:max5m{event=~\"log_cleaned|retention_applied|table_compacted|table_vacuumed\"})"]
+      "Maintenance time"       = ["max by (event, table) (max_over_time(pipeline:duration_seconds:max5m{event=~\"log_cleaned|retention_applied|table_compacted|table_vacuumed\"}[$__interval]))"]
       "Maintenance failures"   = ["sum by (table, task) (sum_over_time(pipeline:events:count5m{event=\"maintenance_failed\"}[$__interval]))"]
       "Failing rules and batches (ALR1, ALR2)" = [
         "sum by (rule, rule_severity) (sum_over_time(pipeline:events:count5m{event=\"rule_checked\", status=~\"error|fail|warn\"}[$__interval]))",
         "sum by (event) (sum_over_time(pipeline:events:count5m{event=~\"batch_failed|file_invalid\"}[$__interval]))",
       ]
       "Failing rows per test" = ["max by (node) (max_over_time(pipeline:test_failing_rows:max5m{node=~\"test[.].*\"}[$__interval]))"]
-      "Rows per run"          = ["max(pipeline:run_rows_inserted:max5m)"]
+      "Rows per run"          = ["max(max_over_time(pipeline:run_rows_inserted:max5m[$__interval]))"]
     }
     error_message = "Each panel of DSH4 must read D14's series, events and labels."
   }
