@@ -10,7 +10,9 @@
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
 - Current: Step 26
-- Notes: Step 21 stays 🔄 until its Explore check (Do 4): query each series of REC4 to REC16 after the first daily maintenance that follows the apply of 2026-12-03 ~13:50 UTC; merge, apply and backtest are done. Steps 23 to 25 go ahead meanwhile.
+- Notes:
+  - Step 21 stays 🔄 until its Explore check (Do 4): query each series of REC4 to REC16 after the first daily maintenance that follows the apply of 2026-12-03 ~13:50 UTC; merge, apply and backtest are done.
+  - Step 26's apply also changes the rule group `alr8_capture`, whose threshold text now adds REC1's lag, beside the summary its Scope expects.
 
 ## 1. Spec — what and why
 
