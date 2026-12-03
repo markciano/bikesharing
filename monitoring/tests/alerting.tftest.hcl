@@ -298,7 +298,8 @@ run "the_template_reads_no_event_body_or_value" {
 # so each selects rule_checked by the statuses the pipeline writes at its level: fail and
 # error at error, warn at warn. An event with no status has no such label, which the
 # matcher reads as "", so the alert's other events pass it. The window is one interval of
-# the pipeline's rules, so every sample of REC4 is seen.
+# the pipeline's rules, so every sample of REC4 is seen. The statuses are those of
+# rule_checked's status Literal in pipeline/src/bikesharing/core/events.py.
 
 # Verifies d009 R7, R8, d012 R15, R16
 run "alr1_counts_rec4s_failed_batches_files_and_rules_at_level_error_as_a_ticket" {
@@ -349,7 +350,8 @@ run "alr2_counts_rec4s_rules_at_level_warn_and_schema_drift_as_a_ticket" {
 }
 
 # The statuses ALR1 and ALR2 select are those that rule_checked writes at error and at warn,
-# and none is left out or in both.
+# and none is left out or in both: its status Literal in
+# pipeline/src/bikesharing/core/events.py holds pass, warn, fail and error.
 # Verifies d012 R16
 run "alr1_and_alr2_split_the_failing_statuses_by_level" {
   command = plan
