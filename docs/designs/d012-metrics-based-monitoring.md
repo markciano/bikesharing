@@ -9,10 +9,9 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 19
+- Current: Step 21
 - Notes:
   - Approved, to write as DI15 on `t078-2-slice-4a` once it is on `main` after Step 19: the pipeline's rules evaluate every 5 min, a fixed local, with the offset unchanged and a test that the interval is at most half the cadence. A window as long as the runs' spacing can hold the end of two runs, and the next one none. It changes D4, R12, Recording rule windows and its timeline, and Step 20's code and tests; the line panels stay as they are, with gaps between runs.
-  - Step 20 is done and reviewed on `t078-2-slice-4a`, branched at `93bc031`; Steps 12 and 19 run on the task branch. After PR 3b merges, Step 20's commits move onto `main` with `git rebase --onto` (DI12).
 
 ## 1. Spec — what and why
 
@@ -1620,7 +1619,7 @@ The three alerts rebuilt over REC1 ([D5](#d5-each-alert-reads-a-series-with-its-
 
 ### Step 19 — PR 3b merged, applied and checked
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Owner
 - **Commit:** —
 - **R:** R31, R32
