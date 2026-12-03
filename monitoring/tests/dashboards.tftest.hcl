@@ -729,6 +729,19 @@ run "dsh4_panels_read_the_pipelines_series" {
     error_message = "Each panel of DSH4 must read D14's series, events and labels."
   }
 
+  # ALR1's panel shows the events ALR1 counts beside its rules: the registry's events that
+  # list ALR1, but rule_checked, which target A shows by rule.
+  assert {
+    condition = one([
+      for p in jsondecode(grafana_dashboard.pipeline.config_json).panels : p.targets[1].expr
+      if p.title == "Failing rules and batches (ALR1, ALR2)"
+      ]) == "sum by (event) (sum_over_time(pipeline:events:count5m{event=~\"${join("|", sort([
+        for e in jsondecode(file("../contracts/log-events.registry.json")).events : e.event
+        if contains(e.alerts, "ALR1") && e.event != "rule_checked"
+    ]))}\"}[$__interval]))"
+    error_message = "Failing rules and batches must show every event ALR1 counts but rule_checked, from the registry."
+  }
+
   assert {
     condition = alltrue([
       for p in jsondecode(grafana_dashboard.pipeline.config_json).panels :
