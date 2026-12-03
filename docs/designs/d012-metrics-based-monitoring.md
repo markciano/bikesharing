@@ -10,8 +10,7 @@
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
 - Current: Step 21
-- Notes:
-  - Approved, to write as DI15 on `t078-2-slice-4a` once it is on `main` after Step 19: the pipeline's rules evaluate every 5 min, a fixed local, with the offset unchanged and a test that the interval is at most half the cadence. A window as long as the runs' spacing can hold the end of two runs, and the next one none. It changes D4, R12, Recording rule windows and its timeline, and Step 20's code and tests; the line panels stay as they are, with gaps between runs.
+- Notes: none
 
 ## 1. Spec — what and why
 
@@ -67,7 +66,7 @@ The recording rules follow Prometheus's practice of few metrics with labels: eve
 
 - **Event counter:** one rule per component counts its events per interval, grouped by `event`, `version` and the labels its readers filter on. One series is one combination of labels.
 - **Measures:** one rule per numeric field that a panel or an alert reads, such as `run_finished`'s `duration_s`, grouped by the labels its readers need.
-- **Interval:** each rule evaluates at its component's cadence, every minute for capture and every run for the pipeline, with the offset that covers its component's late events ([s020 › D2](../spikes/s020-grafana-monitoring-approach.md#d2-signals-come-from-the-events-through-recording-rules)): no shorter than the longest a pass or a run can last plus the copy's delivery, so an event sent when its pass or run ends is in Loki before the rule reads its interval. A slow pass is often a failing one, so a shorter offset would lose the very minutes ALR6 counts. **#4** The interval does not change the cost, since each evaluation reads only its own interval.
+- **Interval:** each rule evaluates every minute for capture, its cadence, and every 5 min for the pipeline, at most half its cadence, so that a window holds the end of one run at most, with the offset that covers its component's late events ([s020 › D2](../spikes/s020-grafana-monitoring-approach.md#d2-signals-come-from-the-events-through-recording-rules)): no shorter than the longest a pass or a run can last plus the copy's delivery, so an event sent when its pass or run ends is in Loki before the rule reads its interval. A slow pass is often a failing one, so a shorter offset would lose the very minutes ALR6 counts. **#4** The interval does not change the cost, since each evaluation reads only its own interval. **DI15**
 - **Aggregation:** an evaluation writes one value per series. At these cadences an interval holds one event per series, so the value is the event's; when it holds more, as in a catch-up run, the rule keeps the largest for a measure and the sum for a count. Aggregates over longer windows, such as a day's p95, are computed by the panel or alert that reads the series.
 
 Rejected: one rule per alert or panel, which keeps each reader's expression trivial but needs about three times the rules and their query cost, and a new rule for every new signal.
@@ -82,9 +81,9 @@ Capture's rules come from its needs in [s020 › D4](../spikes/s020-grafana-moni
 
 A label takes only values from a small set, so the series stay few: REC1 has at most about 200, against the Free tier's 10k active series, and an `error`'s text is never a label. `unknown_feeds` is empty in almost every minute; whether it reaches Loki as text or as a list is checked by slice 3's backtest ([s020 › P2](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs)).
 
-The pipeline's rules come from its needs in the same way: the needs that ask which events a run wrote, and with which outcome, read one counter, and each numeric field that a need reads takes a measure. A measure reads its field in every event that carries it, told apart by `event`, so the run's, each dbt node's and each maintenance task's `duration_s` share one rule. They evaluate at every run.
+The pipeline's rules come from its needs in the same way: the needs that ask which events a run wrote, and with which outcome, read one counter, and each numeric field that a need reads takes a measure. A measure reads its field in every event that carries it, told apart by `event`, so the run's, each dbt node's and each maintenance task's `duration_s` share one rule. They evaluate every 5 min.
 
-| REC | Computes, per run | Events | Labels | Read by |
+| REC | Computes, per 5 min | Events | Labels | Read by |
 |---|---|---|---|---|
 | REC4 | The pipeline's events, by type and outcome | Every event of the pipeline | `event`, `outcome`, `rule`, `rule_severity`, `status`, `system`, `change`, `table`, `task`, `version` | The run success panel (`run_finished`'s `outcome`); ALR1 (`batch_failed`, `file_invalid`, `rule_checked` of severity error), ALR2 (`rule_checked` of severity warn, `schema_drift_field`), ALR3 (`page_deploy_failed`), ALR16 (`maintenance_failed`), ALR8 (the pipeline's silence); ALR20 and the operations per run panel (`run_finished`); the deployments panel (`page_deployed`, `page_deploy_failed`); the stage drained panel; deployment annotations (`version`) |
 | REC5 | Duration, `duration_s` | `run_finished`, `node_finished`, `table_compacted`, `table_vacuumed`, `retention_applied`, `log_cleaned` | `event`, `node`, `table` | ALR7 and ALR19 (the run's time), the panels of run time, dbt node time and maintenance time |
@@ -466,7 +465,7 @@ Recording rules:
 - **R9** Capture and the pipeline shall each have one recording rule that counts its events per interval, by the labels of D4's tables: REC1 for capture and REC4 for the pipeline. (D4)
 - **R10** Each numeric field that a panel or an alert reads shall have one recording rule, as D4's tables set (REC2, REC3, REC5 to REC7, REC9 to REC16). (D4) **DI13**
 - **R11** Capture's recording rules shall evaluate every minute, with an offset no shorter than a pass's longest duration plus the copy's delivery. (D4)
-- **R12** The pipeline's recording rules shall evaluate at the run's cadence, with an offset no shorter than the run's timeout plus the copy's delivery. (D4)
+- **R12** The pipeline's recording rules shall evaluate every 5 min, at most half the run's cadence, with an offset no shorter than the run's timeout plus the copy's delivery. (D4) **DI15**
 - **R13** When an interval holds more than one event of a series, a measure shall write the largest value and a counter the sum. (D4)
 - **R14** Each recording rule shall carry only the labels of D4's tables, and never an error's text. (D4)
 
@@ -607,25 +606,25 @@ Options considered:
 
 #### Series names
 
-Each recording rule writes one series named in Prometheus's `level:metric:operations` form (P4): the level is the component, as the usual `job` level; the metric is the measure, in Prometheus's base units, seconds and bytes, so the rule converts `latency_ms`, `duration_s` and the `*_mb` fields; the operations are D4's aggregation and its interval: `1m` for capture, whose pace the sources set, and `run` for the pipeline, whose interval follows its cadence (Recording rule windows), so a change of cadence renames no series. A panel shows ms or MB through its unit, not its series. Each rule's title starts with its ID, e.g. `REC5 Duration`. REC8 is retired. **DI13**
+Each recording rule writes one series named in Prometheus's `level:metric:operations` form (P4): the level is the component, as the usual `job` level; the metric is the measure, in Prometheus's base units, seconds and bytes, so the rule converts `latency_ms`, `duration_s` and the `*_mb` fields; the operations are D4's aggregation and its interval: `1m` for capture and `5m` for the pipeline (Recording rule windows). A panel shows ms or MB through its unit, not its series. Each rule's title starts with its ID, e.g. `REC5 Duration`. REC8 is retired. **DI13** **DI15**
 
 | REC | Series |
 |---|---|
 | REC1 | `capture:events:count1m` |
 | REC2 | `capture:provider_latency_seconds:max1m` |
 | REC3 | `capture:response_size_bytes:max1m` |
-| REC4 | `pipeline:events:count_run` |
-| REC5 | `pipeline:duration_seconds:max_run` |
-| REC6 | `pipeline:run_peak_memory_bytes:max_run` |
-| REC7 | `pipeline:run_rows_inserted:max_run` |
-| REC9 | `pipeline:test_failing_rows:max_run` |
-| REC10 | `pipeline:objects_pending:max_run` |
-| REC11 | `pipeline:compaction_files_removed:max_run` |
-| REC12 | `pipeline:compaction_files_added:max_run` |
-| REC13 | `pipeline:vacuum_files_deleted:max_run` |
-| REC14 | `pipeline:retention_partitions_deleted:max_run` |
-| REC15 | `pipeline:retention_rows_deleted:max_run` |
-| REC16 | `pipeline:deploy_peak_memory_bytes:max_run` |
+| REC4 | `pipeline:events:count5m` |
+| REC5 | `pipeline:duration_seconds:max5m` |
+| REC6 | `pipeline:run_peak_memory_bytes:max5m` |
+| REC7 | `pipeline:run_rows_inserted:max5m` |
+| REC9 | `pipeline:test_failing_rows:max5m` |
+| REC10 | `pipeline:objects_pending:max5m` |
+| REC11 | `pipeline:compaction_files_removed:max5m` |
+| REC12 | `pipeline:compaction_files_added:max5m` |
+| REC13 | `pipeline:vacuum_files_deleted:max5m` |
+| REC14 | `pipeline:retention_partitions_deleted:max5m` |
+| REC15 | `pipeline:retention_rows_deleted:max5m` |
+| REC16 | `pipeline:deploy_peak_memory_bytes:max5m` |
 
 #### Recording rule windows
 
@@ -633,19 +632,19 @@ Each evaluation of a recording rule reads one window of the past, and consecutiv
 
 - **Expressions:** Loki's metric queries over logs, as D4 sets: a counter is `sum by (<labels>) (count_over_time(<stream> | json [<interval>] offset <offset>))`, a measure `max by (<labels>) (max_over_time(<stream> | json | unwrap <field> [<interval>] offset <offset>))`, with the conversion of Series names. A measure over a field held per system, REC10's, joins with `or` one such `max_over_time` per system, each unwrapping `<system>_<field>`, as Loki's `json` parser flattens a nested field, and labelled with its system by `label_replace`; the systems are the event's `fields` in the registry, so a new system changes no rule. The window, from `now - (interval + offset)` to `now - offset`, is set by the expression itself, through LogQL's `offset` modifier after its range; the query's relative time range ends at `now`, the fixed form Grafana supports, so the window rests on documented behaviour only, whatever time of that range Grafana evaluates an instant query at ([Grafana Cloud › Logs, Alerting](../sources/grafana-cloud.md#logs)). The rule evaluates every interval.
 - **Capture:** interval 1 min and offset 240 s, as locals. The offset is the 200 s an event can take to be in Loki, rounded up to a whole minute. A pass sends its events when it ends: its fetches run in parallel, each within `timeoutMs`, 60 s, its 403 retry included; then its heartbeat takes up to `heartbeatTimeoutMs`, 10 s, and its push up to `otlpTimeoutMs`, 10 s. Its writes to R2 have no time limit in the code, so the offset gives them 60 s, and adds the 60 s margin for Loki's ingestion. Capture's `LIMITS` in `capture/src/fetch.js` are JavaScript, which Terraform cannot read, so the local derives its value from them in a comment, and a change to them changes the local. A whole-minute offset makes each rule cut its windows at the second it evaluates, REC1 at `:10`, REC2 at `:00` and REC3 at `:20`, at least 19 s from the events of a pass, which carry times from `:39` to `:41`: a cut next to them puts two events of a series in one window and none in the next. Both seconds are observed, not set: Grafana derives the rules' from a hash of the group, and the passes start when Cloudflare runs them; the passes' second was the same before and after capture's deployment of 2026-12-01. **DI6** **DI14**
-- **Pipeline:** interval `cadence_min` and offset `timeout_s` plus 60 s, read by Terraform from `pipeline/src/bikesharing/core/run_settings.json` with `jsondecode(file())`, so a change of cadence or timeout reaches the rules in the next apply. The run sends its events when it ends, at most `timeout_s` after the first one, and the export takes up to 10 s; the rest of the 60 s is the margin for Loki's ingestion. The pipeline requires `timeout_s` below the cadence, so runs never overlap; a window is one cadence long, but Grafana's evaluation minute sets its place, not the runs' schedule, so a run's events may fall in two windows and a window may hold the end of two runs or of none, which D4's aggregation covers. A `run_settings` variable, `null` by default, takes the file's place in a test, the only way `terraform test` can change them. **#8**
+- **Pipeline:** interval 5 min, a fixed local, and offset `timeout_s` plus 60 s, with `timeout_s` read by Terraform from `pipeline/src/bikesharing/core/run_settings.json` with `jsondecode(file())`, so a change of timeout reaches the rules in the next apply. The run sends its events when it ends, at most `timeout_s` after the first one, and the export takes up to 10 s; the rest of the 60 s is the margin for Loki's ingestion. Grafana's evaluation minute sets a window's place, not the runs' schedule. The pipeline requires `timeout_s` below the cadence, so runs never overlap, and a test checks that the interval is at most half the cadence read from the same file: a window then holds the end of one run at most when runs last far less than their timeout, as in the normal case, and always with today's values, since two runs' ends are more than the cadence less `timeout_s` apart, 5 min. The windows between runs hold none, which the line panels show as gaps, and a run's events may fall in two windows, which D4's aggregation covers. A `run_settings` variable, `null` by default, takes the file's place in a test, the only way `terraform test` can change them. **#8** **DI15**
 
-The pipeline's window, with today's values (cadence 15 min, timeout 600 s, offset 11 min), for a run at 10:00 and an evaluation at 10:26:
+The pipeline's window, with today's values (cadence 15 min, timeout 600 s, interval 5 min, offset 11 min), for a run at 10:00 and an evaluation at 10:26:
 
 ```text
 10:00:00  the run starts; its events carry their own times, from 10:00 on
 10:10:00  the run ends, at the latest (timeout_s = 600 s)
 10:10:10  its events reach Loki, at the latest (export within 10 s)
 10:11:00  the margin for Loki's ingestion ends
-10:15:00  the next run starts: its events fall in the next window
-10:26:00  the rule evaluates and reads 10:00 to 10:15
-            from = now - (15 min + 11 min) = 10:00
-            to   = now - 11 min            = 10:15
+10:15:00  the next run starts: its events fall in later windows
+10:26:00  the rule evaluates and reads 10:10 to 10:15
+            from = now - (5 min + 11 min) = 10:10
+            to   = now - 11 min           = 10:15
           an event of 10:15 at the latest is in Loki by 10:25:10, so the window is complete
 ```
 
@@ -656,7 +655,8 @@ time     10:00               10:10     10:15                 10:26
          |-------------------|-|-------|---------------------|
 run      [===================] up to 600 s
 Loki                           ^ every event of the run in Loki by 10:11
-window   [-----------------------------) read by the rule
+next run                               [==========
+window                       [---------) read by the rule
 offset                                 <--- offset 11 min --->
 rule                                                         ^ evaluates at 10:26
 ```
@@ -912,7 +912,7 @@ A Test is a `terraform test` run with the mock provider (Tests), at unit level; 
 | R9 | Test | `recording_rules.tftest.hcl`: REC1 and REC4 count their component's events by D4's labels | unit |
 | R10 | Test | `recording_rules.tftest.hcl`: REC2, REC3, REC5 to REC7 and REC9 to REC16 read their field, scaled to base units | unit |
 | R11 | Test | `recording_rules.tftest.hcl`: capture's rules evaluate every 60 s, with an `offset` of 240 s in the expression | unit |
-| R12 | Test | `recording_rules.tftest.hcl`: the pipeline's interval and the expression's `offset` follow `run_settings.json`, and the relative time range ends at `now` | unit |
+| R12 | Test | `recording_rules.tftest.hcl`: the pipeline's interval is 5 min and at most half the cadence of `run_settings.json`, the expression's `offset` follows its timeout, and the relative time range ends at `now` | unit |
 | R13 | Test, Demonstration | `recording_rules.tftest.hcl`: a counter sums and a measure takes the largest; `backtest.sh` on real logs | unit; — |
 | R14 | Test | `recording_rules.tftest.hcl`: each rule's labels are D4's, `error` never among them | unit |
 | R15 | Test | `alerting.tftest.hcl`: each alert's data source is D5's, never Loki | unit |
@@ -1665,7 +1665,7 @@ The first part of slice 4 (PR 4a, #6), on a stacked branch while Steps 12 and 19
 - `monitoring/variables.tf`: `run_settings`, of type `object({ cadence_min = number, timeout_s = number })`, `null` by default, its description saying that only tests set it.
 - `monitoring/locals.tf`: `run_settings`, `var.run_settings` when a test sets it, otherwise the `cadence_min` and `timeout_s` of `pipeline/src/bikesharing/core/run_settings.json` read with `jsondecode(file())`, so both sides have one type; REC4 to REC16 in `recording_rules`, REC10 joining one `max_over_time` per system as Recording rule windows sets.
 - `monitoring/pipeline.tf` (new): Pipeline's Grafana folder and one rule group per REC entry of the component.
-- `monitoring/tests/recording_rules.tftest.hcl`: REC4 to REC16, the interval and offset from `run_settings.json`, the time range ending at `now`.
+- `monitoring/tests/recording_rules.tftest.hcl`: REC4 to REC16, the interval of 5 min at most half the cadence and the offset from `run_settings.json`, the time range ending at `now`. **DI15**
 - `docs/observability.md`: REC4 to REC16's entries.
 
 #### Reads
@@ -1686,7 +1686,7 @@ The first part of slice 4 (PR 4a, #6), on a stacked branch while Steps 12 and 19
 #### Check
 
 - `bash monitoring/scripts/check-monitoring.sh` passes.
-- A run that sets `run_settings` to another `cadence_min` and `timeout_s` changes the interval and the `offset` of every pipeline rule, and a run that leaves it `null` reads the values of `run_settings.json` (R12).
+- A run that sets `run_settings` to another `timeout_s` changes the `offset` of every pipeline rule and keeps its 5 min interval, and a run that leaves it `null` reads the values of `run_settings.json`, whose cadence is at least twice the interval (R12). **DI15**
 
 ### Step 21 — PR 4a merged, applied and backtested
 
@@ -1700,7 +1700,7 @@ The first part of slice 4 (PR 4a, #6), on a stacked branch while Steps 12 and 19
 
 #### Scope
 
-The pipeline's rules in production and checked against their logs. Expected summary: to add, Pipeline's folder and the 12 rule groups of REC4 to REC16, REC8 retired; nothing to change or destroy. **DI13**
+The pipeline's rules in production and checked against their logs. Expected summary: to add, Pipeline's folder and the 12 rule groups of REC4 to REC16, REC8 retired; to change, DSH1's dashboard, whose pipeline query reads REC4's series under its new name; nothing to destroy. **DI13** **DI15**
 
 #### Reads
 
@@ -2571,3 +2571,4 @@ Slice 7 in production, at least 3 days after Step 21's apply, the latest of the 
 | DI12 | [Step 19](#step-19--pr-3b-merged-applied-and-checked), [Step 20](#step-20--the-pipelines-rules) | Step 20 proceeds with Steps 12 and 19 open, on a branch stacked on the task branch (stacked branches, which adapt ADR-0013's one branch per task, here for this step only); it moves onto `main` after PR 3b merges, and PR 4a opens only once Step 19 is ✅ **extends DI9** | Its code does not depend on the pending backtest, and the separate branch keeps the pipeline's rules out of PR 3b and its apply | Step 19 |
 | DI13 | [D4](#d4-one-event-counter-per-component-and-one-rule-per-measure), [D14](#d14-dsh4-pipeline-shows-its-runs-its-maintenance-and-its-data), [Series names](#series-names), [Step 21](#step-21--pr-4a-merged-applied-and-backtested) | REC8 and DSH4's Rows per table panel are retired until T084 makes the pipeline report each model's rows (no metric without a source) | `node_finished` always carries `rows` null (s017 F9), so REC8 would write no series and fail Step 21's backtest | Step 20 |
 | DI14 | [Recording rule windows](#recording-rule-windows), [Step 19](#step-19--pr-3b-merged-applied-and-checked) | Capture's offset is 240 s, the 200 s rounded up to a whole minute, so the rules' cuts stay away from the passes' events. **refines #4** **refines DI6** | REC2 cut its windows at `:40`, where the passes write, and held 21 samples for 30 events of one feed; REC1 and REC3, which cut elsewhere, held 30. The owner accepts the 40 s of delay | Step 12 |
+| DI15 | [D4](#d4-one-event-counter-per-component-and-one-rule-per-measure), [R12](#13-requirements), [Series names](#series-names), [Recording rule windows](#recording-rule-windows), [Step 20](#step-20--the-pipelines-rules), [Step 21](#step-21--pr-4a-merged-applied-and-backtested) | The pipeline's rules evaluate every 5 min, a fixed local, with the offset unchanged; a test checks that the interval is at most half the cadence, and their series end in `5m`, as Prometheus's `level:metric:operations` names the aggregation's range | A window one cadence long, placed by Grafana's evaluation minute, can hold the end of two runs and the next one none; at half the cadence it holds one at most in the normal case, where a run lasts far less than its timeout, and in every case with today's values. The cadence of 10 to 15 min keeps the interval and the names | Step 19 |

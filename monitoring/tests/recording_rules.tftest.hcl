@@ -164,7 +164,7 @@ run "each_capture_rule_writes_its_series_under_its_title_in_its_own_group" {
 }
 
 # The pipeline's rules below run with a cadence of 10 min and a timeout of 300 s, so each
-# reads 600 s, 360 s behind; the last runs check the values of run_settings.json.
+# reads its 5 min, 360 s behind; the last runs check the values of run_settings.json.
 
 # Verifies d012 R9, R13
 run "rec4_sums_every_pipeline_event_by_d4s_labels" {
@@ -177,7 +177,7 @@ run "rec4_sums_every_pipeline_event_by_d4s_labels" {
   assert {
     condition = (
       jsondecode(one(one(grafana_rule_group.pipeline_recording["REC4"].rule).data).model).expr ==
-      "sum by (event, outcome, rule, rule_severity, status, system, change, table, task, version) (count_over_time({service_name=\"pipeline\"} | json [600s] offset 360s))"
+      "sum by (event, outcome, rule, rule_severity, status, system, change, table, task, version) (count_over_time({service_name=\"pipeline\"} | json [300s] offset 360s))"
     )
     error_message = "REC4 must sum every pipeline event of its window by D4's labels."
   }
@@ -194,7 +194,7 @@ run "rec5_to_rec16_take_the_largest_value_of_their_field_in_base_units" {
   assert {
     condition = (
       jsondecode(one(one(grafana_rule_group.pipeline_recording["REC5"].rule).data).model).expr ==
-      "max by (event, node, table) (max_over_time({service_name=\"pipeline\"} | event=~\"run_finished|node_finished|table_compacted|table_vacuumed|retention_applied|log_cleaned\" | json | unwrap duration_s [600s] offset 360s))"
+      "max by (event, node, table) (max_over_time({service_name=\"pipeline\"} | event=~\"run_finished|node_finished|table_compacted|table_vacuumed|retention_applied|log_cleaned\" | json | unwrap duration_s [300s] offset 360s))"
     )
     error_message = "REC5 must take the largest duration_s of its events, by event, node and table."
   }
@@ -203,7 +203,7 @@ run "rec5_to_rec16_take_the_largest_value_of_their_field_in_base_units" {
   assert {
     condition = (
       jsondecode(one(one(grafana_rule_group.pipeline_recording["REC6"].rule).data).model).expr ==
-      "max by () (max_over_time({service_name=\"pipeline\"} | event=~\"run_finished\" | json | unwrap peak_memory_mb [600s] offset 360s)) * 1000000"
+      "max by () (max_over_time({service_name=\"pipeline\"} | event=~\"run_finished\" | json | unwrap peak_memory_mb [300s] offset 360s)) * 1000000"
     )
     error_message = "REC6 must take the run's largest peak_memory_mb, in bytes."
   }
@@ -211,7 +211,7 @@ run "rec5_to_rec16_take_the_largest_value_of_their_field_in_base_units" {
   assert {
     condition = (
       jsondecode(one(one(grafana_rule_group.pipeline_recording["REC16"].rule).data).model).expr ==
-      "max by () (max_over_time({service_name=\"pipeline\"} | event=~\"page_deployed\" | json | unwrap deploy_peak_memory_mb [600s] offset 360s)) * 1000000"
+      "max by () (max_over_time({service_name=\"pipeline\"} | event=~\"page_deployed\" | json | unwrap deploy_peak_memory_mb [300s] offset 360s)) * 1000000"
     )
     error_message = "REC16 must take the page deployment's largest deploy_peak_memory_mb, in bytes."
   }
@@ -219,7 +219,7 @@ run "rec5_to_rec16_take_the_largest_value_of_their_field_in_base_units" {
   assert {
     condition = (
       jsondecode(one(one(grafana_rule_group.pipeline_recording["REC7"].rule).data).model).expr ==
-      "max by () (max_over_time({service_name=\"pipeline\"} | event=~\"run_finished\" | json | unwrap rows_inserted [600s] offset 360s))"
+      "max by () (max_over_time({service_name=\"pipeline\"} | event=~\"run_finished\" | json | unwrap rows_inserted [300s] offset 360s))"
     )
     error_message = "REC7 must take the run's largest rows_inserted."
   }
@@ -227,7 +227,7 @@ run "rec5_to_rec16_take_the_largest_value_of_their_field_in_base_units" {
   assert {
     condition = (
       jsondecode(one(one(grafana_rule_group.pipeline_recording["REC9"].rule).data).model).expr ==
-      "max by (node) (max_over_time({service_name=\"pipeline\"} | event=~\"node_finished\" | json | unwrap num_failures [600s] offset 360s))"
+      "max by (node) (max_over_time({service_name=\"pipeline\"} | event=~\"node_finished\" | json | unwrap num_failures [300s] offset 360s))"
     )
     error_message = "REC9 must take each dbt node's largest num_failures."
   }
@@ -235,11 +235,11 @@ run "rec5_to_rec16_take_the_largest_value_of_their_field_in_base_units" {
   assert {
     condition = (
       jsondecode(one(one(grafana_rule_group.pipeline_recording["REC11"].rule).data).model).expr ==
-      "max by (table) (max_over_time({service_name=\"pipeline\"} | event=~\"table_compacted\" | json | unwrap files_removed [600s] offset 360s))" &&
+      "max by (table) (max_over_time({service_name=\"pipeline\"} | event=~\"table_compacted\" | json | unwrap files_removed [300s] offset 360s))" &&
       jsondecode(one(one(grafana_rule_group.pipeline_recording["REC12"].rule).data).model).expr ==
-      "max by (table) (max_over_time({service_name=\"pipeline\"} | event=~\"table_compacted\" | json | unwrap files_added [600s] offset 360s))" &&
+      "max by (table) (max_over_time({service_name=\"pipeline\"} | event=~\"table_compacted\" | json | unwrap files_added [300s] offset 360s))" &&
       jsondecode(one(one(grafana_rule_group.pipeline_recording["REC13"].rule).data).model).expr ==
-      "max by (table) (max_over_time({service_name=\"pipeline\"} | event=~\"table_vacuumed\" | json | unwrap files_deleted [600s] offset 360s))"
+      "max by (table) (max_over_time({service_name=\"pipeline\"} | event=~\"table_vacuumed\" | json | unwrap files_deleted [300s] offset 360s))"
     )
     error_message = "REC11 to REC13 must take each table's largest files removed, added and deleted."
   }
@@ -247,9 +247,9 @@ run "rec5_to_rec16_take_the_largest_value_of_their_field_in_base_units" {
   assert {
     condition = (
       jsondecode(one(one(grafana_rule_group.pipeline_recording["REC14"].rule).data).model).expr ==
-      "max by (table) (max_over_time({service_name=\"pipeline\"} | event=~\"retention_applied\" | json | unwrap partitions_deleted [600s] offset 360s))" &&
+      "max by (table) (max_over_time({service_name=\"pipeline\"} | event=~\"retention_applied\" | json | unwrap partitions_deleted [300s] offset 360s))" &&
       jsondecode(one(one(grafana_rule_group.pipeline_recording["REC15"].rule).data).model).expr ==
-      "max by (table) (max_over_time({service_name=\"pipeline\"} | event=~\"retention_applied\" | json | unwrap rows_deleted [600s] offset 360s))"
+      "max by (table) (max_over_time({service_name=\"pipeline\"} | event=~\"retention_applied\" | json | unwrap rows_deleted [300s] offset 360s))"
     )
     error_message = "REC14 and REC15 must take each table's largest partitions and rows deleted."
   }
@@ -268,36 +268,37 @@ run "rec10_takes_each_systems_pending_objects_labelled_with_its_system" {
   assert {
     condition = (
       jsondecode(one(one(grafana_rule_group.pipeline_recording["REC10"].rule).data).model).expr ==
-      "max by (system) (label_replace(max_over_time({service_name=\"pipeline\"} | event=~\"objects_discovered\" | json | unwrap ambici_pending [600s] offset 360s), \"system\", \"ambici\", \"\", \"\") or label_replace(max_over_time({service_name=\"pipeline\"} | event=~\"objects_discovered\" | json | unwrap bicing_pending [600s] offset 360s), \"system\", \"bicing\", \"\", \"\"))"
+      "max by (system) (label_replace(max_over_time({service_name=\"pipeline\"} | event=~\"objects_discovered\" | json | unwrap ambici_pending [300s] offset 360s), \"system\", \"ambici\", \"\", \"\") or label_replace(max_over_time({service_name=\"pipeline\"} | event=~\"objects_discovered\" | json | unwrap bicing_pending [300s] offset 360s), \"system\", \"bicing\", \"\", \"\"))"
     )
     error_message = "REC10 must take each system's pending objects, labelled with its system."
   }
 }
 
 # Verifies d012 R12
-run "pipeline_rules_evaluate_every_cadence_over_a_window_one_timeout_and_a_minute_behind" {
+run "pipeline_rules_evaluate_every_5_min_over_a_window_one_timeout_and_a_minute_behind" {
   command = plan
 
   variables {
     run_settings = { cadence_min = 10, timeout_s = 300 }
   }
 
-  # Every window of every expression, REC10's two included, is the cadence's, 360 s behind.
+  # Every window of every expression, REC10's two included, is 5 min, 360 s behind,
+  # whatever the cadence.
   assert {
     condition = alltrue([
       for id, g in grafana_rule_group.pipeline_recording :
-      g.interval_seconds == 600 &&
+      g.interval_seconds == 300 &&
       length(regexall("\\[[0-9]+s\\] offset [0-9]+s", jsondecode(one(one(g.rule).data).model).expr)) ==
-      length(regexall("\\[600s\\] offset 360s\\)", jsondecode(one(one(g.rule).data).model).expr))
+      length(regexall("\\[300s\\] offset 360s\\)", jsondecode(one(one(g.rule).data).model).expr))
     ])
-    error_message = "Every pipeline rule must evaluate every cadence and read one cadence, the timeout plus 60 s behind."
+    error_message = "Every pipeline rule must evaluate every 5 min and read 5 min, the timeout plus 60 s behind."
   }
 
   # The expression sets the window; the query's range only has to hold it and end at now.
   assert {
     condition = alltrue([
       for id, g in grafana_rule_group.pipeline_recording :
-      one(one(g.rule).data).relative_time_range[0].from == 960 && one(one(g.rule).data).relative_time_range[0].to == 0
+      one(one(g.rule).data).relative_time_range[0].from == 660 && one(one(g.rule).data).relative_time_range[0].to == 0
     ])
     error_message = "Every pipeline rule's query range must cover its window and end at now."
   }
@@ -318,10 +319,25 @@ run "pipeline_rules_read_cadence_and_timeout_from_run_settings_json_by_default" 
   assert {
     condition = alltrue([
       for id, g in grafana_rule_group.pipeline_recording :
-      g.interval_seconds == local.run_settings.cadence_min * 60 &&
-      strcontains(jsondecode(one(one(g.rule).data).model).expr, " [${local.run_settings.cadence_min * 60}s] offset ${local.run_settings.timeout_s + 60}s)")
+      g.interval_seconds == 300 &&
+      strcontains(jsondecode(one(one(g.rule).data).model).expr, " [300s] offset ${local.run_settings.timeout_s + 60}s)")
     ])
-    error_message = "Every pipeline rule must follow run_settings.json's cadence and timeout."
+    error_message = "Every pipeline rule must read 5 min, run_settings.json's timeout plus 60 s behind."
+  }
+}
+
+# Verifies d012 R12
+run "pipeline_rule_interval_is_at_most_half_the_cadence_of_run_settings_json" {
+  command = plan
+
+  # At half the cadence or less, a window holds the end of one run at most, in the normal
+  # case where a run lasts far less than its timeout.
+  assert {
+    condition = alltrue([
+      for id, g in grafana_rule_group.pipeline_recording :
+      g.interval_seconds * 2 <= jsondecode(file("../pipeline/src/bikesharing/core/run_settings.json")).cadence_min * 60
+    ])
+    error_message = "The pipeline rules' interval must be at most half run_settings.json's cadence."
   }
 }
 
@@ -378,18 +394,18 @@ run "each_pipeline_rule_writes_its_series_under_its_title_in_its_own_group" {
   assert {
     condition = (
       { for id, g in grafana_rule_group.pipeline_recording : id => one(one(g.rule).record).metric } == {
-        REC4  = "pipeline:events:count_run"
-        REC5  = "pipeline:duration_seconds:max_run"
-        REC6  = "pipeline:run_peak_memory_bytes:max_run"
-        REC7  = "pipeline:run_rows_inserted:max_run"
-        REC9  = "pipeline:test_failing_rows:max_run"
-        REC10 = "pipeline:objects_pending:max_run"
-        REC11 = "pipeline:compaction_files_removed:max_run"
-        REC12 = "pipeline:compaction_files_added:max_run"
-        REC13 = "pipeline:vacuum_files_deleted:max_run"
-        REC14 = "pipeline:retention_partitions_deleted:max_run"
-        REC15 = "pipeline:retention_rows_deleted:max_run"
-        REC16 = "pipeline:deploy_peak_memory_bytes:max_run"
+        REC4  = "pipeline:events:count5m"
+        REC5  = "pipeline:duration_seconds:max5m"
+        REC6  = "pipeline:run_peak_memory_bytes:max5m"
+        REC7  = "pipeline:run_rows_inserted:max5m"
+        REC9  = "pipeline:test_failing_rows:max5m"
+        REC10 = "pipeline:objects_pending:max5m"
+        REC11 = "pipeline:compaction_files_removed:max5m"
+        REC12 = "pipeline:compaction_files_added:max5m"
+        REC13 = "pipeline:vacuum_files_deleted:max5m"
+        REC14 = "pipeline:retention_partitions_deleted:max5m"
+        REC15 = "pipeline:retention_rows_deleted:max5m"
+        REC16 = "pipeline:deploy_peak_memory_bytes:max5m"
       }
     )
     error_message = "Each rule must write the series of its REC."

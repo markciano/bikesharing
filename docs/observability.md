@@ -149,19 +149,19 @@ A recording rule queries the events in Loki over its last interval and writes a 
 | REC1 | Capture events | Capture's events per minute, by event, system, feed, error type, write attempts, unknown feeds and version |
 | REC2 | Provider latency | The provider's longest response time per minute, by system and feed, from the captures and failures of feeds and indexes |
 | REC3 | Response size | The largest response per minute, by system and feed, from the captured feeds and refreshed indexes |
-| REC4 | Pipeline events | The pipeline's events per run, by event, outcome, rule, rule severity, status, system, change, table, task and version |
-| REC5 | Duration | The longest duration per run, by event, dbt node and table, from the run, its dbt nodes and its maintenance tasks |
+| REC4 | Pipeline events | The pipeline's events per 5 min, by event, outcome, rule, rule severity, status, system, change, table, task and version |
+| REC5 | Duration | The longest duration per 5 min, by event, dbt node and table, from the run, its dbt nodes and its maintenance tasks |
 | REC6 | Run peak memory | The run's peak memory |
 | REC7 | Rows inserted | The rows the run inserted |
 | REC8 | Retired: rows per dbt model, which the pipeline's events do not carry | — |
-| REC9 | Failing rows | The failing rows of each dbt test per run |
-| REC10 | Pending objects | The objects discovery left pending per run, by system |
-| REC11 | Compaction files removed | The files compaction removed per run, by table |
-| REC12 | Compaction files added | The files compaction added per run, by table |
-| REC13 | Vacuum files deleted | The files vacuum deleted per run, by table |
-| REC14 | Retention partitions deleted | The partitions retention deleted per run, by table |
-| REC15 | Retention rows deleted | The rows retention deleted per run, by table |
-| REC16 | Page deployment peak memory | The page deployment's peak memory per run |
+| REC9 | Failing rows | The failing rows of each dbt test per 5 min |
+| REC10 | Pending objects | The objects discovery left pending per 5 min, by system |
+| REC11 | Compaction files removed | The files compaction removed per 5 min, by table |
+| REC12 | Compaction files added | The files compaction added per 5 min, by table |
+| REC13 | Vacuum files deleted | The files vacuum deleted per 5 min, by table |
+| REC14 | Retention partitions deleted | The partitions retention deleted per 5 min, by table |
+| REC15 | Retention rows deleted | The rows retention deleted per 5 min, by table |
+| REC16 | Page deployment peak memory | The page deployment's peak memory per 5 min |
 
 ## Dashboards
 

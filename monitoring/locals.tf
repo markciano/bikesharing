@@ -101,12 +101,14 @@ locals {
   # (d012, Recording rule windows).
   capture_rule_offset_s = 240
 
-  # The pipeline runs once per cadence, so its rules read one cadence each. Grafana sets the
-  # minute of each evaluation, not the runs' schedule, so a run's events may fall in two
-  # windows and a window may hold the end of two runs or of none: a measure keeps the
-  # largest and a count the sum (d012 D4, One event counter per component, and one rule per
-  # measure).
-  pipeline_rule_interval_s = local.run_settings.cadence_min * 60
+  # Fixed at 5 min. Grafana sets the minute of each evaluation, not the runs' schedule, so a
+  # window one cadence long could hold the end of two runs and the next one none. At half
+  # the cadence or less, which a test checks, a window holds the end of one run at most when
+  # runs last far less than their timeout, and always with a cadence of 15 min and a timeout
+  # of 600 s; the windows between runs hold none. A run's events may still fall in two
+  # windows, where a measure keeps the largest and a count the sum (d012 D4, Recording rule
+  # windows).
+  pipeline_rule_interval_s = 300
 
   # The longest an event of the pipeline can take to be queryable in Loki after its own
   # time. A run sends its events when it ends, at most timeout_s after the first one; the
@@ -168,7 +170,7 @@ locals {
     REC4 = {
       title      = "REC4 Pipeline events"
       component  = "pipeline"
-      metric     = "pipeline:events:count_run"
+      metric     = "pipeline:events:count5m"
       kind       = "counter"
       selector   = "{service_name=\"pipeline\"}"
       events     = []
@@ -182,7 +184,7 @@ locals {
     REC5 = {
       title      = "REC5 Duration"
       component  = "pipeline"
-      metric     = "pipeline:duration_seconds:max_run"
+      metric     = "pipeline:duration_seconds:max5m"
       kind       = "measure"
       selector   = "{service_name=\"pipeline\"}"
       events     = ["run_finished", "node_finished", "table_compacted", "table_vacuumed", "retention_applied", "log_cleaned"]
@@ -197,7 +199,7 @@ locals {
     REC6 = {
       title      = "REC6 Run peak memory"
       component  = "pipeline"
-      metric     = "pipeline:run_peak_memory_bytes:max_run"
+      metric     = "pipeline:run_peak_memory_bytes:max5m"
       kind       = "measure"
       selector   = "{service_name=\"pipeline\"}"
       events     = ["run_finished"]
@@ -211,7 +213,7 @@ locals {
     REC7 = {
       title      = "REC7 Rows inserted"
       component  = "pipeline"
-      metric     = "pipeline:run_rows_inserted:max_run"
+      metric     = "pipeline:run_rows_inserted:max5m"
       kind       = "measure"
       selector   = "{service_name=\"pipeline\"}"
       events     = ["run_finished"]
@@ -227,7 +229,7 @@ locals {
     REC9 = {
       title      = "REC9 Failing rows"
       component  = "pipeline"
-      metric     = "pipeline:test_failing_rows:max_run"
+      metric     = "pipeline:test_failing_rows:max5m"
       kind       = "measure"
       selector   = "{service_name=\"pipeline\"}"
       events     = ["node_finished"]
@@ -241,7 +243,7 @@ locals {
     REC10 = {
       title      = "REC10 Pending objects"
       component  = "pipeline"
-      metric     = "pipeline:objects_pending:max_run"
+      metric     = "pipeline:objects_pending:max5m"
       kind       = "measure"
       selector   = "{service_name=\"pipeline\"}"
       events     = ["objects_discovered"]
@@ -255,7 +257,7 @@ locals {
     REC11 = {
       title      = "REC11 Compaction files removed"
       component  = "pipeline"
-      metric     = "pipeline:compaction_files_removed:max_run"
+      metric     = "pipeline:compaction_files_removed:max5m"
       kind       = "measure"
       selector   = "{service_name=\"pipeline\"}"
       events     = ["table_compacted"]
@@ -269,7 +271,7 @@ locals {
     REC12 = {
       title      = "REC12 Compaction files added"
       component  = "pipeline"
-      metric     = "pipeline:compaction_files_added:max_run"
+      metric     = "pipeline:compaction_files_added:max5m"
       kind       = "measure"
       selector   = "{service_name=\"pipeline\"}"
       events     = ["table_compacted"]
@@ -283,7 +285,7 @@ locals {
     REC13 = {
       title      = "REC13 Vacuum files deleted"
       component  = "pipeline"
-      metric     = "pipeline:vacuum_files_deleted:max_run"
+      metric     = "pipeline:vacuum_files_deleted:max5m"
       kind       = "measure"
       selector   = "{service_name=\"pipeline\"}"
       events     = ["table_vacuumed"]
@@ -297,7 +299,7 @@ locals {
     REC14 = {
       title      = "REC14 Retention partitions deleted"
       component  = "pipeline"
-      metric     = "pipeline:retention_partitions_deleted:max_run"
+      metric     = "pipeline:retention_partitions_deleted:max5m"
       kind       = "measure"
       selector   = "{service_name=\"pipeline\"}"
       events     = ["retention_applied"]
@@ -311,7 +313,7 @@ locals {
     REC15 = {
       title      = "REC15 Retention rows deleted"
       component  = "pipeline"
-      metric     = "pipeline:retention_rows_deleted:max_run"
+      metric     = "pipeline:retention_rows_deleted:max5m"
       kind       = "measure"
       selector   = "{service_name=\"pipeline\"}"
       events     = ["retention_applied"]
@@ -325,7 +327,7 @@ locals {
     REC16 = {
       title      = "REC16 Page deployment peak memory"
       component  = "pipeline"
-      metric     = "pipeline:deploy_peak_memory_bytes:max_run"
+      metric     = "pipeline:deploy_peak_memory_bytes:max5m"
       kind       = "measure"
       selector   = "{service_name=\"pipeline\"}"
       events     = ["page_deployed"]
