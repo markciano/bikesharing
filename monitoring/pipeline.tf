@@ -1,6 +1,9 @@
 # The pipeline's folder and recording rules (d012 D4, One event counter per component, and
-# one rule per measure). Its rules evaluate every 5 min, over a window that lags the
-# pipeline's timeout (d012, Recording rule windows).
+# one rule per measure), and DSH4 Pipeline, which shows its runs, its maintenance and its
+# data (d012 D14, DSH4 Pipeline shows its runs, its maintenance and its data). Its rules
+# evaluate every 5 min, over a window that lags the pipeline's timeout (d012, Recording
+# rule windows). Each panel is one local; the grid, draw styles and colours are the shared
+# ones of dashboards.tf.
 
 resource "grafana_folder" "pipeline" {
   title             = "Pipeline"
@@ -48,4 +51,395 @@ resource "grafana_rule_group" "pipeline_recording" {
       })
     }
   }
+}
+
+locals {
+  dsh4_events     = local.recording_rules["REC4"].metric
+  dsh4_durations  = local.recording_rules["REC5"].metric
+  dsh4_datasource = { type = "prometheus", uid = var.prometheus_datasource_uid }
+
+  # A count shows as bars of an hour each. A measure has one sample per run, written at the
+  # rules' interval, so a panel that reads it at that step shows each run as one point
+  # instead of repeating it over Prometheus's look-back.
+  dsh4_count_interval   = "1h"
+  dsh4_measure_interval = "${local.pipeline_rule_interval_s / 60}m"
+
+  # ALR7 warns before a limit ends a run, an action that can wait for days, so it is a
+  # ticket (d009 D11, Pages for what waiting makes worse, tickets for the rest).
+  alr7_urgency = "ticket"
+
+  # The maintenance tasks' events among REC5's: all but the run's and its dbt nodes'.
+  dsh4_maintenance_events = join("|", sort(setsubtract(local.recording_rules["REC5"].events, ["run_finished", "node_finished"])))
+
+  dsh4_neutral = { mode = "fixed", fixedColor = local.colours.neutral }
+
+  # A run that succeeded takes ok's colour and one that failed failure's.
+  dsh4_colour_by_outcome = {
+    succeeded = local.colours.ok
+    failed    = local.colours.failure
+  }
+  dsh4_outcome_overrides = [
+    for outcome, colour in local.dsh4_colour_by_outcome : {
+      matcher    = { id = "byName", options = outcome }
+      properties = [{ id = "color", value = { mode = "fixed", fixedColor = colour } }]
+    }
+  ]
+
+  # A panel with two measures, such as files removed and added, stacks each apart, so the
+  # bars of one never add to the other's.
+  dsh4_stack_apart = [
+    for ref in ["A", "B"] : {
+      matcher    = { id = "byFrameRefID", options = ref }
+      properties = [{ id = "custom.stacking", value = { mode = "normal", group = ref } }]
+    }
+  ]
+
+  # Panels, by row. `height` places the panel on the grid and is not sent to Grafana.
+
+  dsh4_runs = {
+    id         = 2
+    type       = "timeseries"
+    title      = "Runs by outcome"
+    height     = local.panel_grid.height
+    datasource = local.dsh4_datasource
+    interval   = local.dsh4_count_interval
+    targets = [{
+      refId        = "A"
+      expr         = "sum by (outcome) (sum_over_time(${local.dsh4_events}{event=\"run_finished\"}[$__interval]))"
+      legendFormat = "{{outcome}}"
+    }]
+    fieldConfig = { defaults = { color = local.colour_by_label, custom = local.bars }, overrides = local.dsh4_outcome_overrides }
+    options     = local.timeseries_options
+  }
+
+  # Each run's time as a point and the moving p90 over 24 h, the window of the daily
+  # alerts, as a line. ALR7's threshold is drawn; ALR19's is added with its local (d012
+  # DI16).
+  dsh4_run_time = {
+    id         = 3
+    type       = "timeseries"
+    title      = "Run time (ALR7, ALR19)"
+    height     = local.panel_grid.height
+    datasource = local.dsh4_datasource
+    interval   = local.dsh4_measure_interval
+    targets = [
+      {
+        refId        = "A"
+        expr         = "max(${local.dsh4_durations}{event=\"run_finished\"})"
+        legendFormat = "run"
+      },
+      {
+        refId        = "B"
+        expr         = "quantile_over_time(0.9, ${local.dsh4_durations}{event=\"run_finished\"}[24h])"
+        legendFormat = "p90 over 24 h"
+      },
+    ]
+    fieldConfig = {
+      defaults = {
+        color  = local.dsh4_neutral
+        unit   = "s"
+        custom = merge(local.points, { thresholdsStyle = local.threshold_style })
+        thresholds = {
+          mode = "absolute"
+          steps = [
+            { color = "transparent", value = null },
+            { color = local.threshold_colours[local.alr7_urgency], value = local.alr7_duration_s },
+          ]
+        }
+      }
+      overrides = [{
+        matcher    = { id = "byFrameRefID", options = "B" }
+        properties = [{ id = "custom.drawStyle", value = "line" }, { id = "custom.showPoints", value = "never" }]
+      }]
+    }
+    options = local.timeseries_options
+  }
+
+  # The run's and the page deployment's peak memory, in bytes as their rules write them.
+  # ALR7's memory threshold is a line only, since ALR7 links to Run time; ALR21's is added
+  # with its local (d012 DI16).
+  dsh4_peak_memory = {
+    id         = 4
+    type       = "timeseries"
+    title      = "Peak memory (ALR21)"
+    height     = local.panel_grid.height
+    datasource = local.dsh4_datasource
+    interval   = local.dsh4_measure_interval
+    targets = [
+      { refId = "A", expr = "max(${local.recording_rules["REC6"].metric})", legendFormat = "run" },
+      { refId = "B", expr = "max(${local.recording_rules["REC16"].metric})", legendFormat = "page deployment" },
+    ]
+    fieldConfig = {
+      defaults = {
+        color  = local.colour_by_label
+        unit   = "decbytes"
+        custom = merge(local.points, { thresholdsStyle = local.threshold_style })
+        thresholds = {
+          mode = "absolute"
+          steps = [
+            { color = "transparent", value = null },
+            { color = local.threshold_colours[local.alr7_urgency], value = local.alr7_memory_mb * 1000000 },
+          ]
+        }
+      }
+      overrides = []
+    }
+    options = local.timeseries_options
+  }
+
+  # dbt's node IDs start with their resource type, so models and tests take separate panels
+  # by prefix; tests are short and many, and would hide the models' time.
+  dsh4_node_time = {
+    for kind in ["model", "test"] : kind => {
+      id         = kind == "model" ? 5 : 6
+      type       = "timeseries"
+      title      = "dbt ${kind} time"
+      height     = local.panel_grid.height
+      datasource = local.dsh4_datasource
+      interval   = local.dsh4_measure_interval
+      targets = [{
+        refId        = "A"
+        expr         = "max by (node) (${local.dsh4_durations}{event=\"node_finished\", node=~\"${kind}[.].*\"})"
+        legendFormat = "{{node}}"
+      }]
+      fieldConfig = { defaults = { color = local.colour_by_label, unit = "s", custom = local.points }, overrides = [] }
+      options     = local.timeseries_options
+    }
+  }
+
+  # REC10's is the only series of DSH4 that carries a system.
+  dsh4_backlog = {
+    id         = 7
+    type       = "timeseries"
+    title      = "Discovery backlog"
+    height     = local.panel_grid.height
+    datasource = local.dsh4_datasource
+    interval   = local.dsh4_measure_interval
+    targets = [{
+      refId        = "A"
+      expr         = "max by (system) (${local.recording_rules["REC10"].metric}{system=~\"$system\"})"
+      legendFormat = "{{system}}"
+    }]
+    fieldConfig = { defaults = { color = local.colour_by_label, unit = "none", custom = local.points }, overrides = [] }
+    options     = local.timeseries_options
+  }
+
+  # A bar marks when a catch-up ended.
+  dsh4_stage_drained = {
+    id         = 8
+    type       = "timeseries"
+    title      = "Stage drained"
+    height     = local.panel_grid.height
+    datasource = local.dsh4_datasource
+    interval   = local.dsh4_count_interval
+    targets = [{
+      refId        = "A"
+      expr         = "sum by (event) (sum_over_time(${local.dsh4_events}{event=\"stage_drained\"}[$__interval]))"
+      legendFormat = "{{event}}"
+    }]
+    fieldConfig = { defaults = { color = local.dsh4_neutral, custom = local.bars }, overrides = [] }
+    options     = local.timeseries_options
+  }
+
+  # The maintenance tasks run once a day per table, so an hour's sum is one task's figure.
+  dsh4_compaction = {
+    id         = 10
+    type       = "timeseries"
+    title      = "Compaction"
+    height     = local.panel_grid.height
+    datasource = local.dsh4_datasource
+    interval   = local.dsh4_count_interval
+    targets = [
+      {
+        refId        = "A"
+        expr         = "sum by (table) (sum_over_time(${local.recording_rules["REC11"].metric}[$__interval]))"
+        legendFormat = "{{table}} · removed"
+      },
+      {
+        refId        = "B"
+        expr         = "sum by (table) (sum_over_time(${local.recording_rules["REC12"].metric}[$__interval]))"
+        legendFormat = "{{table}} · added"
+      },
+    ]
+    fieldConfig = { defaults = { color = local.colour_by_label, custom = local.bars }, overrides = local.dsh4_stack_apart }
+    options     = local.timeseries_options
+  }
+
+  # ALR16 fires on the absence of a vacuum, so its panel draws no threshold line.
+  dsh4_vacuum = {
+    id         = 11
+    type       = "timeseries"
+    title      = "Vacuum (ALR16)"
+    height     = local.panel_grid.height
+    datasource = local.dsh4_datasource
+    interval   = local.dsh4_count_interval
+    targets = [
+      {
+        refId        = "A"
+        expr         = "sum by (table) (sum_over_time(${local.dsh4_events}{event=\"table_vacuumed\"}[$__interval]))"
+        legendFormat = "{{table}} · vacuums"
+      },
+      {
+        refId        = "B"
+        expr         = "sum by (table) (sum_over_time(${local.recording_rules["REC13"].metric}[$__interval]))"
+        legendFormat = "{{table}} · files deleted"
+      },
+    ]
+    fieldConfig = { defaults = { color = local.colour_by_label, custom = local.bars }, overrides = local.dsh4_stack_apart }
+    options     = local.timeseries_options
+  }
+
+  dsh4_retention = {
+    id         = 12
+    type       = "timeseries"
+    title      = "Retention"
+    height     = local.panel_grid.height
+    datasource = local.dsh4_datasource
+    interval   = local.dsh4_count_interval
+    targets = [
+      {
+        refId        = "A"
+        expr         = "sum by (table) (sum_over_time(${local.recording_rules["REC14"].metric}[$__interval]))"
+        legendFormat = "{{table}} · partitions deleted"
+      },
+      {
+        refId        = "B"
+        expr         = "sum by (table) (sum_over_time(${local.recording_rules["REC15"].metric}[$__interval]))"
+        legendFormat = "{{table}} · rows deleted"
+      },
+    ]
+    fieldConfig = { defaults = { color = local.colour_by_label, custom = local.bars }, overrides = local.dsh4_stack_apart }
+    options     = local.timeseries_options
+  }
+
+  dsh4_maintenance_time = {
+    id         = 13
+    type       = "timeseries"
+    title      = "Maintenance time"
+    height     = local.panel_grid.height
+    datasource = local.dsh4_datasource
+    interval   = local.dsh4_measure_interval
+    targets = [{
+      refId        = "A"
+      expr         = "max by (event, table) (${local.dsh4_durations}{event=~\"${local.dsh4_maintenance_events}\"})"
+      legendFormat = "{{event}} · {{table}}"
+    }]
+    fieldConfig = { defaults = { color = local.colour_by_label, unit = "s", custom = local.points }, overrides = [] }
+    options     = local.timeseries_options
+  }
+
+  dsh4_maintenance_failures = {
+    id         = 14
+    type       = "timeseries"
+    title      = "Maintenance failures"
+    height     = local.panel_grid.height
+    datasource = local.dsh4_datasource
+    interval   = local.dsh4_count_interval
+    targets = [{
+      refId        = "A"
+      expr         = "sum by (table, task) (sum_over_time(${local.dsh4_events}{event=\"maintenance_failed\"}[$__interval]))"
+      legendFormat = "{{table}} · {{task}}"
+    }]
+    fieldConfig = { defaults = { color = local.colour_by_label, custom = local.bars }, overrides = [] }
+    options     = local.timeseries_options
+  }
+
+  # ALR1 and ALR2 fire on any failing rule, so their panel draws no threshold line. ALR2 also
+  # shows its state here for the schema drift it covers, which DSH1 shows.
+  dsh4_failing_rules = {
+    id         = 16
+    type       = "timeseries"
+    title      = "Failing rules and batches (ALR1, ALR2)"
+    height     = local.panel_grid.height
+    datasource = local.dsh4_datasource
+    interval   = local.dsh4_count_interval
+    targets = [
+      {
+        refId        = "A"
+        expr         = "sum by (rule, rule_severity) (sum_over_time(${local.dsh4_events}{event=\"rule_checked\", status=\"fail\"}[$__interval]))"
+        legendFormat = "{{rule}} · {{rule_severity}}"
+      },
+      {
+        refId        = "B"
+        expr         = "sum by (event) (sum_over_time(${local.dsh4_events}{event=~\"batch_failed|file_invalid\"}[$__interval]))"
+        legendFormat = "{{event}}"
+      },
+    ]
+    fieldConfig = { defaults = { color = local.colour_by_label, custom = local.bars }, overrides = [] }
+    options     = local.timeseries_options
+  }
+
+  # A failing test reports its rows in every run until it is fixed, so an hour shows the
+  # largest count, not the sum of its runs.
+  dsh4_failing_rows = {
+    id         = 17
+    type       = "timeseries"
+    title      = "Failing rows per test"
+    height     = local.panel_grid.height
+    datasource = local.dsh4_datasource
+    interval   = local.dsh4_count_interval
+    targets = [{
+      refId        = "A"
+      expr         = "max by (node) (max_over_time(${local.recording_rules["REC9"].metric}{node=~\"test[.].*\"}[$__interval]))"
+      legendFormat = "{{node}}"
+    }]
+    fieldConfig = { defaults = { color = local.colour_by_label, custom = local.bars }, overrides = [] }
+    options     = local.timeseries_options
+  }
+
+  dsh4_rows_per_run = {
+    id         = 18
+    type       = "timeseries"
+    title      = "Rows per run"
+    height     = local.panel_grid.height
+    datasource = local.dsh4_datasource
+    interval   = local.dsh4_measure_interval
+    targets = [{
+      refId        = "A"
+      expr         = "max(${local.recording_rules["REC7"].metric})"
+      legendFormat = "rows inserted"
+    }]
+    fieldConfig = { defaults = { color = local.dsh4_neutral, unit = "none", custom = local.points }, overrides = [] }
+    options     = local.timeseries_options
+  }
+
+  # D14's rows, Service · Runs, Service · Maintenance and Data, each as lines of panels in
+  # D14's order, placed by the shared grid of dashboards.tf. The playlist shows the Runs
+  # row, which fits one screen. IDs are fixed, since an alert's link to its panel cites one.
+  dsh4_rows = [
+    {
+      id    = 1
+      title = "Service · Runs"
+      lines = [
+        [local.dsh4_runs, local.dsh4_run_time, local.dsh4_peak_memory],
+        [local.dsh4_node_time["model"], local.dsh4_node_time["test"], local.dsh4_backlog],
+        [local.dsh4_stage_drained],
+      ]
+    },
+    {
+      id    = 9
+      title = "Service · Maintenance"
+      lines = [
+        [local.dsh4_compaction, local.dsh4_vacuum, local.dsh4_retention],
+        [local.dsh4_maintenance_time, local.dsh4_maintenance_failures],
+      ]
+    },
+    {
+      id    = 15
+      title = "Data"
+      lines = [[local.dsh4_failing_rules, local.dsh4_failing_rows, local.dsh4_rows_per_run]]
+    },
+  ]
+}
+
+resource "grafana_dashboard" "pipeline" {
+  folder = grafana_folder.pipeline.uid
+  config_json = jsonencode({
+    uid         = "dsh4-pipeline"
+    title       = "DSH4 Pipeline"
+    time        = local.dashboard_defaults.time
+    templating  = { list = [local.system_variable] }
+    annotations = { list = [local.alert_annotation, local.deployment_annotations["pipeline"]] }
+    panels      = local.dashboard_panels["DSH4"]
+  })
 }

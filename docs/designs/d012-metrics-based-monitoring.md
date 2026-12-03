@@ -9,8 +9,8 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 22
-- Notes: Step 21 stays 🔄 until its Explore check (Do 4): query each series of REC4 to REC16 after the first daily maintenance that follows the apply of 2026-12-03 ~13:50 UTC; merge, apply and backtest are done. Steps 22 to 25 go ahead meanwhile.
+- Current: Step 23
+- Notes: Step 21 stays 🔄 until its Explore check (Do 4): query each series of REC4 to REC16 after the first daily maintenance that follows the apply of 2026-12-03 ~13:50 UTC; merge, apply and backtest are done. Steps 23 to 25 go ahead meanwhile.
 
 ## 1. Spec — what and why
 
@@ -1721,7 +1721,7 @@ The pipeline's rules in production and checked against their logs. Expected summ
 
 ### Step 22 — DSH4 Pipeline
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d012.s22 DSH4 Pipeline`
 - **R:** R34, R35, R36, R37, R41
@@ -1827,9 +1827,10 @@ The pipeline's rules in production and checked against their logs. Expected summ
 #### Scope
 
 - `monitoring/locals.tf`: ALR21's threshold, 1,718 MB, a named local with its reason (80% of the 2,147 MB request) in a comment, and `TODO(T083): derive from the memory request in run_settings.json`.
-- `monitoring/pipeline.tf`: ALR21 over REC6 and REC16, ticket, in its own rule group, linked to its DSH4 panel.
+- `monitoring/pipeline.tf`: ALR21 over REC6 and REC16, ticket, in its own rule group, linked to its DSH4 panel; its threshold as a line on DSH4's Peak memory. **DI16**
 - `contracts/log-events.registry.json`: `ALR21` in the `alerts` of `run_finished` and `page_deployed`.
 - `monitoring/tests/alerting.tftest.hcl`: ALR21's series, threshold, urgency, `no_data_state`, `exec_err_state`, `runbook_url` and panel link.
+- `monitoring/tests/dashboards.tftest.hcl`: ALR21's line on Peak memory.
 - `docs/observability.md`: ALR21's row and runbook.
 
 #### Reads
@@ -2463,9 +2464,10 @@ ALR6 as [ALR6 over series](#alr6-over-series) sets, in slice 7's PR, resumed:
 #### Scope
 
 - `monitoring/locals.tf`: ALR19's 70 s, ALR20's 450 Class B and 45 Class A, each a named local with its baseline in a comment.
-- `monitoring/pipeline.tf`: ALR19, the 24 h p90 of REC5's runs, ticket. `monitoring/storage.tf`: ALR20, the 24 h sum of `bikesharing-lakehouse`'s operations by class divided by REC4's `run_finished` count in a Math expression, ticket. Each in its own rule group, linked to its panel.
+- `monitoring/pipeline.tf`: ALR19, the 24 h p90 of REC5's runs, ticket. `monitoring/storage.tf`: ALR20, the 24 h sum of `bikesharing-lakehouse`'s operations by class divided by REC4's `run_finished` count in a Math expression, ticket. Each in its own rule group, linked to its panel. ALR19's threshold as a line on DSH4's Run time. **DI16**
 - `contracts/log-events.registry.json`: `ALR19` and `ALR20` in `run_finished`'s `alerts`.
 - `monitoring/tests/alerting.tftest.hcl`: their windows, thresholds, urgency, `no_data_state`, `exec_err_state`, `runbook_url` and panel links.
+- `monitoring/tests/dashboards.tftest.hcl`: ALR19's line on Run time.
 - `docs/observability.md`: their rows and runbooks, with the re-baselining steps (R23).
 
 #### Reads
@@ -2591,3 +2593,4 @@ Slice 7 in production, at least 3 days after Step 21's apply, the latest of the 
 | DI13 | [D4](#d4-one-event-counter-per-component-and-one-rule-per-measure), [D14](#d14-dsh4-pipeline-shows-its-runs-its-maintenance-and-its-data), [Series names](#series-names), [Step 21](#step-21--pr-4a-merged-applied-and-backtested) | REC8 and DSH4's Rows per table panel are retired until T084 makes the pipeline report each model's rows (no metric without a source) | `node_finished` always carries `rows` null (s017 F9), so REC8 would write no series and fail Step 21's backtest | Step 20 |
 | DI14 | [Recording rule windows](#recording-rule-windows), [Step 19](#step-19--pr-3b-merged-applied-and-checked) | Capture's offset is 240 s, the 200 s rounded up to a whole minute, so the rules' cuts stay away from the passes' events. **refines #4** **refines DI6** | REC2 cut its windows at `:40`, where the passes write, and held 21 samples for 30 events of one feed; REC1 and REC3, which cut elsewhere, held 30. The owner accepts the 40 s of delay | Step 12 |
 | DI15 | [D4](#d4-one-event-counter-per-component-and-one-rule-per-measure), [R12](#13-requirements), [Series names](#series-names), [Recording rule windows](#recording-rule-windows), [Step 20](#step-20--the-pipelines-rules), [Step 21](#step-21--pr-4a-merged-applied-and-backtested) | The pipeline's rules evaluate every 5 min, a fixed local, with the offset unchanged; a test checks that the interval is at most half the cadence, and their series end in `5m`, as Prometheus's `level:metric:operations` names the aggregation's range | A window one cadence long, placed by Grafana's evaluation minute, can hold the end of two runs and the next one none; at half the cadence it holds one at most in the normal case, where a run lasts far less than its timeout, and in every case with today's values. The cadence of 10 to 15 min keeps the interval and the names | Step 19 |
+| DI16 | [D14](#d14-dsh4-pipeline-shows-its-runs-its-maintenance-and-its-data), [Step 22](#step-22--dsh4-pipeline), [Step 25](#step-25--alr21), [Step 45](#step-45--alr19-and-alr20) | DSH4 is built with ALR7's thresholds only; Step 25 adds ALR21's line to Peak memory and Step 45 ALR19's to Run time, each with its local | Every threshold has one named local, created by its alert's step; a figure written in the panel would be a second definition | Step 22 |

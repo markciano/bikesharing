@@ -105,8 +105,9 @@ locals {
   }
 
   # How a time series draws: a count as stacked bars of an hour each, so a day reads as 24
-  # bars and a wider range as wider ones; a measure as a line. A panel with an alert's
-  # threshold sets its thresholdsStyle to threshold_style.
+  # bars and a wider range as wider ones; a measure as a line, or as points where it has
+  # one value per run, which do not add up and leave gaps between runs. A panel with an
+  # alert's threshold sets its thresholdsStyle to threshold_style.
   bars = {
     drawStyle       = "bars"
     fillOpacity     = 80
@@ -121,6 +122,14 @@ locals {
     stacking        = { mode = "none", group = "A" }
     thresholdsStyle = { mode = "off" }
   }
+  points = {
+    drawStyle       = "points"
+    fillOpacity     = 0
+    pointSize       = 5
+    showPoints      = "always"
+    stacking        = { mode = "none", group = "A" }
+    thresholdsStyle = { mode = "off" }
+  }
   timeseries_options = {
     legend  = { displayMode = "list", placement = "bottom", showLegend = true }
     tooltip = { mode = "multi", sort = "desc" }
@@ -132,6 +141,7 @@ locals {
   dashboard_rows = {
     DSH1 = local.dsh1_rows
     DSH2 = local.dsh2_rows
+    DSH4 = local.dsh4_rows
   }
 
   # Each line is as high as its highest panel, and each row starts below the previous one
