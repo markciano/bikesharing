@@ -107,7 +107,7 @@ run "each_alert_selects_the_events_that_list_it" {
   }
 
   assert {
-    condition     = local.alert_events["ALR1"] == tolist(["batch_failed", "file_invalid"]) && local.alert_event_regex["ALR15"] == "feed_captured|feed_failed|index_rejected"
+    condition     = local.alert_events["ALR1"] == tolist(["batch_failed", "file_invalid", "rule_checked"]) && local.alert_event_regex["ALR15"] == "feed_captured|feed_failed|index_rejected"
     error_message = "ALR1's events or ALR15's regular expression differ from the registry's."
   }
 }
@@ -294,33 +294,166 @@ run "the_template_reads_no_event_body_or_value" {
 # The event rules are looked up by their alert_id label; one() fails the run if a rule
 # is missing or declared twice.
 
-# Verifies d009 R7, R8
-run "alr1_and_alr2_select_the_failed_rules_by_level_take_the_rule_from_the_event_and_are_tickets" {
+# ALR1 and ALR2 are each the one rule of their own group (s020 P3). REC4 has no level label,
+# so each selects rule_checked by the statuses the pipeline writes at its level: fail and
+# error at error, warn at warn. An event with no status has no such label, which the
+# matcher reads as "", so the alert's other events pass it. The window is one interval of
+# the pipeline's rules, so every sample of REC4 is seen.
+
+# Verifies d009 R7, R8, d012 R15, R16
+run "alr1_counts_rec4s_failed_batches_files_and_rules_at_level_error_as_a_ticket" {
   command = plan
 
   assert {
     condition = (
-      jsondecode(one([for r in grafana_rule_group.events.rule : r if r.labels.alert_id == "ALR1"]).data[0].model).expr ==
-      "sum by (system, service_name, service_version, rule) (count_over_time({service_name=\"pipeline\"} | detected_level=\"error\" | event=~\"batch_failed|file_invalid\" [5m]))"
+      jsondecode(one(grafana_rule_group.alr1.rule).data[0].model).expr ==
+      "sum by (system, version, rule) (sum_over_time(pipeline:events:count5m{event=~\"batch_failed|file_invalid|rule_checked\", status=~\"|error|fail\"}[5m]))"
     )
-    error_message = "ALR1 must count the pipeline's error-level events of its rules, by system and rule."
+    error_message = "ALR1 must count REC4's failed batches and files and its rules checked with status fail or error, by system and rule."
   }
 
   assert {
     condition = (
-      jsondecode(one([for r in grafana_rule_group.events.rule : r if r.labels.alert_id == "ALR2"]).data[0].model).expr ==
-      "sum by (system, service_name, service_version, rule) (count_over_time({service_name=\"pipeline\"} | detected_level=\"warn\" | event=~\"rule_checked|schema_drift_field\" [5m]))"
+      jsondecode(one(grafana_rule_group.alr1.rule).data[1].model).conditions[0].evaluator.type == "gt" &&
+      jsondecode(one(grafana_rule_group.alr1.rule).data[1].model).conditions[0].evaluator.params[0] == 0 &&
+      one(grafana_rule_group.alr1.rule).labels == tomap({ alert_id = "ALR1", urgency = "ticket", component = "pipeline" }) &&
+      one(grafana_rule_group.alr1.rule).annotations.checks == "{{ $labels.rule }}" &&
+      one(grafana_rule_group.alr1.rule).annotations.catalog_section == "runtime-rules"
     )
-    error_message = "ALR2 must count the pipeline's warn-level events of its rules, by system and rule."
+    error_message = "ALR1 must be a ticket of the pipeline that fires on any count and checks the rule taken from the series, in the runtime rules' section."
+  }
+}
+
+# Verifies d009 R7, R8, d012 R15, R16
+run "alr2_counts_rec4s_rules_at_level_warn_and_schema_drift_as_a_ticket" {
+  command = plan
+
+  assert {
+    condition = (
+      jsondecode(one(grafana_rule_group.alr2.rule).data[0].model).expr ==
+      "sum by (system, version, rule) (sum_over_time(pipeline:events:count5m{event=~\"rule_checked|schema_drift_field\", status=~\"|warn\"}[5m]))"
+    )
+    error_message = "ALR2 must count REC4's rules checked with status warn and its schema drift, by system and rule."
   }
 
   assert {
+    condition = (
+      jsondecode(one(grafana_rule_group.alr2.rule).data[1].model).conditions[0].evaluator.type == "gt" &&
+      jsondecode(one(grafana_rule_group.alr2.rule).data[1].model).conditions[0].evaluator.params[0] == 0 &&
+      one(grafana_rule_group.alr2.rule).labels == tomap({ alert_id = "ALR2", urgency = "ticket", component = "pipeline" }) &&
+      one(grafana_rule_group.alr2.rule).annotations.checks == "{{ $labels.rule }}" &&
+      one(grafana_rule_group.alr2.rule).annotations.catalog_section == "runtime-rules"
+    )
+    error_message = "ALR2 must be a ticket of the pipeline that fires on any count and checks the rule taken from the series, in the runtime rules' section."
+  }
+}
+
+# The statuses ALR1 and ALR2 select are those that rule_checked writes at error and at warn,
+# and none is left out or in both.
+# Verifies d012 R16
+run "alr1_and_alr2_split_the_failing_statuses_by_level" {
+  command = plan
+
+  assert {
+    condition     = toset(local.alr1_rule_statuses) == toset(["fail", "error"]) && toset(local.alr2_rule_statuses) == toset(["warn"])
+    error_message = "ALR1 must select the statuses fail and error, and ALR2 the status warn."
+  }
+}
+
+# Verifies d012 R15
+run "the_alerts_over_the_pipelines_series_read_the_metrics_data_source_never_loki" {
+  command = plan
+
+  assert {
     condition = alltrue([
-      for r in grafana_rule_group.events.rule :
-      r.labels.urgency == "ticket" && r.annotations.checks == "{{ $labels.rule }}" && r.annotations.catalog_section == "runtime-rules"
-      if contains(["ALR1", "ALR2"], r.labels.alert_id)
+      for r in concat([one(grafana_rule_group.alr1.rule), one(grafana_rule_group.alr2.rule)], tolist(grafana_rule_group.alr7.rule)) :
+      r.data[0].datasource_uid == var.prometheus_datasource_uid &&
+      strcontains(jsondecode(r.data[0].model).expr, "pipeline:") &&
+      !strcontains(jsondecode(r.data[0].model).expr, "{service_name=") &&
+      alltrue([for d in r.data : d.datasource_uid != var.loki_datasource_uid])
     ])
-    error_message = "ALR1 and ALR2 must be tickets that check the rule taken from the event, in the runtime rules' section."
+    error_message = "ALR1, ALR2 and ALR7 must read the pipeline's series in the metrics data source, and no query of theirs Loki."
+  }
+}
+
+# Verifies d012 R26, R28
+run "the_alerts_over_the_pipelines_series_stay_normal_with_no_series_and_notify_a_failed_query" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for r in concat([one(grafana_rule_group.alr1.rule), one(grafana_rule_group.alr2.rule)], tolist(grafana_rule_group.alr7.rule)) :
+      r.no_data_state == "OK" && r.exec_err_state == "Error" && r.condition == "B" && r.for == "0s" &&
+      r.data[0].relative_time_range[0].from == local.pipeline_rule_interval_s
+    ])
+    error_message = "ALR1, ALR2 and ALR7 must stay Normal with no series, notify a failed query, fire at once and read one interval of the pipeline's rules."
+  }
+}
+
+# Verifies d012 R7
+run "the_alerts_over_the_pipelines_series_link_their_runbook_entry" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for r in concat([one(grafana_rule_group.alr1.rule), one(grafana_rule_group.alr2.rule)], tolist(grafana_rule_group.alr7.rule)) :
+      r.annotations.runbook_url == lookup({
+        for h in regexall("(?m)^#### ((ALR[0-9]+)\\. .+)$", file("../docs/observability.md")) :
+        h[1] => "${var.github_base_url}/blob/main/docs/observability.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
+      }, r.labels.alert_id, "no runbook")
+    ])
+    error_message = "ALR1, ALR2 and ALR7 must link the anchor of their runbook entry in the catalog."
+  }
+}
+
+# Verifies d012 R35
+run "the_alerts_over_the_pipelines_series_link_their_panel" {
+  command = plan
+
+  assert {
+    condition = alltrue(concat(
+      [
+        for r in [one(grafana_rule_group.alr1.rule), one(grafana_rule_group.alr2.rule)] :
+        r.annotations.__dashboardUid__ == "dsh4-pipeline" &&
+        r.annotations.__panelId__ == tostring(one([for p in jsondecode(grafana_dashboard.pipeline.config_json).panels : p.id if p.title == "Failing rules and batches (ALR1, ALR2)"]))
+      ],
+      [
+        for r in grafana_rule_group.alr7.rule :
+        r.annotations.__dashboardUid__ == "dsh4-pipeline" &&
+        r.annotations.__panelId__ == tostring(one([for p in jsondecode(grafana_dashboard.pipeline.config_json).panels : p.id if p.title == "Run time (ALR7, ALR19)"]))
+      ],
+    ))
+    error_message = "ALR1 and ALR2 must link DSH4's Failing rules and batches, and ALR7 its Run time."
+  }
+}
+
+# Verifies d012 R32
+run "the_alerts_over_the_pipelines_series_link_the_events_they_count" {
+  command = plan
+
+  # The link is the rule's selector, the registry's events that list the alert and the
+  # alert's own filters, in LogQL; the alert never runs it.
+  assert {
+    condition = (
+      one(grafana_rule_group.alr1.rule).annotations.events_query == "{service_name=\"pipeline\"} | event=~\"batch_failed|file_invalid|rule_checked\" | status=~\"|error|fail\"" &&
+      one(grafana_rule_group.alr2.rule).annotations.events_query == "{service_name=\"pipeline\"} | event=~\"rule_checked|schema_drift_field\" | status=~\"|warn\"" &&
+      alltrue([for r in grafana_rule_group.alr7.rule : r.annotations.events_query == "{service_name=\"pipeline\"} | event=~\"run_finished\""])
+    )
+    error_message = "ALR1, ALR2 and ALR7 must link the events they count, from their rule's selector."
+  }
+}
+
+# Verifies d009 R41
+run "alr1_and_alr2_group_by_system_and_name_none" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for r in [one(grafana_rule_group.alr1.rule), one(grafana_rule_group.alr2.rule)] :
+      length(regexall("by \\(system[,)]", jsondecode(r.data[0].model).expr)) > 0 &&
+      length(regexall("(?i)ambici|bicing", join("", [for d in r.data : d.model]))) == 0
+    ])
+    error_message = "ALR1 and ALR2 must group by system and name no system."
   }
 }
 
@@ -544,8 +677,8 @@ run "every_event_rule_carries_its_id_component_and_the_annotations_the_template_
   command = plan
 
   assert {
-    condition     = toset([for r in grafana_rule_group.events.rule : r.labels.alert_id]) == toset(["ALR1", "ALR2", "ALR3"])
-    error_message = "The event rules must be ALR1, ALR2 and ALR3."
+    condition     = toset([for r in grafana_rule_group.events.rule : r.labels.alert_id]) == toset(["ALR3"])
+    error_message = "The event rules must be ALR3 alone, until it is rebuilt."
   }
 
   assert {
@@ -598,35 +731,38 @@ run "every_event_rule_fires_on_one_event" {
 # The threshold rules are looked up by name; one() fails the run if a rule is missing
 # or declared twice.
 
-# Verifies d009 R14
-run "alr7_alerts_on_the_run_duration_and_the_peak_memory_as_tickets" {
+# ALR7's two rules share its group; one() fails the run if a rule is missing or declared
+# twice. REC6 writes bytes, so the memory rule reads it in decimal MB, the unit of its
+# threshold.
+# Verifies d009 R14, d012 R15, R16
+run "alr7_alerts_on_rec5s_run_duration_and_rec6s_peak_memory_as_tickets" {
   command = plan
 
   assert {
     condition = (
-      jsondecode(one([for r in grafana_rule_group.thresholds.rule : r if r.name == "ALR7 duration"]).data[0].model).expr ==
-      "max by (service_name, service_version) (max_over_time({service_name=\"pipeline\"} | event=~\"run_finished\" | unwrap duration_s | __error__=\"\" [${local.run_settings.cadence_min}m]))" &&
-      jsondecode(one([for r in grafana_rule_group.thresholds.rule : r if r.name == "ALR7 duration"]).data[1].model).conditions[0].evaluator.params[0] == local.alr7_duration_s
+      jsondecode(one([for r in grafana_rule_group.alr7.rule : r if r.name == "ALR7 duration"]).data[0].model).expr ==
+      "max(max_over_time(pipeline:duration_seconds:max5m{event=~\"run_finished\"}[5m]))" &&
+      jsondecode(one([for r in grafana_rule_group.alr7.rule : r if r.name == "ALR7 duration"]).data[1].model).conditions[0].evaluator.params[0] == local.alr7_duration_s
     )
-    error_message = "ALR7 must alert when a run's duration passes its threshold."
+    error_message = "ALR7 must alert when REC5's run duration passes its threshold."
   }
 
   assert {
     condition = (
-      jsondecode(one([for r in grafana_rule_group.thresholds.rule : r if r.name == "ALR7 memory"]).data[0].model).expr ==
-      "max by (service_name, service_version) (max_over_time({service_name=\"pipeline\"} | event=~\"run_finished\" | unwrap peak_memory_mb | __error__=\"\" [${local.run_settings.cadence_min}m]))" &&
-      jsondecode(one([for r in grafana_rule_group.thresholds.rule : r if r.name == "ALR7 memory"]).data[1].model).conditions[0].evaluator.params[0] == local.alr7_memory_mb
+      jsondecode(one([for r in grafana_rule_group.alr7.rule : r if r.name == "ALR7 memory"]).data[0].model).expr ==
+      "max(max_over_time(pipeline:run_peak_memory_bytes:max5m[5m])) / 1000000" &&
+      jsondecode(one([for r in grafana_rule_group.alr7.rule : r if r.name == "ALR7 memory"]).data[1].model).conditions[0].evaluator.params[0] == local.alr7_memory_mb
     )
-    error_message = "ALR7 must alert when a run's peak memory passes its threshold."
+    error_message = "ALR7 must alert when REC6's run peak memory, in MB, passes its threshold."
   }
 
   assert {
     condition = alltrue([
-      for r in grafana_rule_group.thresholds.rule :
-      r.labels.urgency == "ticket"
-      if r.labels.alert_id == "ALR7"
+      for r in grafana_rule_group.alr7.rule :
+      r.labels == tomap({ alert_id = "ALR7", urgency = "ticket", component = "pipeline" }) &&
+      jsondecode(r.data[1].model).conditions[0].evaluator.type == "gt"
     ])
-    error_message = "ALR7 must be a ticket."
+    error_message = "ALR7 must be a ticket of the pipeline that fires above its thresholds."
   }
 }
 
@@ -794,8 +930,8 @@ run "every_threshold_rule_carries_its_id_urgency_and_a_summary" {
   command = plan
 
   assert {
-    condition     = toset([for r in grafana_rule_group.thresholds.rule : r.name]) == toset(["ALR4", "ALR7 duration", "ALR7 memory", "ALR8 pipeline", "ALR13 logs", "ALR13 checks"])
-    error_message = "The threshold rules must be ALR4, ALR7, ALR8 on the pipeline and ALR13."
+    condition     = toset([for r in grafana_rule_group.thresholds.rule : r.name]) == toset(["ALR4", "ALR8 pipeline", "ALR13 logs", "ALR13 checks"])
+    error_message = "The threshold rules must be ALR4, ALR8 on the pipeline and ALR13."
   }
 
   assert {
@@ -822,6 +958,9 @@ run "every_data_block_whose_model_has_a_query_type_declares_it" {
         tolist(grafana_rule_group.alr10.rule),
         tolist(grafana_rule_group.alr11.rule),
         tolist(grafana_rule_group.alr15.rule),
+        tolist(grafana_rule_group.alr1.rule),
+        tolist(grafana_rule_group.alr2.rule),
+        tolist(grafana_rule_group.alr7.rule),
         ) : [
         for d in r.data : try(d.query_type == jsondecode(d.model).queryType, false)
         if can(jsondecode(d.model).queryType)
@@ -1143,7 +1282,8 @@ run "every_alert_the_registry_cites_is_declared_by_terraform" {
         [for r in grafana_rule_group.events.rule : r.labels.alert_id],
         [for r in grafana_rule_group.thresholds.rule : r.labels.alert_id],
         [for r in grafana_rule_group.watchdog.rule : r.labels.alert_id],
-        [for g in [grafana_rule_group.alr8_capture, grafana_rule_group.alr10, grafana_rule_group.alr11, grafana_rule_group.alr15] : one(g.rule).labels.alert_id],
+        [for g in [grafana_rule_group.alr8_capture, grafana_rule_group.alr10, grafana_rule_group.alr11, grafana_rule_group.alr15, grafana_rule_group.alr1, grafana_rule_group.alr2] : one(g.rule).labels.alert_id],
+        [for r in grafana_rule_group.alr7.rule : r.labels.alert_id],
         ["ALR6"],
       ), id)
     ])

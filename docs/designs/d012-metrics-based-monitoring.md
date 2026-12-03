@@ -9,7 +9,7 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 23
+- Current: Step 24
 - Notes: Step 21 stays 🔄 until its Explore check (Do 4): query each series of REC4 to REC16 after the first daily maintenance that follows the apply of 2026-12-03 ~13:50 UTC; merge, apply and backtest are done. Steps 23 to 25 go ahead meanwhile.
 
 ## 1. Spec — what and why
@@ -85,7 +85,7 @@ The pipeline's rules come from its needs in the same way: the needs that ask whi
 
 | REC | Computes, per 5 min | Events | Labels | Read by |
 |---|---|---|---|---|
-| REC4 | The pipeline's events, by type and outcome | Every event of the pipeline | `event`, `outcome`, `rule`, `rule_severity`, `status`, `system`, `change`, `table`, `task`, `version` | The run success panel (`run_finished`'s `outcome`); ALR1 (`batch_failed`, `file_invalid`, `rule_checked` of severity error), ALR2 (`rule_checked` of severity warn, `schema_drift_field`), ALR3 (`page_deploy_failed`), ALR16 (`maintenance_failed`), ALR8 (the pipeline's silence); ALR20 and the operations per run panel (`run_finished`); the deployments panel (`page_deployed`, `page_deploy_failed`); the stage drained panel; deployment annotations (`version`) |
+| REC4 | The pipeline's events, by type and outcome | Every event of the pipeline | `event`, `outcome`, `rule`, `rule_severity`, `status`, `system`, `change`, `table`, `task`, `version` | The run success panel (`run_finished`'s `outcome`); ALR1 (`batch_failed`, `file_invalid`, `rule_checked` with `status` fail or error), ALR2 (`rule_checked` with `status` warn, `schema_drift_field`), ALR3 (`page_deploy_failed`), ALR16 (`maintenance_failed`), ALR8 (the pipeline's silence); ALR20 and the operations per run panel (`run_finished`); the deployments panel (`page_deployed`, `page_deploy_failed`); the stage drained panel; deployment annotations (`version`) |
 | REC5 | Duration, `duration_s` | `run_finished`, `node_finished`, `table_compacted`, `table_vacuumed`, `retention_applied`, `log_cleaned` | `event`, `node`, `table` | ALR7 and ALR19 (the run's time), the panels of run time, dbt node time and maintenance time |
 | REC6 | Peak memory, `peak_memory_mb` | `run_finished` | — | ALR7 (the run's memory), ALR21, the memory panel |
 | REC7 | Rows inserted, `rows_inserted` | `run_finished` | — | The rows per run panel |
@@ -106,8 +106,8 @@ Each alert takes the action that [s020 › D5](../spikes/s020-grafana-monitoring
 
 | ALR | Action | Reads | Fires when |
 |---|---|---|---|
-| ALR1 | Rebuilt | REC4: `batch_failed`, `file_invalid`, and `rule_checked` of severity error with `status` fail | any is counted |
-| ALR2 | Rebuilt | REC4: `rule_checked` of severity warn with `status` fail, `schema_drift_field` | any is counted |
+| ALR1 | Rebuilt | REC4: `batch_failed`, `file_invalid`, and `rule_checked` with `status` fail or error, the statuses it writes at level error **DI17** | any is counted |
+| ALR2 | Rebuilt | REC4: `rule_checked` with `status` warn, the status it writes at level warn, and `schema_drift_field` **DI17** | any is counted |
 | ALR3 | Rebuilt | REC4: `page_deploy_failed` | any is counted |
 | ALR4 | Kept | Synthetic Monitoring | as today |
 | ALR5 | Retired | — | — |
@@ -281,7 +281,7 @@ DSH4 holds the needs of Pipeline in [s020 › D4](../spikes/s020-grafana-monitor
 | Service · Maintenance | Retention | REC14 and REC15 | Bars of partitions and rows deleted |
 | Service · Maintenance | Maintenance time | REC5: `table_compacted`, `table_vacuumed`, `retention_applied` and `log_cleaned`, by `event` and `table` | Time series, in s |
 | Service · Maintenance | Maintenance failures | REC4: `maintenance_failed`, by `table` and `task` | Bars |
-| Data | Failing rules and batches (ALR1, ALR2) | REC4: `rule_checked` with `status` fail, by `rule` and `rule_severity`; `batch_failed`; `file_invalid` | Stacked bars, with the states of ALR1 and ALR2 |
+| Data | Failing rules and batches (ALR1, ALR2) | REC4: `rule_checked` with `status` warn, fail or error, by `rule` and `rule_severity`; `batch_failed`; `file_invalid` **DI17** | Stacked bars, with the states of ALR1 and ALR2 |
 | Data | Failing rows per test | REC9 of the `test.*` nodes, by `node` | Bars, read when ALR1 or ALR2 fires |
 | Data | Rows per run | REC7 | Points per run |
 
@@ -1752,7 +1752,7 @@ The pipeline's rules in production and checked against their logs. Expected summ
 
 ### Step 23 — ALR1, ALR2 and ALR7 over the pipeline's series
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d012.s23 ALR1, ALR2 and ALR7 read the pipeline's series`
 - **R:** R2, R6, R7, R15, R16, R26, R28, R32, R35
@@ -2594,3 +2594,4 @@ Slice 7 in production, at least 3 days after Step 21's apply, the latest of the 
 | DI14 | [Recording rule windows](#recording-rule-windows), [Step 19](#step-19--pr-3b-merged-applied-and-checked) | Capture's offset is 240 s, the 200 s rounded up to a whole minute, so the rules' cuts stay away from the passes' events. **refines #4** **refines DI6** | REC2 cut its windows at `:40`, where the passes write, and held 21 samples for 30 events of one feed; REC1 and REC3, which cut elsewhere, held 30. The owner accepts the 40 s of delay | Step 12 |
 | DI15 | [D4](#d4-one-event-counter-per-component-and-one-rule-per-measure), [R12](#13-requirements), [Series names](#series-names), [Recording rule windows](#recording-rule-windows), [Step 20](#step-20--the-pipelines-rules), [Step 21](#step-21--pr-4a-merged-applied-and-backtested) | The pipeline's rules evaluate every 5 min, a fixed local, with the offset unchanged; a test checks that the interval is at most half the cadence, and their series end in `5m`, as Prometheus's `level:metric:operations` names the aggregation's range | A window one cadence long, placed by Grafana's evaluation minute, can hold the end of two runs and the next one none; at half the cadence it holds one at most in the normal case, where a run lasts far less than its timeout, and in every case with today's values. The cadence of 10 to 15 min keeps the interval and the names | Step 19 |
 | DI16 | [D14](#d14-dsh4-pipeline-shows-its-runs-its-maintenance-and-its-data), [Step 22](#step-22--dsh4-pipeline), [Step 25](#step-25--alr21), [Step 45](#step-45--alr19-and-alr20) | DSH4 is built with ALR7's thresholds only; Step 25 adds ALR21's line to Peak memory and Step 45 ALR19's to Run time, each with its local | Every threshold has one named local, created by its alert's step; a figure written in the panel would be a second definition | Step 22 |
+| DI17 | [D4](#d4-one-event-counter-per-component-and-one-rule-per-measure), [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), [D14](#d14-dsh4-pipeline-shows-its-runs-its-maintenance-and-its-data), `contracts/log-events.registry.json` | `rule_checked` lists ALR1 and ALR2 in the registry; ALR1 selects its `status` fail or error and ALR2 its `status` warn, and DSH4's Failing rules panel the three | The pipeline writes a failed rule of severity warn with `status` warn, so "severity warn with status fail" would never fire; `status` sets the event's level, which ALR1 and ALR2 read before REC4, and the registry is each alert's only source of events | Step 23 |
