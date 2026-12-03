@@ -720,7 +720,7 @@ run "dsh4_panels_read_the_pipelines_series" {
       "Maintenance time"       = ["max by (event, table) (pipeline:duration_seconds:max5m{event=~\"log_cleaned|retention_applied|table_compacted|table_vacuumed\"})"]
       "Maintenance failures"   = ["sum by (table, task) (sum_over_time(pipeline:events:count5m{event=\"maintenance_failed\"}[$__interval]))"]
       "Failing rules and batches (ALR1, ALR2)" = [
-        "sum by (rule, rule_severity) (sum_over_time(pipeline:events:count5m{event=\"rule_checked\", status=\"fail\"}[$__interval]))",
+        "sum by (rule, rule_severity) (sum_over_time(pipeline:events:count5m{event=\"rule_checked\", status=~\"error|fail|warn\"}[$__interval]))",
         "sum by (event) (sum_over_time(pipeline:events:count5m{event=~\"batch_failed|file_invalid\"}[$__interval]))",
       ]
       "Failing rows per test" = ["max by (node) (max_over_time(pipeline:test_failing_rows:max5m{node=~\"test[.].*\"}[$__interval]))"]

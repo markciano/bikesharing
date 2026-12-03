@@ -68,6 +68,20 @@ locals {
   # ticket (d009 D11, Pages for what waiting makes worse, tickets for the rest).
   alr7_urgency = "ticket"
 
+  # The statuses of rule_checked that ALR1 and ALR2 select. REC4 has no level label, and the
+  # pipeline writes a check at a level set by its status: fail and error at error, warn at
+  # warn, pass at info. A rule of severity warn that fails has status warn, so the severity
+  # does not tell the alerts apart (d012 DI17). An event with no status has no such label,
+  # which the matcher reads as "", so each alert's other events pass it.
+  alr1_rule_statuses = ["error", "fail"]
+  alr2_rule_statuses = ["warn"]
+  alr1_matchers      = "event=~\"${local.alert_event_regex["ALR1"]}\", status=~\"|${join("|", local.alr1_rule_statuses)}\""
+  alr2_matchers      = "event=~\"${local.alert_event_regex["ALR2"]}\", status=~\"|${join("|", local.alr2_rule_statuses)}\""
+
+  # The pipeline's alerts read one interval of its rules, which holds one sample of each
+  # series; evaluated every minute, an alert sees each sample for that interval.
+  pipeline_alert_window = "${local.pipeline_rule_interval_s / 60}m"
+
   # The maintenance tasks' events among REC5's: all but the run's and its dbt nodes'.
   dsh4_maintenance_events = join("|", sort(setsubtract(local.recording_rules["REC5"].events, ["run_finished", "node_finished"])))
 
@@ -356,7 +370,7 @@ locals {
     targets = [
       {
         refId        = "A"
-        expr         = "sum by (rule, rule_severity) (sum_over_time(${local.dsh4_events}{event=\"rule_checked\", status=\"fail\"}[$__interval]))"
+        expr         = "sum by (rule, rule_severity) (sum_over_time(${local.dsh4_events}{event=\"rule_checked\", status=~\"${join("|", sort(concat(local.alr1_rule_statuses, local.alr2_rule_statuses)))}\"}[$__interval]))"
         legendFormat = "{{rule}} · {{rule_severity}}"
       },
       {
@@ -442,4 +456,224 @@ resource "grafana_dashboard" "pipeline" {
     annotations = { list = [local.alert_annotation, local.deployment_annotations["pipeline"]] }
     panels      = local.dashboard_panels["DSH4"]
   })
+}
+
+# ALR1 and ALR2 over REC4, and ALR7 over REC5 and REC6 (d012 D5), each in its own rule group
+# (s020 P3), linked to its panel of DSH4 and to its runbook. No series is nothing to count or
+# measure; a failed query notifies as DatasourceError with the alert's urgency (d012 D21).
+# The system, rule and version come from the series.
+
+# ALR1, a rule checked with a status of level error, a failed batch or an invalid published
+# file: any of REC4's over the window.
+resource "grafana_rule_group" "alr1" {
+  name             = "ALR1 Failed rules and batches"
+  folder_uid       = grafana_folder.pipeline.uid
+  interval_seconds = local.event_rules_interval_s
+
+  rule {
+    name           = "ALR1 Failed rules and batches"
+    condition      = "B"
+    for            = "0s"
+    no_data_state  = "OK"
+    exec_err_state = "Error"
+
+    labels = { alert_id = "ALR1", urgency = "ticket", component = "pipeline" }
+
+    annotations = {
+      summary          = "A runtime rule failed at level error, or a batch failed"
+      checks           = "{{ $labels.rule }}"
+      catalog_section  = "runtime-rules"
+      events_query     = "${local.recording_rules["REC4"].selector} | event=~\"${local.alert_event_regex["ALR1"]}\" | status=~\"|${join("|", local.alr1_rule_statuses)}\""
+      runbook_url      = "${local.runbook_base_url}#alr1-a-runtime-rule-failed-at-level-error-or-a-batch-failed"
+      __dashboardUid__ = jsondecode(grafana_dashboard.pipeline.config_json).uid
+      __panelId__      = tostring(local.dsh4_failing_rules.id)
+    }
+
+    data {
+      ref_id         = "A"
+      datasource_uid = var.prometheus_datasource_uid
+      query_type     = "instant"
+
+      relative_time_range {
+        from = local.pipeline_rule_interval_s
+        to   = 0
+      }
+
+      model = jsonencode({
+        refId     = "A"
+        queryType = "instant"
+        instant   = true
+        expr      = "sum by (system, version, rule) (sum_over_time(${local.dsh4_events}{${local.alr1_matchers}}[${local.pipeline_alert_window}]))"
+      })
+    }
+
+    data {
+      ref_id         = "B"
+      datasource_uid = "__expr__"
+
+      relative_time_range {
+        from = 0
+        to   = 0
+      }
+
+      model = jsonencode({
+        refId      = "B"
+        type       = "threshold"
+        expression = "A"
+        conditions = [{ evaluator = { type = "gt", params = [0] } }]
+      })
+    }
+  }
+}
+
+# ALR2, a rule checked with a status of level warn, or a field added to or dropped from a
+# system's feed: any of REC4's over the window.
+resource "grafana_rule_group" "alr2" {
+  name             = "ALR2 Rules failed at warn and schema drift"
+  folder_uid       = grafana_folder.pipeline.uid
+  interval_seconds = local.event_rules_interval_s
+
+  rule {
+    name           = "ALR2 Rules failed at warn and schema drift"
+    condition      = "B"
+    for            = "0s"
+    no_data_state  = "OK"
+    exec_err_state = "Error"
+
+    labels = { alert_id = "ALR2", urgency = "ticket", component = "pipeline" }
+
+    annotations = {
+      summary          = "A runtime rule failed at level warn, or a feed's schema changed"
+      checks           = "{{ $labels.rule }}"
+      catalog_section  = "runtime-rules"
+      events_query     = "${local.recording_rules["REC4"].selector} | event=~\"${local.alert_event_regex["ALR2"]}\" | status=~\"|${join("|", local.alr2_rule_statuses)}\""
+      runbook_url      = "${local.runbook_base_url}#alr2-a-runtime-rule-failed-at-level-warn-or-a-feeds-schema-changed"
+      __dashboardUid__ = jsondecode(grafana_dashboard.pipeline.config_json).uid
+      __panelId__      = tostring(local.dsh4_failing_rules.id)
+    }
+
+    data {
+      ref_id         = "A"
+      datasource_uid = var.prometheus_datasource_uid
+      query_type     = "instant"
+
+      relative_time_range {
+        from = local.pipeline_rule_interval_s
+        to   = 0
+      }
+
+      model = jsonencode({
+        refId     = "A"
+        queryType = "instant"
+        instant   = true
+        expr      = "sum by (system, version, rule) (sum_over_time(${local.dsh4_events}{${local.alr2_matchers}}[${local.pipeline_alert_window}]))"
+      })
+    }
+
+    data {
+      ref_id         = "B"
+      datasource_uid = "__expr__"
+
+      relative_time_range {
+        from = 0
+        to   = 0
+      }
+
+      model = jsonencode({
+        refId      = "B"
+        type       = "threshold"
+        expression = "A"
+        conditions = [{ evaluator = { type = "gt", params = [0] } }]
+      })
+    }
+  }
+}
+
+locals {
+  # ALR7's two measures: a run's duration from REC5 and its peak memory from REC6, which
+  # writes bytes and is read back in decimal MB, the unit of its threshold. Both link to Run
+  # time; the memory threshold shows on Peak memory as a line only (d012 D14, DSH4 Pipeline
+  # shows its runs, its maintenance and its data).
+  alr7_rules = {
+    "ALR7 duration" = {
+      summary   = "A pipeline run lasted close to the timeout"
+      expr      = "max(max_over_time(${local.dsh4_durations}{event=~\"${local.alert_event_regex["ALR7"]}\"}[${local.pipeline_alert_window}]))"
+      threshold = local.alr7_duration_s
+      value     = "{{ printf \"%.0f\" $values.A.Value }} s"
+      text      = "over ${local.alr7_duration_s} s"
+    }
+    "ALR7 memory" = {
+      summary   = "A pipeline run used close to the container's memory"
+      expr      = "max(max_over_time(${local.recording_rules["REC6"].metric}[${local.pipeline_alert_window}])) / ${local.recording_rules["REC6"].scale}"
+      threshold = local.alr7_memory_mb
+      value     = "{{ printf \"%.0f\" $values.A.Value }} MB"
+      text      = "over ${local.alr7_memory_mb} MB"
+    }
+  }
+}
+
+# ALR7, a run whose duration or peak memory passed 80% of its limit.
+resource "grafana_rule_group" "alr7" {
+  name             = "ALR7 Run limits"
+  folder_uid       = grafana_folder.pipeline.uid
+  interval_seconds = local.event_rules_interval_s
+
+  dynamic "rule" {
+    for_each = local.alr7_rules
+
+    content {
+      name           = rule.key
+      condition      = "B"
+      for            = "0s"
+      no_data_state  = "OK"
+      exec_err_state = "Error"
+
+      labels = { alert_id = "ALR7", urgency = local.alr7_urgency, component = "pipeline" }
+
+      annotations = {
+        summary          = rule.value.summary
+        value            = rule.value.value
+        threshold        = rule.value.text
+        events_query     = "${local.recording_rules["REC5"].selector} | event=~\"${local.alert_event_regex["ALR7"]}\""
+        runbook_url      = "${local.runbook_base_url}#alr7-a-run-nears-its-time-or-memory-limit"
+        __dashboardUid__ = jsondecode(grafana_dashboard.pipeline.config_json).uid
+        __panelId__      = tostring(local.dsh4_run_time.id)
+      }
+
+      data {
+        ref_id         = "A"
+        datasource_uid = var.prometheus_datasource_uid
+        query_type     = "instant"
+
+        relative_time_range {
+          from = local.pipeline_rule_interval_s
+          to   = 0
+        }
+
+        model = jsonencode({
+          refId     = "A"
+          queryType = "instant"
+          instant   = true
+          expr      = rule.value.expr
+        })
+      }
+
+      data {
+        ref_id         = "B"
+        datasource_uid = "__expr__"
+
+        relative_time_range {
+          from = 0
+          to   = 0
+        }
+
+        model = jsonencode({
+          refId      = "B"
+          type       = "threshold"
+          expression = "A"
+          conditions = [{ evaluator = { type = "gt", params = [rule.value.threshold] } }]
+        })
+      }
+    }
+  }
 }

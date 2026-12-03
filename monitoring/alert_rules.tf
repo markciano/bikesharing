@@ -38,20 +38,6 @@ locals {
   event_rule_group_by = ["system", "service_name", "service_version"]
 
   event_rules = {
-    ALR1 = {
-      summary         = "A runtime rule of severity error failed"
-      selector        = "{service_name=\"pipeline\"} | detected_level=\"error\" | event=~\"${local.alert_event_regex["ALR1"]}\""
-      group_by        = ["rule"]
-      checks          = "{{ $labels.rule }}"
-      catalog_section = "runtime-rules"
-    }
-    ALR2 = {
-      summary         = "A runtime rule of severity warn failed"
-      selector        = "{service_name=\"pipeline\"} | detected_level=\"warn\" | event=~\"${local.alert_event_regex["ALR2"]}\""
-      group_by        = ["rule"]
-      checks          = "{{ $labels.rule }}"
-      catalog_section = "runtime-rules"
-    }
     ALR3 = {
       summary         = "The page's deployment failed"
       selector        = "{service_name=\"pipeline\"} | event=~\"${local.alert_event_regex["ALR3"]}\""
@@ -144,12 +130,6 @@ locals {
 
   dynamic_feeds_filter = "feed=~\"${join("|", local.capture_dynamic_feeds)}\""
 
-  # ALR7 reads the largest value of the runs finished in one cadence, so every run is
-  # seen by at least one evaluation. A run that ends in error and wrote no measure is
-  # left out (`__error__=""`) rather than failing the query.
-  alr7_window = "${local.run_settings.cadence_min}m"
-  alr7_events = "{service_name=\"pipeline\"} | event=~\"${local.alert_event_regex["ALR7"]}\""
-
   # Fields every rule defines, so the rules share one type.
   threshold_rules = {
     # A failing probe has `probe_success` 0 for its latest result, read over two
@@ -168,34 +148,6 @@ locals {
       checks          = "DQM10"
       catalog_section = "quality-indicators"
       labels          = { component = "page" }
-    }
-    "ALR7 duration" = {
-      alert_id        = "ALR7"
-      urgency         = "ticket"
-      summary         = "A pipeline run lasted close to the timeout"
-      datasource_uid  = var.loki_datasource_uid
-      expr            = "max by (service_name, service_version) (max_over_time(${local.alr7_events} | unwrap duration_s | __error__=\"\" [${local.alr7_window}]))"
-      threshold       = local.alr7_duration_s
-      value           = "{{ printf \"%.0f\" $values.A.Value }} s"
-      threshold_text  = "over ${local.alr7_duration_s} s"
-      events_query    = local.alr7_events
-      checks          = ""
-      catalog_section = ""
-      labels          = { component = "{{ $labels.service_name }}", version = "{{ $labels.service_version }}" }
-    }
-    "ALR7 memory" = {
-      alert_id        = "ALR7"
-      urgency         = "ticket"
-      summary         = "A pipeline run used close to the container's memory"
-      datasource_uid  = var.loki_datasource_uid
-      expr            = "max by (service_name, service_version) (max_over_time(${local.alr7_events} | unwrap peak_memory_mb | __error__=\"\" [${local.alr7_window}]))"
-      threshold       = local.alr7_memory_mb
-      value           = "{{ printf \"%.0f\" $values.A.Value }} MB"
-      threshold_text  = "over ${local.alr7_memory_mb} MB"
-      events_query    = local.alr7_events
-      checks          = ""
-      catalog_section = ""
-      labels          = { component = "{{ $labels.service_name }}", version = "{{ $labels.service_version }}" }
     }
     "ALR8 pipeline" = {
       alert_id        = "ALR8"

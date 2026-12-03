@@ -49,13 +49,13 @@ TODO(T078.2): remove the dashed path once every alert reads a series.
 
 The pipeline checks the runtime rule DQR12 on a capture of Bicing and finds that it lists fewer stations than 95% of the 7-day median. The run follows this path:
 
-1. The run writes the event `rule_checked` with `rule` `DQR12`, `rule_severity` `warn` and `status` `fail`, at level `warn`. It goes to R2 and, as a copy, to Grafana.
-2. The registry entry of `rule_checked` (component `pipeline`) lists `ALR2` in `alerts`, so ALR2 reads it. ALR2 is a ticket: a rule of severity warn blocks nothing.
-3. Grafana raises ALR2 with the rule's ID, `DQR12`, taken from the event, groups it by alert and system, and sends it to IRM as a ticket.
+1. The run writes the event `rule_checked` with `rule` `DQR12`, `rule_severity` `warn` and `status` `warn`, at level `warn`. It goes to R2 and, as a copy, to Grafana.
+2. REC4 counts it in its series, labelled with its `rule` and `status`. The registry entry of `rule_checked` (component `pipeline`) lists `ALR1` and `ALR2` in `alerts`; ALR2 selects its `status` `warn`, so ALR2 reads it. ALR2 is a ticket: a rule of severity warn blocks nothing.
+3. Grafana raises ALR2 with the rule's ID, `DQR12`, taken from the series, groups it by alert and system, and sends it to IRM as a ticket.
 4. The ticket enters the list of alerts of the Grafana mobile app with no notification, until the owner closes it. It reads:
 
 ```text
-[FIRING] [ALR2] A runtime rule of severity warn failed · DQR12
+[FIRING] [ALR2] A runtime rule failed at level warn, or a feed's schema changed · DQR12
   pipeline · system: bicing · version: 3f2a9c1
   since 11:00 CET
   → rule in the catalog   → this alert   → events in Grafana
@@ -94,7 +94,7 @@ Every event of every component, as the registry holds it.
 | pipeline | `page_deploy_failed` | `error` | `exit_code`, `output` | yes | ALR3 | The page's deployment failed. |
 | pipeline | `page_deployed` | `info` | `tag`, `deploy_peak_memory_mb` | no | — | The page was deployed with the new published file. |
 | pipeline | `retention_applied` | `info` | `table`, `partitions_deleted`, `rows_deleted`, `duration_s` | no | — | Retention ran on a table, deleting the partitions outside its window, if any. |
-| pipeline | `rule_checked` | `info`, `warn`, `error` | `rule`, `rule_severity`, `status`, `failures` | no | ALR2 | A runtime data quality rule was checked, at the level its outcome sets. |
+| pipeline | `rule_checked` | `info`, `warn`, `error` | `rule`, `rule_severity`, `status`, `failures` | no | ALR1, ALR2 | A runtime data quality rule was checked, at the level its outcome sets. |
 | pipeline | `run_finished` | `info`, `error` | `outcome`, `batches`, `rows_inserted`, `duration_s`, `peak_memory_mb`, `error_type`, `error` | no | ALR7 | The run ended, with its outcome, duration and peak memory. |
 | pipeline | `run_started` | `info` | `end_instant`, `excluded_objects` | no | — | A run started, with the end instant of its stage. |
 | pipeline | `schema_drift_field` | `warn` | `system`, `field`, `change` | yes | ALR2 | A field was added to or dropped from a system's feed. |
@@ -181,8 +181,8 @@ One row per alert. The urgency follows [d009 › D11](designs/d009-monitoring.md
 
 | ID | Summary | Checks | Urgency |
 |---|---|---|---|
-| ALR1 | A runtime rule of severity error failed | `DQR`, the failing rule | ticket |
-| ALR2 | A runtime rule of severity warn failed | `DQR`, the failing rule | ticket |
+| ALR1 | A runtime rule failed at level error, or a batch failed | `DQR`, the failing rule | ticket |
+| ALR2 | A runtime rule failed at level warn, or a feed's schema changed | `DQR`, the failing rule | ticket |
 | ALR3 | The page's deployment failed | — | ticket |
 | ALR4 | A published file is older than its target | DQM10 | page |
 | ALR5 | Retired: a feed has had no clean capture for too many minutes in a row | — | — |
@@ -221,6 +221,24 @@ ALR6 is evaluated only while capture's events reach Grafana. A capture silent al
 ### Runbooks
 
 One entry per alert in force: what it means, how to check it and what to do. Its notification links to it.
+
+#### ALR1. A runtime rule failed at level error, or a batch failed
+
+- **Means:** REC4 counted a `rule_checked` with `status` `fail` (a rule of severity error found failing rows) or `error` (a rule could not be checked), a `batch_failed` or a `file_invalid`. A failed batch halts the pipeline at it, so no later data reaches silver until it is fixed; an invalid published file is not deployed, so the page keeps the last valid one.
+- **Check:** DSH4 › Failing rules and batches shows the rule or event and since when; DSH4 › Failing rows per test shows a dbt test's failing rows. The notification's events link opens the events, whose `failures`, `reason`, `violations` or `error` hold the cause.
+- **Do:** read the rule in [data-quality.md](data-quality.md#runtime-rules) and the cause. Bad data from a provider goes to a task that handles it; a fault of the pipeline's code or a rule that cannot run goes to a task that fixes it. The alert clears once a window of REC4 holds none.
+
+#### ALR2. A runtime rule failed at level warn, or a feed's schema changed
+
+- **Means:** REC4 counted a `rule_checked` with `status` `warn`, a rule of severity warn that found failing rows, or a `schema_drift_field`, a field added to or dropped from a system's feed. Neither blocks the run.
+- **Check:** DSH4 › Failing rules and batches shows the rule and since when; DSH1 shows the schema drift by system. The notification's events link opens the events, whose `failures` or `field` and `change` hold the detail.
+- **Do:** read the rule in [data-quality.md](data-quality.md#runtime-rules). If the data is wrong at the source, note it; if the rule or the model needs to change, such as for a field the provider added, open a task. The alert clears once a window of REC4 holds none.
+
+#### ALR7. A run nears its time or memory limit
+
+- **Means:** REC5 shows a run whose `duration_s` passed 80% of the pipeline's timeout, or REC6 one whose `peak_memory_mb` passed 80% of the container's memory. At the limit, Modal ends the run and the data waits for the next one.
+- **Check:** DSH4 › Run time shows the run and the 24 h p90, and DSH4 › Peak memory its memory, with the thresholds as lines; a long run after a stop of some hours is a catch-up, which the discovery backlog shows. The notification's events link opens the `run_finished` events.
+- **Do:** a catch-up needs nothing. A run that keeps growing goes to a task that finds the cause, such as more data to read or a slower query, and fixes it or raises the limit in `run_settings.json`, which moves the thresholds with it.
 
 #### ALR8. A component sends no events to Grafana
 

@@ -214,7 +214,7 @@
       "levels": ["info", "warn", "error"],
       "fields": ["rule", "rule_severity", "status", "failures"],
       "needs_action": false,
-      "alerts": ["ALR2"],
+      "alerts": ["ALR1", "ALR2"],
       "description": "A runtime data quality rule was checked, at the level its outcome sets."
     },
     {
