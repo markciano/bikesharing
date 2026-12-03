@@ -11,7 +11,6 @@
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
 - Current: Step 19
 - Notes:
-  - Step 12: Do 1 to 3 done; pending the backtest of 2026-12-02, from 2026-12-03 00:04 UTC (the runs of 2026-11-30 were trials) (DI9).
   - Approved, to write as DI15 on `t078-2-slice-4a` once it is on `main` after Step 19: the pipeline's rules evaluate every 5 min, a fixed local, with the offset unchanged and a test that the interval is at most half the cadence. A window as long as the runs' spacing can hold the end of two runs, and the next one none. It changes D4, R12, Recording rule windows and its timeline, and Step 20's code and tests; the line panels stay as they are, with gaps between runs.
 
 ## 1. Spec — what and why
@@ -1395,7 +1394,7 @@ The [`recording_rules`](#recording_rules) local and capture's rules, the first p
 
 ### Step 12 — PR 3a merged, applied and backtested
 
-- **Status:** 🔄 in progress
+- **Status:** ✅ done
 - **Who:** Owner
 - **Commit:** —
 - **R:** R13, R31
@@ -2525,6 +2524,23 @@ Slice 7 in production, at least 3 days after Step 21's apply, the latest of the 
 ### 4.1 Implemented
 
 <!-- Component — what was delivered; tests passing. In a document-only task: Deliverable — what it holds. A parent also names the children's issues created at its close; this block is not updated as they progress, since their state lives in their issues and their own working documents. The results of steps with Records are written here by those steps, when they run. -->
+
+- **Capture's recording rules, backtested (Step 12):** REC1 to REC3 against capture's logs of the UTC day 2026-12-02, read from Loki through Grafana's data source proxy, whose logs expire. Threshold: the two values of each check equal. Every check passed:
+
+  | Rule | Check | Series | Direct | Result |
+  | --- | --- | --- | --- | --- |
+  | REC1 | Sum of the series = count over the day | 4,716 | 4,716 | Pass |
+  | REC1 | Samples of 0 | 0 | — | Pass |
+  | REC2 | Events counted by window = events that carry `latency_ms` | 4,427 | 4,427 | Pass |
+  | REC2 | Samples = windows with such an event | 4,426 | 4,426 | Pass |
+  | REC2 | Largest value = largest `latency_ms` over the day | 39.604 s | 39.604 s | Pass |
+  | REC2 | Samples in an interval with no event | 0 | — | Pass |
+  | REC3 | Events counted by window = events that carry `bytes` | 4,427 | 4,427 | Pass |
+  | REC3 | Samples = windows with such an event | 4,426 | 4,426 | Pass |
+  | REC3 | Largest value = largest `bytes` over the day | 56,767 | 56,767 | Pass |
+  | REC3 | Samples in an interval with no event | 0 | — | Pass |
+
+  No rule had an empty interval. REC2 and REC3 had one window with two events, `{feed=station_status, system=bicing}` at 2026-12-02T13:25:00Z, of which each keeps the largest.
 
 ### 4.2 Known gaps at close
 
