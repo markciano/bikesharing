@@ -60,7 +60,9 @@ locals {
 
   # A count shows as bars of an hour each. A measure has one sample per run, written at the
   # rules' interval, so a panel that reads it at that step shows each run as one point
-  # instead of repeating it over Prometheus's look-back.
+  # instead of repeating it over Prometheus's look-back. Grafana widens the step over a
+  # long range, so a measure takes its largest sample in each step, max_over_time over
+  # $__interval: no run falls between two steps.
   dsh4_count_interval   = "1h"
   dsh4_measure_interval = "${local.pipeline_rule_interval_s / 60}m"
 
@@ -143,7 +145,7 @@ locals {
     targets = [
       {
         refId        = "A"
-        expr         = "max(${local.dsh4_durations}{event=\"run_finished\"})"
+        expr         = "max(max_over_time(${local.dsh4_durations}{event=\"run_finished\"}[$__interval]))"
         legendFormat = "run"
       },
       {
@@ -183,8 +185,8 @@ locals {
     datasource = local.dsh4_datasource
     interval   = local.dsh4_measure_interval
     targets = [
-      { refId = "A", expr = "max(${local.recording_rules["REC6"].metric})", legendFormat = "run" },
-      { refId = "B", expr = "max(${local.recording_rules["REC16"].metric})", legendFormat = "page deployment" },
+      { refId = "A", expr = "max(max_over_time(${local.recording_rules["REC6"].metric}[$__interval]))", legendFormat = "run" },
+      { refId = "B", expr = "max(max_over_time(${local.recording_rules["REC16"].metric}[$__interval]))", legendFormat = "page deployment" },
     ]
     fieldConfig = {
       defaults = {
@@ -217,7 +219,7 @@ locals {
       interval   = local.dsh4_measure_interval
       targets = [{
         refId        = "A"
-        expr         = "max by (node) (${local.dsh4_durations}{event=\"node_finished\", node=~\"${kind}[.].*\"})"
+        expr         = "max by (node) (max_over_time(${local.dsh4_durations}{event=\"node_finished\", node=~\"${kind}[.].*\"}[$__interval]))"
         legendFormat = "{{node}}"
       }]
       fieldConfig = { defaults = { color = local.colour_by_label, unit = "s", custom = local.points }, overrides = [] }
@@ -235,7 +237,7 @@ locals {
     interval   = local.dsh4_measure_interval
     targets = [{
       refId        = "A"
-      expr         = "max by (system) (${local.recording_rules["REC10"].metric}{system=~\"$system\"})"
+      expr         = "max by (system) (max_over_time(${local.recording_rules["REC10"].metric}{system=~\"$system\"}[$__interval]))"
       legendFormat = "{{system}}"
     }]
     fieldConfig = { defaults = { color = local.colour_by_label, unit = "none", custom = local.points }, overrides = [] }
@@ -339,7 +341,7 @@ locals {
     interval   = local.dsh4_measure_interval
     targets = [{
       refId        = "A"
-      expr         = "max by (event, table) (${local.dsh4_durations}{event=~\"${local.dsh4_maintenance_events}\"})"
+      expr         = "max by (event, table) (max_over_time(${local.dsh4_durations}{event=~\"${local.dsh4_maintenance_events}\"}[$__interval]))"
       legendFormat = "{{event}} · {{table}}"
     }]
     fieldConfig = { defaults = { color = local.colour_by_label, unit = "s", custom = local.points }, overrides = [] }
@@ -414,7 +416,7 @@ locals {
     interval   = local.dsh4_measure_interval
     targets = [{
       refId        = "A"
-      expr         = "max(${local.recording_rules["REC7"].metric})"
+      expr         = "max(max_over_time(${local.recording_rules["REC7"].metric}[$__interval]))"
       legendFormat = "rows inserted"
     }]
     fieldConfig = { defaults = { color = local.dsh4_neutral, unit = "none", custom = local.points }, overrides = [] }
