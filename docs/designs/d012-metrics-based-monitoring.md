@@ -9,7 +9,7 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 24
+- Current: Step 25
 - Notes: Step 21 stays 🔄 until its Explore check (Do 4): query each series of REC4 to REC16 after the first daily maintenance that follows the apply of 2026-12-03 ~13:50 UTC; merge, apply and backtest are done. Steps 23 to 25 go ahead meanwhile.
 
 ## 1. Spec — what and why
@@ -1784,7 +1784,7 @@ The pipeline's rules in production and checked against their logs. Expected summ
 
 ### Step 24 — ALR3, and ALR8 over the pipeline's series
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d012.s24 ALR3 and ALR8 read the pipeline's series`
 - **R:** R2, R6, R7, R15, R16, R26, R27, R28, R32

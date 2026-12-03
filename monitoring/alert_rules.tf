@@ -1,7 +1,7 @@
-# The alerts' folder and the `events` and `thresholds` rule groups, whose alerts belong
-# to several components; the other alerts are in their component's file. Each rule here
-# carries `alert_id`, `urgency` and the annotations the message template reads; its query
-# groups by `system` and names none, so a new system needs no change (d009 D3, D4, R41).
+# The alerts' folder and the `thresholds` rule group, whose alerts belong to several
+# components; the other alerts are in their component's file. Each rule here carries
+# `alert_id`, `urgency` and the annotations the message template reads, and its query names
+# no system, so a new system needs no change (d009 D3, D4, R41).
 
 resource "grafana_folder" "alerts" {
   title = "Bike sharing alerts"
@@ -18,8 +18,8 @@ locals {
   runbook_base_url = "${var.github_base_url}/blob/main/docs/observability.md"
 }
 
-# Rules that fire on an event: one event selected in the window fires the rule at once.
-# Event lists come from the registry through locals.tf, never written by hand.
+# The cadence and window of the alerts that fire on an event, which every component's file
+# reads.
 
 locals {
   # Evaluated every minute over the last 5 min, so an event that reaches Loki a few
@@ -31,93 +31,6 @@ locals {
   # error status, a timeout reaching the provider and a failed write to R2. Any other
   # is a cause the table does not list, which ALR11 reports.
   classified_error_types = ["http", "timeout", "write"]
-
-  # Labels every event rule groups by: the system, and the component and version that
-  # wrote the event, shown by the template. An alert adds the fields that tell its
-  # instances apart.
-  event_rule_group_by = ["system", "service_name", "service_version"]
-
-  event_rules = {
-    ALR3 = {
-      summary         = "The page's deployment failed"
-      selector        = "{service_name=\"pipeline\"} | event=~\"${local.alert_event_regex["ALR3"]}\""
-      group_by        = []
-      checks          = ""
-      catalog_section = ""
-    }
-  }
-}
-
-resource "grafana_rule_group" "events" {
-  name             = "events"
-  folder_uid       = grafana_folder.alerts.uid
-  interval_seconds = local.event_rules_interval_s
-
-  dynamic "rule" {
-    for_each = local.event_rules
-
-    content {
-      name      = rule.key
-      condition = "B"
-      for       = "0s"
-      # No event in the window is the normal state, not missing data.
-      no_data_state  = "OK"
-      exec_err_state = "Error"
-
-      labels = {
-        alert_id  = rule.key
-        urgency   = "ticket"
-        component = "{{ $labels.service_name }}"
-        version   = "{{ $labels.service_version }}"
-      }
-
-      # The template skips an annotation that is absent, so empty ones are left out.
-      annotations = {
-        for k, v in {
-          summary         = rule.value.summary
-          checks          = rule.value.checks
-          catalog_section = rule.value.catalog_section
-          events_query    = rule.value.selector
-        } : k => v if v != ""
-      }
-
-      data {
-        ref_id         = "A"
-        datasource_uid = var.loki_datasource_uid
-        # Grafana stores the model's queryType here too; unset, every plan would
-        # propose removing it.
-        query_type = "instant"
-
-        relative_time_range {
-          from = local.event_rules_window_s
-          to   = 0
-        }
-
-        model = jsonencode({
-          refId     = "A"
-          queryType = "instant"
-          expr      = "sum by (${join(", ", concat(local.event_rule_group_by, rule.value.group_by))}) (count_over_time(${rule.value.selector} [${local.event_rules_window_s / 60}m]))"
-        })
-      }
-
-      data {
-        ref_id         = "B"
-        datasource_uid = "__expr__"
-
-        relative_time_range {
-          from = 0
-          to   = 0
-        }
-
-        model = jsonencode({
-          refId      = "B"
-          type       = "threshold"
-          expression = "A"
-          conditions = [{ evaluator = { type = "gt", params = [0] } }]
-        })
-      }
-    }
-  }
 }
 
 # Rules that fire on a count or a measure over a window. Each rule is one query (A) and
@@ -148,20 +61,6 @@ locals {
       checks          = "DQM10"
       catalog_section = "quality-indicators"
       labels          = { component = "page" }
-    }
-    "ALR8 pipeline" = {
-      alert_id        = "ALR8"
-      urgency         = "ticket"
-      summary         = "A component has sent no event to Grafana"
-      datasource_uid  = var.loki_datasource_uid
-      expr            = "absent_over_time({service_name=\"pipeline\"} [${local.alr8_pipeline_silent_s}s])"
-      threshold       = 0
-      value           = ""
-      threshold_text  = "no event in ${local.alr8_pipeline_silent_s / 60} min"
-      events_query    = "{service_name=\"pipeline\"}"
-      checks          = ""
-      catalog_section = ""
-      labels          = { component = "{{ $labels.service_name }}" }
     }
     "ALR13 logs" = {
       alert_id        = "ALR13"
