@@ -234,6 +234,12 @@ One entry per alert in force: what it means, how to check it and what to do. Its
 - **Check:** DSH4 › Failing rules and batches shows the rule and since when; DSH1 shows the schema drift by system. The notification's events link opens the events, whose `failures` or `field` and `change` hold the detail.
 - **Do:** read the rule in [data-quality.md](data-quality.md#runtime-rules). If the data is wrong at the source, note it; if the rule or the model needs to change, such as for a field the provider added, open a task. The alert clears once a window of REC4 holds none.
 
+#### ALR3. The page's deployment failed
+
+- **Means:** REC4 counted a `page_deploy_failed`: a run wrote the page's files but their deployment to Cloudflare failed, and the run failed with it. The page keeps serving the files deployed last, so its data ages until a later run deploys; ALR4 pages once the published files are older than their target.
+- **Check:** the notification's events link opens the events, whose `exit_code` and `output` hold the cause; DSH4 › Runs by outcome shows whether the runs after it fail too.
+- **Do:** a failure that the next run clears needs nothing. A failure that repeats, such as a rejected Cloudflare token or a change in the deployment tool, goes to a task that fixes it. The alert clears once a window of REC4 holds none.
+
 #### ALR7. A run nears its time or memory limit
 
 - **Means:** REC5 shows a run whose `duration_s` passed 80% of the pipeline's timeout, or REC6 one whose `peak_memory_mb` passed 80% of the container's memory. At the limit, Modal ends the run and the data waits for the next one.
@@ -242,9 +248,9 @@ One entry per alert in force: what it means, how to check it and what to do. Its
 
 #### ALR8. A component sends no events to Grafana
 
-- **Means:** no event of the component has reached Grafana within its silence threshold: for capture, REC1 has written no series for 5 min, which it reads 240 s behind. The copy to Grafana is best-effort, so the component may still be working: capture stores its data in R2 whether or not its events reach Grafana. A REC1 that stops writing raises it too, while capture's events still reach Loki. While capture is silent, ALR6 is not evaluated, so this alert stands for it.
-- **Check:** the [Capture heartbeat check](#heartbeat-checks) tells a capture that stores nothing from one whose events do not reach Grafana; the notification's events link opens the component's last events in Explore, which shows whether they reach Loki; capture's logs in R2 hold every event, Grafana's copy or not.
-- **Do:** if the heartbeat check also reports, capture is down: find the cause in its logs in R2 and open a task to fix it. If the events reach Loki, REC1 is failing: read its state and error in Grafana's alert rules and open a task to fix it. Otherwise the send over OTLP is broken: find in capture's logs why it fails, such as a rejected credential, and open a task to fix it. The alert clears with REC1's first series.
+- **Means:** no event of the component has reached Grafana within its silence threshold: for capture, REC1 has written no series for 5 min, which it reads 240 s behind; for the pipeline, REC4 has written none for two cadences of its runs, so one late or missed run does not raise it. The copy to Grafana is best-effort, so the component may still be working: capture stores its data in R2 whether or not its events reach Grafana. A recording rule that stops writing raises it too, while the component's events still reach Loki. While capture is silent, ALR6 is not evaluated, so this alert stands for it.
+- **Check:** the notification's `component` label names the silent component, and its events link opens the component's last events in Explore, which shows whether they reach Loki. For capture, the [Capture heartbeat check](#heartbeat-checks) tells a capture that stores nothing from one whose events do not reach Grafana, and capture's logs in R2 hold every event, Grafana's copy or not. For the pipeline, Modal's console shows whether its runs ran and how they ended.
+- **Do:** if the component is down (for capture, the heartbeat check also reports; for the pipeline, Modal shows no runs or runs that fail before they send their events), find the cause in its logs and open a task to fix it. If the events reach Loki, the recording rule (REC1 or REC4) is failing: read its state and error in Grafana's alert rules and open a task to fix it. Otherwise the send over OTLP is broken: find in the component's logs why it fails, such as a rejected credential, and open a task to fix it. The alert clears with the rule's first series.
 
 #### ALR10. A provider's index lists a feed capture does not know
 
