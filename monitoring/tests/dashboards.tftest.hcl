@@ -698,6 +698,8 @@ run "dsh4_lays_its_panels_out_on_the_grid" {
   }
 }
 
+# Failing rules and batches selects the statuses of rule_checked's status Literal in
+# pipeline/src/bikesharing/core/events.py.
 # Verifies d012 R41
 run "dsh4_panels_read_the_pipelines_series" {
   command = plan
@@ -903,7 +905,8 @@ run "dsh4_colours_follow_d19" {
     error_message = "DSH4's colours must follow D19: a measure of one series blue, series by a label the classic palette."
   }
 
-  # A run that succeeded is ok and one that failed a failure.
+  # A run that succeeded is ok and one that failed a failure: the values of run_finished's
+  # outcome Literal in pipeline/src/bikesharing/core/events.py.
   assert {
     condition = [
       for p in jsondecode(grafana_dashboard.pipeline.config_json).panels : {
