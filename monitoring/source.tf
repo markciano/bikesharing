@@ -10,12 +10,8 @@ resource "grafana_folder" "source" {
 }
 
 locals {
-  dsh1_capture_events = local.recording_rules["REC1"].metric
-
-  # REC4's series (d012, Series names); slice 4 adds its rule, so the panel shows no data
-  # until then.
-  # TODO(T078.2): read REC4's series from recording_rules once slice 4 adds it.
-  dsh1_pipeline_events = "pipeline:events:count5m"
+  dsh1_capture_events  = local.recording_rules["REC1"].metric
+  dsh1_pipeline_events = local.recording_rules["REC4"].metric
 
   # The failures DQM11 gives to the provider, an HTTP error status or a timeout.
   dsh1_provider_failures = "${local.dsh1_capture_events}{event=\"feed_failed\", error_type=~\"${join("|", local.provider_error_types)}\", system=~\"$system\"}"
