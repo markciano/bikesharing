@@ -365,7 +365,8 @@ locals {
   }
 
   # ALR1 and ALR2 fire on any failing rule, so their panel draws no threshold line. ALR2 also
-  # shows its state here for the schema drift it covers, which DSH1 shows.
+  # shows its state here for the schema drift it covers, which DSH1 shows. Target B shows
+  # the other events ALR1 counts, from the registry, as ALR1 selects them.
   dsh4_failing_rules = {
     id         = 16
     type       = "timeseries"
@@ -381,7 +382,7 @@ locals {
       },
       {
         refId        = "B"
-        expr         = "sum by (event) (sum_over_time(${local.dsh4_events}{event=~\"batch_failed|file_invalid\"}[$__interval]))"
+        expr         = "sum by (event) (sum_over_time(${local.dsh4_events}{event=~\"${join("|", sort(setsubtract(local.alert_events["ALR1"], ["rule_checked"])))}\"}[$__interval]))"
         legendFormat = "{{event}}"
       },
     ]
