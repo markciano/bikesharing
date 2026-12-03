@@ -274,7 +274,7 @@ One entry per alert in force: what it means, how to check it and what to do. Its
 #### ALR21. A run's memory nears its request
 
 - **Means:** REC6 shows a run whose `peak_memory_mb`, or REC16 a page deployment whose `deploy_peak_memory_mb`, passed 1,718 MB, 80% of the run's memory request of 2048 MiB. Each peak is compared on its own, since the two do not add up to the container's memory. Above the request, Modal bills the extra memory and grants it only when the worker has memory free, so the run may run short before it reaches the hard limit that ALR7 watches. One-off runs set DuckDB's limit from the same request, so they raise it too.
-- **Check:** DSH4 › Peak memory shows the run's and the page deployment's peaks with the thresholds as lines, and whether the peaks keep growing or one run stands out, such as a catch-up after a stop. The notification's `summary` names which peak passed, and its events link opens the `run_finished` and `page_deployed` events.
+- **Check:** DSH4 › Peak memory shows the run's and the page deployment's peaks with the thresholds as lines, and whether the peaks keep growing or one run stands out, such as a catch-up after a stop. The notification's `summary` names which peak passed, and its events link opens that peak's events, `run_finished` or `page_deployed`.
 - **Do:** a single catch-up needs nothing. Peaks that keep growing go to a task that finds the cause, such as more data per run, and fixes it or raises the request in `pipeline/modal_image.py` and this alert's threshold with it.
 
 ## Checks

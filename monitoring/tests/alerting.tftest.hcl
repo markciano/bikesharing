@@ -437,14 +437,18 @@ run "the_alerts_over_the_pipelines_series_link_the_events_they_count" {
   command = plan
 
   # The link is the rule's selector, the registry's events that list the alert and the
-  # alert's own filters, in LogQL; the alert never runs it.
+  # alert's own filters, in LogQL; the alert never runs it. A rule of ALR21 links only the
+  # events of the series it reads.
   assert {
     condition = (
       one(grafana_rule_group.alr1.rule).annotations.events_query == "{service_name=\"pipeline\"} | event=~\"batch_failed|file_invalid|rule_checked\" | status=~\"|error|fail\"" &&
       one(grafana_rule_group.alr2.rule).annotations.events_query == "{service_name=\"pipeline\"} | event=~\"rule_checked|schema_drift_field\" | status=~\"|warn\"" &&
       one(grafana_rule_group.alr3.rule).annotations.events_query == "{service_name=\"pipeline\"} | event=~\"page_deploy_failed\"" &&
       alltrue([for r in grafana_rule_group.alr7.rule : r.annotations.events_query == "{service_name=\"pipeline\"} | event=~\"run_finished\""]) &&
-      alltrue([for r in grafana_rule_group.alr21.rule : r.annotations.events_query == "{service_name=\"pipeline\"} | event=~\"page_deployed|run_finished\""])
+      { for r in grafana_rule_group.alr21.rule : r.name => r.annotations.events_query } == {
+        "ALR21 run"             = "{service_name=\"pipeline\"} | event=~\"run_finished\""
+        "ALR21 page deployment" = "{service_name=\"pipeline\"} | event=~\"page_deployed\""
+      }
     )
     error_message = "ALR1, ALR2, ALR3, ALR7 and ALR21 must link the events they count, from their rule's selector."
   }

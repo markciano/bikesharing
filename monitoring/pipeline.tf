@@ -688,7 +688,8 @@ resource "grafana_rule_group" "alr7" {
 locals {
   # ALR21's two peaks, the Python process's from REC6 and wrangler's from REC16, each on its
   # own, since their sum is not the container's memory (d012 D7). Both rules write bytes,
-  # read back in decimal MB, the unit of the threshold.
+  # read back in decimal MB, the unit of the threshold. Each rule links ALR21's events that
+  # its own series reads.
   alr21_rules = {
     "ALR21 run" = {
       summary = "A pipeline run used close to its memory request"
@@ -723,7 +724,7 @@ resource "grafana_rule_group" "alr21" {
         summary          = rule.value.summary
         value            = "{{ printf \"%.0f\" $values.A.Value }} MB"
         threshold        = "over ${local.alr21_memory_mb} MB"
-        events_query     = "${local.recording_rules[rule.value.rule].selector} | event=~\"${local.alert_event_regex["ALR21"]}\""
+        events_query     = "${local.recording_rules[rule.value.rule].selector} | event=~\"${join("|", sort(setintersection(local.alert_events["ALR21"], local.recording_rules[rule.value.rule].events)))}\""
         runbook_url      = "${local.runbook_base_url}#alr21-a-runs-memory-nears-its-request"
         __dashboardUid__ = jsondecode(grafana_dashboard.pipeline.config_json).uid
         __panelId__      = tostring(local.dsh4_peak_memory.id)
