@@ -10,7 +10,8 @@ resource "grafana_folder" "monitoring" {
 # returns a series only while REC1 has none in the window, so the alert fires on its own
 # expression and no series is the normal state; a failed query notifies as DatasourceError
 # with the alert's urgency (d012 D21). The absent series has no labels, so the component
-# is named here.
+# is named here. A rule writes an event its offset after it, so the notification states
+# the silence plus that offset, the shortest time with no event that fires the alert.
 resource "grafana_rule_group" "alr8_capture" {
   name             = "ALR8 Capture sends no events"
   folder_uid       = grafana_folder.monitoring.uid
@@ -27,7 +28,7 @@ resource "grafana_rule_group" "alr8_capture" {
 
     annotations = {
       summary      = "A component sends no events to Grafana"
-      threshold    = "no event in ${local.alr8_capture_silent_s / 60} min"
+      threshold    = "no event in ${(local.alr8_capture_silent_s + local.capture_rule_offset_s) / 60} min"
       events_query = local.recording_rules["REC1"].selector
       runbook_url  = "${local.runbook_base_url}#alr8-a-component-sends-no-events-to-grafana"
     }
@@ -87,7 +88,7 @@ resource "grafana_rule_group" "alr8_pipeline" {
 
     annotations = {
       summary      = "A component sends no events to Grafana"
-      threshold    = "no event in ${local.alr8_pipeline_silent_s / 60} min"
+      threshold    = "no event in ${(local.alr8_pipeline_silent_s + local.pipeline_rule_offset_s) / 60} min"
       events_query = local.recording_rules["REC4"].selector
       runbook_url  = "${local.runbook_base_url}#alr8-a-component-sends-no-events-to-grafana"
     }

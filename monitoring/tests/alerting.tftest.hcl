@@ -800,6 +800,13 @@ run "alr8_fires_when_rec4_has_no_series_within_the_pipelines_threshold" {
     )
     error_message = "ALR8 on the pipeline must fire at once when REC4 has no series in the metrics data source over the pipeline's threshold."
   }
+
+  # REC4 writes an event 660 s after it, so when ALR8 fires the last event is at least
+  # 30 min and 660 s old.
+  assert {
+    condition     = one(grafana_rule_group.alr8_pipeline.rule).annotations.threshold == "no event in 41 min"
+    error_message = "ALR8 on the pipeline must state the shortest silence it fires on, REC4's lag included."
+  }
 }
 
 # Verifies d012 R16, R26, R28
@@ -858,6 +865,13 @@ run "alr8_fires_when_rec1_has_no_series_within_captures_threshold" {
       one(grafana_rule_group.alr8_capture.rule).for == "0s"
     )
     error_message = "ALR8 on capture must fire at once when REC1 has no series in the metrics data source over capture's threshold."
+  }
+
+  # REC1 writes an event 240 s after it, so when ALR8 fires the last event is at least
+  # 5 min and 240 s old.
+  assert {
+    condition     = one(grafana_rule_group.alr8_capture.rule).annotations.threshold == "no event in 9 min"
+    error_message = "ALR8 on capture must state the shortest silence it fires on, REC1's lag included."
   }
 }
 
