@@ -366,13 +366,13 @@ run "the_alerts_over_the_pipelines_series_read_the_metrics_data_source_never_lok
 
   assert {
     condition = alltrue([
-      for r in concat([one(grafana_rule_group.alr1.rule), one(grafana_rule_group.alr2.rule), one(grafana_rule_group.alr3.rule)], tolist(grafana_rule_group.alr7.rule)) :
+      for r in concat([one(grafana_rule_group.alr1.rule), one(grafana_rule_group.alr2.rule), one(grafana_rule_group.alr3.rule)], tolist(grafana_rule_group.alr7.rule), tolist(grafana_rule_group.alr21.rule)) :
       r.data[0].datasource_uid == var.prometheus_datasource_uid &&
       strcontains(jsondecode(r.data[0].model).expr, "pipeline:") &&
       !strcontains(jsondecode(r.data[0].model).expr, "{service_name=") &&
       alltrue([for d in r.data : d.datasource_uid != var.loki_datasource_uid])
     ])
-    error_message = "ALR1, ALR2, ALR3 and ALR7 must read the pipeline's series in the metrics data source, and no query of theirs Loki."
+    error_message = "ALR1, ALR2, ALR3, ALR7 and ALR21 must read the pipeline's series in the metrics data source, and no query of theirs Loki."
   }
 }
 
@@ -382,11 +382,11 @@ run "the_alerts_over_the_pipelines_series_stay_normal_with_no_series_and_notify_
 
   assert {
     condition = alltrue([
-      for r in concat([one(grafana_rule_group.alr1.rule), one(grafana_rule_group.alr2.rule), one(grafana_rule_group.alr3.rule)], tolist(grafana_rule_group.alr7.rule)) :
+      for r in concat([one(grafana_rule_group.alr1.rule), one(grafana_rule_group.alr2.rule), one(grafana_rule_group.alr3.rule)], tolist(grafana_rule_group.alr7.rule), tolist(grafana_rule_group.alr21.rule)) :
       r.no_data_state == "OK" && r.exec_err_state == "Error" && r.condition == "B" && r.for == "0s" &&
       r.data[0].relative_time_range[0].from == local.pipeline_rule_interval_s
     ])
-    error_message = "ALR1, ALR2, ALR3 and ALR7 must stay Normal with no series, notify a failed query, fire at once and read one interval of the pipeline's rules."
+    error_message = "ALR1, ALR2, ALR3, ALR7 and ALR21 must stay Normal with no series, notify a failed query, fire at once and read one interval of the pipeline's rules."
   }
 }
 
@@ -396,13 +396,13 @@ run "the_alerts_over_the_pipelines_series_link_their_runbook_entry" {
 
   assert {
     condition = alltrue([
-      for r in concat([one(grafana_rule_group.alr1.rule), one(grafana_rule_group.alr2.rule), one(grafana_rule_group.alr3.rule)], tolist(grafana_rule_group.alr7.rule)) :
+      for r in concat([one(grafana_rule_group.alr1.rule), one(grafana_rule_group.alr2.rule), one(grafana_rule_group.alr3.rule)], tolist(grafana_rule_group.alr7.rule), tolist(grafana_rule_group.alr21.rule)) :
       r.annotations.runbook_url == lookup({
         for h in regexall("(?m)^#### ((ALR[0-9]+)\\. .+)$", file("../docs/observability.md")) :
         h[1] => "${var.github_base_url}/blob/main/docs/observability.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
       }, r.labels.alert_id, "no runbook")
     ])
-    error_message = "ALR1, ALR2, ALR3 and ALR7 must link the anchor of their runbook entry in the catalog."
+    error_message = "ALR1, ALR2, ALR3, ALR7 and ALR21 must link the anchor of their runbook entry in the catalog."
   }
 }
 
@@ -422,8 +422,13 @@ run "the_alerts_over_the_pipelines_series_link_their_panel" {
         r.annotations.__dashboardUid__ == "dsh4-pipeline" &&
         r.annotations.__panelId__ == tostring(one([for p in jsondecode(grafana_dashboard.pipeline.config_json).panels : p.id if p.title == "Run time (ALR7, ALR19)"]))
       ],
+      [
+        for r in grafana_rule_group.alr21.rule :
+        r.annotations.__dashboardUid__ == "dsh4-pipeline" &&
+        r.annotations.__panelId__ == tostring(one([for p in jsondecode(grafana_dashboard.pipeline.config_json).panels : p.id if p.title == "Peak memory (ALR21)"]))
+      ],
     ))
-    error_message = "ALR1 and ALR2 must link DSH4's Failing rules and batches, and ALR7 its Run time."
+    error_message = "ALR1 and ALR2 must link DSH4's Failing rules and batches, ALR7 its Run time and ALR21 its Peak memory."
   }
 }
 
@@ -438,9 +443,10 @@ run "the_alerts_over_the_pipelines_series_link_the_events_they_count" {
       one(grafana_rule_group.alr1.rule).annotations.events_query == "{service_name=\"pipeline\"} | event=~\"batch_failed|file_invalid|rule_checked\" | status=~\"|error|fail\"" &&
       one(grafana_rule_group.alr2.rule).annotations.events_query == "{service_name=\"pipeline\"} | event=~\"rule_checked|schema_drift_field\" | status=~\"|warn\"" &&
       one(grafana_rule_group.alr3.rule).annotations.events_query == "{service_name=\"pipeline\"} | event=~\"page_deploy_failed\"" &&
-      alltrue([for r in grafana_rule_group.alr7.rule : r.annotations.events_query == "{service_name=\"pipeline\"} | event=~\"run_finished\""])
+      alltrue([for r in grafana_rule_group.alr7.rule : r.annotations.events_query == "{service_name=\"pipeline\"} | event=~\"run_finished\""]) &&
+      alltrue([for r in grafana_rule_group.alr21.rule : r.annotations.events_query == "{service_name=\"pipeline\"} | event=~\"page_deployed|run_finished\""])
     )
-    error_message = "ALR1, ALR2, ALR3 and ALR7 must link the events they count, from their rule's selector."
+    error_message = "ALR1, ALR2, ALR3, ALR7 and ALR21 must link the events they count, from their rule's selector."
   }
 }
 
@@ -735,6 +741,41 @@ run "alr7_alerts_on_rec5s_run_duration_and_rec6s_peak_memory_as_tickets" {
   }
 }
 
+# ALR21's two peaks, the run's and the page deployment's, each its own rule in one group,
+# since their sum is not the container's memory (d012 D7). Both rules write bytes and are
+# read in decimal MB, the unit of the threshold.
+# Verifies d012 R15, R22, R25
+run "alr21_alerts_on_rec6s_and_rec16s_peak_memory_near_the_request_as_tickets" {
+  command = plan
+
+  assert {
+    condition     = local.alr21_memory_mb == 1718
+    error_message = "ALR21's threshold must be 1,718 MB, 80% of the 2,147 MB request."
+  }
+
+  assert {
+    condition = {
+      for r in grafana_rule_group.alr21.rule : r.name => [
+        jsondecode(r.data[0].model).expr,
+        jsondecode(r.data[1].model).conditions[0].evaluator.params[0],
+      ]
+      } == {
+      "ALR21 run"             = ["max(max_over_time(pipeline:run_peak_memory_bytes:max5m[5m])) / 1000000", local.alr21_memory_mb]
+      "ALR21 page deployment" = ["max(max_over_time(pipeline:deploy_peak_memory_bytes:max5m[5m])) / 1000000", local.alr21_memory_mb]
+    }
+    error_message = "ALR21 must alert when REC6's run or REC16's page deployment peak memory, in MB, passes its threshold."
+  }
+
+  assert {
+    condition = alltrue([
+      for r in grafana_rule_group.alr21.rule :
+      r.labels == tomap({ alert_id = "ALR21", urgency = "ticket", component = "pipeline" }) &&
+      jsondecode(r.data[1].model).conditions[0].evaluator.type == "gt"
+    ])
+    error_message = "ALR21 must be a ticket of the pipeline that fires above its threshold."
+  }
+}
+
 # Verifies d009 R15, d012 R15, R27
 run "alr8_fires_when_rec4_has_no_series_within_the_pipelines_threshold" {
   command = plan
@@ -969,6 +1010,7 @@ run "every_data_block_whose_model_has_a_query_type_declares_it" {
         tolist(grafana_rule_group.alr1.rule),
         tolist(grafana_rule_group.alr2.rule),
         tolist(grafana_rule_group.alr7.rule),
+        tolist(grafana_rule_group.alr21.rule),
         ) : [
         for d in r.data : try(d.query_type == jsondecode(d.model).queryType, false)
         if can(jsondecode(d.model).queryType)
@@ -1291,6 +1333,7 @@ run "every_alert_the_registry_cites_is_declared_by_terraform" {
         [for r in grafana_rule_group.watchdog.rule : r.labels.alert_id],
         [for g in [grafana_rule_group.alr8_capture, grafana_rule_group.alr8_pipeline, grafana_rule_group.alr10, grafana_rule_group.alr11, grafana_rule_group.alr15, grafana_rule_group.alr1, grafana_rule_group.alr2, grafana_rule_group.alr3] : one(g.rule).labels.alert_id],
         [for r in grafana_rule_group.alr7.rule : r.labels.alert_id],
+        [for r in grafana_rule_group.alr21.rule : r.labels.alert_id],
         ["ALR6"],
       ), id)
     ])
