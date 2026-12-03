@@ -9,10 +9,19 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 26
+- Current: Step 27
 - Notes:
   - Step 21 stays 🔄 until its Explore check (Do 4): query each series of REC4 to REC16 after the first daily maintenance that follows the apply of 2026-12-03 ~13:50 UTC; merge, apply and backtest are done.
   - Step 26 stays 🔄 until its Do 4: compare REC4's `run_finished` count with Modal's console over a full UTC day after the apply of 2026-12-03, from 2026-12-05. Done: PR 4b merged and applied; its summary changed `alr8_capture` and `thresholds` and destroyed `events`, unused since Step 25; DSH4 with data or no data and no error; DSH1's Schema drift no data, no error; the six alerts Normal.
+  - Step 27's results, for Step 28, all on 2026-12-03:
+    - Infinity 4.1.7 is installed in the stack (latest 4.1.8); the token is Account Analytics: Read on the project's account only.
+    - `settings` of `r2OperationsAdaptiveGroups`, `r2StorageAdaptiveGroups` and `workersInvocationsAdaptive`: `maxDuration` 2,764,800 s (32 days), `notOlderThan` 7,776,000 s (90 days), `maxPageSize` 10,000; a 30-day query of each R2 dataset returned 720 hours.
+    - `workersInvocationsAdaptive` has `sum_subrequests` and no maximum (DI18); it samples adaptively even at capture's rate: over 24 h by minute, 4 of 1,424 minutes had `sampleInterval` 10, and 30 days by day returned counts in multiples of 10. A pass makes 4 or 5 subrequests.
+    - A cut-off invocation has the status `exceededCpu` ([Workers limits](https://developers.cloudflare.com/workers/platform/limits/)); none in the last 7 days.
+    - `r2OperationsAdaptiveGroups` has `sum_responseBytes` and `datetimeHour`; `r2StorageAdaptiveGroups` has `max_payloadSize`, `max_metadataSize` and `max_objectCount` by `datetimeHour` and bucket.
+    - R2's pricing lists Class A, Class B and free operations as the card does; it does not list `GetBucketNotificationConfiguration` or `GetBucketSippyConfiguration` (DI20).
+    - Infinity, backend parser: in Explore with format Time series, the text columns become labels; in an alert query, format Time series fails with "input data must be a wide series", and a Table with no time column gives one series per text value, labelled.
+    - Not checked: the Math expression that joins Infinity and REC4 (Do 5 stopped after query A).
 
 ## 1. Spec — what and why
 
@@ -124,7 +133,7 @@ Each alert takes the action that [s020 › D5](../spikes/s020-grafana-monitoring
 | ALR14 | Retired | — | — |
 | ALR15 | Rebuilt, and resumed | REC1 | as today: `alr15_minutes_given_to_capture` over `alr15_window` |
 | ALR16 | New | REC4: `table_vacuumed`, per `table` | none is counted over 50 h (D6) |
-| ALR17 | New, ticket | Infinity: capture's Workers invocations | any invocation cut off for CPU or resources; or, over a day, CPU time's p50 above 8 ms (80% of the 10 ms limit) or the most subrequests of an invocation above 40 (80% of 50) |
+| ALR17 | New, ticket | Infinity: capture's Workers invocations | any invocation cut off for CPU; or, over a day, CPU time's p50 above 8 ms (80% of the 10 ms limit) or the mean subrequests per invocation above 40 (80% of 50) **DI18** **DI19** |
 | ALR18 | New, ticket | Infinity: R2's Class A and Class B operations and storage, summed over the account's buckets | the last 30 days' use exceeds R2's free tier for a month |
 | ALR19 | New, ticket | REC5 (the run's `duration_s`) | over 24 h, the runs' p90 above 70 s |
 | ALR20 | New, ticket | Infinity: `bikesharing-lakehouse`'s operations; REC4: the runs (`run_finished`) | over 24 h, the mean per run above 450 Class B or 45 Class A operations |
@@ -142,7 +151,7 @@ The thresholds that are not today's:
   - Early signal: CPU time's p50, since passes with a static feed sit above 10 ms by design ([d004](d004-bronze-data-capture.md)) and keep p90 and p99 above it.
   - Measured in Cloudflare's dashboard on 2026-11-29: p50 of 6.85 ms over 24 h, the window ALR17 reads; over 7 days, p50 7.3 ms, p90 10.91 ms, p99 15.11 ms, p999 17.53 ms.
   - Margin: small, so a shift of CPU time on Cloudflare's side, as [d004](d004-bronze-data-capture.md) observed, can fire it; that is the warning it exists for.
-  - Checked first by slice 5: whether the GraphQL Analytics API reports a cut-off invocation as `exceededCpu` or `exceededResources`.
+  - A cut-off invocation has the status `exceededCpu` in the GraphQL Analytics API ([Workers limits](https://developers.cloudflare.com/workers/platform/limits/), read on 2026-12-03). The memory limit is not watched: a pass uses about 2 MB of its 128 MB. **DI19**
   - Rejected: alerting only on cut-off invocations, which warns only once a minute is lost, which ALR6 already counts.
 - **ALR18** follows SRE's alert on resource exhaustion over a sliding window: it warns, while there is time to act, when the recent pace would spend a month's free tier. **#5**
   - Pace: each measure's use over the last 30 days, Class A and Class B operations summed and storage averaged in GB-month, against R2's free tier of 10 GB-month of storage, 1M Class A and 10M Class B operations ([Cloudflare › R2](../sources/cloudflare.md)); use beyond it is billed.
@@ -235,8 +244,8 @@ DSH2 holds the needs of Capture in [s020 › D4](../spikes/s020-grafana-monitori
 | Service | Passes | REC1: `heartbeat_sent` and `heartbeat_failed` | Bars |
 | Service | New causes of a missed minute (ALR11) | REC1: `feed_failed` with an `error_type` that DQM11 does not classify | Bars, with ALR11's state |
 | Service | CPU time (ALR17) | Infinity: the invocations' p50 and p99 | Time series, in ms, with ALR17's threshold of 8 ms and its state |
-| Service | Subrequests | Infinity: the most of an invocation | Time series, with ALR17's threshold of 40 |
-| Service | Cut-off invocations | Infinity: invocations cut off for CPU or resources | Bars |
+| Service | Subrequests | Infinity: the mean per invocation, by hour **DI18** | Time series, with ALR17's threshold of 40 |
+| Service | Cut-off invocations | Infinity: invocations cut off for CPU **DI19** | Bars |
 | Data | Captured and missed minutes | REC1: `feed_captured` and `feed_failed`, by `feed` | Stacked bars |
 | Data | Burn rate (ALR6) | REC1: the error rate over the budget, in the windows of 1 h, 6 h and 3 d | Time series, with the burn rates 14.4, 6 and 1 and ALR6's state |
 | Data | Capture's minutes over 7 days (ALR15) | REC1: the minutes given to capture, as a moving 7-day sum by `feed` | Time series, with ALR15's threshold and state |
@@ -476,7 +485,7 @@ Alerts:
 - **R15** Each alert shall take the action D5 sets for it and read the source D5 names, and no alert shall read logs. (D5)
 - **R16** Each rebuilt alert shall keep its ID, its meaning and its threshold. (D5, D9)
 - **R17** ALR13 shall also fire at 80% of the logs query allowance, of the metrics query allowance and of the 10k active series. (D5)
-- **R18** ALR17 shall raise a ticket when an invocation of capture is cut off for CPU or resources, or when, over a day, CPU time's p50 exceeds 8 ms or the most subrequests of an invocation exceed 40. (D5)
+- **R18** ALR17 shall raise a ticket when an invocation of capture is cut off for CPU, or when, over a day, CPU time's p50 exceeds 8 ms or the mean subrequests per invocation exceed 40. (D5, DI18, DI19)
 - **R19** ALR18 shall raise a ticket when a measure's use over the last 30 days, summed over the account's buckets, exceeds R2's free tier for a month. (D5)
 - **R20** ALR19 shall raise a ticket when, over 24 h, the runs' p90 exceeds 70 s. (D5)
 - **R21** ALR20 shall raise a ticket when, over 24 h, the mean per run on `bikesharing-lakehouse` exceeds 450 Class B or 45 Class A operations. (D5)
@@ -741,12 +750,12 @@ Slice 5 reads Cloudflare's GraphQL Analytics API through the Infinity data sourc
 | R2 operations | `r2OperationsAdaptiveGroups` | The account's buckets | The sum of requests, by hour, bucket, action type and response status | DSH3's operations panels; ALR18's and ALR20's Class A and Class B, from the action types |
 | R2 storage | `r2StorageAdaptiveGroups` | The account's buckets | The largest payload and metadata size and object count, by hour and bucket | DSH3's stored data and object count; ALR18's storage |
 | R2 bytes retrieved | `r2OperationsAdaptiveGroups` | The account's buckets | The sum of response bytes, by hour and bucket | DSH3's bytes retrieved |
-| Capture's invocations | `workersInvocationsAdaptive` | Capture's script | CPU time's p50 and p99, the most subrequests of an invocation, and the invocations by status, by hour | DSH2's CPU time, subrequests and cut-off invocations; ALR17 |
+| Capture's invocations | `workersInvocationsAdaptive` | Capture's script | CPU time's p50 and p99, the sums of subrequests and invocations, whose ratio is the mean per invocation, and the invocations by status, by hour **DI18** | DSH2's CPU time, subrequests and cut-off invocations; ALR17 |
 
-- **Class A and Class B:** an action type's class is a local, a map from each action type to its class as Cloudflare's R2 pricing lists it, so a query sums its requests by class.
+- **Class A and Class B:** an action type's class is a local, a map from each action type to its class as Cloudflare's R2 pricing lists it, so a query sums its requests by class. An action type the pricing does not list, such as `GetBucketNotificationConfiguration` or `GetBucketSippyConfiguration`, counts as Class A. **DI20**
 - **ALR18's 30 days:** its queries read a fixed relative range, `now-30d` to `now`; the operations are summed by class, and storage's use is its mean over the range, in GB-month.
 - **ALR20's operations per run:** a server-side Math expression divides the 24 h sum of `bikesharing-lakehouse`'s Class A and Class B operations, from the R2 operations query, by the 24 h count of `run_finished` in REC4, so the alert joins both data sources.
-- **Checked first by slice 5,** with the Spec's own checks (D5, D13): that `workersInvocationsAdaptive` gives the most subrequests of an invocation, and its status for an invocation cut off for CPU or resources; that `r2OperationsAdaptiveGroups` gives the response bytes; and that the account's `maxDuration` and `notOlderThan` allow ALR18's 30 days. A fact that does not hold returns to the Plan before its panel or alert is built.
+- **Checked first by slice 5,** with the Spec's own checks (D5, D13): that `workersInvocationsAdaptive` gives the subrequests and invocations, and its status for an invocation cut off for CPU; that `r2OperationsAdaptiveGroups` gives the response bytes; and that the account's `maxDuration` and `notOlderThan` allow ALR18's 30 days. A fact that does not hold returns to the Plan before its panel or alert is built.
 
 #### Panel sizes
 
@@ -1853,7 +1862,7 @@ The pipeline's rules in production and checked against their logs. Expected summ
 
 ### Step 26 — PR 4b merged, applied and checked
 
-- **Status:** 💤 todo
+- **Status:** 🔄 in progress
 - **Who:** Owner
 - **Commit:** —
 - **R:** R31
@@ -1885,7 +1894,7 @@ Slice 4 in production and checked (D9). Expected summary: to add, Web's folder, 
 
 ### Step 27 — Infinity, the Cloudflare token and the GraphQL facts
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Owner
 - **Commit:** —
 - **R:** R56
@@ -1906,7 +1915,7 @@ The owner's actions of [Infinity and the Cloudflare token](#infinity-and-the-clo
 
 1. Install the Infinity plugin from Grafana Cloud's plugin catalog, and note its version.
 2. Create the Cloudflare token, Account Analytics: Read on the project's account only, and set `TF_VAR_cloudflare_analytics_token` and `TF_VAR_cloudflare_account_id` in `.env`.
-3. Query the GraphQL Analytics API for: the most subrequests of an invocation and the status of one cut off for CPU or resources (`workersInvocationsAdaptive`); R2's operations and storage per hour; the response bytes (`r2OperationsAdaptiveGroups`); and the account's `maxDuration` and `notOlderThan`.
+3. Query the GraphQL Analytics API for: the subrequests and invocations, and the status of one cut off for CPU (`workersInvocationsAdaptive`); R2's operations and storage per hour; the response bytes (`r2OperationsAdaptiveGroups`); and the account's `maxDuration` and `notOlderThan`.
 4. Create a throwaway Infinity data source by hand, run the R2 operations query in Explore, and look at its labels.
 5. Preview, without saving, an alert that divides the Infinity operations by REC4's `run_finished` count with a Math expression.
 6. Delete the throwaway data source.
@@ -2597,3 +2606,6 @@ Slice 7 in production, at least 3 days after Step 21's apply, the latest of the 
 | DI15 | [D4](#d4-one-event-counter-per-component-and-one-rule-per-measure), [R12](#13-requirements), [Series names](#series-names), [Recording rule windows](#recording-rule-windows), [Step 20](#step-20--the-pipelines-rules), [Step 21](#step-21--pr-4a-merged-applied-and-backtested) | The pipeline's rules evaluate every 5 min, a fixed local, with the offset unchanged; a test checks that the interval is at most half the cadence, and their series end in `5m`, as Prometheus's `level:metric:operations` names the aggregation's range | A window one cadence long, placed by Grafana's evaluation minute, can hold the end of two runs and the next one none; at half the cadence it holds one at most in the normal case, where a run lasts far less than its timeout, and in every case with today's values. The cadence of 10 to 15 min keeps the interval and the names | Step 19 |
 | DI16 | [D14](#d14-dsh4-pipeline-shows-its-runs-its-maintenance-and-its-data), [Step 22](#step-22--dsh4-pipeline), [Step 25](#step-25--alr21), [Step 45](#step-45--alr19-and-alr20) | DSH4 is built with ALR7's thresholds only; Step 25 adds ALR21's line to Peak memory and Step 45 ALR19's to Run time, each with its local | Every threshold has one named local, created by its alert's step; a figure written in the panel would be a second definition | Step 22 |
 | DI17 | [D4](#d4-one-event-counter-per-component-and-one-rule-per-measure), [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), [D14](#d14-dsh4-pipeline-shows-its-runs-its-maintenance-and-its-data), `contracts/log-events.registry.json` | `rule_checked` lists ALR1 and ALR2 in the registry; ALR1 selects its `status` fail or error and ALR2 its `status` warn, and DSH4's Failing rules panel the three | The pipeline writes a failed rule of severity warn with `status` warn, so "severity warn with status fail" would never fire; `status` sets the event's level, which ALR1 and ALR2 read before REC4, and the registry is each alert's only source of events | Step 23 |
+| DI18 | [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), [D12](#d12-dsh2-capture-shows-its-passes-limits-and-completeness), [R18](#13-requirements), [Infinity and the Cloudflare token](#infinity-and-the-cloudflare-token), [Step 27](#step-27--infinity-the-cloudflare-token-and-the-graphql-facts) | ALR17 and DSH2's Subrequests read the mean subrequests per invocation, the sum of subrequests over the sum of invocations, in place of the most of an invocation (USE method: use against the limit) | `workersInvocationsAdaptive` gives `sum_subrequests` and no maximum; both sums carry the same sampling factor, so the mean holds in sampled minutes, where a per-minute sum reached 10 times a pass's 4 or 5 | Step 27 |
+| DI19 | [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), [D12](#d12-dsh2-capture-shows-its-passes-limits-and-completeness), [R18](#13-requirements), [Infinity and the Cloudflare token](#infinity-and-the-cloudflare-token), [Step 27](#step-27--infinity-the-cloudflare-token-and-the-graphql-facts) | ALR17 and DSH2's Cut-off invocations read only invocations cut off for CPU, the status `exceededCpu`; the memory limit is not watched | A pass uses about 2 MB of the 128 MB limit, by the owner's figure, while its CPU time sits near its limit (D5) | Step 27 |
+| DI20 | [Infinity and the Cloudflare token](#infinity-and-the-cloudflare-token) | An R2 action type that Cloudflare's pricing does not list counts as Class A | Conservative estimate, as the free tier taken per account: Class A has the smaller free tier, so ALR18 and ALR20 never read short; R2's operations over 30 days held two such types, at most 31 a bucket | Step 27 |
