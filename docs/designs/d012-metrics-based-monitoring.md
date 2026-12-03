@@ -9,8 +9,8 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 21
-- Notes: none
+- Current: Step 22
+- Notes: Step 21 stays 🔄 until its Explore check (Do 4): query each series of REC4 to REC16 after the first daily maintenance that follows the apply of 2026-12-03 ~13:50 UTC; merge, apply and backtest are done. Steps 22 to 25 go ahead meanwhile.
 
 ## 1. Spec — what and why
 
@@ -1690,7 +1690,7 @@ The first part of slice 4 (PR 4a, #6), on a stacked branch while Steps 12 and 19
 
 ### Step 21 — PR 4a merged, applied and backtested
 
-- **Status:** 💤 todo
+- **Status:** 🔄 in progress
 - **Who:** Owner
 - **Commit:** —
 - **R:** R13, R31
@@ -2539,6 +2539,25 @@ Slice 7 in production, at least 3 days after Step 21's apply, the latest of the 
   | REC3 | Samples in an interval with no event | 0 | — | Pass |
 
   No rule had an empty interval. REC2 and REC3 had one window with two events, `{feed=station_status, system=bicing}` at 2026-12-02T13:25:00Z, of which each keeps the largest.
+
+- **The pipeline's recording rules, applied and backtested (Step 21):** applied on 2026-12-03 at about 13:50 UTC. REC4 to REC16, less REC8 (DI13), against the pipeline's logs of the UTC day 2026-12-02, read from Loki through Grafana's data source proxy, whose logs expire. Threshold: the two values of each check equal. Every check passed, series and direct query with the same value; REC4 is a counter, so its columns read the sum over the day and the samples of 0:
+
+  | Rule | Field | Events by window | Samples = windows with an event | Largest value | Samples in an empty interval | Result |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | REC4 | — (counter) | 2,225 | — | — | 0 | Pass |
+  | REC5 | `duration_s` | 1,073 | 1,073 | 47.289 s | 0 | Pass |
+  | REC6 | `peak_memory_mb` | 96 | 96 | 1,052.9 MB | 0 | Pass |
+  | REC7 | `rows_inserted` | 96 | 96 | 12,544 | 0 | Pass |
+  | REC9 | `num_failures` | 384 | 384 | 0 | 0 | Pass |
+  | REC10 | `pending` | 192 | 192 | 16 | 0 | Pass |
+  | REC11 | `files_removed` | 12 | 12 | 97 | 0 | Pass |
+  | REC12 | `files_added` | 12 | 12 | 2 | 0 | Pass |
+  | REC13 | `files_deleted` | 2 | 2 | 0 | 0 | Pass |
+  | REC14 | `partitions_deleted` | 1 | 1 | 0 | 0 | Pass |
+  | REC15 | `rows_deleted` | 1 | 1 | 0 | 0 | Pass |
+  | REC16 | `deploy_peak_memory_mb` | 96 | 96 | 1,052.9 MB | 0 | Pass |
+
+  No window held several events. Every rule has empty intervals, as expected: a 5 min interval at a cadence of 10 to 15 min (DI15), and REC11 to REC15 written only by the daily maintenance.
 
 ### 4.2 Known gaps at close
 
