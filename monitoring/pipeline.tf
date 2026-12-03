@@ -1,6 +1,6 @@
 # The pipeline's folder and recording rules (d012 D4, One event counter per component, and
-# one rule per measure). Its rules evaluate once per run, over a window that follows the
-# pipeline's cadence and timeout (d012, Recording rule windows).
+# one rule per measure). Its rules evaluate every 5 min, over a window that lags the
+# pipeline's timeout (d012, Recording rule windows).
 
 resource "grafana_folder" "pipeline" {
   title             = "Pipeline"

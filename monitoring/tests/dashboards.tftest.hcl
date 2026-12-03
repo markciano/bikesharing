@@ -109,7 +109,7 @@ run "a_deployment_annotation_marks_each_new_version_of_a_component" {
   assert {
     condition = (
       local.deployment_annotations["pipeline"].expr ==
-      "count by (version) (pipeline:events:count_run) unless count by (version) (last_over_time(pipeline:events:count_run[1d] offset $__interval))"
+      "count by (version) (pipeline:events:count5m) unless count by (version) (last_over_time(pipeline:events:count5m[1d] offset $__interval))"
     )
     error_message = "The pipeline's annotation must mark the first sample of each version of REC4."
   }
@@ -235,7 +235,7 @@ run "dsh1_panels_read_capture_and_pipeline_series" {
       "Response time"                   = "label_replace(max by (system, feed) (capture:provider_latency_seconds:max1m{system=~\"$system\"}), \"feed\", \"index\", \"feed\", \"\")"
       "Feed index"                      = "sum by (system) (sum_over_time(capture:events:count1m{event=\"index_rejected\", system=~\"$system\"}[$__interval]))"
       "Unknown feeds (ALR10)"           = "sum by (system, unknown_feeds) (sum_over_time(capture:events:count1m{event=\"index_refreshed\", unknown_feeds!=\"\", system=~\"$system\"}[$__interval]))"
-      "Schema drift"                    = "sum by (system, change) (sum_over_time(pipeline:events:count_run{event=\"schema_drift_field\", system=~\"$system\"}[$__interval]))"
+      "Schema drift"                    = "sum by (system, change) (sum_over_time(pipeline:events:count5m{event=\"schema_drift_field\", system=~\"$system\"}[$__interval]))"
     }
     error_message = "Each panel of DSH1 must read D11's series, events and labels."
   }
