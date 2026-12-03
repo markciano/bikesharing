@@ -68,6 +68,10 @@ locals {
   # ticket (d009 D11, Pages for what waiting makes worse, tickets for the rest).
   alr7_urgency = "ticket"
 
+  # ALR21 warns before a peak passes the memory request, whose action, raising it, can wait
+  # for days, so it is a ticket (d012 D7).
+  alr21_urgency = "ticket"
+
   # The statuses of rule_checked that ALR1 and ALR2 select. REC4 has no level label, and the
   # pipeline writes a check at a level set by its status: fail and error at error, warn at
   # warn, pass at info. A rule of severity warn that fails has status warn, so the severity
@@ -170,8 +174,7 @@ locals {
   }
 
   # The run's and the page deployment's peak memory, in bytes as their rules write them.
-  # ALR7's memory threshold is a line only, since ALR7 links to Run time; ALR21's is added
-  # with its local (d012 DI16).
+  # ALR21 links here; ALR7's memory threshold is a line only, since ALR7 links to Run time.
   dsh4_peak_memory = {
     id         = 4
     type       = "timeseries"
@@ -192,6 +195,7 @@ locals {
           mode = "absolute"
           steps = [
             { color = "transparent", value = null },
+            { color = local.threshold_colours[local.alr21_urgency], value = local.alr21_memory_mb * 1000000 },
             { color = local.threshold_colours[local.alr7_urgency], value = local.alr7_memory_mb * 1000000 },
           ]
         }
@@ -458,9 +462,10 @@ resource "grafana_dashboard" "pipeline" {
   })
 }
 
-# ALR1 and ALR2 over REC4, and ALR7 over REC5 and REC6 (d012 D5), each in its own rule group
-# (s020 P3), linked to its panel of DSH4 and to its runbook. No series is nothing to count or
-# measure; a failed query notifies as DatasourceError with the alert's urgency (d012 D21).
+# ALR1 and ALR2 over REC4, ALR7 over REC5 and REC6, and ALR21 over REC6 and REC16 (d012 D5),
+# each in its own rule group (s020 P3), linked to its panel of DSH4 and to its runbook. No
+# series is nothing to count or measure; a failed query notifies as DatasourceError with the
+# alert's urgency (d012 D21).
 # The system, rule and version come from the series.
 
 # ALR1, a rule checked with a status of level error, a failed batch or an invalid published
@@ -672,6 +677,88 @@ resource "grafana_rule_group" "alr7" {
           type       = "threshold"
           expression = "A"
           conditions = [{ evaluator = { type = "gt", params = [rule.value.threshold] } }]
+        })
+      }
+    }
+  }
+}
+
+locals {
+  # ALR21's two peaks, the Python process's from REC6 and wrangler's from REC16, each on its
+  # own, since their sum is not the container's memory (d012 D7). Both rules write bytes,
+  # read back in decimal MB, the unit of the threshold.
+  alr21_rules = {
+    "ALR21 run" = {
+      summary = "A pipeline run used close to its memory request"
+      rule    = "REC6"
+    }
+    "ALR21 page deployment" = {
+      summary = "A page deployment used close to the run's memory request"
+      rule    = "REC16"
+    }
+  }
+}
+
+# ALR21, a run or a page deployment whose peak memory passed 80% of the run's request.
+resource "grafana_rule_group" "alr21" {
+  name             = "ALR21 Memory near the request"
+  folder_uid       = grafana_folder.pipeline.uid
+  interval_seconds = local.event_rules_interval_s
+
+  dynamic "rule" {
+    for_each = local.alr21_rules
+
+    content {
+      name           = rule.key
+      condition      = "B"
+      for            = "0s"
+      no_data_state  = "OK"
+      exec_err_state = "Error"
+
+      labels = { alert_id = "ALR21", urgency = local.alr21_urgency, component = "pipeline" }
+
+      annotations = {
+        summary          = rule.value.summary
+        value            = "{{ printf \"%.0f\" $values.A.Value }} MB"
+        threshold        = "over ${local.alr21_memory_mb} MB"
+        events_query     = "${local.recording_rules[rule.value.rule].selector} | event=~\"${local.alert_event_regex["ALR21"]}\""
+        runbook_url      = "${local.runbook_base_url}#alr21-a-runs-memory-nears-its-request"
+        __dashboardUid__ = jsondecode(grafana_dashboard.pipeline.config_json).uid
+        __panelId__      = tostring(local.dsh4_peak_memory.id)
+      }
+
+      data {
+        ref_id         = "A"
+        datasource_uid = var.prometheus_datasource_uid
+        query_type     = "instant"
+
+        relative_time_range {
+          from = local.pipeline_rule_interval_s
+          to   = 0
+        }
+
+        model = jsonencode({
+          refId     = "A"
+          queryType = "instant"
+          instant   = true
+          expr      = "max(max_over_time(${local.recording_rules[rule.value.rule].metric}[${local.pipeline_alert_window}])) / ${local.recording_rules[rule.value.rule].scale}"
+        })
+      }
+
+      data {
+        ref_id         = "B"
+        datasource_uid = "__expr__"
+
+        relative_time_range {
+          from = 0
+          to   = 0
+        }
+
+        model = jsonencode({
+          refId      = "B"
+          type       = "threshold"
+          expression = "A"
+          conditions = [{ evaluator = { type = "gt", params = [local.alr21_memory_mb] } }]
         })
       }
     }

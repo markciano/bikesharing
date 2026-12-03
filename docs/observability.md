@@ -28,7 +28,7 @@ TODO(T078.2): remove the dashed path once every alert reads a series.
 | Source | — | — | [DSH1](#dashboards) | [ALR10](#alerts) | — |
 | Capture | [capture](#events) | [REC1, REC2, REC3](#recording-rules) | [DSH2](#dashboards) | [ALR6, ALR11, ALR15](#alerts) | [Capture](#heartbeat-checks) |
 | Storage | — | — | — | — | — |
-| Pipeline | [pipeline](#events) | [REC4 to REC16](#recording-rules) | [DSH4](#dashboards) | [ALR1, ALR2, ALR7](#alerts) | [Pipeline](#heartbeat-checks) |
+| Pipeline | [pipeline](#events) | [REC4 to REC16](#recording-rules) | [DSH4](#dashboards) | [ALR1, ALR2, ALR7, ALR21](#alerts) | [Pipeline](#heartbeat-checks) |
 | Web | — | — | — | [ALR3, ALR4](#alerts) | — |
 | Monitoring | — | — | — | [ALR8, ALR12, ALR13](#alerts) | [Watchdog](#heartbeat-checks) |
 
@@ -92,10 +92,10 @@ Every event of every component, as the registry holds it.
 | pipeline | `objects_discovered` | `info` | `ambici`, `bicing` | no | — | Discovery listed bronze, with one field per system holding its listed and pending objects and whether it swept in full. |
 | pipeline | `otlp_send_failed` | `warn` | `error_type` | no | — | The run's copy of its events to Grafana failed; written to stdout only. |
 | pipeline | `page_deploy_failed` | `error` | `exit_code`, `output` | yes | ALR3 | The page's deployment failed. |
-| pipeline | `page_deployed` | `info` | `tag`, `deploy_peak_memory_mb` | no | — | The page was deployed with the new published file. |
+| pipeline | `page_deployed` | `info` | `tag`, `deploy_peak_memory_mb` | no | ALR21 | The page was deployed with the new published file. |
 | pipeline | `retention_applied` | `info` | `table`, `partitions_deleted`, `rows_deleted`, `duration_s` | no | — | Retention ran on a table, deleting the partitions outside its window, if any. |
 | pipeline | `rule_checked` | `info`, `warn`, `error` | `rule`, `rule_severity`, `status`, `failures` | no | ALR1, ALR2 | A runtime data quality rule was checked, at the level its outcome sets. |
-| pipeline | `run_finished` | `info`, `error` | `outcome`, `batches`, `rows_inserted`, `duration_s`, `peak_memory_mb`, `error_type`, `error` | no | ALR7 | The run ended, with its outcome, duration and peak memory. |
+| pipeline | `run_finished` | `info`, `error` | `outcome`, `batches`, `rows_inserted`, `duration_s`, `peak_memory_mb`, `error_type`, `error` | no | ALR7, ALR21 | The run ended, with its outcome, duration and peak memory. |
 | pipeline | `run_started` | `info` | `end_instant`, `excluded_objects` | no | — | A run started, with the end instant of its stage. |
 | pipeline | `schema_drift_field` | `warn` | `system`, `field`, `change` | yes | ALR2 | A field was added to or dropped from a system's feed. |
 | pipeline | `stage_drained` | `warn` | `end_instant` | no | — | No object is left in bronze before the stage's end instant. |
@@ -171,7 +171,7 @@ A dashboard reads the series of the recording rules, opens on the last 24 h, and
 |---|---|---|
 | DSH1 | Source | The provider as capture sees it: the minutes DQM11 gives to the provider per feed, with their total over the time range; blocked requests, response time, the feed index's rejections and unknown feeds (ALR10); and the schema drift the pipeline finds |
 | DSH2 | Capture | Capture's passes and completeness: its passes as its heartbeat pings show them, and the causes of a missed minute DQM11 does not classify (ALR11); its captured and missed minutes per feed, each system's error budget burn rate (ALR6), the minutes given to capture over 7 days per feed (ALR15), and the size of the provider's responses |
-| DSH4 | Pipeline | The pipeline's runs, maintenance and data: runs by outcome, each run's time with its 24 h p90 (ALR7) and peak memory (ALR7), the dbt models' and tests' time, the discovery backlog per system and the drained stage; the files compaction removes and adds, the vacuums and their deleted files (ALR16), the partitions and rows retention deletes, each maintenance task's time and failures; the failing data quality rules and batches (ALR1, ALR2), the failing rows per dbt test and the rows each run inserts |
+| DSH4 | Pipeline | The pipeline's runs, maintenance and data: runs by outcome, each run's time with its 24 h p90 (ALR7) and peak memory, the run's and the page deployment's (ALR7, ALR21), the dbt models' and tests' time, the discovery backlog per system and the drained stage; the files compaction removes and adds, the vacuums and their deleted files (ALR16), the partitions and rows retention deletes, each maintenance task's time and failures; the failing data quality rules and batches (ALR1, ALR2), the failing rows per dbt test and the rows each run inserts |
 
 DQM11 gives a minute with no capture of a feed to the provider when the pass logs an HTTP error status or a timeout from the provider, and to capture otherwise. Grafana keeps 14 days of events, so the month's value is queried with SQL over R2.
 
@@ -196,6 +196,7 @@ One row per alert. The urgency follows [d009 › D11](designs/d009-monitoring.md
 | ALR13 | Grafana's use nears a limit of its Free tier | — | ticket |
 | ALR14 | Retired: an event the registry does not hold reached Grafana | — | — |
 | ALR15 | A feed's minutes given to capture over the last 7 days exceed the 7-day share of DQM11's target | DQM11 | ticket |
+| ALR21 | A run's memory nears its request | — | ticket |
 
 ALR6 is paused: its rules stay defined but Grafana does not evaluate them, since its queries read days of capture's logs every minute. TODO(T078): review its cost and resume it.
 
@@ -269,6 +270,12 @@ One entry per alert in force: what it means, how to check it and what to do. Its
 - **Means:** a dynamic feed has more minutes missed by capture's own fault over the last 7 days than its share of [DQM11](data-quality.md#quality-indicators)'s monthly target: failures with an error type DQM11 does not give to the provider, and passes that logged no event for the feed.
 - **Check:** DSH2 › Capture's minutes over 7 days shows which feed and since when; DSH2 › Captured and missed minutes shows the failures, and the notification's events link opens them with their `error_type`. The month's value is queried with SQL over R2, as [Error budget alerts](#error-budget-alerts) says.
 - **Do:** find the cause, a failed write to R2, a new error type (which also raises ALR11) or passes cut short, and open a task to fix it. The alert clears as the bad minutes leave the 7-day window.
+
+#### ALR21. A run's memory nears its request
+
+- **Means:** REC6 shows a run whose `peak_memory_mb`, or REC16 a page deployment whose `deploy_peak_memory_mb`, passed 1,718 MB, 80% of the run's memory request of 2048 MiB. Each peak is compared on its own, since the two do not add up to the container's memory. Above the request, Modal bills the extra memory and grants it only when the worker has memory free, so the run may run short before it reaches the hard limit that ALR7 watches. One-off runs set DuckDB's limit from the same request, so they raise it too.
+- **Check:** DSH4 › Peak memory shows the run's and the page deployment's peaks with the thresholds as lines, and whether the peaks keep growing or one run stands out, such as a catch-up after a stop. The notification's `summary` names which peak passed, and its events link opens the `run_finished` and `page_deployed` events.
+- **Do:** a single catch-up needs nothing. Peaks that keep growing go to a task that finds the cause, such as more data per run, and fixes it or raises the request in `pipeline/modal_image.py` and this alert's threshold with it.
 
 ## Checks
 

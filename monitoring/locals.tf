@@ -80,6 +80,13 @@ locals {
   # a rolling window of the 7 days the threshold above is shared for.
   alr15_window = "7d"
 
+  # ALR21 warns at 80% of the run's memory request of 2048 MiB, 2,147 MB, the margin ALR7
+  # uses; a peak above the request is billed and granted only when the worker has memory
+  # free (d012 D7, ALR21 warns when a run's memory nears its request). The request is set in
+  # pipeline/modal_image.py, which Terraform cannot read.
+  # TODO(T083): derive from the memory request in run_settings.json
+  alr21_memory_mb = 1718
+
   # Recording rules (d012 D4, One event counter per component, and one rule per measure;
   # d012, Recording rule windows).
 
@@ -426,7 +433,7 @@ locals {
     for title in concat(
       [grafana_rule_group.thresholds.name], [for r in grafana_rule_group.thresholds.rule : r.name],
       [grafana_rule_group.watchdog.name], [for r in grafana_rule_group.watchdog.rule : r.name],
-      flatten([for g in [grafana_rule_group.alr8_capture, grafana_rule_group.alr8_pipeline, grafana_rule_group.alr3, grafana_rule_group.alr10, grafana_rule_group.alr11, grafana_rule_group.alr15, grafana_rule_group.alr1, grafana_rule_group.alr2, grafana_rule_group.alr7] : concat([g.name], [for r in g.rule : r.name])]),
+      flatten([for g in [grafana_rule_group.alr8_capture, grafana_rule_group.alr8_pipeline, grafana_rule_group.alr3, grafana_rule_group.alr10, grafana_rule_group.alr11, grafana_rule_group.alr15, grafana_rule_group.alr1, grafana_rule_group.alr2, grafana_rule_group.alr7, grafana_rule_group.alr21] : concat([g.name], [for r in g.rule : r.name])]),
       flatten([for m in module.error_budget_alert : m.titles]),
       [for g in grafana_rule_group.capture_recording : g.name],
       flatten([for g in grafana_rule_group.capture_recording : [for r in g.rule : r.name]]),
