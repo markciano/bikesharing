@@ -875,19 +875,24 @@ run "dsh3_counts_r2_operations_by_class_from_the_pricing" {
     error_message = "Class A must be the action types Cloudflare's pricing lists as Class A."
   }
 
-  # Class B selects its listed types and Class A every other one, so a type the pricing
-  # does not list counts as Class A (DI20).
+  assert {
+    condition     = sort([for a, c in local.r2_action_classes : a if c == "free"]) == sort(["DeleteObject", "DeleteBucket", "AbortMultipartUpload"])
+    error_message = "The free class must be the action types Cloudflare's pricing lists as free operations."
+  }
+
+  # Class B selects its listed types and Class A every type but Class B's and the free ones,
+  # so a type the pricing does not list counts as Class A (DI20).
   assert {
     condition = alltrue(flatten([
       for p in jsondecode(grafana_dashboard.storage.config_json).panels : [
         for t in p.targets : (
-          strcontains(t.url_options.body_graphql_query, "actionType_notin: [\"GetBucketCors\", \"GetBucketEncryption\", \"GetBucketLifecycleConfiguration\", \"GetBucketLocation\", \"GetObject\", \"HeadBucket\", \"HeadObject\", \"UsageSummary\"]")
+          strcontains(t.url_options.body_graphql_query, "actionType_notin: [\"AbortMultipartUpload\", \"DeleteBucket\", \"DeleteObject\", \"GetBucketCors\", \"GetBucketEncryption\", \"GetBucketLifecycleConfiguration\", \"GetBucketLocation\", \"GetObject\", \"HeadBucket\", \"HeadObject\", \"UsageSummary\"]")
           ) if t.datasource.type == "yesoreyeram-infinity-datasource" && (
           t.refId == "A"
         )
       ] if contains(["Class A operations over 30 days (ALR18)", "Operations per run (ALR20)"], p.title)
     ]))
-    error_message = "Class A must count every action type but Class B's."
+    error_message = "Class A must count every action type but Class B's and the free ones."
   }
 
   assert {

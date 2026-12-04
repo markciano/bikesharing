@@ -47,6 +47,7 @@ Facts confirmed on 2026-11-03 come from a tool that summarizes pages, so their w
 | Infrequent Access: $0.010/GB-month, $9.00 per million Class A, $0.90 per million Class B, $0.01/GB retrieved, 30-day minimum, no free tier | Pricing table supplied by the owner | 2026-10-26 |
 | Class A: ListBuckets, PutBucket, ListObjects, PutObject, CopyObject, CreateMultipartUpload, UploadPart, UploadPartCopy, CompleteMultipartUpload, ListMultipartUploads, ListParts, LifecycleStorageTierTransition, PutBucketEncryption, PutBucketCors, PutBucketLifecycleConfiguration | Pricing page | 2026-10-26 |
 | Class B: HeadBucket, HeadObject, GetObject, UsageSummary, GetBucketEncryption, GetBucketLocation, GetBucketCors, GetBucketLifecycleConfiguration | Pricing page | 2026-10-26 |
+| Free operations, in neither class: DeleteObject, DeleteBucket, AbortMultipartUpload | Pricing page | 2026-12-04 |
 | Free operations: DeleteObject, DeleteBucket, AbortMultipartUpload | Pricing page | 2026-10-26 |
 | Not stated: the class of GetBucketNotificationConfiguration and GetBucketSippyConfiguration, which R2's metrics report; neither the pricing page nor the event notifications and Sippy pages classify them | [Pricing](https://developers.cloudflare.com/r2/pricing/), [event notifications](https://developers.cloudflare.com/r2/buckets/event-notifications/), [Sippy](https://developers.cloudflare.com/r2/data-migration/sippy/), read through a tool that summarizes pages | 2026-12-03 |
 | Storage is billed as the average of the daily peak over a 30-day billing period | Pricing page | 2026-10-26 |

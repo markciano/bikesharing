@@ -407,8 +407,9 @@ locals {
 
   # R2's operation classes (d012, Infinity and the Cloudflare token): each action type's
   # class as Cloudflare's R2 pricing lists it (docs/sources/cloudflare.md, R2: pricing and
-  # operations). A query counts Class B's types as Class B and every other type as Class A,
-  # so a type the pricing does not list counts as Class A, the smaller free tier (DI20).
+  # operations). The free operations count in neither class. A query counts Class B's types
+  # as Class B and every other type but the free ones as Class A, so a type the pricing does
+  # not list counts as Class A, the smaller free tier (DI20).
   r2_action_classes = merge(
     {
       for a in [
@@ -423,6 +424,7 @@ locals {
         "GetBucketLocation", "GetBucketCors", "GetBucketLifecycleConfiguration",
       ] : a => "B"
     },
+    { for a in ["DeleteObject", "DeleteBucket", "AbortMultipartUpload"] : a => "free" },
   )
 
   # Event selectors, built from the registry.

@@ -862,7 +862,7 @@ run "alr18_alerts_when_r2s_use_over_30_days_exceeds_its_monthly_free_tier_as_tic
   }
 
   # Each rule reads its DSH3 stat's query: storage by hour and bucket, and each class's
-  # operations with no dimension, Class B by its listed types and Class A as every other (DI20).
+  # operations with no dimension, Class B by its listed types and Class A as every other but the free ones (DI20).
   assert {
     condition = {
       for r in grafana_rule_group.alr18.rule : r.name => jsondecode(r.data[0].model).url_options.body_graphql_query
