@@ -923,6 +923,15 @@ run "dsh3_operations_per_run_and_write_retries_read_the_recording_rules" {
     error_message = "Write retries must count REC1's feed and index writes with write_attempts over 1, by feed, the index as one."
   }
 
+  # Infinity's rows are hourly whatever the range, so the runs' step must stay at 1 h on
+  # ranges past 14 days too, or the per-run ratios and the 24-row window drift.
+  assert {
+    condition = [
+      for p in jsondecode(grafana_dashboard.storage.config_json).panels : [p.interval, p.maxDataPoints] if p.title == "Operations per run (ALR20)"
+    ] == [["1h", 10000]]
+    error_message = "Operations per run must keep its step at 1 h on any range up to a year."
+  }
+
   # Operations per run joins the lakehouse's operations by class with REC4's runs.
   assert {
     condition = [

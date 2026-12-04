@@ -119,14 +119,17 @@ locals {
   # Each hour's operations of the lakehouse over its runs, as bars, and the moving 24 h
   # mean ALR20 reads, as a line: the ratio of the 24 h means of operations and runs, which
   # is that of their 24 h sums. The classes are not stacked, since each has its own
-  # threshold.
+  # threshold. Infinity's rows are hourly whatever the range, so `maxDataPoints` keeps the
+  # runs' step at the 1 h `interval` on ranges up to a year, not only on the 14 days
+  # Grafana keeps metrics for.
   dsh3_operations_per_run = {
-    id         = 5
-    type       = "timeseries"
-    title      = "Operations per run (ALR20)"
-    height     = local.panel_grid.height
-    datasource = { type = "datasource", uid = "-- Mixed --" }
-    interval   = "1h"
+    id            = 5
+    type          = "timeseries"
+    title         = "Operations per run (ALR20)"
+    height        = local.panel_grid.height
+    datasource    = { type = "datasource", uid = "-- Mixed --" }
+    interval      = "1h"
+    maxDataPoints = 10000
     targets = concat(
       [
         for c in ["A", "B"] : merge(local.dsh3_infinity_query, {
