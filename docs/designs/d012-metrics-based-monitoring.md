@@ -9,7 +9,7 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 36
+- Current: Step 37
 - Notes:
   - Step 26 stays 🔄 until its Do 4: compare REC4's `run_finished` count with Modal's console over a full UTC day after the apply of 2026-12-03, from 2026-12-05. Done: PR 4b merged and applied; its summary changed `alr8_capture` and `thresholds` and destroyed `events`, unused since Step 25; DSH4 with data or no data and no error; DSH1's Schema drift no data, no error; the six alerts Normal.
 
@@ -119,7 +119,7 @@ Each alert takes the action that [s020 › D5](../spikes/s020-grafana-monitoring
 | ALR10 | Rebuilt | REC1: `index_refreshed` with a non-empty `unknown_feeds` | any is counted |
 | ALR11 | Rebuilt | REC1: an `error_type` that DQM11 does not classify | any is counted |
 | ALR12 | Kept | The watchdog | as today |
-| ALR13 | Kept, and extended | `grafanacloud-usage` | as today for logs and check executions; and 80% of the logs query allowance, of the metrics query allowance and of the 10k active series |
+| ALR13 | Kept, and extended | `grafanacloud-usage` | as today for logs and check executions; and 80% of the logs query allowance, of the metrics query allowance and of the 10k active series **DI22** |
 | ALR14 | Retired | — | — |
 | ALR15 | Rebuilt, and resumed | REC1 | as today: `alr15_minutes_given_to_capture` over `alr15_window` |
 | ALR16 | New | REC4: `table_vacuumed`, per `table` | none is counted over 50 h (D6) |
@@ -2167,7 +2167,7 @@ Slice 5 in production and checked (D9). Expected summary: to add, the Infinity d
 
 ### Step 36 — DSH6 Monitoring, and ALR13 extended
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d012.s36 DSH6 Monitoring, and ALR13 watches the query allowances and active series`
 - **R:** R2, R6, R7, R15, R17, R26, R28, R32, R34, R35, R36, R43
@@ -2615,3 +2615,4 @@ Slice 7 in production, at least 3 days after Step 21's apply, the latest of the 
 | DI19 | [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), [D12](#d12-dsh2-capture-shows-its-passes-limits-and-completeness), [R18](#13-requirements), [Infinity and the Cloudflare token](#infinity-and-the-cloudflare-token), [Step 27](#step-27--infinity-the-cloudflare-token-and-the-graphql-facts) | ALR17 and DSH2's Cut-off invocations read only invocations cut off for CPU, the status `exceededCpu`; the memory limit is not watched | A pass uses about 2 MB of the 128 MB limit, by the owner's figure, while its CPU time sits near its limit (D5) | Step 27 |
 | DI20 | [Infinity and the Cloudflare token](#infinity-and-the-cloudflare-token) | An R2 action type that Cloudflare's pricing does not list counts as Class A; its free operations count in neither class | Conservative estimate, as the free tier taken per account: Class A has the smaller free tier, so ALR18 and ALR20 never read short; R2's operations over 30 days held two such types, at most 31 a bucket. Free operations, such as the deletes of compaction, would make ALR18 fire while the billed use is below the free tier | Step 27, Step 33 |
 | DI21 | [D13](#d13-dsh3-storage-shows-r2s-use-per-bucket-per-hour) | DSH3's Write retries counts every capture event that logs `write_attempts`, taken from the registry: the feeds' and the index's, whose series shows as the system's `index` | `index_refreshed` and `index_rejected` also write an object to R2 with retries; the registry is the events' only source | Step 33 |
+| DI22 | [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), [Step 36](#step-36--dsh6-monitoring-and-alr13-extended), `docs/sources/grafana-cloud.md` | ALR13 reads each new measure as its use over its allowance, against 80%: active series over `grafanacloud_org_metrics_included_series`; logs queried over the query-to-ingest ratio times the month's logs written; metrics queried over 20 billion MQU per 1,000 of `grafanacloud_org_metrics_billable_series`. Its logs query rule fires once applied, on the queries of the alerts that read logs until 2026-12-03 | Usage against the provider's own limit (USE method); on the Free tier both query allowances' `…_included_usage` metrics are 0, so each is derived from its documented formula. The Free tier's MQU allowance may follow the 10k limit instead of the billable series, which the documentation does not settle: the billable series give the smaller allowance, so ALR13 never warns late | Step 36 |

@@ -67,10 +67,18 @@ locals {
   # inside its period of 5 min and grace of 10 min.
   alr12_repeat_interval = "5m"
 
-  # ALR13 warns at 80% of each Free tier limit (50 GB of logs, 100k synthetic check
-  # executions a month), as ALR7 does for a capacity limit.
-  alr13_logs_gb              = 40
-  alr13_synthetic_executions = 80000
+  # The Free tier's limits a month that ALR13 reads as figures: 50 GB of logs and 100k
+  # synthetic check executions; and the metrics query allowance, 20 billion MQU per 1,000
+  # billable series (docs/sources/grafana-cloud.md, Free tier). The query allowances' and
+  # the active series' other terms are metrics of grafanacloud-usage.
+  free_tier_logs_gb              = 50
+  free_tier_synthetic_executions = 100000
+  mqu_billion_per_1000_series    = 20
+
+  # ALR13 warns at 80% of each Free tier limit, as ALR7 does for a capacity limit.
+  alr13_percent              = 80
+  alr13_logs_gb              = local.free_tier_logs_gb * local.alr13_percent / 100
+  alr13_synthetic_executions = local.free_tier_synthetic_executions * local.alr13_percent / 100
 
   # The 7-day share of DQM11's target of 30 minutes a month given to capture per feed
   # (d009 D10, A target on capture's own missed minutes only).
@@ -469,9 +477,8 @@ locals {
   # group's, add nothing.
   artefact_ids = toset(flatten([
     for title in concat(
-      [grafana_rule_group.thresholds.name], [for r in grafana_rule_group.thresholds.rule : r.name],
       [grafana_rule_group.watchdog.name], [for r in grafana_rule_group.watchdog.rule : r.name],
-      flatten([for g in [grafana_rule_group.alr8_capture, grafana_rule_group.alr8_pipeline, grafana_rule_group.alr3, grafana_rule_group.alr4, grafana_rule_group.alr10, grafana_rule_group.alr11, grafana_rule_group.alr15, grafana_rule_group.alr17, grafana_rule_group.alr18, grafana_rule_group.alr1, grafana_rule_group.alr2, grafana_rule_group.alr7, grafana_rule_group.alr21] : concat([g.name], [for r in g.rule : r.name])]),
+      flatten([for g in [grafana_rule_group.alr13, grafana_rule_group.alr8_capture, grafana_rule_group.alr8_pipeline, grafana_rule_group.alr3, grafana_rule_group.alr4, grafana_rule_group.alr10, grafana_rule_group.alr11, grafana_rule_group.alr15, grafana_rule_group.alr17, grafana_rule_group.alr18, grafana_rule_group.alr1, grafana_rule_group.alr2, grafana_rule_group.alr7, grafana_rule_group.alr21] : concat([g.name], [for r in g.rule : r.name])]),
       flatten([for m in module.error_budget_alert : m.titles]),
       [for g in grafana_rule_group.capture_recording : g.name],
       flatten([for g in grafana_rule_group.capture_recording : [for r in g.rule : r.name]]),
@@ -482,6 +489,7 @@ locals {
       [jsondecode(grafana_dashboard.storage.config_json).title],
       [jsondecode(grafana_dashboard.pipeline.config_json).title],
       [jsondecode(grafana_dashboard.web.config_json).title],
+      [jsondecode(grafana_dashboard.monitoring.config_json).title],
     ) : regexall("^(?:REC|DSH|ALR)[0-9]+", title)
   ]))
 }

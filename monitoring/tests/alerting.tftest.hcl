@@ -66,6 +66,10 @@ run "fixed_thresholds_hold_the_values_of_the_design" {
       local.alr12_repeat_interval == "5m",
       local.alr13_logs_gb == 40,
       local.alr13_synthetic_executions == 80000,
+      local.alr13_percent == 80,
+      local.free_tier_logs_gb == 50,
+      local.free_tier_synthetic_executions == 100000,
+      local.mqu_billion_per_1000_series == 20,
       local.alr15_minutes_given_to_capture == 7,
     ])
     error_message = "A fixed threshold differs from the design's Thresholds table."
@@ -1146,29 +1150,122 @@ run "alr13_alerts_on_the_free_tiers_logs_and_check_executions_as_tickets" {
 
   assert {
     condition = (
-      jsondecode(one([for r in grafana_rule_group.thresholds.rule : r if r.name == "ALR13 logs"]).data[0].model).expr == "max(grafanacloud_org_logs_usage)" &&
-      jsondecode(one([for r in grafana_rule_group.thresholds.rule : r if r.name == "ALR13 logs"]).data[1].model).conditions[0].evaluator.params[0] == local.alr13_logs_gb &&
-      one([for r in grafana_rule_group.thresholds.rule : r if r.name == "ALR13 logs"]).data[0].datasource_uid == var.usage_datasource_uid
+      jsondecode(one([for r in grafana_rule_group.alr13.rule : r if r.name == "ALR13 logs"]).data[0].model).expr == "max(grafanacloud_org_logs_usage)" &&
+      jsondecode(one([for r in grafana_rule_group.alr13.rule : r if r.name == "ALR13 logs"]).data[1].model).conditions[0].evaluator.params[0] == local.alr13_logs_gb &&
+      one([for r in grafana_rule_group.alr13.rule : r if r.name == "ALR13 logs"]).data[0].datasource_uid == var.usage_datasource_uid
     )
     error_message = "ALR13 must read the logs' use of the month from the usage data source against its threshold."
   }
 
   assert {
     condition = (
-      jsondecode(one([for r in grafana_rule_group.thresholds.rule : r if r.name == "ALR13 checks"]).data[0].model).expr == "max(grafanacloud_org_sm_billable_check_executions)" &&
-      jsondecode(one([for r in grafana_rule_group.thresholds.rule : r if r.name == "ALR13 checks"]).data[1].model).conditions[0].evaluator.params[0] == local.alr13_synthetic_executions &&
-      one([for r in grafana_rule_group.thresholds.rule : r if r.name == "ALR13 checks"]).data[0].datasource_uid == var.usage_datasource_uid
+      jsondecode(one([for r in grafana_rule_group.alr13.rule : r if r.name == "ALR13 checks"]).data[0].model).expr == "max(grafanacloud_org_sm_billable_check_executions)" &&
+      jsondecode(one([for r in grafana_rule_group.alr13.rule : r if r.name == "ALR13 checks"]).data[1].model).conditions[0].evaluator.params[0] == local.alr13_synthetic_executions &&
+      one([for r in grafana_rule_group.alr13.rule : r if r.name == "ALR13 checks"]).data[0].datasource_uid == var.usage_datasource_uid
     )
     error_message = "ALR13 must read the check executions of the month from the usage data source against its threshold."
   }
 
   assert {
     condition = alltrue([
-      for r in grafana_rule_group.thresholds.rule :
+      for r in grafana_rule_group.alr13.rule :
       r.labels.urgency == "ticket"
       if r.labels.alert_id == "ALR13"
     ])
     error_message = "ALR13 must be a ticket."
+  }
+}
+
+# Each new measure is its use over its allowance, as grafanacloud-usage holds them
+# (docs/sources/grafana-cloud.md, Free tier; d012 DI22).
+# Verifies d012 R15, R17
+run "alr13_alerts_at_80_percent_of_the_query_allowances_and_the_active_series" {
+  command = plan
+
+  assert {
+    condition = {
+      for r in grafana_rule_group.alr13.rule : r.name => [
+        jsondecode(r.data[0].model).expr,
+        jsondecode(r.data[1].model).conditions[0].evaluator.type,
+        jsondecode(r.data[1].model).conditions[0].evaluator.params[0],
+      ] if contains(["ALR13 logs queried", "ALR13 metrics queried", "ALR13 active series"], r.name)
+      } == {
+      "ALR13 logs queried"    = ["max(grafanacloud_logs_instance_query_usage) / (max(grafanacloud_org_logs_included_query_to_ingest_ratio) * max(grafanacloud_org_logs_usage))", "gt", local.alr13_percent / 100]
+      "ALR13 metrics queried" = ["max(grafanacloud_instance_metrics_query_unadjusted_usage) / (20 * max(grafanacloud_org_metrics_billable_series) / 1000)", "gt", local.alr13_percent / 100]
+      "ALR13 active series"   = ["max(grafanacloud_instance_active_series) / max(grafanacloud_org_metrics_included_series)", "gt", local.alr13_percent / 100]
+    }
+    error_message = "ALR13 must fire above 80% of the logs and metrics query allowances and of the active series limit."
+  }
+
+  assert {
+    condition = alltrue([
+      for r in grafana_rule_group.alr13.rule :
+      r.data[0].datasource_uid == var.usage_datasource_uid &&
+      r.labels == tomap({ alert_id = "ALR13", urgency = "ticket", component = "grafana" })
+    ])
+    error_message = "Every ALR13 rule must be a ticket of Grafana that reads the usage data source."
+  }
+}
+
+# Verifies d012 R26, R28
+run "alr13_stays_normal_with_no_series_and_notifies_a_failed_query" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for r in grafana_rule_group.alr13.rule :
+      r.no_data_state == "OK" && r.exec_err_state == "Error" && r.for == "0s"
+    ])
+    error_message = "ALR13 must stay Normal with no series, notify a failed query and fire at once."
+  }
+}
+
+# Verifies d012 R6, R7, R35
+run "alr13_links_its_runbook_entry_and_its_stat_of_dsh6" {
+  command = plan
+
+  # The anchor follows the runbook heading's text, as the_alerts_over_rec1_link_their_runbook_entry reads it.
+  assert {
+    condition = alltrue([
+      for r in grafana_rule_group.alr13.rule :
+      r.annotations.runbook_url == lookup({
+        for h in regexall("(?m)^#### ((ALR[0-9]+)\\. .+)$", file("../docs/observability.md")) :
+        h[1] => "${var.github_base_url}/blob/main/docs/observability.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
+      }, "ALR13", "no runbook") &&
+      r.annotations.__dashboardUid__ == "dsh6-monitoring" &&
+      r.annotations.__panelId__ == tostring(one([for p in jsondecode(grafana_dashboard.monitoring.config_json).panels : p.id if p.title == "The month's use of the Free tier (ALR13)"]))
+    ])
+    error_message = "Every ALR13 rule must link the anchor of its runbook entry in the catalog, and DSH6's stat of the Free tier's use."
+  }
+}
+
+# Verifies d012 R35
+run "alr8_links_its_panel_of_dsh6" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for r in concat(tolist(grafana_rule_group.alr8_capture.rule), tolist(grafana_rule_group.alr8_pipeline.rule)) :
+      r.annotations.__dashboardUid__ == "dsh6-monitoring" &&
+      r.annotations.__panelId__ == tostring(one([for p in jsondecode(grafana_dashboard.monitoring.config_json).panels : p.id if p.title == "Events reaching Grafana (ALR8)"]))
+    ])
+    error_message = "ALR8's two parts must link DSH6's Events reaching Grafana."
+  }
+}
+
+# Only ALR6 is left in the alerts' folder, until Step 43 moves it (d012, Terraform layout).
+run "alr12_lives_in_monitorings_folder" {
+  command = plan
+
+  override_resource {
+    target          = grafana_folder.monitoring
+    values          = { uid = "monitoring-folder" }
+    override_during = plan
+  }
+
+  assert {
+    condition     = grafana_rule_group.watchdog.folder_uid == "monitoring-folder"
+    error_message = "The watchdog's rule group must be in Monitoring's folder."
   }
 }
 
@@ -1204,7 +1301,7 @@ run "no_threshold_rule_names_a_system" {
 
   assert {
     condition = alltrue([
-      for r in concat(grafana_rule_group.thresholds.rule, grafana_rule_group.alr4.rule, grafana_rule_group.watchdog.rule, grafana_rule_group.alr8_capture.rule, grafana_rule_group.alr8_pipeline.rule) :
+      for r in concat(grafana_rule_group.alr13.rule, grafana_rule_group.alr4.rule, grafana_rule_group.watchdog.rule, grafana_rule_group.alr8_capture.rule, grafana_rule_group.alr8_pipeline.rule) :
       length(regexall("(?i)ambici|bicing", join("", [for d in r.data : d.model]))) == 0
     ])
     error_message = "No threshold rule may name a system."
@@ -1216,13 +1313,13 @@ run "every_threshold_rule_carries_its_id_urgency_and_a_summary" {
   command = plan
 
   assert {
-    condition     = toset([for r in grafana_rule_group.thresholds.rule : r.name]) == toset(["ALR13 logs", "ALR13 checks"])
+    condition     = toset([for r in grafana_rule_group.alr13.rule : r.name]) == toset(["ALR13 logs", "ALR13 checks", "ALR13 logs queried", "ALR13 metrics queried", "ALR13 active series"])
     error_message = "The threshold rules must be ALR13's."
   }
 
   assert {
     condition = alltrue([
-      for r in grafana_rule_group.thresholds.rule :
+      for r in grafana_rule_group.alr13.rule :
       startswith(r.name, r.labels.alert_id) && contains(["page", "ticket"], r.labels.urgency) && length(r.annotations.summary) > 0
     ])
     error_message = "Every threshold rule must carry its ID, an urgency and a summary."
@@ -1237,7 +1334,7 @@ run "every_data_block_whose_model_has_a_query_type_declares_it" {
   assert {
     condition = alltrue(flatten([
       for r in concat(
-        tolist(grafana_rule_group.thresholds.rule),
+        tolist(grafana_rule_group.alr13.rule),
         tolist(grafana_rule_group.alr4.rule),
         tolist(grafana_rule_group.watchdog.rule),
         tolist(grafana_rule_group.alr8_capture.rule),
@@ -1600,7 +1697,7 @@ run "every_alert_the_registry_cites_is_declared_by_terraform" {
     condition = alltrue([
       for id in local.alert_ids :
       contains(concat(
-        [for r in grafana_rule_group.thresholds.rule : r.labels.alert_id],
+        [for r in grafana_rule_group.alr13.rule : r.labels.alert_id],
         [for r in grafana_rule_group.watchdog.rule : r.labels.alert_id],
         [for g in [grafana_rule_group.alr8_capture, grafana_rule_group.alr8_pipeline, grafana_rule_group.alr10, grafana_rule_group.alr11, grafana_rule_group.alr15, grafana_rule_group.alr1, grafana_rule_group.alr2, grafana_rule_group.alr3, grafana_rule_group.alr4] : one(g.rule).labels.alert_id],
         [for r in grafana_rule_group.alr7.rule : r.labels.alert_id],
