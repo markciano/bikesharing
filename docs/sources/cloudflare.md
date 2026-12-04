@@ -48,6 +48,7 @@ Facts confirmed on 2026-11-03 come from a tool that summarizes pages, so their w
 | Class A: ListBuckets, PutBucket, ListObjects, PutObject, CopyObject, CreateMultipartUpload, UploadPart, UploadPartCopy, CompleteMultipartUpload, ListMultipartUploads, ListParts, LifecycleStorageTierTransition, PutBucketEncryption, PutBucketCors, PutBucketLifecycleConfiguration | Pricing page | 2026-10-26 |
 | Class B: HeadBucket, HeadObject, GetObject, UsageSummary, GetBucketEncryption, GetBucketLocation, GetBucketCors, GetBucketLifecycleConfiguration | Pricing page | 2026-10-26 |
 | Free operations: DeleteObject, DeleteBucket, AbortMultipartUpload | Pricing page | 2026-10-26 |
+| Not stated: the class of GetBucketNotificationConfiguration and GetBucketSippyConfiguration, which R2's metrics report; neither the pricing page nor the event notifications and Sippy pages classify them | [Pricing](https://developers.cloudflare.com/r2/pricing/), [event notifications](https://developers.cloudflare.com/r2/buckets/event-notifications/), [Sippy](https://developers.cloudflare.com/r2/data-migration/sippy/), read through a tool that summarizes pages | 2026-12-03 |
 | Storage is billed as the average of the daily peak over a 30-day billing period | Pricing page | 2026-10-26 |
 
 ### R2: security and access
@@ -69,10 +70,21 @@ Facts confirmed on 2026-11-03 come from a tool that summarizes pages, so their w
 | Fact | Evidence | Confirmed |
 |---|---|---|
 | The GraphQL Analytics API (`r2OperationsAdaptiveGroups`) gives operations per bucket, operation and status, filtered by a `datetime` range; failed requests show as `userError` | [s010/#36](../spikes/s010-storage-table-format.md#decision-log), [s010/#37](../spikes/s010-storage-table-format.md#decision-log), [s010/#39](../spikes/s010-storage-table-format.md#decision-log) | 2026-10-28 |
+| `r2OperationsAdaptiveGroups` also gives the response bytes (`sum_responseBytes`) and groups by hour (`datetimeHour`); an account-level operation, such as `ListBuckets`, has an empty `bucketName` | Query to the GraphQL Analytics API, 30 days by hour, bucket, action type and status | 2026-12-03 |
+| `r2StorageAdaptiveGroups` gives the largest payload size, metadata size and object count (`max_payloadSize`, `max_metadataSize`, `max_objectCount`) by hour and bucket; a deleted bucket shows until its last hour, at 0 | Query to the GraphQL Analytics API, 30 days by hour and bucket | 2026-12-03 |
 | The GraphQL Analytics API takes an API token with the account permission Account Analytics: Read, and allows 300 queries per 5 min per user by default | [API token authentication](https://developers.cloudflare.com/analytics/graphql-api/getting-started/authentication/api-token-auth/), [Limits](https://developers.cloudflare.com/analytics/graphql-api/limits/) | 2026-11-29 |
-| R2's metrics can be queried over at most 31 days at once, with an `accountTag` filter; the account's live limits are in the GraphQL `settings` node (`maxDuration`, `notOlderThan`) | [R2 › Metrics and analytics](https://developers.cloudflare.com/r2/platform/metrics-analytics/) | 2026-11-30 |
+| R2's metrics can be queried over at most 31 days at once, with an `accountTag` filter. The account's GraphQL `settings` node gives, for both R2 datasets, `maxDuration` 2,764,800 s (32 days) and `notOlderThan` 7,776,000 s (90 days); a 30-day query of each returned all 720 hours | [R2 › Metrics and analytics](https://developers.cloudflare.com/r2/platform/metrics-analytics/); query to the GraphQL Analytics API | 2026-12-03 |
 | Operation metrics are sampled: the total matches an exact count within 0.02%, but per-object counts do not | [s010/F14](../spikes/s010-storage-table-format.md#4-findings) | 2026-10-28 |
 | The dashboard's operation figures are not exact: its summary and charts differ, and neither its day boundary nor an operation breakdown is documented | [s010/#36](../spikes/s010-storage-table-format.md#decision-log) | 2026-10-28 |
+
+### Workers: metrics
+
+| Fact | Evidence | Confirmed |
+|---|---|---|
+| `workersInvocationsAdaptive` gives, per script, the sums of invocations and subrequests (`sum_requests`, `sum_subrequests`) and no maximum of subrequests per invocation; CPU time as quantiles (`cpuTimeP50` to `cpuTimeP999`) and its maximum (`max_cpuTime`); grouped by minute or hour and by `status` | The account's GraphQL `settings` node (`availableFields`); query to the GraphQL Analytics API, 24 h by minute | 2026-12-03 |
+| The account's GraphQL `settings` node gives, for `workersInvocationsAdaptive`, `maxDuration` 2,764,800 s (32 days) and `notOlderThan` 7,776,000 s (90 days) | Query to the GraphQL Analytics API | 2026-12-03 |
+| Invocations are sampled adaptively even at one invocation per minute: over 24 h by minute, 4 of 1,424 minutes had `sampleInterval` 10, with their sums scaled by it; a 30-day query by day returned counts in multiples of 10 | Queries to the GraphQL Analytics API | 2026-12-03 |
+| An invocation cut off for exceeding its CPU time limit has the status `exceededCpu` in analytics and Logpush; the client gets Error 1102 | [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) | 2026-12-03 |
 
 ### Workers Static Assets
 

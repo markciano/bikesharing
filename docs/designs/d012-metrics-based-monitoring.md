@@ -9,19 +9,10 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 27
+- Current: Step 28
 - Notes:
   - Step 21 stays 🔄 until its Explore check (Do 4): query each series of REC4 to REC16 after the first daily maintenance that follows the apply of 2026-12-03 ~13:50 UTC; merge, apply and backtest are done.
   - Step 26 stays 🔄 until its Do 4: compare REC4's `run_finished` count with Modal's console over a full UTC day after the apply of 2026-12-03, from 2026-12-05. Done: PR 4b merged and applied; its summary changed `alr8_capture` and `thresholds` and destroyed `events`, unused since Step 25; DSH4 with data or no data and no error; DSH1's Schema drift no data, no error; the six alerts Normal.
-  - Step 27's results, for Step 28, all on 2026-12-03:
-    - Infinity 4.1.7 is installed in the stack (latest 4.1.8); the token is Account Analytics: Read on the project's account only.
-    - `settings` of `r2OperationsAdaptiveGroups`, `r2StorageAdaptiveGroups` and `workersInvocationsAdaptive`: `maxDuration` 2,764,800 s (32 days), `notOlderThan` 7,776,000 s (90 days), `maxPageSize` 10,000; a 30-day query of each R2 dataset returned 720 hours.
-    - `workersInvocationsAdaptive` has `sum_subrequests` and no maximum (DI18); it samples adaptively even at capture's rate: over 24 h by minute, 4 of 1,424 minutes had `sampleInterval` 10, and 30 days by day returned counts in multiples of 10. A pass makes 4 or 5 subrequests.
-    - A cut-off invocation has the status `exceededCpu` ([Workers limits](https://developers.cloudflare.com/workers/platform/limits/)); none in the last 7 days.
-    - `r2OperationsAdaptiveGroups` has `sum_responseBytes` and `datetimeHour`; `r2StorageAdaptiveGroups` has `max_payloadSize`, `max_metadataSize` and `max_objectCount` by `datetimeHour` and bucket.
-    - R2's pricing lists Class A, Class B and free operations as the card does; it does not list `GetBucketNotificationConfiguration` or `GetBucketSippyConfiguration` (DI20).
-    - Infinity, backend parser: in Explore with format Time series, the text columns become labels; in an alert query, format Time series fails with "input data must be a wide series", and a Table with no time column gives one series per text value, labelled.
-    - Not checked: the Math expression that joins Infinity and REC4 (Do 5 stopped after query A).
 
 ## 1. Spec — what and why
 
@@ -1927,7 +1918,7 @@ The owner's actions of [Infinity and the Cloudflare token](#infinity-and-the-clo
 
 ### Step 28 — The GraphQL facts recorded
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `docs: d012.s28 Cloudflare's GraphQL Analytics facts that slice 5 checked`
 - **R:** —

@@ -95,6 +95,14 @@ Facts about the Grafana Cloud services the project uses, one section per service
 | Grafana Cloud offers no embedding of a single panel and no anonymous access | [Share dashboards and panels](https://grafana.com/docs/grafana/latest/dashboards/share-dashboards-panels/) | 2026-11-29 |
 | The Terraform provider manages an externally shared dashboard with `grafana_dashboard_public` | [`grafana_dashboard_public`](https://registry.terraform.io/providers/grafana/grafana/3.20.0/docs/resources/dashboard_public) | 2026-11-29 |
 
+### Infinity
+
+| Fact | Evidence | Confirmed |
+|---|---|---|
+| The stack has the Infinity plugin installed, version 4.1.7 while the catalog's latest is 4.1.8, with a default `Infinity` data source that cannot be deleted | `/api/plugins/yesoreyeram-infinity-datasource/settings` (`info.version`); Grafana Cloud console, plugin catalog and data sources | 2026-12-03 |
+| With the backend parser and the format Time series, Explore turns each text column into a label of its series, e.g. `requests{action_type="GetObject", bucket="bikesharing-bronze"}` | Explore, a query to Cloudflare's GraphQL Analytics API | 2026-12-03 |
+| In an alert rule's query, the backend parser with the format Table and no time column gives one series per row, with its text column as a label, e.g. `{action_type="GetObject"}` | Alert rule preview, a query to Cloudflare's GraphQL Analytics API | 2026-12-03 |
+
 ### IRM
 
 | Fact | Evidence | Confirmed |
