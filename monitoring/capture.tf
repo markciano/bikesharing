@@ -144,7 +144,11 @@ locals {
     hourly = format(local.capture_invocations_graphql, "", "dimensions { datetimeHour } sum { requests subrequests } quantiles { cpuTimeP50 cpuTimeP99 }")
     # The invocations cut off for CPU, by hour (DI19).
     cut_off_hourly = format(local.capture_invocations_graphql, "status: \"exceededCpu\", ", "dimensions { datetimeHour } sum { requests }")
+    # The same over the whole range, with no dimension, as one row: ALR17's day.
+    total         = format(local.capture_invocations_graphql, "", "sum { requests subrequests } quantiles { cpuTimeP50 }")
+    cut_off_total = format(local.capture_invocations_graphql, "status: \"exceededCpu\", ", "sum { requests }")
   }
+  alr17_urgency = "ticket"
 
   # JSONata over the response, for Infinity's backend parser: each hour's value is stamped
   # at the hour's end, as a recording rule's sample is, so the bars line up with REC1's.
@@ -233,8 +237,16 @@ locals {
       root_selector = "[${local.dsh2_invocation_rows}.{\"time\": ${local.dsh2_hour_end}, \"p50\": quantiles.cpuTimeP50 / 1000, \"p99\": quantiles.cpuTimeP99 / 1000}]"
       columns       = [local.dsh2_time, { selector = "p50", text = "p50", type = "number" }, { selector = "p99", text = "p99", type = "number" }]
     })]
-    fieldConfig = { defaults = { color = local.colour_by_label, unit = "ms", custom = local.line }, overrides = [] }
-    options     = local.timeseries_options
+    fieldConfig = {
+      defaults = {
+        color      = local.colour_by_label
+        unit       = "ms"
+        custom     = merge(local.line, { thresholdsStyle = local.threshold_style })
+        thresholds = { mode = "absolute", steps = [{ color = "transparent", value = null }, { color = local.threshold_colours[local.alr17_urgency], value = local.alr17_cpu_time_ms }] }
+      }
+      overrides = []
+    }
+    options = local.timeseries_options
   }
 
   # The mean per invocation, the sum of subrequests over the sum of invocations, since
@@ -250,8 +262,16 @@ locals {
       root_selector = "[${local.dsh2_invocation_rows}.{\"time\": ${local.dsh2_hour_end}, \"subrequests\": sum.subrequests / sum.requests}]"
       columns       = [local.dsh2_time, { selector = "subrequests", text = "Subrequests per invocation", type = "number" }]
     })]
-    fieldConfig = { defaults = { color = { mode = "fixed", fixedColor = local.colours.neutral }, unit = "none", custom = local.line }, overrides = [] }
-    options     = local.timeseries_options
+    fieldConfig = {
+      defaults = {
+        color      = { mode = "fixed", fixedColor = local.colours.neutral }
+        unit       = "none"
+        custom     = merge(local.line, { thresholdsStyle = local.threshold_style })
+        thresholds = { mode = "absolute", steps = [{ color = "transparent", value = null }, { color = local.threshold_colours[local.alr17_urgency], value = local.alr17_subrequests }] }
+      }
+      overrides = []
+    }
+    options = local.timeseries_options
   }
 
   # A cut-off invocation is a pass that failed, so it takes the failure's colour.
@@ -523,6 +543,115 @@ resource "grafana_rule_group" "alr15" {
         expression = "A"
         conditions = [{ evaluator = { type = "gt", params = [local.alr15_minutes_given_to_capture] } }]
       })
+    }
+  }
+}
+
+locals {
+  # ALR17's measures over capture's invocations of the last day (d012 D5), each a rule that
+  # links the DSH2 panel drawing it: the harm, any invocation cut off for CPU; and the early
+  # signals, CPU time's p50 and the mean subrequests per invocation (DI18). `expr` is the
+  # JSONata of the measure's one value, returned in the column `column`.
+  alr17_rules = {
+    "ALR17 cut-off invocations" = {
+      summary   = "Capture had invocations cut off for exceeding their CPU time"
+      query     = local.capture_invocations_queries.cut_off_total
+      column    = "invocations"
+      expr      = "sum.requests"
+      value     = "{{ printf \"%.0f\" $values.A.Value }} invocations in 24 h"
+      threshold = 0
+      unit      = ""
+      panel     = local.dsh2_cut_off_invocations.id
+    }
+    "ALR17 CPU time" = {
+      summary   = "Capture's CPU time per invocation nears its limit"
+      query     = local.capture_invocations_queries.total
+      column    = "p50"
+      expr      = "quantiles.cpuTimeP50 / 1000"
+      value     = "p50 of {{ printf \"%.2f\" $values.A.Value }} ms in 24 h"
+      threshold = local.alr17_cpu_time_ms
+      unit      = " ms"
+      panel     = local.dsh2_cpu_time.id
+    }
+    "ALR17 subrequests" = {
+      summary   = "Capture's subrequests per invocation near their limit"
+      query     = local.capture_invocations_queries.total
+      column    = "subrequests"
+      expr      = "sum.subrequests / sum.requests"
+      value     = "{{ printf \"%.1f\" $values.A.Value }} per invocation in 24 h"
+      threshold = local.alr17_subrequests
+      unit      = ""
+      panel     = local.dsh2_subrequests.id
+    }
+  }
+
+  # ALR17 reads a day, the window of D5's measured p50, so an hourly evaluation is enough for
+  # a ticket and spares Cloudflare's API a call a minute.
+  alr17_window_s   = 86400
+  alr17_interval_s = 3600
+}
+
+# ALR17, capture's invocations near the Workers limits of the Free plan, read through
+# Infinity as a table of one row with no time column, so the rule sees one number.
+resource "grafana_rule_group" "alr17" {
+  name             = "ALR17 Capture nears its Workers limits"
+  folder_uid       = grafana_folder.capture.uid
+  interval_seconds = local.alr17_interval_s
+
+  dynamic "rule" {
+    for_each = local.alr17_rules
+
+    content {
+      name           = rule.key
+      condition      = "B"
+      for            = "0s"
+      no_data_state  = "OK"
+      exec_err_state = "Error"
+
+      labels = { alert_id = "ALR17", urgency = local.alr17_urgency, component = "capture" }
+
+      annotations = {
+        summary          = rule.value.summary
+        value            = rule.value.value
+        threshold        = "over ${rule.value.threshold}${rule.value.unit}"
+        runbook_url      = "${local.runbook_base_url}#alr17-capture-nears-its-workers-limits"
+        __dashboardUid__ = jsondecode(grafana_dashboard.capture.config_json).uid
+        __panelId__      = tostring(rule.value.panel)
+      }
+
+      data {
+        ref_id         = "A"
+        datasource_uid = grafana_data_source.cloudflare_analytics.uid
+
+        relative_time_range {
+          from = local.alr17_window_s
+          to   = 0
+        }
+
+        model = jsonencode(merge(local.dsh2_infinity_query, {
+          format        = "table"
+          url_options   = { method = "POST", body_type = "graphql", body_graphql_query = rule.value.query, body_graphql_variables = "{}" }
+          root_selector = "[${local.dsh2_invocation_rows}.{\"${rule.value.column}\": ${rule.value.expr}}]"
+          columns       = [{ selector = rule.value.column, text = rule.value.column, type = "number" }]
+        }))
+      }
+
+      data {
+        ref_id         = "B"
+        datasource_uid = "__expr__"
+
+        relative_time_range {
+          from = 0
+          to   = 0
+        }
+
+        model = jsonencode({
+          refId      = "B"
+          type       = "threshold"
+          expression = "A"
+          conditions = [{ evaluator = { type = "gt", params = [rule.value.threshold] } }]
+        })
+      }
     }
   }
 }
