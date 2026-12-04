@@ -15,7 +15,7 @@ General comment rules are in `general.md`.
 
 ## Style
 
-- `terraform fmt` sets the layout and `terraform validate` checks the configuration; `monitoring/scripts/check-monitoring.sh` runs both with `terraform test`, as CI does.
+- `terraform fmt` sets the layout and `terraform validate` checks the configuration; `monitoring/scripts/check-monitoring.sh` runs both with `terraform test`, as CI does. The Claude Code hook `.claude/hooks/terraform-fmt.sh` formats each edited file.
 - Names follow HashiCorp's style: snake_case for resources, variables and locals; a resource's name does not repeat its type.
 
 ## Structure
