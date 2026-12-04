@@ -198,6 +198,7 @@ One row per alert. The urgency follows [d009 › D11](designs/d009-monitoring.md
 | ALR14 | Retired: an event the registry does not hold reached Grafana | — | — |
 | ALR15 | A feed's minutes given to capture over the last 7 days exceed the 7-day share of DQM11's target | DQM11 | ticket |
 | ALR17 | Capture nears its Workers limits | — | ticket |
+| ALR18 | R2's use over the last 30 days exceeds its free tier for a month | — | ticket |
 | ALR21 | A run's memory nears its request | — | ticket |
 
 ALR6 is paused: its rules stay defined but Grafana does not evaluate them, since its queries read days of capture's logs every minute. TODO(T078): review its cost and resume it.
@@ -278,6 +279,12 @@ One entry per alert in force: what it means, how to check it and what to do. Its
 - **Means:** over the last 24 h, read from Cloudflare's GraphQL Analytics API, capture's Worker had an invocation cut off for exceeding its CPU time (status `exceededCpu`), or its CPU time's p50 passed 8 ms, or its mean subrequests per invocation passed 40: 80% of the Free plan's 10 ms of CPU time and 50 subrequests per invocation. A cut-off invocation is a pass lost, whose minute ALR6 counts; the other two warn before passes are cut off. Cloudflare tolerates infrequent overruns of the CPU limit and cuts an invocation off only when they are consistent, and passes with a static feed sit above 10 ms by design, so p90 and p99 above it are expected. The notification's `summary` names which measure passed.
 - **Check:** DSH2 › CPU time, Subrequests and Cut-off invocations show each measure by hour, with the thresholds as lines, and since when it rose; capture's deployment annotations show whether a release preceded it. Cloudflare's dashboard shows the Worker's CPU time and errors by invocation.
 - **Do:** a rise that follows a capture release goes to a task that finds the slower code or the added subrequests and fixes it. A rise with no release, such as a shift of CPU time on Cloudflare's side or a provider's larger feeds, goes to a task that measures it again and reduces the work per pass, or moves capture to a plan with higher limits. The alert clears once the last 24 h hold no cut-off invocation and both measures fall back below their thresholds.
+
+#### ALR18. R2's use over the last 30 days exceeds its free tier for a month
+
+- **Means:** over the last 30 days, read from Cloudflare's GraphQL Analytics API and summed over the account's buckets, R2's mean storage passed 10 GB-month, its Class A operations 1,000,000 or its Class B operations 10,000,000: the free tier R2 gives an account each month. At this pace the month's use is billed above the free tier. An action type that R2's pricing does not list counts as Class A, so the alert never reads short. The notification's `summary` names which measure passed.
+- **Check:** DSH3's three stats over 30 days show each measure against its free tier; DSH3 › Operations by action type and Stored data show which bucket and action grew and since when, and DSH3 › Operations per run whether the pipeline's runs read more. Cloudflare's dashboard shows R2's use and the month's bill.
+- **Do:** a rise that follows a release of capture or the pipeline goes to a task that finds the added operations or data and reduces them. A steady growth of stored data goes to a task that reviews retention or compaction. If the use is expected to stay, record its cost in a task. The alert clears once the last 30 days fall back below the free tier.
 
 #### ALR21. A run's memory nears its request
 

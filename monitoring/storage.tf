@@ -46,6 +46,12 @@ locals {
   r2_time      = { selector = "time", text = "Time", type = "timestamp" }
   r2_bucket_by = { selector = "bucket", text = "bucket", type = "string" }
 
+  # ALR18's measures, which its DSH3 stats show too: storage as its mean over the range's
+  # hours, the account's buckets summed in each hour, in bytes; and the operations summed.
+  r2_storage_hours  = "$count($distinct(${format(local.r2_rows, "r2StorageAdaptiveGroups")}.dimensions.datetimeHour))"
+  r2_storage_mean   = "$sum(${format(local.r2_rows, "r2StorageAdaptiveGroups")}.(max.payloadSize + max.metadataSize)) / ${local.r2_storage_hours}"
+  r2_operations_sum = "$sum(${format(local.r2_rows, "r2OperationsAdaptiveGroups")}.sum.requests)"
+
   dsh3_prometheus = { type = "prometheus", uid = var.prometheus_datasource_uid }
   dsh3_infinity   = { type = grafana_data_source.cloudflare_analytics.type, uid = grafana_data_source.cloudflare_analytics.uid }
 
@@ -87,7 +93,7 @@ locals {
       refId         = "A"
       format        = "table"
       url_options   = { method = "POST", body_type = "graphql", body_graphql_query = local.r2_queries.storage, body_graphql_variables = "{}" }
-      root_selector = "[{\"storage\": $sum(${format(local.r2_rows, "r2StorageAdaptiveGroups")}.(max.payloadSize + max.metadataSize)) / $count($distinct(${format(local.r2_rows, "r2StorageAdaptiveGroups")}.dimensions.datetimeHour))}]"
+      root_selector = "[{\"storage\": ${local.r2_storage_mean}}]"
       columns       = [{ selector = "storage", text = "Storage", type = "number" }]
     })]
     fieldConfig = { defaults = { color = { mode = "fixed", fixedColor = local.colours.neutral }, unit = "decbytes" }, overrides = [] }
@@ -102,7 +108,7 @@ locals {
         refId         = "A"
         format        = "table"
         url_options   = { method = "POST", body_type = "graphql", body_graphql_query = local.r2_queries.operations_by_class[c], body_graphql_variables = "{}" }
-        root_selector = "[{\"operations\": $sum(${format(local.r2_rows, "r2OperationsAdaptiveGroups")}.sum.requests)}]"
+        root_selector = "[{\"operations\": ${local.r2_operations_sum}}]"
         columns       = [{ selector = "operations", text = "Class ${c} operations", type = "number" }]
       })]
       fieldConfig = { defaults = { color = { mode = "fixed", fixedColor = local.colours.neutral }, unit = "short" }, overrides = [] }
@@ -315,4 +321,115 @@ resource "grafana_dashboard" "storage" {
     annotations = { list = [local.alert_annotation, local.deployment_annotations["capture"], local.deployment_annotations["pipeline"]] }
     panels      = local.dashboard_panels["DSH3"]
   })
+}
+
+locals {
+  alr18_urgency = "ticket"
+
+  # ALR18's measures over the last 30 days (d012 D5; Infinity and the Cloudflare token,
+  # ALR18's 30 days), each a rule that links the DSH3 stat showing it. `selector` is the
+  # JSONata of the measure's one row, in the column `column`; storage gives no row when
+  # R2 has no hour of storage, so the rule has no series rather than a division by zero.
+  alr18_rules = {
+    "ALR18 storage" = {
+      summary   = "R2's storage over the last 30 days exceeds its monthly free tier"
+      query     = local.r2_queries.storage
+      column    = "storage"
+      selector  = "${local.r2_storage_hours} = 0 ? [] : [{\"storage\": ${local.r2_storage_mean} / 1000000000}]"
+      value     = "{{ printf \"%.2f\" $values.A.Value }} GB-month in 30 days"
+      threshold = local.r2_free_tier.storage_gb_month
+      unit      = " GB-month"
+      panel     = local.dsh3_storage_30d.id
+    }
+    "ALR18 Class A operations" = {
+      summary   = "R2's Class A operations over the last 30 days exceed their monthly free tier"
+      query     = local.r2_queries.operations_by_class["A"]
+      column    = "operations"
+      selector  = "[{\"operations\": ${local.r2_operations_sum}}]"
+      value     = "{{ printf \"%.0f\" $values.A.Value }} operations in 30 days"
+      threshold = local.r2_free_tier.class_a_operations
+      unit      = " operations"
+      panel     = local.dsh3_operations_30d["A"].id
+    }
+    "ALR18 Class B operations" = {
+      summary   = "R2's Class B operations over the last 30 days exceed their monthly free tier"
+      query     = local.r2_queries.operations_by_class["B"]
+      column    = "operations"
+      selector  = "[{\"operations\": ${local.r2_operations_sum}}]"
+      value     = "{{ printf \"%.0f\" $values.A.Value }} operations in 30 days"
+      threshold = local.r2_free_tier.class_b_operations
+      unit      = " operations"
+      panel     = local.dsh3_operations_30d["B"].id
+    }
+  }
+
+  # ALR18 reads 30 days, so an hourly evaluation is enough for a ticket and spares
+  # Cloudflare's API a call a minute.
+  alr18_window_s   = 30 * 86400
+  alr18_interval_s = 3600
+}
+
+# ALR18, R2's use over the last 30 days against its monthly free tier, read through
+# Infinity as a table of one row with no time column, so the rule sees one number.
+resource "grafana_rule_group" "alr18" {
+  name             = "ALR18 R2's use exceeds its free tier"
+  folder_uid       = grafana_folder.storage.uid
+  interval_seconds = local.alr18_interval_s
+
+  dynamic "rule" {
+    for_each = local.alr18_rules
+
+    content {
+      name           = rule.key
+      condition      = "B"
+      for            = "0s"
+      no_data_state  = "OK"
+      exec_err_state = "Error"
+
+      labels = { alert_id = "ALR18", urgency = local.alr18_urgency, component = "storage" }
+
+      annotations = {
+        summary          = rule.value.summary
+        value            = rule.value.value
+        threshold        = "over ${rule.value.threshold}${rule.value.unit}"
+        runbook_url      = "${local.runbook_base_url}#alr18-r2s-use-over-the-last-30-days-exceeds-its-free-tier-for-a-month"
+        __dashboardUid__ = jsondecode(grafana_dashboard.storage.config_json).uid
+        __panelId__      = tostring(rule.value.panel)
+      }
+
+      data {
+        ref_id         = "A"
+        datasource_uid = grafana_data_source.cloudflare_analytics.uid
+
+        relative_time_range {
+          from = local.alr18_window_s
+          to   = 0
+        }
+
+        model = jsonencode(merge(local.dsh3_infinity_query, {
+          format        = "table"
+          url_options   = { method = "POST", body_type = "graphql", body_graphql_query = rule.value.query, body_graphql_variables = "{}" }
+          root_selector = rule.value.selector
+          columns       = [{ selector = rule.value.column, text = rule.value.column, type = "number" }]
+        }))
+      }
+
+      data {
+        ref_id         = "B"
+        datasource_uid = "__expr__"
+
+        relative_time_range {
+          from = 0
+          to   = 0
+        }
+
+        model = jsonencode({
+          refId      = "B"
+          type       = "threshold"
+          expression = "A"
+          conditions = [{ evaluator = { type = "gt", params = [rule.value.threshold] } }]
+        })
+      }
+    }
+  }
 }

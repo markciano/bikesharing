@@ -86,6 +86,16 @@ locals {
   alr17_cpu_time_ms = 8
   alr17_subrequests = 40
 
+  # R2's free tier for a month, taken per account (docs/sources/cloudflare.md, R2: pricing
+  # and operations), which ALR18 compares with the last 30 days' use (d012 D5, ALR18).
+  # Storage is read in decimal GB, the smaller reading if Cloudflare bills in GiB, so the
+  # alert never reads short.
+  r2_free_tier = {
+    storage_gb_month   = 10
+    class_a_operations = 1000000
+    class_b_operations = 10000000
+  }
+
   # ALR21 warns at 80% of the run's memory request of 2048 MiB, 2,147 MB, the margin ALR7
   # uses; a peak above the request is billed and granted only when the worker has memory
   # free (d012 D7, ALR21 warns when a run's memory nears its request). The request is set in
@@ -459,7 +469,7 @@ locals {
     for title in concat(
       [grafana_rule_group.thresholds.name], [for r in grafana_rule_group.thresholds.rule : r.name],
       [grafana_rule_group.watchdog.name], [for r in grafana_rule_group.watchdog.rule : r.name],
-      flatten([for g in [grafana_rule_group.alr8_capture, grafana_rule_group.alr8_pipeline, grafana_rule_group.alr3, grafana_rule_group.alr10, grafana_rule_group.alr11, grafana_rule_group.alr15, grafana_rule_group.alr17, grafana_rule_group.alr1, grafana_rule_group.alr2, grafana_rule_group.alr7, grafana_rule_group.alr21] : concat([g.name], [for r in g.rule : r.name])]),
+      flatten([for g in [grafana_rule_group.alr8_capture, grafana_rule_group.alr8_pipeline, grafana_rule_group.alr3, grafana_rule_group.alr10, grafana_rule_group.alr11, grafana_rule_group.alr15, grafana_rule_group.alr17, grafana_rule_group.alr18, grafana_rule_group.alr1, grafana_rule_group.alr2, grafana_rule_group.alr7, grafana_rule_group.alr21] : concat([g.name], [for r in g.rule : r.name])]),
       flatten([for m in module.error_budget_alert : m.titles]),
       [for g in grafana_rule_group.capture_recording : g.name],
       flatten([for g in grafana_rule_group.capture_recording : [for r in g.rule : r.name]]),
