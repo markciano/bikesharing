@@ -141,6 +141,7 @@ locals {
   dashboard_rows = {
     DSH1 = local.dsh1_rows
     DSH2 = local.dsh2_rows
+    DSH3 = local.dsh3_rows
     DSH4 = local.dsh4_rows
   }
 
