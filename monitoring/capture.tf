@@ -1,7 +1,8 @@
 # Capture's folder, recording rules, alerts and DSH2 Capture, which shows its passes, limits
-# and completeness (d012 D12, DSH2 Capture shows its passes, limits and completeness). Each
-# panel is one local; the grid, draw styles and colours are the shared ones of
-# dashboards.tf.
+# and completeness (d012 D12, DSH2 Capture shows its passes, limits and completeness): its
+# panels read capture's series, and its limits Cloudflare's GraphQL Analytics API through
+# Infinity. Each panel is one local; the grid, draw styles and colours are the shared ones
+# of dashboards.tf.
 
 resource "grafana_folder" "capture" {
   title             = "Capture"
@@ -127,6 +128,45 @@ locals {
   }
   alr15_urgency = "ticket"
 
+  # Capture's invocations, read through Infinity from Cloudflare's GraphQL Analytics API
+  # (d012, Infinity and the Cloudflare token), with R2's pattern of storage.tf: filtered on
+  # the account, on capture's script, named in capture/wrangler.jsonc, and on the panel's
+  # time range, which Grafana writes into the query. One script captures both systems, so
+  # the limits are not by system. The arguments: any filter besides the script and the time
+  # range, and the fields.
+  capture_script = "bikesharing-capture"
+  capture_invocations_graphql = format(
+    "{ viewer { accounts(filter: {accountTag: \"%s\"}) { workersInvocationsAdaptive(limit: 10000, filter: {scriptName: \"%s\", %%sdatetime_geq: \"$${__from:date:iso}\", datetime_lt: \"$${__to:date:iso}\"}) { %%s } } } }",
+    var.cloudflare_account_id, local.capture_script,
+  )
+  capture_invocations_queries = {
+    # CPU time's quantiles, and the sums of invocations and subrequests, by hour.
+    hourly = format(local.capture_invocations_graphql, "", "dimensions { datetimeHour } sum { requests subrequests } quantiles { cpuTimeP50 cpuTimeP99 }")
+    # The invocations cut off for CPU, by hour (DI19).
+    cut_off_hourly = format(local.capture_invocations_graphql, "status: \"exceededCpu\", ", "dimensions { datetimeHour } sum { requests }")
+  }
+
+  # JSONata over the response, for Infinity's backend parser: each hour's value is stamped
+  # at the hour's end, as a recording rule's sample is, so the bars line up with REC1's.
+  dsh2_invocation_rows = "data.viewer.accounts.workersInvocationsAdaptive"
+  dsh2_hour_end        = "$fromMillis($toMillis(dimensions.datetimeHour) + 3600000)"
+  dsh2_time            = { selector = "time", text = "Time", type = "timestamp" }
+
+  dsh2_infinity = { type = grafana_data_source.cloudflare_analytics.type, uid = grafana_data_source.cloudflare_analytics.uid }
+
+  # What every Infinity query of DSH2 shares: a GraphQL POST to Cloudflare's API with the
+  # backend parser, the one alerts can read.
+  dsh2_infinity_query = {
+    refId      = "A"
+    datasource = local.dsh2_infinity
+    type       = "graphql"
+    source     = "url"
+    parser     = "backend"
+    url        = "https://api.cloudflare.com/client/v4/graphql"
+    format     = "timeseries"
+    filters    = []
+  }
+
   # A series of an event takes its meaning's colour, matched by its name in the legend.
   dsh2_colour_by_event = {
     heartbeat_sent   = local.colours.ok
@@ -178,6 +218,55 @@ locals {
       legendFormat = "{{system}} · {{feed}} · {{error_type}}"
     }]
     fieldConfig = { defaults = { color = local.colour_by_label, custom = local.bars }, overrides = [] }
+    options     = local.timeseries_options
+  }
+
+  # The limits of capture's Workers (ALR17). Cloudflare gives CPU time in microseconds.
+  dsh2_cpu_time = {
+    id         = 4
+    type       = "timeseries"
+    title      = "CPU time (ALR17)"
+    height     = local.panel_grid.height
+    datasource = local.dsh2_infinity
+    targets = [merge(local.dsh2_infinity_query, {
+      url_options   = { method = "POST", body_type = "graphql", body_graphql_query = local.capture_invocations_queries.hourly, body_graphql_variables = "{}" }
+      root_selector = "[${local.dsh2_invocation_rows}.{\"time\": ${local.dsh2_hour_end}, \"p50\": quantiles.cpuTimeP50 / 1000, \"p99\": quantiles.cpuTimeP99 / 1000}]"
+      columns       = [local.dsh2_time, { selector = "p50", text = "p50", type = "number" }, { selector = "p99", text = "p99", type = "number" }]
+    })]
+    fieldConfig = { defaults = { color = local.colour_by_label, unit = "ms", custom = local.line }, overrides = [] }
+    options     = local.timeseries_options
+  }
+
+  # The mean per invocation, the sum of subrequests over the sum of invocations, since
+  # Cloudflare gives no maximum per invocation (DI18).
+  dsh2_subrequests = {
+    id         = 5
+    type       = "timeseries"
+    title      = "Subrequests"
+    height     = local.panel_grid.height
+    datasource = local.dsh2_infinity
+    targets = [merge(local.dsh2_infinity_query, {
+      url_options   = { method = "POST", body_type = "graphql", body_graphql_query = local.capture_invocations_queries.hourly, body_graphql_variables = "{}" }
+      root_selector = "[${local.dsh2_invocation_rows}.{\"time\": ${local.dsh2_hour_end}, \"subrequests\": sum.subrequests / sum.requests}]"
+      columns       = [local.dsh2_time, { selector = "subrequests", text = "Subrequests per invocation", type = "number" }]
+    })]
+    fieldConfig = { defaults = { color = { mode = "fixed", fixedColor = local.colours.neutral }, unit = "none", custom = local.line }, overrides = [] }
+    options     = local.timeseries_options
+  }
+
+  # A cut-off invocation is a pass that failed, so it takes the failure's colour.
+  dsh2_cut_off_invocations = {
+    id         = 6
+    type       = "timeseries"
+    title      = "Cut-off invocations"
+    height     = local.panel_grid.height
+    datasource = local.dsh2_infinity
+    targets = [merge(local.dsh2_infinity_query, {
+      url_options   = { method = "POST", body_type = "graphql", body_graphql_query = local.capture_invocations_queries.cut_off_hourly, body_graphql_variables = "{}" }
+      root_selector = "[${local.dsh2_invocation_rows}.{\"time\": ${local.dsh2_hour_end}, \"invocations\": sum.requests}]"
+      columns       = [local.dsh2_time, { selector = "invocations", text = "Cut-off invocations", type = "number" }]
+    })]
+    fieldConfig = { defaults = { color = { mode = "fixed", fixedColor = local.colours.failure }, unit = "short", custom = local.bars }, overrides = [] }
     options     = local.timeseries_options
   }
 
@@ -269,16 +358,17 @@ locals {
     options     = local.timeseries_options
   }
 
-  # D12's rows over series, Service before Data, each as lines of panels in D12's order,
-  # placed by the shared grid of dashboards.tf. The Service row's panels over Infinity take
-  # IDs 4 to 6 (d012 Step 31, DSH2's limits). Response size, out of the playlist, takes the
-  # last line.
+  # D12's rows, Service before Data, each as lines of panels in D12's order, placed by the
+  # shared grid of dashboards.tf. Response size, out of the playlist, takes the last line.
   # IDs are fixed, since an alert's link to its panel cites one.
   dsh2_rows = [
     {
       id    = 1
       title = "Service"
-      lines = [[local.dsh2_passes, local.dsh2_new_causes]]
+      lines = [
+        [local.dsh2_passes, local.dsh2_new_causes, local.dsh2_cpu_time],
+        [local.dsh2_subrequests, local.dsh2_cut_off_invocations],
+      ]
     },
     {
       id    = 7
