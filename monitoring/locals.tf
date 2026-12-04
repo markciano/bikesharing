@@ -389,6 +389,26 @@ locals {
     })
   }
 
+  # R2's operation classes (d012, Infinity and the Cloudflare token): each action type's
+  # class as Cloudflare's R2 pricing lists it (docs/sources/cloudflare.md, R2: pricing and
+  # operations). A query counts Class B's types as Class B and every other type as Class A,
+  # so a type the pricing does not list counts as Class A, the smaller free tier (DI20).
+  r2_action_classes = merge(
+    {
+      for a in [
+        "ListBuckets", "PutBucket", "ListObjects", "PutObject", "CopyObject", "CreateMultipartUpload",
+        "UploadPart", "UploadPartCopy", "CompleteMultipartUpload", "ListMultipartUploads", "ListParts",
+        "LifecycleStorageTierTransition", "PutBucketEncryption", "PutBucketCors", "PutBucketLifecycleConfiguration",
+      ] : a => "A"
+    },
+    {
+      for a in [
+        "HeadBucket", "HeadObject", "GetObject", "UsageSummary", "GetBucketEncryption",
+        "GetBucketLocation", "GetBucketCors", "GetBucketLifecycleConfiguration",
+      ] : a => "B"
+    },
+  )
+
   # Event selectors, built from the registry.
 
   # The same event name may be registered by two components, so every list is distinct.
@@ -441,6 +461,7 @@ locals {
       flatten([for g in grafana_rule_group.pipeline_recording : [for r in g.rule : r.name]]),
       [jsondecode(grafana_dashboard.source.config_json).title],
       [jsondecode(grafana_dashboard.capture.config_json).title],
+      [jsondecode(grafana_dashboard.storage.config_json).title],
       [jsondecode(grafana_dashboard.pipeline.config_json).title],
     ) : regexall("^(?:REC|DSH|ALR)[0-9]+", title)
   ]))

@@ -27,7 +27,7 @@ TODO(T078.2): remove the dashed path once every alert reads a series.
 |---|---|---|---|---|---|
 | Source | — | — | [DSH1](#dashboards) | [ALR10](#alerts) | — |
 | Capture | [capture](#events) | [REC1, REC2, REC3](#recording-rules) | [DSH2](#dashboards) | [ALR6, ALR11, ALR15](#alerts) | [Capture](#heartbeat-checks) |
-| Storage | — | — | — | — | — |
+| Storage | — | — | [DSH3](#dashboards) | — | — |
 | Pipeline | [pipeline](#events) | [REC4 to REC16](#recording-rules) | [DSH4](#dashboards) | [ALR1, ALR2, ALR7, ALR21](#alerts) | [Pipeline](#heartbeat-checks) |
 | Web | — | — | — | [ALR3, ALR4](#alerts) | — |
 | Monitoring | — | — | — | [ALR8, ALR12, ALR13](#alerts) | [Watchdog](#heartbeat-checks) |
@@ -165,12 +165,13 @@ A recording rule queries the events in Loki over its last interval and writes a 
 
 ## Dashboards
 
-A dashboard reads the series of the recording rules, opens on the last 24 h, and lays its panels out in one row per signal, Service before Data.
+A dashboard reads the series of the recording rules, and Cloudflare's own metrics of R2 and Workers through the Infinity data source; it opens on the last 24 h, and lays its panels out in one row per signal, Service before Data.
 
 | ID | Summary | Shows |
 |---|---|---|
 | DSH1 | Source | The provider as capture sees it: the minutes DQM11 gives to the provider per feed, with their total over the time range; blocked requests, response time, the feed index's rejections and unknown feeds (ALR10); and the schema drift the pipeline finds |
 | DSH2 | Capture | Capture's passes and completeness: its passes as its heartbeat pings show them, and the causes of a missed minute DQM11 does not classify (ALR11); its captured and missed minutes per feed, each system's error budget burn rate (ALR6), the minutes given to capture over 7 days per feed (ALR15), and the size of the provider's responses |
+| DSH3 | Storage | R2's use per bucket, per hour, read from Cloudflare's GraphQL Analytics API: the storage and the Class A and Class B operations over the last 30 days; the lakehouse's operations per pipeline run, each hour's and their moving 24 h mean; the operations by action type and by response status, the stored data, the object count and the bytes retrieved per bucket; and capture's writes to R2 that needed a retry, per feed |
 | DSH4 | Pipeline | The pipeline's runs, maintenance and data: runs by outcome, each run's time with its 24 h p90 (ALR7) and peak memory, the run's and the page deployment's (ALR7, ALR21), the dbt models' and tests' time, the discovery backlog per system and the drained stage; the files compaction removes and adds, the vacuums and their deleted files (ALR16), the partitions and rows retention deletes, each maintenance task's time and failures; the failing data quality rules and batches (ALR1, ALR2), the failing rows per dbt test and the rows each run inserts |
 
 DQM11 gives a minute with no capture of a feed to the provider when the pass logs an HTTP error status or a timeout from the provider, and to capture otherwise. Grafana keeps 14 days of events, so the month's value is queried with SQL over R2.

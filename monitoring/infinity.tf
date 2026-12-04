@@ -8,6 +8,9 @@
 resource "grafana_data_source" "cloudflare_analytics" {
   type = "yesoreyeram-infinity-datasource"
   name = "Cloudflare Analytics"
+  # Fixed, as a dashboard's uid is, so the panels and alerts that read it name it before
+  # it exists.
+  uid = "cloudflare-analytics"
 
   json_data_encoded = jsonencode({
     auth_method  = "bearerToken"
