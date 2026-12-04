@@ -24,15 +24,30 @@ The configuration declares Grafana Cloud's recording rules, alerting, dashboards
 
 - Files follow HashiCorp's standard module structure and its style guide's logical grouping: `versions.tf`, `providers.tf`, `variables.tf`, `locals.tf`; then one file per component, named after its Grafana folder (`source.tf`, `capture.tf`, `storage.tf`, `pipeline.tf`, `web.tf`, `monitoring.tf`), with its recording rules, alerts and dashboard; and one file per shared concern, such as notifications, IRM, the dashboards' shared settings or a data source.
 - A module lives in `modules/<name>/` with its own `main.tf` and `variables.tf`, only for a repeated pattern, never to wrap one component.
+
+### Recording rules
+
 - A recording rule is an entry of the `recording_rules` local, by its REC ID; its expression is derived from the entry's attributes, never written by hand. Where the rule reads the pipeline, its offset follows the timeout in `run_settings.json`, and its interval is fixed and at most half the cadence there, which a test checks.
-- A dashboard's `config_json` is `jsonencode()` of Terraform values: each panel is one local, and the colours and shared settings are locals that every dashboard reads, so a panel shown on two dashboards has one definition.
-- Every threshold is a named local in `locals.tf`, never a literal figure in a rule. One that depends on other data is derived from it, `pipeline/src/bikesharing/core/run_settings.json` or the event registry `contracts/log-events.registry.json`, read with `jsondecode(file(...))`; a fixed one states its reason in a comment.
+- Only a recording rule queries Loki, over its last interval; an alert rule, a dashboard panel or an annotation reads the series of a recording rule or an existing metric, never logs ([ADR-0053](../../../docs/decisions/0053-monitoring-reads-metrics-from-recording-rules.md)).
+
+### Alerts
+
 - Every alert's event list is built from the event registry, never written by hand: an alert selects the events whose `alerts` list its ID.
-- A query that filters a label by a value, such as `status=~"fail|error"` or `outcome="failed"`, uses only values its producer writes: they are checked in the function that emits the event (its `Literal` type or its docstring), and the test that asserts the query cites that function in a comment. TODO(T085): the registry declares each categorical field's values and tests check alerts, panels and producers against them, replacing this manual check.
-- An alert rule, a dashboard panel or an annotation reads the series of a recording rule or an existing metric, never logs; only a recording rule queries Loki, over its last interval ([ADR-0053](../../../docs/decisions/0053-monitoring-reads-metrics-from-recording-rules.md)).
 - Every alert rule carries the labels `alert_id` and `urgency` (`page` or `ticket`), `system` where it applies, and the annotations the message template reads; the template reads only labels and annotations.
+
+### Dashboards
+
+- A dashboard's `config_json` is `jsonencode()` of Terraform values: each panel is one local, and the colours and shared settings are locals that every dashboard reads, so a panel shown on two dashboards has one definition.
+
+### Thresholds and queries
+
+- Every threshold is a named local in `locals.tf`, never a literal figure in a rule. One that depends on other data is derived from it, `pipeline/src/bikesharing/core/run_settings.json` or the event registry `contracts/log-events.registry.json`, read with `jsondecode(file(...))`; a fixed one states its reason in a comment.
+- A query that filters a label by a value, such as `status=~"fail|error"` or `outcome="failed"`, uses only values its producer writes: they are checked in the function that emits the event (its `Literal` type or its docstring), and the test that asserts the query cites that function in a comment. TODO(T085): the registry declares each categorical field's values and tests check alerts, panels and producers against them, replacing this manual check.
+
+### Secrets and deployment
+
 - A secret, such as a token or the watchdog's signal URL, is a `sensitive` variable with no default, set from `.env` as `TF_VAR_<name>`; never in code or in a `.tfvars` file.
-- `terraform plan` and `apply` against Grafana Cloud are operational actions, run by the owner only, with `bash monitoring/scripts/deploy.sh` from the project root: it stops unless the working tree is clean and its commit is the latest of `main`, loads `.env`, stops without the local state, initialises Terraform with the locked provider, saves the plan, shows how many resources it adds, changes and destroys, and which, with any other action and the resources it moves or imports, asks for confirmation, applies the saved plan only, records the deployment as a Grafana annotation with the commit's SHA ([ADR-0044](../../../docs/decisions/0044-deployments-tagged-with-their-commit.md)) and deletes the plan file. Claude states beforehand the count of changes and the resources it expects; an extra change or any destroy in the summary is answered no until it is explained.
+- `terraform plan` and `apply` against Grafana Cloud are operational actions, run by the owner only, with `bash monitoring/scripts/deploy.sh` from the project root; its header lists its checks and steps, including the deployment annotation with the commit's SHA ([ADR-0044](../../../docs/decisions/0044-deployments-tagged-with-their-commit.md)). Claude states beforehand the count of changes and the resources it expects; an extra change or any destroy in the summary is answered no until it is explained.
 
 ## Testing
 
