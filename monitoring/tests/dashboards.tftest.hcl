@@ -910,7 +910,8 @@ run "dsh3_counts_r2_operations_by_class_from_the_pricing" {
 }
 
 # Write retries selects write_attempts over 1: writeObject in capture/src/storage.js
-# writes 1 to 3, and a failure before any write writes none.
+# writes 1 to 3, and a failure before any write writes none. Its events are capture's that
+# the registry lists with write_attempts, the feeds' and the index's; the index has no feed.
 # Verifies d012 R40
 run "dsh3_operations_per_run_and_write_retries_read_the_recording_rules" {
   command = plan
@@ -918,8 +919,8 @@ run "dsh3_operations_per_run_and_write_retries_read_the_recording_rules" {
   assert {
     condition = [
       for p in jsondecode(grafana_dashboard.storage.config_json).panels : one(p.targets).expr if p.title == "Write retries"
-    ] == ["sum by (system, feed) (sum_over_time(capture:events:count1m{event=~\"feed_captured|feed_failed\", write_attempts!~\"|1\"}[$__interval]))"]
-    error_message = "Write retries must count REC1's captures and failures with write_attempts over 1, by feed."
+    ] == ["label_replace(sum by (system, feed) (sum_over_time(capture:events:count1m{event=~\"feed_captured|feed_failed|index_refreshed|index_rejected\", write_attempts!~\"|1\"}[$__interval])), \"feed\", \"index\", \"feed\", \"\")"]
+    error_message = "Write retries must count REC1's feed and index writes with write_attempts over 1, by feed, the index as one."
   }
 
   # Operations per run joins the lakehouse's operations by class with REC4's runs.
