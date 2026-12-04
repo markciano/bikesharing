@@ -16,16 +16,18 @@ mock_provider "grafana" {
 }
 
 variables {
-  grafana_url               = "https://stack.example.invalid"
-  grafana_auth              = "placeholder"
-  grafana_sm_url            = "https://sm.example.invalid"
-  grafana_sm_access_token   = "placeholder"
-  watchdog_url              = "placeholder"
-  loki_datasource_uid       = "loki-uid"
-  prometheus_datasource_uid = "prometheus-uid"
-  usage_datasource_uid      = "usage-uid"
-  page_base_url             = "https://page.example.invalid"
-  irm_owner_username        = "owner"
+  grafana_url                = "https://stack.example.invalid"
+  grafana_auth               = "placeholder"
+  grafana_sm_url             = "https://sm.example.invalid"
+  grafana_sm_access_token    = "placeholder"
+  watchdog_url               = "placeholder"
+  loki_datasource_uid        = "loki-uid"
+  prometheus_datasource_uid  = "prometheus-uid"
+  usage_datasource_uid       = "usage-uid"
+  page_base_url              = "https://page.example.invalid"
+  irm_owner_username         = "owner"
+  cloudflare_analytics_token = "placeholder-token"
+  cloudflare_account_id      = "account-id"
 }
 
 # Verifies d012 R9, R13

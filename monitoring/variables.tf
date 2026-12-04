@@ -60,6 +60,17 @@ variable "irm_owner_username" {
   type        = string
 }
 
+variable "cloudflare_analytics_token" {
+  description = "Cloudflare token with Account Analytics: Read on the project's account only, which Infinity sends to Cloudflare's GraphQL Analytics API (d012 R56, R57)."
+  type        = string
+  sensitive   = true
+}
+
+variable "cloudflare_account_id" {
+  description = "ID of the project's Cloudflare account, on which the GraphQL Analytics queries filter; not secret, set in .env so that it stays out of the repository."
+  type        = string
+}
+
 variable "published_files" {
   description = "Files the page serves, under its base URL, whose data age ALR4's check reads; a child that publishes another file adds it."
   type        = list(string)
