@@ -42,7 +42,10 @@
 
       "Bash(git push *)", "Bash(git pull *)", "Bash(git fetch *)",
 
-      "Bash(gh api *)", "Bash(gh pr merge *)", "Bash(gh repo delete *)"
+      "Bash(gh api *)", "Bash(gh pr merge *)", "Bash(gh repo delete *)",
+
+      "Bash(terraform test)", "Bash(terraform test *)",
+      "Bash(terraform -chdir=* test)", "Bash(terraform -chdir=* test *)"
     ]
   },
   "hooks": {
