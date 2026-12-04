@@ -47,6 +47,14 @@ locals {
   r2_time      = { selector = "time", text = "Time", type = "timestamp" }
   r2_bucket_by = { selector = "bucket", text = "bucket", type = "string" }
 
+  # Infinity returns the rows long, one per hour and label values, which a time series panel
+  # draws as one unlabelled series; Grafana's Partition by values splits them into one series
+  # per label values, as labels, which the panels' display names read.
+  r2_partition = {
+    for k, fields in { bucket = ["bucket"], action_type = ["bucket", "action_type"], status = ["bucket", "status"] } :
+    k => { id = "partitionByValues", options = { fields = fields, naming = { asLabels = true } } }
+  }
+
   # ALR18's measures, which its DSH3 stats show too: storage as its mean over the range's
   # hours, the account's buckets summed in each hour, in bytes; and the operations summed.
   r2_storage_hours  = "$count($distinct(${format(local.r2_rows, "r2StorageAdaptiveGroups")}.dimensions.datetimeHour))"
@@ -205,8 +213,9 @@ locals {
       root_selector = format(local.infinity_jsonata, "[${format(local.r2_rows, "r2OperationsAdaptiveGroups")}.{\"time\": ${local.r2_hour_end}, \"bucket\": ${local.r2_bucket}, \"action_type\": dimensions.actionType, \"requests\": sum.requests}]")
       columns       = [local.r2_time, local.r2_bucket_by, { selector = "action_type", text = "action_type", type = "string" }, { selector = "requests", text = "Operations", type = "number" }]
     })]
-    fieldConfig = { defaults = { color = local.colour_by_label, unit = "short", displayName = "$${__field.labels.bucket} · $${__field.labels.action_type}", custom = local.bars }, overrides = [] }
-    options     = local.timeseries_options
+    transformations = [local.r2_partition.action_type]
+    fieldConfig     = { defaults = { color = local.colour_by_label, unit = "short", displayName = "$${__field.labels.bucket} · $${__field.labels.action_type}", custom = local.bars }, overrides = [] }
+    options         = local.timeseries_options
   }
 
   dsh3_operations_by_status = {
@@ -222,8 +231,9 @@ locals {
       root_selector = format(local.infinity_jsonata, "[${format(local.r2_rows, "r2OperationsAdaptiveGroups")}.{\"time\": ${local.r2_hour_end}, \"bucket\": ${local.r2_bucket}, \"status\": dimensions.actionStatus, \"requests\": sum.requests}]")
       columns       = [local.r2_time, local.r2_bucket_by, { selector = "status", text = "status", type = "string" }, { selector = "requests", text = "Operations", type = "number" }]
     })]
-    fieldConfig = { defaults = { color = local.colour_by_label, unit = "short", displayName = "$${__field.labels.bucket} · $${__field.labels.status}", custom = local.bars }, overrides = [] }
-    options     = local.timeseries_options
+    transformations = [local.r2_partition.status]
+    fieldConfig     = { defaults = { color = local.colour_by_label, unit = "short", displayName = "$${__field.labels.bucket} · $${__field.labels.status}", custom = local.bars }, overrides = [] }
+    options         = local.timeseries_options
   }
 
   # A level, what R2 holds in each hour, so a line.
@@ -240,8 +250,9 @@ locals {
       root_selector = format(local.infinity_jsonata, "[${format(local.r2_rows, "r2StorageAdaptiveGroups")}.{\"time\": ${local.r2_hour_end}, \"bucket\": ${local.r2_bucket}, \"size\": max.payloadSize + max.metadataSize}]")
       columns       = [local.r2_time, local.r2_bucket_by, { selector = "size", text = "Stored data", type = "number" }]
     })]
-    fieldConfig = { defaults = { color = local.colour_by_label, unit = "decbytes", displayName = "$${__field.labels.bucket}", custom = local.line }, overrides = [] }
-    options     = local.timeseries_options
+    transformations = [local.r2_partition.bucket]
+    fieldConfig     = { defaults = { color = local.colour_by_label, unit = "decbytes", displayName = "$${__field.labels.bucket}", custom = local.line }, overrides = [] }
+    options         = local.timeseries_options
   }
 
   dsh3_object_count = {
@@ -257,8 +268,9 @@ locals {
       root_selector = format(local.infinity_jsonata, "[${format(local.r2_rows, "r2StorageAdaptiveGroups")}.{\"time\": ${local.r2_hour_end}, \"bucket\": ${local.r2_bucket}, \"objects\": max.objectCount}]")
       columns       = [local.r2_time, local.r2_bucket_by, { selector = "objects", text = "Objects", type = "number" }]
     })]
-    fieldConfig = { defaults = { color = local.colour_by_label, unit = "short", displayName = "$${__field.labels.bucket}", custom = local.line }, overrides = [] }
-    options     = local.timeseries_options
+    transformations = [local.r2_partition.bucket]
+    fieldConfig     = { defaults = { color = local.colour_by_label, unit = "short", displayName = "$${__field.labels.bucket}", custom = local.line }, overrides = [] }
+    options         = local.timeseries_options
   }
 
   dsh3_bytes_retrieved = {
@@ -274,8 +286,9 @@ locals {
       root_selector = format(local.infinity_jsonata, "[${format(local.r2_rows, "r2OperationsAdaptiveGroups")}.{\"time\": ${local.r2_hour_end}, \"bucket\": ${local.r2_bucket}, \"bytes\": sum.responseBytes}]")
       columns       = [local.r2_time, local.r2_bucket_by, { selector = "bytes", text = "Bytes retrieved", type = "number" }]
     })]
-    fieldConfig = { defaults = { color = local.colour_by_label, unit = "decbytes", displayName = "$${__field.labels.bucket}", custom = local.bars }, overrides = [] }
-    options     = local.timeseries_options
+    transformations = [local.r2_partition.bucket]
+    fieldConfig     = { defaults = { color = local.colour_by_label, unit = "decbytes", displayName = "$${__field.labels.bucket}", custom = local.bars }, overrides = [] }
+    options         = local.timeseries_options
   }
 
   # Capture's events that log the attempts of a write to R2, from the registry: the feeds'
