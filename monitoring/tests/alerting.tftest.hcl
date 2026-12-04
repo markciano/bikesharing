@@ -711,6 +711,125 @@ run "the_alerts_over_rec1_group_by_system_and_name_none" {
   }
 }
 
+# ALR17's three measures are rules of one group, keyed by name. Each reads capture's
+# invocations over the last day through Infinity's backend parser as a table with no time
+# column, one row with no dimension, so the day's own p50 and sums; Cloudflare gives CPU
+# time in microseconds, so the CPU rule reads it in ms, the unit of its threshold.
+# Verifies d012 R15, R18
+run "alr17_alerts_on_captures_cut_off_invocations_cpu_time_and_subrequests_over_a_day_as_tickets" {
+  command = plan
+
+  assert {
+    condition     = local.alr17_cpu_time_ms == 8 && local.alr17_subrequests == 40
+    error_message = "ALR17's thresholds must be 8 ms and 40 subrequests, 80% of the Free plan's limits."
+  }
+
+  assert {
+    condition = {
+      for r in grafana_rule_group.alr17.rule : r.name => [
+        jsondecode(r.data[0].model).root_selector,
+        jsondecode(r.data[1].model).conditions[0].evaluator.params[0],
+      ]
+      } == {
+      "ALR17 cut-off invocations" = ["[data.viewer.accounts.workersInvocationsAdaptive.{\"invocations\": sum.requests}]", 0]
+      "ALR17 CPU time"            = ["[data.viewer.accounts.workersInvocationsAdaptive.{\"p50\": quantiles.cpuTimeP50 / 1000}]", local.alr17_cpu_time_ms]
+      "ALR17 subrequests"         = ["[data.viewer.accounts.workersInvocationsAdaptive.{\"subrequests\": sum.subrequests / sum.requests}]", local.alr17_subrequests]
+    }
+    error_message = "ALR17 must fire on any cut-off invocation, a day's CPU time p50 in ms above its threshold, or a day's mean subrequests per invocation above its threshold."
+  }
+
+  # Only the cut-off rule filters on the status Cloudflare gives an invocation cut off for
+  # CPU (DI19); no query groups by a dimension, so each returns the whole day as one row.
+  assert {
+    condition = {
+      for r in grafana_rule_group.alr17.rule : r.name => [
+        strcontains(jsondecode(r.data[0].model).url_options.body_graphql_query, "status: \"exceededCpu\""),
+        strcontains(jsondecode(r.data[0].model).url_options.body_graphql_query, "dimensions"),
+      ]
+      } == {
+      "ALR17 cut-off invocations" = [true, false]
+      "ALR17 CPU time"            = [false, false]
+      "ALR17 subrequests"         = [false, false]
+    }
+    error_message = "Only ALR17's cut-off rule must filter on exceededCpu, and no rule group by a dimension."
+  }
+
+  assert {
+    condition = alltrue([
+      for r in grafana_rule_group.alr17.rule :
+      r.data[0].datasource_uid == "cloudflare-analytics" &&
+      r.data[0].relative_time_range[0].from == 86400 &&
+      r.data[0].relative_time_range[0].to == 0 &&
+      jsondecode(r.data[0].model).parser == "backend" &&
+      jsondecode(r.data[0].model).format == "table" &&
+      jsondecode(r.data[0].model).url_options.method == "POST" &&
+      strcontains(jsondecode(r.data[0].model).url_options.body_graphql_query, "scriptName: \"bikesharing-capture\"") &&
+      strcontains(jsondecode(r.data[0].model).url_options.body_graphql_query, "datetime_geq: \"$${__from:date:iso}\", datetime_lt: \"$${__to:date:iso}\"") &&
+      jsondecode(r.data[1].model).conditions[0].evaluator.type == "gt" &&
+      r.labels == tomap({ alert_id = "ALR17", urgency = "ticket", component = "capture" })
+    ])
+    error_message = "ALR17 must be a ticket of capture that reads capture's script over the last 24 h through Infinity and fires above its thresholds."
+  }
+}
+
+# Verifies d012 R26, R28
+run "alr17_stays_normal_with_no_invocation_and_notifies_a_failed_query" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for r in grafana_rule_group.alr17.rule :
+      r.no_data_state == "OK" && r.exec_err_state == "Error" && r.for == "0s"
+    ])
+    error_message = "ALR17 must stay Normal with no series, notify a failed query and fire at once."
+  }
+}
+
+# Each rule links the panel that draws its measure; those with a threshold draw it as a line.
+# Verifies d012 R6, R7, R35
+run "alr17_links_its_runbook_entry_and_the_panel_of_each_measure" {
+  command = plan
+
+  # The anchor follows the runbook heading's text, as the_alerts_over_rec1_link_their_runbook_entry reads it.
+  assert {
+    condition = alltrue([
+      for r in grafana_rule_group.alr17.rule :
+      r.annotations.runbook_url == lookup({
+        for h in regexall("(?m)^#### ((ALR[0-9]+)\\. .+)$", file("../docs/observability.md")) :
+        h[1] => "${var.github_base_url}/blob/main/docs/observability.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
+      }, r.labels.alert_id, "no runbook") &&
+      r.annotations.__dashboardUid__ == "dsh2-capture"
+    ])
+    error_message = "ALR17 must link the anchor of its runbook entry in the catalog, and DSH2."
+  }
+
+  assert {
+    condition = {
+      for r in grafana_rule_group.alr17.rule : r.name => r.annotations.__panelId__
+      } == {
+      for name, title in {
+        "ALR17 cut-off invocations" = "Cut-off invocations"
+        "ALR17 CPU time"            = "CPU time (ALR17)"
+        "ALR17 subrequests"         = "Subrequests"
+      } : name => tostring(one([for p in jsondecode(grafana_dashboard.capture.config_json).panels : p.id if p.title == title]))
+    }
+    error_message = "Each of ALR17's rules must link the DSH2 panel that draws its measure."
+  }
+
+  assert {
+    condition = {
+      for p in jsondecode(grafana_dashboard.capture.config_json).panels : p.title => [
+        p.fieldConfig.defaults.custom.thresholdsStyle.mode,
+        p.fieldConfig.defaults.thresholds.steps[1],
+      ] if contains(["CPU time (ALR17)", "Subrequests"], p.title)
+      } == {
+      "CPU time (ALR17)" = [local.threshold_style.mode, { color = local.threshold_colours.ticket, value = local.alr17_cpu_time_ms }]
+      "Subrequests"      = [local.threshold_style.mode, { color = local.threshold_colours.ticket, value = local.alr17_subrequests }]
+    }
+    error_message = "DSH2's CPU time and Subrequests panels must draw ALR17's thresholds as lines."
+  }
+}
+
 # The threshold rules are looked up by name; one() fails the run if a rule is missing
 # or declared twice.
 

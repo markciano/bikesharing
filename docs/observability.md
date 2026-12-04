@@ -197,6 +197,7 @@ One row per alert. The urgency follows [d009 › D11](designs/d009-monitoring.md
 | ALR13 | Grafana's use nears a limit of its Free tier | — | ticket |
 | ALR14 | Retired: an event the registry does not hold reached Grafana | — | — |
 | ALR15 | A feed's minutes given to capture over the last 7 days exceed the 7-day share of DQM11's target | DQM11 | ticket |
+| ALR17 | Capture nears its Workers limits | — | ticket |
 | ALR21 | A run's memory nears its request | — | ticket |
 
 ALR6 is paused: its rules stay defined but Grafana does not evaluate them, since its queries read days of capture's logs every minute. TODO(T078): review its cost and resume it.
@@ -271,6 +272,12 @@ One entry per alert in force: what it means, how to check it and what to do. Its
 - **Means:** a dynamic feed has more minutes missed by capture's own fault over the last 7 days than its share of [DQM11](data-quality.md#quality-indicators)'s monthly target: failures with an error type DQM11 does not give to the provider, and passes that logged no event for the feed.
 - **Check:** DSH2 › Capture's minutes over 7 days shows which feed and since when; DSH2 › Captured and missed minutes shows the failures, and the notification's events link opens them with their `error_type`. The month's value is queried with SQL over R2, as [Error budget alerts](#error-budget-alerts) says.
 - **Do:** find the cause, a failed write to R2, a new error type (which also raises ALR11) or passes cut short, and open a task to fix it. The alert clears as the bad minutes leave the 7-day window.
+
+#### ALR17. Capture nears its Workers limits
+
+- **Means:** over the last 24 h, read from Cloudflare's GraphQL Analytics API, capture's Worker had an invocation cut off for exceeding its CPU time (status `exceededCpu`), or its CPU time's p50 passed 8 ms, or its mean subrequests per invocation passed 40: 80% of the Free plan's 10 ms of CPU time and 50 subrequests per invocation. A cut-off invocation is a pass lost, whose minute ALR6 counts; the other two warn before passes are cut off. Cloudflare tolerates infrequent overruns of the CPU limit and cuts an invocation off only when they are consistent, and passes with a static feed sit above 10 ms by design, so p90 and p99 above it are expected. The notification's `summary` names which measure passed.
+- **Check:** DSH2 › CPU time, Subrequests and Cut-off invocations show each measure by hour, with the thresholds as lines, and since when it rose; capture's deployment annotations show whether a release preceded it. Cloudflare's dashboard shows the Worker's CPU time and errors by invocation.
+- **Do:** a rise that follows a capture release goes to a task that finds the slower code or the added subrequests and fixes it. A rise with no release, such as a shift of CPU time on Cloudflare's side or a provider's larger feeds, goes to a task that measures it again and reduces the work per pass, or moves capture to a plan with higher limits. The alert clears once the last 24 h hold no cut-off invocation and both measures fall back below their thresholds.
 
 #### ALR21. A run's memory nears its request
 
