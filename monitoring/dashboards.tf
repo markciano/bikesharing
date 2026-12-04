@@ -144,6 +144,7 @@ locals {
     DSH3 = local.dsh3_rows
     DSH4 = local.dsh4_rows
     DSH5 = local.dsh5_rows
+    DSH6 = local.dsh6_rows
   }
 
   # Each line is as high as its highest panel, and each row starts below the previous one
