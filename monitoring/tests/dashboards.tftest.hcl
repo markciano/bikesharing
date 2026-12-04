@@ -978,6 +978,30 @@ run "dsh3_operations_per_run_and_write_retries_read_the_recording_rules" {
   }
 }
 
+# Infinity returns R2's rows long, one row per hour and label values; a time series panel
+# draws them as one unlabelled series, so each panel partitions them into one series per
+# label values, the labels its display name reads.
+# Verifies d012 R40
+run "dsh3_r2_panels_draw_one_series_per_bucket_and_label" {
+  command = plan
+
+  assert {
+    condition = {
+      for p in jsondecode(grafana_dashboard.storage.config_json).panels : p.title => [
+        for t in p.transformations : [t.options.fields, t.options.naming.asLabels] if t.id == "partitionByValues"
+      ]
+      if contains(["Operations by action type", "Operations by response status", "Stored data", "Object count", "Bytes retrieved"], p.title)
+      } == {
+      "Operations by action type"     = [[["bucket", "action_type"], true]]
+      "Operations by response status" = [[["bucket", "status"], true]]
+      "Stored data"                   = [[["bucket"], true]]
+      "Object count"                  = [[["bucket"], true]]
+      "Bytes retrieved"               = [[["bucket"], true]]
+    }
+    error_message = "R2's panels by bucket must partition their rows by bucket and their other label, as labels."
+  }
+}
+
 # Verifies d012 R36
 run "dsh3_opens_on_the_last_24_h_and_its_stats_read_the_last_30_days" {
   command = plan
