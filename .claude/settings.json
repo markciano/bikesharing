@@ -45,7 +45,8 @@
       "Bash(gh api *)", "Bash(gh pr merge *)", "Bash(gh repo delete *)",
 
       "Bash(terraform test)", "Bash(terraform test *)",
-      "Bash(terraform -chdir=* test)", "Bash(terraform -chdir=* test *)"
+      "Bash(terraform -chdir=* test)", "Bash(terraform -chdir=* test *)",
+      "Read(**/*.tfstate*)", "Read(**/.terraform/**)"
     ]
   },
   "hooks": {
