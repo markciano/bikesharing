@@ -1,32 +1,8 @@
 # Tests of one dashboard against a mocked provider; the dashboards' shared settings are
-# tested in dashboards.tftest.hcl. Nothing reaches Grafana Cloud and the values below are
-# placeholders, never real secrets.
+# tested in dashboards.tftest.hcl. Nothing reaches Grafana Cloud; terraform.tfvars and
+# mocks/grafana/ hold the placeholder values and mock data every test shares.
 mock_provider "grafana" {
-  # The probes' IDs exist only in Grafana; the check looks them up by name.
-  mock_data "grafana_synthetic_monitoring_probes" {
-    defaults = {
-      probes = {
-        Frankfurt = 11
-        Paris     = 12
-        London    = 13
-      }
-    }
-  }
-}
-
-variables {
-  grafana_url                = "https://stack.example.invalid"
-  grafana_auth               = "placeholder"
-  grafana_sm_url             = "https://sm.example.invalid"
-  grafana_sm_access_token    = "placeholder"
-  watchdog_url               = "placeholder"
-  loki_datasource_uid        = "loki-uid"
-  prometheus_datasource_uid  = "prometheus-uid"
-  usage_datasource_uid       = "usage-uid"
-  page_base_url              = "https://page.example.invalid"
-  irm_owner_username         = "owner"
-  cloudflare_analytics_token = "placeholder-token"
-  cloudflare_account_id      = "0123456789abcdef0123456789abcdef"
+  source = "./tests/mocks/grafana"
 }
 
 # DSH2 Capture (d012 D12), with its panels over series and its limits over Infinity.
