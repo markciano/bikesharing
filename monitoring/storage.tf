@@ -275,7 +275,12 @@ locals {
     options     = local.timeseries_options
   }
 
-  # Capture's writes of an object to R2 that needed a retry, by hour (d012 #1).
+  # Capture's events that log the attempts of a write to R2, from the registry: the feeds'
+  # and the index's.
+  dsh3_write_events = sort(distinct([for e in local.registry.events : e.event if e.component == "capture" && contains(e.fields, "write_attempts")]))
+
+  # Capture's writes of an object to R2 that needed a retry, by hour (d012 #1). The index's
+  # events have no feed, so their series shows as the system's index.
   dsh3_write_retries = {
     id         = 11
     type       = "timeseries"
@@ -286,7 +291,7 @@ locals {
     targets = [{
       refId        = "A"
       datasource   = local.dsh3_prometheus
-      expr         = "sum by (system, feed) (sum_over_time(${local.dsh3_capture_events}{event=~\"feed_captured|feed_failed\", write_attempts!~\"|1\"}[$__interval]))"
+      expr         = "label_replace(sum by (system, feed) (sum_over_time(${local.dsh3_capture_events}{event=~\"${join("|", local.dsh3_write_events)}\", write_attempts!~\"|1\"}[$__interval])), \"feed\", \"index\", \"feed\", \"\")"
       legendFormat = "{{system}} · {{feed}}"
     }]
     fieldConfig = { defaults = { color = { mode = "fixed", fixedColor = local.colours.warning }, custom = local.bars }, overrides = [] }
