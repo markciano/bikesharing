@@ -2,8 +2,9 @@
 # their alerts read (d012, Infinity and the Cloudflare token). The token is kept only in
 # Infinity's secure fields, and Infinity's Bearer token authentication sends it as an
 # `Authorization: Bearer` header to Cloudflare's API alone (d012 R57, TH3). Infinity
-# matches a query's URL against each allowed host as a prefix, so the host ends in "/"
-# and a look-alike host such as api.cloudflare.com.example never matches.
+# sends a query only if its URL starts with an allowed host and has that host's name, so
+# a look-alike host such as api.cloudflare.com.example never matches; the trailing "/"
+# also rejects the same host on another port (docs/sources/grafana-cloud.md, Infinity).
 resource "grafana_data_source" "cloudflare_analytics" {
   type = "yesoreyeram-infinity-datasource"
   name = "Cloudflare Analytics"
