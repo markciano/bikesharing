@@ -21,10 +21,11 @@ locals {
   # filter besides the time range, and the fields.
   r2_graphql = "{ viewer { accounts(filter: {accountTag: \"%s\"}) { %s(limit: 10000, filter: {%sdatetime_geq: \"$${__from:date:iso}\", datetime_lt: \"$${__to:date:iso}\"}) { %s } } } }"
 
-  # Class B's action types, and Class A as every other type (DI20).
-  r2_class_b_actions = sort([for a, c in local.r2_action_classes : a if c == "B"])
+  # Class B's action types, and Class A as every type but Class B's and the free ones (DI20).
+  r2_class_b_actions     = sort([for a, c in local.r2_action_classes : a if c == "B"])
+  r2_not_class_a_actions = sort([for a, c in local.r2_action_classes : a if c != "A"])
   r2_class_filter = {
-    A = "actionType_notin: [${join(", ", [for a in local.r2_class_b_actions : "\"${a}\""])}], "
+    A = "actionType_notin: [${join(", ", [for a in local.r2_not_class_a_actions : "\"${a}\""])}], "
     B = "actionType_in: [${join(", ", [for a in local.r2_class_b_actions : "\"${a}\""])}], "
   }
 
