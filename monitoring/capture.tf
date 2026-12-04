@@ -234,7 +234,7 @@ locals {
     datasource = local.dsh2_infinity
     targets = [merge(local.dsh2_infinity_query, {
       url_options   = { method = "POST", body_type = "graphql", body_graphql_query = local.capture_invocations_queries.hourly, body_graphql_variables = "{}" }
-      root_selector = "[${local.dsh2_invocation_rows}.{\"time\": ${local.dsh2_hour_end}, \"p50\": quantiles.cpuTimeP50 / 1000, \"p99\": quantiles.cpuTimeP99 / 1000}]"
+      root_selector = format(local.infinity_jsonata, "[${local.dsh2_invocation_rows}.{\"time\": ${local.dsh2_hour_end}, \"p50\": quantiles.cpuTimeP50 / 1000, \"p99\": quantiles.cpuTimeP99 / 1000}]")
       columns       = [local.dsh2_time, { selector = "p50", text = "p50", type = "number" }, { selector = "p99", text = "p99", type = "number" }]
     })]
     fieldConfig = {
@@ -259,7 +259,7 @@ locals {
     datasource = local.dsh2_infinity
     targets = [merge(local.dsh2_infinity_query, {
       url_options   = { method = "POST", body_type = "graphql", body_graphql_query = local.capture_invocations_queries.hourly, body_graphql_variables = "{}" }
-      root_selector = "[${local.dsh2_invocation_rows}.{\"time\": ${local.dsh2_hour_end}, \"subrequests\": sum.subrequests / sum.requests}]"
+      root_selector = format(local.infinity_jsonata, "[${local.dsh2_invocation_rows}.{\"time\": ${local.dsh2_hour_end}, \"subrequests\": sum.subrequests / sum.requests}]")
       columns       = [local.dsh2_time, { selector = "subrequests", text = "Subrequests per invocation", type = "number" }]
     })]
     fieldConfig = {
@@ -283,7 +283,7 @@ locals {
     datasource = local.dsh2_infinity
     targets = [merge(local.dsh2_infinity_query, {
       url_options   = { method = "POST", body_type = "graphql", body_graphql_query = local.capture_invocations_queries.cut_off_hourly, body_graphql_variables = "{}" }
-      root_selector = "[${local.dsh2_invocation_rows}.{\"time\": ${local.dsh2_hour_end}, \"invocations\": sum.requests}]"
+      root_selector = format(local.infinity_jsonata, "[${local.dsh2_invocation_rows}.{\"time\": ${local.dsh2_hour_end}, \"invocations\": sum.requests}]")
       columns       = [local.dsh2_time, { selector = "invocations", text = "Cut-off invocations", type = "number" }]
     })]
     fieldConfig = { defaults = { color = { mode = "fixed", fixedColor = local.colours.failure }, unit = "short", custom = local.bars }, overrides = [] }
@@ -632,7 +632,7 @@ resource "grafana_rule_group" "alr17" {
         model = jsonencode(merge(local.dsh2_infinity_query, {
           format        = "table"
           url_options   = { method = "POST", body_type = "graphql", body_graphql_query = rule.value.query, body_graphql_variables = "{}" }
-          root_selector = "[${local.dsh2_invocation_rows}[sum.requests > 0].{\"${rule.value.column}\": ${rule.value.expr}}]"
+          root_selector = format(local.infinity_jsonata, "[${local.dsh2_invocation_rows}[sum.requests > 0].{\"${rule.value.column}\": ${rule.value.expr}}]")
           columns       = [{ selector = rule.value.column, text = rule.value.column, type = "number" }]
         }))
       }

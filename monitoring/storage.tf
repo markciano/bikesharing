@@ -94,7 +94,7 @@ locals {
       refId         = "A"
       format        = "table"
       url_options   = { method = "POST", body_type = "graphql", body_graphql_query = local.r2_queries.storage, body_graphql_variables = "{}" }
-      root_selector = "[{\"storage\": ${local.r2_storage_mean}}]"
+      root_selector = format(local.infinity_jsonata, "[{\"storage\": ${local.r2_storage_mean}}]")
       columns       = [{ selector = "storage", text = "Storage", type = "number" }]
     })]
     fieldConfig = { defaults = { color = { mode = "fixed", fixedColor = local.colours.neutral }, unit = "decbytes" }, overrides = [] }
@@ -109,7 +109,7 @@ locals {
         refId         = "A"
         format        = "table"
         url_options   = { method = "POST", body_type = "graphql", body_graphql_query = local.r2_queries.operations_by_class[c], body_graphql_variables = "{}" }
-        root_selector = "[{\"operations\": ${local.r2_operations_sum}}]"
+        root_selector = format(local.infinity_jsonata, "[{\"operations\": ${local.r2_operations_sum}}]")
         columns       = [{ selector = "operations", text = "Class ${c} operations", type = "number" }]
       })]
       fieldConfig = { defaults = { color = { mode = "fixed", fixedColor = local.colours.neutral }, unit = "short" }, overrides = [] }
@@ -136,7 +136,7 @@ locals {
           refId         = c
           format        = "timeseries"
           url_options   = { method = "POST", body_type = "graphql", body_graphql_query = local.r2_queries.lakehouse_operations_hourly[c], body_graphql_variables = "{}" }
-          root_selector = "[${format(local.r2_rows, "r2OperationsAdaptiveGroups")}.{\"time\": ${local.r2_hour_end}, \"requests\": sum.requests}]"
+          root_selector = format(local.infinity_jsonata, "[${format(local.r2_rows, "r2OperationsAdaptiveGroups")}.{\"time\": ${local.r2_hour_end}, \"requests\": sum.requests}]")
           columns       = [local.r2_time, { selector = "requests", text = "Class ${c} operations", type = "number" }]
         })
       ],
@@ -202,7 +202,7 @@ locals {
       refId         = "A"
       format        = "timeseries"
       url_options   = { method = "POST", body_type = "graphql", body_graphql_query = local.r2_queries.operations_by_action_type, body_graphql_variables = "{}" }
-      root_selector = "[${format(local.r2_rows, "r2OperationsAdaptiveGroups")}.{\"time\": ${local.r2_hour_end}, \"bucket\": ${local.r2_bucket}, \"action_type\": dimensions.actionType, \"requests\": sum.requests}]"
+      root_selector = format(local.infinity_jsonata, "[${format(local.r2_rows, "r2OperationsAdaptiveGroups")}.{\"time\": ${local.r2_hour_end}, \"bucket\": ${local.r2_bucket}, \"action_type\": dimensions.actionType, \"requests\": sum.requests}]")
       columns       = [local.r2_time, local.r2_bucket_by, { selector = "action_type", text = "action_type", type = "string" }, { selector = "requests", text = "Operations", type = "number" }]
     })]
     fieldConfig = { defaults = { color = local.colour_by_label, unit = "short", displayName = "$${__field.labels.bucket} · $${__field.labels.action_type}", custom = local.bars }, overrides = [] }
@@ -219,7 +219,7 @@ locals {
       refId         = "A"
       format        = "timeseries"
       url_options   = { method = "POST", body_type = "graphql", body_graphql_query = local.r2_queries.operations_by_status, body_graphql_variables = "{}" }
-      root_selector = "[${format(local.r2_rows, "r2OperationsAdaptiveGroups")}.{\"time\": ${local.r2_hour_end}, \"bucket\": ${local.r2_bucket}, \"status\": dimensions.actionStatus, \"requests\": sum.requests}]"
+      root_selector = format(local.infinity_jsonata, "[${format(local.r2_rows, "r2OperationsAdaptiveGroups")}.{\"time\": ${local.r2_hour_end}, \"bucket\": ${local.r2_bucket}, \"status\": dimensions.actionStatus, \"requests\": sum.requests}]")
       columns       = [local.r2_time, local.r2_bucket_by, { selector = "status", text = "status", type = "string" }, { selector = "requests", text = "Operations", type = "number" }]
     })]
     fieldConfig = { defaults = { color = local.colour_by_label, unit = "short", displayName = "$${__field.labels.bucket} · $${__field.labels.status}", custom = local.bars }, overrides = [] }
@@ -237,7 +237,7 @@ locals {
       refId         = "A"
       format        = "timeseries"
       url_options   = { method = "POST", body_type = "graphql", body_graphql_query = local.r2_queries.storage, body_graphql_variables = "{}" }
-      root_selector = "[${format(local.r2_rows, "r2StorageAdaptiveGroups")}.{\"time\": ${local.r2_hour_end}, \"bucket\": ${local.r2_bucket}, \"size\": max.payloadSize + max.metadataSize}]"
+      root_selector = format(local.infinity_jsonata, "[${format(local.r2_rows, "r2StorageAdaptiveGroups")}.{\"time\": ${local.r2_hour_end}, \"bucket\": ${local.r2_bucket}, \"size\": max.payloadSize + max.metadataSize}]")
       columns       = [local.r2_time, local.r2_bucket_by, { selector = "size", text = "Stored data", type = "number" }]
     })]
     fieldConfig = { defaults = { color = local.colour_by_label, unit = "decbytes", displayName = "$${__field.labels.bucket}", custom = local.line }, overrides = [] }
@@ -254,7 +254,7 @@ locals {
       refId         = "A"
       format        = "timeseries"
       url_options   = { method = "POST", body_type = "graphql", body_graphql_query = local.r2_queries.storage, body_graphql_variables = "{}" }
-      root_selector = "[${format(local.r2_rows, "r2StorageAdaptiveGroups")}.{\"time\": ${local.r2_hour_end}, \"bucket\": ${local.r2_bucket}, \"objects\": max.objectCount}]"
+      root_selector = format(local.infinity_jsonata, "[${format(local.r2_rows, "r2StorageAdaptiveGroups")}.{\"time\": ${local.r2_hour_end}, \"bucket\": ${local.r2_bucket}, \"objects\": max.objectCount}]")
       columns       = [local.r2_time, local.r2_bucket_by, { selector = "objects", text = "Objects", type = "number" }]
     })]
     fieldConfig = { defaults = { color = local.colour_by_label, unit = "short", displayName = "$${__field.labels.bucket}", custom = local.line }, overrides = [] }
@@ -271,7 +271,7 @@ locals {
       refId         = "A"
       format        = "timeseries"
       url_options   = { method = "POST", body_type = "graphql", body_graphql_query = local.r2_queries.bytes_retrieved, body_graphql_variables = "{}" }
-      root_selector = "[${format(local.r2_rows, "r2OperationsAdaptiveGroups")}.{\"time\": ${local.r2_hour_end}, \"bucket\": ${local.r2_bucket}, \"bytes\": sum.responseBytes}]"
+      root_selector = format(local.infinity_jsonata, "[${format(local.r2_rows, "r2OperationsAdaptiveGroups")}.{\"time\": ${local.r2_hour_end}, \"bucket\": ${local.r2_bucket}, \"bytes\": sum.responseBytes}]")
       columns       = [local.r2_time, local.r2_bucket_by, { selector = "bytes", text = "Bytes retrieved", type = "number" }]
     })]
     fieldConfig = { defaults = { color = local.colour_by_label, unit = "decbytes", displayName = "$${__field.labels.bucket}", custom = local.bars }, overrides = [] }
@@ -418,7 +418,7 @@ resource "grafana_rule_group" "alr18" {
         model = jsonencode(merge(local.dsh3_infinity_query, {
           format        = "table"
           url_options   = { method = "POST", body_type = "graphql", body_graphql_query = rule.value.query, body_graphql_variables = "{}" }
-          root_selector = rule.value.selector
+          root_selector = format(local.infinity_jsonata, rule.value.selector)
           columns       = [{ selector = rule.value.column, text = rule.value.column, type = "number" }]
         }))
       }

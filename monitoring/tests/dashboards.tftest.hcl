@@ -574,9 +574,9 @@ run "dsh2_limits_read_captures_invocations_through_infinity" {
       for p in jsondecode(grafana_dashboard.capture.config_json).panels : p.title => one(p.targets).root_selector
       if contains(["CPU time (ALR17)", "Subrequests", "Cut-off invocations"], p.title)
       } == {
-      "CPU time (ALR17)"    = "[data.viewer.accounts.workersInvocationsAdaptive.{\"time\": $fromMillis($toMillis(dimensions.datetimeHour) + 3600000), \"p50\": quantiles.cpuTimeP50 / 1000, \"p99\": quantiles.cpuTimeP99 / 1000}]"
-      "Subrequests"         = "[data.viewer.accounts.workersInvocationsAdaptive.{\"time\": $fromMillis($toMillis(dimensions.datetimeHour) + 3600000), \"subrequests\": sum.subrequests / sum.requests}]"
-      "Cut-off invocations" = "[data.viewer.accounts.workersInvocationsAdaptive.{\"time\": $fromMillis($toMillis(dimensions.datetimeHour) + 3600000), \"invocations\": sum.requests}]"
+      "CPU time (ALR17)"    = "([data.viewer.accounts.workersInvocationsAdaptive.{\"time\": $fromMillis($toMillis(dimensions.datetimeHour) + 3600000), \"p50\": quantiles.cpuTimeP50 / 1000, \"p99\": quantiles.cpuTimeP99 / 1000}])"
+      "Subrequests"         = "([data.viewer.accounts.workersInvocationsAdaptive.{\"time\": $fromMillis($toMillis(dimensions.datetimeHour) + 3600000), \"subrequests\": sum.subrequests / sum.requests}])"
+      "Cut-off invocations" = "([data.viewer.accounts.workersInvocationsAdaptive.{\"time\": $fromMillis($toMillis(dimensions.datetimeHour) + 3600000), \"invocations\": sum.requests}])"
     }
     error_message = "DSH2's limits must stamp each hour at its end, show CPU time in ms and subrequests per invocation."
   }
