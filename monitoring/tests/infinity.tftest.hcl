@@ -58,3 +58,14 @@ run "infinity_allows_cloudflare_api_as_its_only_host" {
     error_message = "Infinity must allow https://api.cloudflare.com/ as its only host, so the token is sent nowhere else."
   }
 }
+
+# Verifies d012 R57
+run "infinity_rejects_an_empty_or_blank_token" {
+  command = plan
+
+  variables {
+    cloudflare_analytics_token = " "
+  }
+
+  expect_failures = [var.cloudflare_analytics_token]
+}
