@@ -714,7 +714,8 @@ run "the_alerts_over_rec1_group_by_system_and_name_none" {
 # ALR17's three measures are rules of one group, keyed by name. Each reads capture's
 # invocations over the last day through Infinity's backend parser as a table with no time
 # column, one row with no dimension, so the day's own p50 and sums; Cloudflare gives CPU
-# time in microseconds, so the CPU rule reads it in ms, the unit of its threshold.
+# time in microseconds, so the CPU rule reads it in ms, the unit of its threshold. A row
+# with no invocation is dropped, so the rule has no series rather than a division by zero.
 # Verifies d012 R15, R18
 run "alr17_alerts_on_captures_cut_off_invocations_cpu_time_and_subrequests_over_a_day_as_tickets" {
   command = plan
@@ -731,9 +732,9 @@ run "alr17_alerts_on_captures_cut_off_invocations_cpu_time_and_subrequests_over_
         jsondecode(r.data[1].model).conditions[0].evaluator.params[0],
       ]
       } == {
-      "ALR17 cut-off invocations" = ["[data.viewer.accounts.workersInvocationsAdaptive.{\"invocations\": sum.requests}]", 0]
-      "ALR17 CPU time"            = ["[data.viewer.accounts.workersInvocationsAdaptive.{\"p50\": quantiles.cpuTimeP50 / 1000}]", local.alr17_cpu_time_ms]
-      "ALR17 subrequests"         = ["[data.viewer.accounts.workersInvocationsAdaptive.{\"subrequests\": sum.subrequests / sum.requests}]", local.alr17_subrequests]
+      "ALR17 cut-off invocations" = ["[data.viewer.accounts.workersInvocationsAdaptive[sum.requests > 0].{\"invocations\": sum.requests}]", 0]
+      "ALR17 CPU time"            = ["[data.viewer.accounts.workersInvocationsAdaptive[sum.requests > 0].{\"p50\": quantiles.cpuTimeP50 / 1000}]", local.alr17_cpu_time_ms]
+      "ALR17 subrequests"         = ["[data.viewer.accounts.workersInvocationsAdaptive[sum.requests > 0].{\"subrequests\": sum.subrequests / sum.requests}]", local.alr17_subrequests]
     }
     error_message = "ALR17 must fire on any cut-off invocation, a day's CPU time p50 in ms above its threshold, or a day's mean subrequests per invocation above its threshold."
   }

@@ -551,7 +551,8 @@ locals {
   # ALR17's measures over capture's invocations of the last day (d012 D5), each a rule that
   # links the DSH2 panel drawing it: the harm, any invocation cut off for CPU; and the early
   # signals, CPU time's p50 and the mean subrequests per invocation (DI18). `expr` is the
-  # JSONata of the measure's one value, returned in the column `column`.
+  # JSONata of the measure's one value, returned in the column `column`. A row with no
+  # invocation is dropped, so the rule has no series rather than a division by zero.
   alr17_rules = {
     "ALR17 cut-off invocations" = {
       summary   = "Capture had invocations cut off for exceeding their CPU time"
@@ -631,7 +632,7 @@ resource "grafana_rule_group" "alr17" {
         model = jsonencode(merge(local.dsh2_infinity_query, {
           format        = "table"
           url_options   = { method = "POST", body_type = "graphql", body_graphql_query = rule.value.query, body_graphql_variables = "{}" }
-          root_selector = "[${local.dsh2_invocation_rows}.{\"${rule.value.column}\": ${rule.value.expr}}]"
+          root_selector = "[${local.dsh2_invocation_rows}[sum.requests > 0].{\"${rule.value.column}\": ${rule.value.expr}}]"
           columns       = [{ selector = rule.value.column, text = rule.value.column, type = "number" }]
         }))
       }
