@@ -5,6 +5,13 @@
 # sends a query only if its URL starts with an allowed host and has that host's name, so
 # a look-alike host such as api.cloudflare.com.example never matches; the trailing "/"
 # also rejects the same host on another port (docs/sources/grafana-cloud.md, Infinity).
+locals {
+  # Every query's JSONata root selector, in parentheses: Infinity's backend parser returns
+  # empty values for an expression that starts with "[" and evaluates the same expression in
+  # parentheses (docs/sources/grafana-cloud.md, Infinity).
+  infinity_jsonata = "(%s)"
+}
+
 resource "grafana_data_source" "cloudflare_analytics" {
   type = "yesoreyeram-infinity-datasource"
   name = "Cloudflare Analytics"

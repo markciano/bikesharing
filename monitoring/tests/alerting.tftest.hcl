@@ -732,9 +732,9 @@ run "alr17_alerts_on_captures_cut_off_invocations_cpu_time_and_subrequests_over_
         jsondecode(r.data[1].model).conditions[0].evaluator.params[0],
       ]
       } == {
-      "ALR17 cut-off invocations" = ["[data.viewer.accounts.workersInvocationsAdaptive[sum.requests > 0].{\"invocations\": sum.requests}]", 0]
-      "ALR17 CPU time"            = ["[data.viewer.accounts.workersInvocationsAdaptive[sum.requests > 0].{\"p50\": quantiles.cpuTimeP50 / 1000}]", local.alr17_cpu_time_ms]
-      "ALR17 subrequests"         = ["[data.viewer.accounts.workersInvocationsAdaptive[sum.requests > 0].{\"subrequests\": sum.subrequests / sum.requests}]", local.alr17_subrequests]
+      "ALR17 cut-off invocations" = ["([data.viewer.accounts.workersInvocationsAdaptive[sum.requests > 0].{\"invocations\": sum.requests}])", 0]
+      "ALR17 CPU time"            = ["([data.viewer.accounts.workersInvocationsAdaptive[sum.requests > 0].{\"p50\": quantiles.cpuTimeP50 / 1000}])", local.alr17_cpu_time_ms]
+      "ALR17 subrequests"         = ["([data.viewer.accounts.workersInvocationsAdaptive[sum.requests > 0].{\"subrequests\": sum.subrequests / sum.requests}])", local.alr17_subrequests]
     }
     error_message = "ALR17 must fire on any cut-off invocation, a day's CPU time p50 in ms above its threshold, or a day's mean subrequests per invocation above its threshold."
   }
@@ -855,9 +855,9 @@ run "alr18_alerts_when_r2s_use_over_30_days_exceeds_its_monthly_free_tier_as_tic
         jsondecode(r.data[1].model).conditions[0].evaluator.params[0],
       ]
       } == {
-      "ALR18 storage"            = ["$count($distinct(data.viewer.accounts.r2StorageAdaptiveGroups.dimensions.datetimeHour)) = 0 ? [] : [{\"storage\": $sum(data.viewer.accounts.r2StorageAdaptiveGroups.(max.payloadSize + max.metadataSize)) / $count($distinct(data.viewer.accounts.r2StorageAdaptiveGroups.dimensions.datetimeHour)) / 1000000000}]", 10]
-      "ALR18 Class A operations" = ["[{\"operations\": $sum(data.viewer.accounts.r2OperationsAdaptiveGroups.sum.requests)}]", 1000000]
-      "ALR18 Class B operations" = ["[{\"operations\": $sum(data.viewer.accounts.r2OperationsAdaptiveGroups.sum.requests)}]", 10000000]
+      "ALR18 storage"            = ["($count($distinct(data.viewer.accounts.r2StorageAdaptiveGroups.dimensions.datetimeHour)) = 0 ? [] : [{\"storage\": $sum(data.viewer.accounts.r2StorageAdaptiveGroups.(max.payloadSize + max.metadataSize)) / $count($distinct(data.viewer.accounts.r2StorageAdaptiveGroups.dimensions.datetimeHour)) / 1000000000}])", 10]
+      "ALR18 Class A operations" = ["([{\"operations\": $sum(data.viewer.accounts.r2OperationsAdaptiveGroups.sum.requests)}])", 1000000]
+      "ALR18 Class B operations" = ["([{\"operations\": $sum(data.viewer.accounts.r2OperationsAdaptiveGroups.sum.requests)}])", 10000000]
     }
     error_message = "ALR18 must fire when the 30 days' mean storage in GB-month, or a class's summed operations, exceed R2's monthly free tier."
   }

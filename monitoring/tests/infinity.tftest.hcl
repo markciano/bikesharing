@@ -70,6 +70,37 @@ run "infinity_rejects_an_empty_or_blank_token" {
   expect_failures = [var.cloudflare_analytics_token]
 }
 
+# Infinity's backend parser returns empty values for a JSONata root selector that starts
+# with "[" and evaluates the same expression in parentheses, so every query of a panel or
+# an alert wraps its selector in them (docs/sources/grafana-cloud.md, Infinity).
+run "every_infinity_query_wraps_its_jsonata_selector_in_parentheses" {
+  command = plan
+
+  assert {
+    condition = toset([
+      for s in flatten([
+        [
+          for d in [grafana_dashboard.capture, grafana_dashboard.storage] : [
+            for p in jsondecode(d.config_json).panels : [
+              for t in try(p.targets, []) : t.root_selector
+              if try(t.datasource.type, "") == grafana_data_source.cloudflare_analytics.type
+            ]
+          ]
+        ],
+        [
+          for g in [grafana_rule_group.alr17, grafana_rule_group.alr18] : [
+            for r in g.rule : [
+              for q in r.data : jsondecode(q.model).root_selector
+              if q.datasource_uid == grafana_data_source.cloudflare_analytics.uid
+            ]
+          ]
+        ],
+      ]) : startswith(s, "(") && endswith(s, ")")
+    ]) == toset([true])
+    error_message = "Every Infinity query of DSH2, DSH3, ALR17 and ALR18 must wrap its JSONata selector in parentheses, or Infinity's backend parser returns empty values."
+  }
+}
+
 run "infinity_rejects_an_account_id_that_is_not_32_hex_characters" {
   command = plan
 
