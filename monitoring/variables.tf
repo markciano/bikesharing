@@ -64,6 +64,11 @@ variable "cloudflare_analytics_token" {
   description = "Cloudflare token with Account Analytics: Read on the project's account only, which Infinity sends to Cloudflare's GraphQL Analytics API (d012 R56, R57)."
   type        = string
   sensitive   = true
+
+  validation {
+    condition     = length(trimspace(var.cloudflare_analytics_token)) > 0
+    error_message = "The Cloudflare analytics token must not be empty; set TF_VAR_cloudflare_analytics_token in .env."
+  }
 }
 
 variable "cloudflare_account_id" {
