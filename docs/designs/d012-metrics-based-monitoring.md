@@ -775,7 +775,8 @@ Options considered:
 The configuration is tested with `terraform test`, the mock provider and `command = plan`, as `.claude/rules/code/terraform.md` sets, one file per subject in `monitoring/tests/`:
 
 - `recording_rules.tftest.hcl` (new): each REC's expression, interval, offset, the pipeline's from `run_settings.json`, labels and title.
-- `dashboards.tftest.hcl` (new): each DSH's panels, D19's colours, the 24 h range, and DSH8's lack of variables, Infinity and alert state.
+- `dashboards.tftest.hcl` (new): the dashboards' shared settings, D19's colours, the 24 h range and the grid, and the playlist.
+- `dsh<N>_<folder>.tftest.hcl` (new), one per dashboard: its panels, range, variable and annotations, and DSH8's lack of variables, Infinity and alert state.
 - `alerting.tftest.hcl` (rewritten): each alert's series, threshold, state with no series (D21) and `runbook_url`; the runs of ALR5, ALR9 and ALR14 are removed, and their part of the assertions shared with other alerts, in the slice that retires them (D9).
 - `catalog.tftest.hcl` (new): the catalog checks.
 - `infinity.tftest.hcl` (new): the Infinity data source's secure header and its only allowed host.
@@ -843,7 +844,8 @@ Options considered:
     └── tests/
         ├── alerting.tftest.hcl                   (modified)  each alert's series, threshold, state with no series and runbook_url; ALR5's, ALR9's and ALR14's assertions removed
         ├── recording_rules.tftest.hcl            (new)       each REC
-        ├── dashboards.tftest.hcl                 (new)       each DSH
+        ├── dashboards.tftest.hcl                 (new)       the dashboards' shared settings and the playlist
+        ├── dsh<N>_<folder>.tftest.hcl            (new)       one per DSH
         ├── catalog.tftest.hcl                    (new)       the catalog checks
         └── infinity.tftest.hcl                   (new)       the Infinity data source (slice 5)
 ```
@@ -935,20 +937,20 @@ A Test is a `terraform test` run with the mock provider (Tests), at unit level; 
 | R31 | Demonstration | After each slice's apply: series written, alerts without Error, sources with data, `backtest.sh`'s output in the PR | — |
 | R32 | Test, Inspection | The existing tests of the notifications, routing, IRM and the synthetic check keep passing, their assertions unchanged; the notification's layout, routing and the heartbeat checks unchanged in the diff | unit; — |
 | R33 | Demonstration | Slice 7's apply, at least 3 days after the latest series started, and ALR6 paused until then | — |
-| R34 | Test | `dashboards.tftest.hcl`: DSH1 to DSH6's rows and panel order | unit |
-| R35 | Test | `dashboards.tftest.hcl`: each alert's panel shows its state, and its threshold line where it has one | unit |
-| R36 | Test | `dashboards.tftest.hcl`: DSH1 to DSH7 open on 24 h | unit |
-| R37 | Test | `dashboards.tftest.hcl`: DSH1, DSH2 and DSH4's `system` variable | unit |
-| R38 | Test | `dashboards.tftest.hcl`: DSH1's panels, annotations and variable | unit |
-| R39 | Test | `dashboards.tftest.hcl`: DSH2's panels, annotations and variable | unit |
-| R40 | Test | `dashboards.tftest.hcl`: DSH3's panels and annotations | unit |
-| R41 | Test | `dashboards.tftest.hcl`: DSH4's panels, annotations and variable | unit |
-| R42 | Test | `dashboards.tftest.hcl`: DSH5's panels | unit |
-| R43 | Test | `dashboards.tftest.hcl`: DSH6's panels | unit |
-| R44 | Test, Demonstration | `dashboards.tftest.hcl`: DSH7's cards and links; their colours and grey on live alerts in slice 6 | unit; — |
-| R45 | Test, Demonstration | `dashboards.tftest.hcl`: DSH8's title and share; its link opened with no Grafana session | unit; — |
-| R46 | Test | `dashboards.tftest.hcl`: DSH8 reads series only, fixed 24 h, no variables, tag annotations, cards or alert state | unit |
-| R47 | Test | `dashboards.tftest.hcl`: each DSH8 panel equals its panel of origin but for D18's departures | unit |
+| R34 | Test | `dashboards.tftest.hcl`: the grid; `dsh1_source.tftest.hcl` to `dsh6_monitoring.tftest.hcl`: DSH1 to DSH6's rows and panel order | unit |
+| R35 | Test | `dsh1_source.tftest.hcl` to `dsh6_monitoring.tftest.hcl`: each alert's panel shows its state, and its threshold line where it has one | unit |
+| R36 | Test | `dashboards.tftest.hcl`: the default range; `dsh1_source.tftest.hcl` to `dsh7_home.tftest.hcl`: DSH1 to DSH7 open on 24 h | unit |
+| R37 | Test | `dsh1_source.tftest.hcl`, `dsh2_capture.tftest.hcl` and `dsh4_pipeline.tftest.hcl`: DSH1, DSH2 and DSH4's `system` variable | unit |
+| R38 | Test | `dsh1_source.tftest.hcl`: DSH1's panels, annotations and variable | unit |
+| R39 | Test | `dsh2_capture.tftest.hcl`: DSH2's panels, annotations and variable | unit |
+| R40 | Test | `dsh3_storage.tftest.hcl`: DSH3's panels and annotations | unit |
+| R41 | Test | `dsh4_pipeline.tftest.hcl`: DSH4's panels, annotations and variable | unit |
+| R42 | Test | `dsh5_web.tftest.hcl`: DSH5's panels | unit |
+| R43 | Test | `dsh6_monitoring.tftest.hcl`: DSH6's panels | unit |
+| R44 | Test, Demonstration | `dsh7_home.tftest.hcl`: DSH7's cards and links; their colours and grey on live alerts in slice 6 | unit; — |
+| R45 | Test, Demonstration | `dsh8_showcase.tftest.hcl`: DSH8's title and share; its link opened with no Grafana session | unit; — |
+| R46 | Test | `dsh8_showcase.tftest.hcl`: DSH8 reads series only, fixed 24 h, no variables, tag annotations, cards or alert state | unit |
+| R47 | Test | `dsh8_showcase.tftest.hcl`: each DSH8 panel equals its panel of origin but for D18's departures | unit |
 | R48 | Test | `dashboards.tftest.hcl`: each meaning's colour of D19 | unit |
 | R49 | Test | `dashboards.tftest.hcl`: the playlist's dashboards, order and 20 s | unit |
 | R50 | Demonstration | Slice 1: `deploy.sh` loads `.env`, saves the plan and shows its summary | — |
@@ -2177,7 +2179,7 @@ Slice 5 in production and checked (D9). Expected summary: to add, the Infinity d
 - `monitoring/monitoring.tf`: DSH6's panels as locals and its `grafana_dashboard`, with D16's panels; ALR13 moved to its own rule group, with the three new thresholds at 80%; ALR8's two parts and ALR13 linked to their DSH6 panels; `grafana_rule_group.watchdog` (ALR12) moved to Monitoring's folder, its rule unchanged ([Terraform layout](#terraform-layout)), so that `grafana_folder.alerts` holds only ALR6 until Step 43.
 - `monitoring/alert_rules.tf`: ALR13 removed, and with it the `events` and `thresholds` groups, now empty; `grafana_folder.alerts` stays for ALR6.
 - `monitoring/locals.tf`: the three new thresholds of ALR13.
-- `monitoring/tests/dashboards.tftest.hcl` and `monitoring/tests/alerting.tftest.hcl`: DSH6's panels; ALR13's thresholds, `no_data_state`, `exec_err_state` and `runbook_url`; the panel links of ALR8 and ALR13.
+- `monitoring/tests/dsh6_monitoring.tftest.hcl` (new) and `monitoring/tests/alerting.tftest.hcl`: DSH6's panels; ALR13's thresholds, `no_data_state`, `exec_err_state` and `runbook_url`; the panel links of ALR8 and ALR13.
 - `docs/observability.md`: DSH6's entry, and ALR12's and ALR13's runbooks.
 
 #### Reads
@@ -2247,7 +2249,7 @@ ALR22 in the form Do 1's result sets ([D22](#d22-alr22-warns-when-rule-evaluatio
 DSH7's cards in the form Do 1's result sets ([D17](#d17-dsh7-home-shows-each-components-status-and-key-figure)):
 
 - `monitoring/dashboards.tf`: DSH7, one card per component, each linking to its dashboard, with its status and key figure; Monitoring's card excludes ALR12 by `alert_id`, since the watchdog always fires with `urgency` page.
-- `monitoring/tests/dashboards.tftest.hcl`: DSH7's cards, links and range.
+- `monitoring/tests/dsh7_home.tftest.hcl` (new): DSH7's cards, links and range.
 - `docs/observability.md`: DSH7's entry.
 - `docs/sources/grafana-cloud.md`: whether the Alert list's Stat view colours by the `urgency` label, and how a panel with no data turns grey, with its date.
 
@@ -2258,7 +2260,7 @@ DSH7's cards in the form Do 1's result sets ([D17](#d17-dsh7-home-shows-each-com
 #### Do
 
 1. Ask the owner to try, on a throwaway dashboard made by hand and deleted after, the Alert list's Stat view filtered by folder and excluding one `alert_id`, its colour by `urgency`, and a stat with no data in Grafana's named grey.
-2. Write DSH7's runs in `monitoring/tests/dashboards.tftest.hcl` (red).
+2. Write DSH7's runs in `monitoring/tests/dsh7_home.tftest.hcl` (red).
 3. Write DSH7 in `monitoring/dashboards.tf`, with the Stat view, or two panels per card counting pages and tickets if Do 1 shows no colour by label (green).
 4. Write DSH7's entry in `docs/observability.md`, and Do 1's facts in `docs/sources/grafana-cloud.md`.
 5. Run `bash monitoring/scripts/check-monitoring.sh`.
@@ -2279,7 +2281,8 @@ DSH7's cards in the form Do 1's result sets ([D17](#d17-dsh7-home-shows-each-com
 #### Scope
 
 - `monitoring/dashboards.tf`: DSH8, titled `Barcelona bike sharing [live]`, its panels the locals of their panels of origin with D18's departures, shared read-only with anyone who has its link; the playlist of DSH1 to DSH6, 20 s each.
-- `monitoring/tests/dashboards.tftest.hcl`: DSH8's title, share, fixed 24 h, no variables, no tag annotations, no cards, no Infinity panel, no alert state, each panel equal to its origin but for D18's departures; the playlist's dashboards, order and interval.
+- `monitoring/tests/dsh8_showcase.tftest.hcl` (new): DSH8's title, share, fixed 24 h, no variables, no tag annotations, no cards, no Infinity panel, no alert state, each panel equal to its origin but for D18's departures.
+- `monitoring/tests/dashboards.tftest.hcl`: the playlist's dashboards, order and interval.
 - `docs/observability.md`: DSH8's entry and the playlist.
 
 #### Reads
@@ -2289,7 +2292,7 @@ DSH7's cards in the form Do 1's result sets ([D17](#d17-dsh7-home-shows-each-com
 
 #### Do
 
-1. Write DSH8's and the playlist's runs in `monitoring/tests/dashboards.tftest.hcl` (red).
+1. Write DSH8's runs in `monitoring/tests/dsh8_showcase.tftest.hcl` and the playlist's in `monitoring/tests/dashboards.tftest.hcl` (red).
 2. Write DSH8, its share and the playlist in `monitoring/dashboards.tf` (green).
 3. Write DSH8's and the playlist's entries in `docs/observability.md`.
 4. Run `bash monitoring/scripts/check-monitoring.sh`.
@@ -2468,7 +2471,7 @@ ALR6 as [ALR6 over series](#alr6-over-series) sets, in slice 7's PR, resumed:
 - `monitoring/pipeline.tf`: ALR19, the 24 h p90 of REC5's runs, ticket. `monitoring/storage.tf`: ALR20, the 24 h sum of `bikesharing-lakehouse`'s operations by class divided by REC4's `run_finished` count in a Math expression, ticket. Each in its own rule group, linked to its panel. ALR19's threshold as a line on DSH4's Run time. **DI16**
 - `contracts/log-events.registry.json`: `ALR19` and `ALR20` in `run_finished`'s `alerts`.
 - `monitoring/tests/alerting.tftest.hcl`: their windows, thresholds, urgency, `no_data_state`, `exec_err_state`, `runbook_url` and panel links.
-- `monitoring/tests/dashboards.tftest.hcl`: ALR19's line on Run time.
+- `monitoring/tests/dsh4_pipeline.tftest.hcl`: ALR19's line on Run time.
 - `docs/observability.md`: their rows and runbooks, with the re-baselining steps (R23).
 
 #### Reads
