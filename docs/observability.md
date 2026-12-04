@@ -29,7 +29,7 @@ TODO(T078.2): remove the dashed path once every alert reads a series.
 | Capture | [capture](#events) | [REC1, REC2, REC3](#recording-rules) | [DSH2](#dashboards) | [ALR6, ALR11, ALR15](#alerts) | [Capture](#heartbeat-checks) |
 | Storage | — | — | [DSH3](#dashboards) | — | — |
 | Pipeline | [pipeline](#events) | [REC4 to REC16](#recording-rules) | [DSH4](#dashboards) | [ALR1, ALR2, ALR7, ALR21](#alerts) | [Pipeline](#heartbeat-checks) |
-| Web | — | — | — | [ALR3, ALR4](#alerts) | — |
+| Web | — | — | [DSH5](#dashboards) | [ALR3, ALR4](#alerts) | — |
 | Monitoring | — | — | — | [ALR8, ALR12, ALR13](#alerts) | [Watchdog](#heartbeat-checks) |
 
 ## Sources
@@ -173,6 +173,7 @@ A dashboard reads the series of the recording rules, and Cloudflare's own metric
 | DSH2 | Capture | Capture's passes, limits and completeness: its passes as its heartbeat pings show them, and the causes of a missed minute DQM11 does not classify (ALR11); its Workers limits per hour, read from Cloudflare's GraphQL Analytics API: CPU time's p50 and p99 (ALR17), the mean subrequests per invocation and the invocations cut off for CPU; its captured and missed minutes per feed, each system's error budget burn rate (ALR6), the minutes given to capture over 7 days per feed (ALR15), and the size of the provider's responses |
 | DSH3 | Storage | R2's use per bucket, per hour, read from Cloudflare's GraphQL Analytics API: the storage and the Class A and Class B operations over the last 30 days; the lakehouse's operations per pipeline run, each hour's and their moving 24 h mean; the operations by action type and by response status, the stored data, the object count and the bytes retrieved per bucket; and capture's writes to R2 that needed a retry, per feed |
 | DSH4 | Pipeline | The pipeline's runs, maintenance and data: runs by outcome, each run's time with its 24 h p90 (ALR7) and peak memory, the run's and the page deployment's (ALR7, ALR21), the dbt models' and tests' time, the discovery backlog per system and the drained stage; the files compaction removes and adds, the vacuums and their deleted files (ALR16), the partitions and rows retention deletes, each maintenance task's time and failures; the failing data quality rules and batches (ALR1, ALR2), the failing rows per dbt test and the rows each run inserts |
+| DSH5 | Web | The page's deployment and its published files: the page's deployments by hour, those that succeeded and those that failed (ALR3); the synthetic check's response time per file and probe; and whether each probe read each published file with data within its target (ALR4) |
 
 DQM11 gives a minute with no capture of a feed to the provider when the pass logs an HTTP error status or a timeout from the provider, and to capture otherwise. Grafana keeps 14 days of events, so the month's value is queried with SQL over R2.
 
@@ -241,8 +242,14 @@ One entry per alert in force: what it means, how to check it and what to do. Its
 #### ALR3. The page's deployment failed
 
 - **Means:** REC4 counted a `page_deploy_failed`: a run wrote the page's files but their deployment to Cloudflare failed, and the run failed with it. The page keeps serving the files deployed last, so its data ages until a later run deploys; ALR4 pages once the published files are older than their target.
-- **Check:** the notification's events link opens the events, whose `exit_code` and `output` hold the cause; DSH4 › Runs by outcome shows whether the runs after it fail too.
+- **Check:** DSH5 › Deployments shows the failed deployments and whether later ones succeed; the notification's events link opens the events, whose `exit_code` and `output` hold the cause; DSH4 › Runs by outcome shows whether the runs after it fail too.
 - **Do:** a failure that the next run clears needs nothing. A failure that repeats, such as a rejected Cloudflare token or a change in the deployment tool, goes to a task that fixes it. The alert clears once a window of REC4 holds none.
+
+#### ALR4. A published file is older than its target
+
+- **Means:** at least two of the synthetic check's three probes failed a file the page serves in their latest result: they could not read it, or its `data_instant` is older than [DQM10](data-quality.md#quality-indicators)'s target, a run's cadence plus its time budget. The page's visitors see data older than it promises. A single failing probe points to its own network, so it does not raise the alert.
+- **Check:** DSH5 › Published file read and fresh shows which file and probes fail and since when; DSH5 › Deployments shows whether the page's deployments fail (ALR3), and DSH4 › Runs by outcome whether the runs fail or stopped. The check's result in Grafana's Synthetic Monitoring tells a file it cannot read from one that is stale.
+- **Do:** if the runs or the deployments fail, follow their alert's runbook (ALR1, ALR3, ALR7 or ALR8); the file freshens with the next run that deploys. If the runs succeed but the file stays old or unreadable, check the page in a browser and Cloudflare's dashboard, and open a task to fix the publication. The alert clears once no more than one probe fails each file.
 
 #### ALR7. A run nears its time or memory limit
 

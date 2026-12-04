@@ -9,7 +9,7 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 35
+- Current: Step 36
 - Notes:
   - Step 26 stays 🔄 until its Do 4: compare REC4's `run_finished` count with Modal's console over a full UTC day after the apply of 2026-12-03, from 2026-12-05. Done: PR 4b merged and applied; its summary changed `alr8_capture` and `thresholds` and destroyed `events`, unused since Step 25; DSH4 with data or no data and no error; DSH1's Schema drift no data, no error; the six alerts Normal.
 
@@ -2134,7 +2134,7 @@ Slice 5 in production and checked (D9). Expected summary: to add, the Infinity d
 
 ### Step 35 — DSH5 Web, and ALR4 linked
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d012.s35 DSH5 Web, with ALR3 and ALR4 on its panels`
 - **R:** R2, R6, R7, R34, R35, R36, R42

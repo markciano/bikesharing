@@ -472,7 +472,7 @@ run "alr1_alr2_and_alr3_group_by_system_and_name_none" {
   }
 }
 
-# ALR3 is the one rule of its own group in Web's folder (s020 P3); its panel comes with DSH5.
+# ALR3 is the one rule of its own group in Web's folder (s020 P3).
 # Verifies d009 R9, R23, d012 R15, R16
 run "alr3_counts_rec4s_failed_page_deployments_as_a_ticket_in_webs_folder" {
   command = plan
@@ -511,6 +511,21 @@ run "alr3_counts_rec4s_failed_page_deployments_as_a_ticket_in_webs_folder" {
       grafana_folder.web.parent_folder_uid == grafana_folder.bikesharing.uid
     )
     error_message = "ALR3 must be a ticket of the pipeline with a summary, fire on one failed deployment and live in Web's folder."
+  }
+}
+
+# Verifies d012 R35
+run "alr3_and_alr4_link_their_panel_of_dsh5" {
+  command = plan
+
+  assert {
+    condition = (
+      one(grafana_rule_group.alr3.rule).annotations.__dashboardUid__ == "dsh5-web" &&
+      one(grafana_rule_group.alr3.rule).annotations.__panelId__ == tostring(one([for p in jsondecode(grafana_dashboard.web.config_json).panels : p.id if p.title == "Deployments (ALR3)"])) &&
+      one(grafana_rule_group.alr4.rule).annotations.__dashboardUid__ == "dsh5-web" &&
+      one(grafana_rule_group.alr4.rule).annotations.__panelId__ == tostring(one([for p in jsondecode(grafana_dashboard.web.config_json).panels : p.id if p.title == "Published file read and fresh (ALR4)"]))
+    )
+    error_message = "ALR3 must link DSH5's Deployments and ALR4 its Published file read and fresh."
   }
 }
 
@@ -1213,7 +1228,7 @@ run "no_threshold_rule_names_a_system" {
 
   assert {
     condition = alltrue([
-      for r in concat(grafana_rule_group.thresholds.rule, grafana_rule_group.watchdog.rule, grafana_rule_group.alr8_capture.rule, grafana_rule_group.alr8_pipeline.rule) :
+      for r in concat(grafana_rule_group.thresholds.rule, grafana_rule_group.alr4.rule, grafana_rule_group.watchdog.rule, grafana_rule_group.alr8_capture.rule, grafana_rule_group.alr8_pipeline.rule) :
       length(regexall("(?i)ambici|bicing", join("", [for d in r.data : d.model]))) == 0
     ])
     error_message = "No threshold rule may name a system."
@@ -1225,8 +1240,8 @@ run "every_threshold_rule_carries_its_id_urgency_and_a_summary" {
   command = plan
 
   assert {
-    condition     = toset([for r in grafana_rule_group.thresholds.rule : r.name]) == toset(["ALR4", "ALR13 logs", "ALR13 checks"])
-    error_message = "The threshold rules must be ALR4 and ALR13."
+    condition     = toset([for r in grafana_rule_group.thresholds.rule : r.name]) == toset(["ALR13 logs", "ALR13 checks"])
+    error_message = "The threshold rules must be ALR13's."
   }
 
   assert {
@@ -1247,6 +1262,7 @@ run "every_data_block_whose_model_has_a_query_type_declares_it" {
     condition = alltrue(flatten([
       for r in concat(
         tolist(grafana_rule_group.thresholds.rule),
+        tolist(grafana_rule_group.alr4.rule),
         tolist(grafana_rule_group.watchdog.rule),
         tolist(grafana_rule_group.alr8_capture.rule),
         tolist(grafana_rule_group.alr8_pipeline.rule),
@@ -1541,15 +1557,16 @@ run "alr4_check_script_sends_no_credential" {
   }
 }
 
+# ALR4 is the one rule of its own group in Web's folder (s020 P3).
 # Verifies d009 R10
 run "alr4_fires_when_at_least_two_of_the_three_probes_fail_as_a_page" {
   command = plan
 
   assert {
     condition = (
-      jsondecode(one([for r in grafana_rule_group.thresholds.rule : r if r.name == "ALR4"]).data[0].model).expr ==
+      jsondecode(one(grafana_rule_group.alr4.rule).data[0].model).expr ==
       "sum by (job, instance) (1 - last_over_time(probe_success{job=~\"published_file_age_.+\"}[10m]))" &&
-      one([for r in grafana_rule_group.thresholds.rule : r if r.name == "ALR4"]).data[0].datasource_uid == var.prometheus_datasource_uid
+      one(grafana_rule_group.alr4.rule).data[0].datasource_uid == var.prometheus_datasource_uid
     )
     error_message = "ALR4 must count the probes that fail each published file, in the Prometheus data source."
   }
@@ -1558,11 +1575,42 @@ run "alr4_fires_when_at_least_two_of_the_three_probes_fail_as_a_page" {
   assert {
     condition = (
       local.alr4_probes_to_confirm == 2 &&
-      jsondecode(one([for r in grafana_rule_group.thresholds.rule : r if r.name == "ALR4"]).data[1].model).conditions[0].evaluator.type == "gt" &&
-      jsondecode(one([for r in grafana_rule_group.thresholds.rule : r if r.name == "ALR4"]).data[1].model).conditions[0].evaluator.params[0] == local.alr4_probes_to_confirm - 1 &&
-      one([for r in grafana_rule_group.thresholds.rule : r if r.name == "ALR4"]).labels.urgency == "page"
+      jsondecode(one(grafana_rule_group.alr4.rule).data[1].model).conditions[0].evaluator.type == "gt" &&
+      jsondecode(one(grafana_rule_group.alr4.rule).data[1].model).conditions[0].evaluator.params[0] == local.alr4_probes_to_confirm - 1 &&
+      one(grafana_rule_group.alr4.rule).labels.urgency == "page"
     )
     error_message = "ALR4 must be a page that fires on more than one failing probe."
+  }
+}
+
+# Verifies d012 R7
+run "alr4_lives_in_webs_folder_and_links_its_runbook_entry" {
+  command = plan
+
+  override_resource {
+    target          = grafana_folder.web
+    values          = { uid = "web-folder" }
+    override_during = plan
+  }
+
+  assert {
+    condition = (
+      grafana_rule_group.alr4.folder_uid == "web-folder" &&
+      startswith(one(grafana_rule_group.alr4.rule).name, "ALR4") &&
+      one(grafana_rule_group.alr4.rule).labels.alert_id == "ALR4" &&
+      length(one(grafana_rule_group.alr4.rule).annotations.summary) > 0 &&
+      one(grafana_rule_group.alr4.rule).annotations.checks == "DQM10" &&
+      one(grafana_rule_group.alr4.rule).annotations.catalog_section == "quality-indicators"
+    )
+    error_message = "ALR4 must be the one rule of its group, in Web's folder, with a summary and the indicator it checks."
+  }
+
+  assert {
+    condition = one(grafana_rule_group.alr4.rule).annotations.runbook_url == lookup({
+      for h in regexall("(?m)^#### ((ALR[0-9]+)\\. .+)$", file("../docs/observability.md")) :
+      h[1] => "${var.github_base_url}/blob/main/docs/observability.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
+    }, "ALR4", "no runbook")
+    error_message = "ALR4 must link the anchor of its runbook entry in the catalog."
   }
 }
 
@@ -1578,7 +1626,7 @@ run "every_alert_the_registry_cites_is_declared_by_terraform" {
       contains(concat(
         [for r in grafana_rule_group.thresholds.rule : r.labels.alert_id],
         [for r in grafana_rule_group.watchdog.rule : r.labels.alert_id],
-        [for g in [grafana_rule_group.alr8_capture, grafana_rule_group.alr8_pipeline, grafana_rule_group.alr10, grafana_rule_group.alr11, grafana_rule_group.alr15, grafana_rule_group.alr1, grafana_rule_group.alr2, grafana_rule_group.alr3] : one(g.rule).labels.alert_id],
+        [for g in [grafana_rule_group.alr8_capture, grafana_rule_group.alr8_pipeline, grafana_rule_group.alr10, grafana_rule_group.alr11, grafana_rule_group.alr15, grafana_rule_group.alr1, grafana_rule_group.alr2, grafana_rule_group.alr3, grafana_rule_group.alr4] : one(g.rule).labels.alert_id],
         [for r in grafana_rule_group.alr7.rule : r.labels.alert_id],
         [for r in grafana_rule_group.alr21.rule : r.labels.alert_id],
         ["ALR6"],
