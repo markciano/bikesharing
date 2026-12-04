@@ -11,7 +11,6 @@
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
 - Current: Step 34
 - Notes:
-  - Step 21 stays 🔄 until its Explore check (Do 4): query each series of REC4 to REC16 after the first daily maintenance that follows the apply of 2026-12-03 ~13:50 UTC; merge, apply and backtest are done.
   - Step 26 stays 🔄 until its Do 4: compare REC4's `run_finished` count with Modal's console over a full UTC day after the apply of 2026-12-03, from 2026-12-05. Done: PR 4b merged and applied; its summary changed `alr8_capture` and `thresholds` and destroyed `events`, unused since Step 25; DSH4 with data or no data and no error; DSH1's Schema drift no data, no error; the six alerts Normal.
 
 ## 1. Spec — what and why
@@ -1692,7 +1691,7 @@ The first part of slice 4 (PR 4a, #6), on a stacked branch while Steps 12 and 19
 
 ### Step 21 — PR 4a merged, applied and backtested
 
-- **Status:** 🔄 in progress
+- **Status:** ✅ done
 - **Who:** Owner
 - **Commit:** —
 - **R:** R13, R31
@@ -1718,7 +1717,7 @@ The pipeline's rules in production and checked against their logs. Expected summ
 
 #### Check
 
-- Each series has samples where its events occurred in the day; REC11 to REC15, which only the daily maintenance writes, have one (R31).
+- Each series has samples where its events occurred in the day; REC13 to REC15, which only the daily maintenance writes, have one, and REC11 and REC12 one per run that compacts (R31).
 - Each backtest exits 0 (R13).
 
 ### Step 22 — DSH4 Pipeline
@@ -2561,7 +2560,9 @@ Slice 7 in production, at least 3 days after Step 21's apply, the latest of the 
   | REC15 | `rows_deleted` | 1 | 1 | 0 | 0 | Pass |
   | REC16 | `deploy_peak_memory_mb` | 96 | 96 | 1,052.9 MB | 0 | Pass |
 
-  No window held several events. Every rule has empty intervals, as expected: a 5 min interval at a cadence of 10 to 15 min (DI15), and REC11 to REC15 written only by the daily maintenance.
+  No window held several events. Every rule has empty intervals, as expected: a 5 min interval at a cadence of 10 to 15 min (DI15), REC11 and REC12 written only by a run that compacts, and REC13 to REC15 only by the daily maintenance.
+
+  In Grafana's Explore, over 2026-12-04 from 00:00 UTC, after that day's maintenance at 03:19 UTC, the 12 series of REC4 to REC16 had samples. REC13 had one per table, `processed_objects` and `station_stock`. REC13 to REC15 read 0 at 03:19 UTC, since no file was yet past vacuum's 7-day retention, nor any partition past its 12 months. REC11 and REC12 had samples about every 2 h, 20 files removed and 2 added per compaction.
 
 ### 4.2 Known gaps at close
 
