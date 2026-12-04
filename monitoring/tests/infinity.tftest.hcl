@@ -26,7 +26,7 @@ variables {
   page_base_url              = "https://page.example.invalid"
   irm_owner_username         = "owner"
   cloudflare_analytics_token = "placeholder-token"
-  cloudflare_account_id      = "account-id"
+  cloudflare_account_id      = "0123456789abcdef0123456789abcdef"
 }
 
 # Verifies d012 R57
@@ -68,4 +68,14 @@ run "infinity_rejects_an_empty_or_blank_token" {
   }
 
   expect_failures = [var.cloudflare_analytics_token]
+}
+
+run "infinity_rejects_an_account_id_that_is_not_32_hex_characters" {
+  command = plan
+
+  variables {
+    cloudflare_account_id = "account-id"
+  }
+
+  expect_failures = [var.cloudflare_account_id]
 }

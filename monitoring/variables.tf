@@ -74,6 +74,11 @@ variable "cloudflare_analytics_token" {
 variable "cloudflare_account_id" {
   description = "ID of the project's Cloudflare account, on which the GraphQL Analytics queries filter; not secret, set in .env so that it stays out of the repository."
   type        = string
+
+  validation {
+    condition     = can(regex("^[0-9a-f]{32}$", var.cloudflare_account_id))
+    error_message = "The Cloudflare account ID must be 32 lowercase hexadecimal characters."
+  }
 }
 
 variable "published_files" {
