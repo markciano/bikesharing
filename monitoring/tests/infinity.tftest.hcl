@@ -1,0 +1,60 @@
+# Tests of the Infinity data source over Cloudflare's GraphQL Analytics API against a
+# mocked provider: nothing reaches Grafana Cloud or Cloudflare and no credential is needed
+# (d012, Tests). The values below are placeholders, never real secrets.
+mock_provider "grafana" {
+  # The probes' IDs exist only in Grafana; the check looks them up by name.
+  mock_data "grafana_synthetic_monitoring_probes" {
+    defaults = {
+      probes = {
+        Frankfurt = 11
+        Paris     = 12
+        London    = 13
+      }
+    }
+  }
+}
+
+variables {
+  grafana_url                = "https://stack.example.invalid"
+  grafana_auth               = "placeholder"
+  grafana_sm_url             = "https://sm.example.invalid"
+  grafana_sm_access_token    = "placeholder"
+  watchdog_url               = "placeholder"
+  loki_datasource_uid        = "loki-uid"
+  prometheus_datasource_uid  = "prometheus-uid"
+  usage_datasource_uid       = "usage-uid"
+  page_base_url              = "https://page.example.invalid"
+  irm_owner_username         = "owner"
+  cloudflare_analytics_token = "placeholder-token"
+  cloudflare_account_id      = "account-id"
+}
+
+# Verifies d012 R57
+run "infinity_sends_the_token_as_a_bearer_header_from_its_secure_fields" {
+  command = plan
+
+  assert {
+    condition     = jsondecode(grafana_data_source.cloudflare_analytics.json_data_encoded).auth_method == "bearerToken"
+    error_message = "Infinity must authenticate with a Bearer token, sent in the Authorization header."
+  }
+
+  assert {
+    condition     = jsondecode(grafana_data_source.cloudflare_analytics.secure_json_data_encoded).bearerToken == "placeholder-token"
+    error_message = "The Bearer token must be the Cloudflare token, in Infinity's secure fields."
+  }
+
+  assert {
+    condition     = !strcontains(grafana_data_source.cloudflare_analytics.json_data_encoded, "placeholder-token")
+    error_message = "The token must not appear in the data source's plain settings."
+  }
+}
+
+# Verifies d012 R57
+run "infinity_allows_cloudflare_api_as_its_only_host" {
+  command = plan
+
+  assert {
+    condition     = jsondecode(grafana_data_source.cloudflare_analytics.json_data_encoded).allowedHosts == ["https://api.cloudflare.com/"]
+    error_message = "Infinity must allow https://api.cloudflare.com/ as its only host, so the token is sent nowhere else."
+  }
+}
