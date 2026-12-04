@@ -381,7 +381,7 @@ run "dsh1_is_titled_with_its_id_in_sources_folder" {
   }
 }
 
-# DSH2 Capture (d012 D12), with its panels over series; Step 31 adds those over Infinity.
+# DSH2 Capture (d012 D12), with its panels over series and its limits over Infinity.
 
 # Verifies d012 R34, R39
 run "dsh2_holds_d12s_rows_and_panels_in_order" {
@@ -392,13 +392,16 @@ run "dsh2_holds_d12s_rows_and_panels_in_order" {
       ["row", "Service"],
       ["timeseries", "Passes"],
       ["timeseries", "New causes of a missed minute (ALR11)"],
+      ["timeseries", "CPU time (ALR17)"],
+      ["timeseries", "Subrequests"],
+      ["timeseries", "Cut-off invocations"],
       ["row", "Data"],
       ["timeseries", "Captured and missed minutes"],
       ["timeseries", "Burn rate (ALR6)"],
       ["timeseries", "Capture's minutes over 7 days (ALR15)"],
       ["timeseries", "Response size"],
     ]
-    error_message = "DSH2 must hold D12's Service and Data rows, each with its panels over series in D12's order."
+    error_message = "DSH2 must hold D12's Service and Data rows, each with its panels in D12's order."
   }
 }
 
@@ -411,21 +414,23 @@ run "dsh2_lays_its_panels_out_on_the_grid" {
   assert {
     condition = [for p in jsondecode(grafana_dashboard.capture.config_json).panels : [p.gridPos.x, p.gridPos.y, p.gridPos.w, p.gridPos.h]] == [
       [0, 0, 24, 1],
-      [0, 1, 12, 8],
-      [12, 1, 12, 8],
-      [0, 9, 24, 1],
-      [0, 10, 8, 8],
-      [8, 10, 8, 8],
-      [16, 10, 8, 8],
-      [0, 18, 24, 8],
+      [0, 1, 8, 8],
+      [8, 1, 8, 8],
+      [16, 1, 8, 8],
+      [0, 9, 12, 8],
+      [12, 9, 12, 8],
+      [0, 17, 24, 1],
+      [0, 18, 8, 8],
+      [8, 18, 8, 8],
+      [16, 18, 8, 8],
+      [0, 26, 24, 8],
     ]
     error_message = "DSH2's panels must follow the grid of Panel sizes."
   }
 
-  # Each panel keeps its ID, which an alert's link to its panel cites; Step 31's panels
-  # take the IDs left free in the Service row.
+  # Each panel keeps its ID, which an alert's link to its panel cites.
   assert {
-    condition     = [for p in jsondecode(grafana_dashboard.capture.config_json).panels : p.id] == [1, 2, 3, 7, 8, 9, 10, 11]
+    condition     = [for p in jsondecode(grafana_dashboard.capture.config_json).panels : p.id] == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     error_message = "DSH2's panels must keep their fixed IDs."
   }
 }
@@ -437,7 +442,7 @@ run "dsh2_panels_read_captures_series" {
   assert {
     condition = {
       for p in jsondecode(grafana_dashboard.capture.config_json).panels : p.title => one(p.targets).expr
-      if p.type != "row" && p.title != "Burn rate (ALR6)"
+      if p.type != "row" && p.datasource.type == "prometheus" && p.title != "Burn rate (ALR6)"
       } == {
       "Passes"                                = "sum by (event) (sum_over_time(capture:events:count1m{event=~\"heartbeat_failed|heartbeat_sent\"}[$__interval]))"
       "New causes of a missed minute (ALR11)" = "label_replace(sum by (system, feed, error_type) (sum_over_time(capture:events:count1m{event=~\"feed_failed|index_rejected\", error_type!~\"http|timeout|write\", system=~\"$system\"}[$__interval])), \"feed\", \"index\", \"feed\", \"\")"
@@ -448,12 +453,23 @@ run "dsh2_panels_read_captures_series" {
     error_message = "Each panel of DSH2 must read D12's series, events and labels."
   }
 
+  # The limits are read from Cloudflare, every other panel from the metrics data source,
+  # never from logs.
   assert {
-    condition = alltrue([
-      for p in jsondecode(grafana_dashboard.capture.config_json).panels :
-      p.datasource.uid == var.prometheus_datasource_uid if p.type != "row"
-    ])
-    error_message = "Every panel of DSH2 must read the metrics data source, never logs."
+    condition = {
+      for p in jsondecode(grafana_dashboard.capture.config_json).panels : p.title => p.datasource.uid if p.type != "row"
+      } == {
+      "Passes"                                = var.prometheus_datasource_uid
+      "New causes of a missed minute (ALR11)" = var.prometheus_datasource_uid
+      "CPU time (ALR17)"                      = "cloudflare-analytics"
+      "Subrequests"                           = "cloudflare-analytics"
+      "Cut-off invocations"                   = "cloudflare-analytics"
+      "Captured and missed minutes"           = var.prometheus_datasource_uid
+      "Burn rate (ALR6)"                      = var.prometheus_datasource_uid
+      "Capture's minutes over 7 days (ALR15)" = var.prometheus_datasource_uid
+      "Response size"                         = var.prometheus_datasource_uid
+    }
+    error_message = "DSH2's limits must read the Cloudflare Analytics data source, and every other panel the metrics data source, never logs."
   }
 
   assert {
@@ -512,6 +528,72 @@ run "dsh2_burn_rate_reads_each_systems_error_rate_over_its_budget" {
   }
 }
 
+# The limits read capture's invocations in Cloudflare's GraphQL Analytics API: CPU time's
+# quantiles in microseconds, the sums of invocations and subrequests, and the status
+# `exceededCpu` of an invocation cut off for CPU (docs/sources/cloudflare.md, Workers:
+# metrics).
+# Verifies d012 R39
+run "dsh2_limits_read_captures_invocations_through_infinity" {
+  command = plan
+
+  # Every query POSTs GraphQL to Cloudflare's API with the backend parser, the one alerts
+  # can read, filtered on the account, capture's script and the panel's range.
+  assert {
+    condition = alltrue(flatten([
+      for p in jsondecode(grafana_dashboard.capture.config_json).panels : [
+        for t in p.targets : (
+          t.datasource.uid == "cloudflare-analytics" &&
+          t.type == "graphql" &&
+          t.parser == "backend" &&
+          t.url == "https://api.cloudflare.com/client/v4/graphql" &&
+          t.url_options.method == "POST"
+        )
+      ] if contains(["CPU time (ALR17)", "Subrequests", "Cut-off invocations"], p.title)
+    ]))
+    error_message = "DSH2's limits must POST GraphQL to Cloudflare's API with the backend parser."
+  }
+
+  # CPU time and subrequests read the invocations by hour; cut-off invocations only those
+  # with the status `exceededCpu` (DI19).
+  assert {
+    condition = {
+      for p in jsondecode(grafana_dashboard.capture.config_json).panels : p.title => one(p.targets).url_options.body_graphql_query
+      if contains(["CPU time (ALR17)", "Subrequests", "Cut-off invocations"], p.title)
+      } == {
+      "CPU time (ALR17)"    = "{ viewer { accounts(filter: {accountTag: \"0123456789abcdef0123456789abcdef\"}) { workersInvocationsAdaptive(limit: 10000, filter: {scriptName: \"bikesharing-capture\", datetime_geq: \"$${__from:date:iso}\", datetime_lt: \"$${__to:date:iso}\"}) { dimensions { datetimeHour } sum { requests subrequests } quantiles { cpuTimeP50 cpuTimeP99 } } } } }"
+      "Subrequests"         = "{ viewer { accounts(filter: {accountTag: \"0123456789abcdef0123456789abcdef\"}) { workersInvocationsAdaptive(limit: 10000, filter: {scriptName: \"bikesharing-capture\", datetime_geq: \"$${__from:date:iso}\", datetime_lt: \"$${__to:date:iso}\"}) { dimensions { datetimeHour } sum { requests subrequests } quantiles { cpuTimeP50 cpuTimeP99 } } } } }"
+      "Cut-off invocations" = "{ viewer { accounts(filter: {accountTag: \"0123456789abcdef0123456789abcdef\"}) { workersInvocationsAdaptive(limit: 10000, filter: {scriptName: \"bikesharing-capture\", status: \"exceededCpu\", datetime_geq: \"$${__from:date:iso}\", datetime_lt: \"$${__to:date:iso}\"}) { dimensions { datetimeHour } sum { requests } } } } }"
+    }
+    error_message = "DSH2's limits must read capture's invocations by hour, and cut-off invocations by their status."
+  }
+
+  # Each hour stamped at its end, as a recording rule's sample is; CPU time in ms, and
+  # subrequests as the sum of subrequests over the sum of invocations (DI18).
+  assert {
+    condition = {
+      for p in jsondecode(grafana_dashboard.capture.config_json).panels : p.title => one(p.targets).root_selector
+      if contains(["CPU time (ALR17)", "Subrequests", "Cut-off invocations"], p.title)
+      } == {
+      "CPU time (ALR17)"    = "[data.viewer.accounts.workersInvocationsAdaptive.{\"time\": $fromMillis($toMillis(dimensions.datetimeHour) + 3600000), \"p50\": quantiles.cpuTimeP50 / 1000, \"p99\": quantiles.cpuTimeP99 / 1000}]"
+      "Subrequests"         = "[data.viewer.accounts.workersInvocationsAdaptive.{\"time\": $fromMillis($toMillis(dimensions.datetimeHour) + 3600000), \"subrequests\": sum.subrequests / sum.requests}]"
+      "Cut-off invocations" = "[data.viewer.accounts.workersInvocationsAdaptive.{\"time\": $fromMillis($toMillis(dimensions.datetimeHour) + 3600000), \"invocations\": sum.requests}]"
+    }
+    error_message = "DSH2's limits must stamp each hour at its end, show CPU time in ms and subrequests per invocation."
+  }
+
+  assert {
+    condition = {
+      for p in jsondecode(grafana_dashboard.capture.config_json).panels : p.title => [p.fieldConfig.defaults.unit, p.fieldConfig.defaults.custom.drawStyle]
+      if contains(["CPU time (ALR17)", "Subrequests", "Cut-off invocations"], p.title)
+      } == {
+      "CPU time (ALR17)"    = ["ms", "line"]
+      "Subrequests"         = ["none", "line"]
+      "Cut-off invocations" = ["short", "bars"]
+    }
+    error_message = "CPU time and subrequests must be lines, in ms and per invocation; cut-off invocations bars."
+  }
+}
+
 # Verifies d012 R36
 run "dsh2_opens_on_the_last_24_h" {
   command = plan
@@ -531,14 +613,15 @@ run "dsh2_shows_one_system_or_both" {
     error_message = "DSH2 must have the system variable."
   }
 
-  # The heartbeat's events carry no system, so Passes shows both systems' passes as one.
+  # The heartbeat's events carry no system, so Passes shows both systems' passes as one;
+  # one script captures both systems, so its limits are not by system.
   assert {
     condition = alltrue(flatten([
       for p in jsondecode(grafana_dashboard.capture.config_json).panels : [
         for t in p.targets : strcontains(t.expr, "system=~\"$system\"")
-      ] if p.type != "row" && p.title != "Passes"
+      ] if p.type != "row" && p.datasource.type == "prometheus" && p.title != "Passes"
     ]))
-    error_message = "Every panel of DSH2 but Passes must select its series by the system variable."
+    error_message = "Every panel of DSH2 over series but Passes must select its series by the system variable."
   }
 }
 
@@ -585,12 +668,15 @@ run "dsh2_colours_follow_d19" {
       } == {
       "Passes"                                = { mode = "palette-classic" }
       "New causes of a missed minute (ALR11)" = { mode = "palette-classic" }
+      "CPU time (ALR17)"                      = { mode = "palette-classic" }
+      "Subrequests"                           = { mode = "fixed", fixedColor = "blue" }
+      "Cut-off invocations"                   = { mode = "fixed", fixedColor = "red" }
       "Captured and missed minutes"           = { mode = "palette-classic" }
       "Burn rate (ALR6)"                      = { mode = "palette-classic" }
       "Capture's minutes over 7 days (ALR15)" = { mode = "palette-classic" }
       "Response size"                         = { mode = "palette-classic" }
     }
-    error_message = "DSH2's series by a label must take the classic palette."
+    error_message = "DSH2's series by a label must take the classic palette, a neutral measure blue and a cut-off invocation the failure's red."
   }
 
   # A pass that pinged the heartbeat is ok and one that failed to is a warning; a captured
