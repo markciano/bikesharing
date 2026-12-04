@@ -9,7 +9,7 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 34
+- Current: Step 35
 - Notes:
   - Step 26 stays 🔄 until its Do 4: compare REC4's `run_finished` count with Modal's console over a full UTC day after the apply of 2026-12-03, from 2026-12-05. Done: PR 4b merged and applied; its summary changed `alr8_capture` and `thresholds` and destroyed `events`, unused since Step 25; DSH4 with data or no data and no error; DSH1's Schema drift no data, no error; the six alerts Normal.
 
@@ -2103,7 +2103,7 @@ The owner's actions of [Infinity and the Cloudflare token](#infinity-and-the-clo
 
 ### Step 34 — PR 5 merged, applied and checked
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Owner
 - **Commit:** —
 - **R:** R19, R31
@@ -2563,6 +2563,16 @@ Slice 7 in production, at least 3 days after Step 21's apply, the latest of the 
   No window held several events. Every rule has empty intervals, as expected: a 5 min interval at a cadence of 10 to 15 min (DI15), REC11 and REC12 written only by a run that compacts, and REC13 to REC15 only by the daily maintenance.
 
   In Grafana's Explore, over 2026-12-04 from 00:00 UTC, after that day's maintenance at 03:19 UTC, the 12 series of REC4 to REC16 had samples. REC13 had one per table, `processed_objects` and `station_stock`. REC13 to REC15 read 0 at 03:19 UTC, since no file was yet past vacuum's 7-day retention, nor any partition past its 12 months. REC11 and REC12 had samples about every 2 h, 20 files removed and 2 added per compaction.
+
+- **ALR18 against Cloudflare (Step 34):** on 2026-12-04, over the last 30 days, ALR18's figures in Grafana against the sum of Cloudflare's dashboard for the account's two buckets, `bikesharing-bronze` and `bikesharing-lakehouse`. Threshold: equal within R2's sampling. Every measure passed:
+
+  | Measure | ALR18 | Cloudflare, two buckets | Difference | Result |
+  | --- | --- | --- | --- | --- |
+  | Storage | 3.7 GB-month | 3.83 GB, current size | −3.4% | Pass |
+  | Class A operations | 364k | 331.89k | +9.7% | Pass |
+  | Class B operations | 8.11M | 7.86M | +3.2% | Pass |
+
+  Storage reads below the current size since GB-month is the mean over the range and bronze grows daily. The operations read above since ALR18 counts the whole account, as R2's free tier does, and Cloudflare's dashboard shows only existing buckets: DSH3 showed the test buckets deleted within the 30 days, such as `bikesharing-capture-spike` with 190k HeadObject and `bikesharing-t077-lakehouse-copy` with 40k GetObject, which cover the difference, and 515 account-level operations; its 157k DeleteObject are free, counted in neither class.
 
 ### 4.2 Known gaps at close
 
