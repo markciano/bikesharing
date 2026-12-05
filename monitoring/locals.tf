@@ -478,8 +478,9 @@ locals {
   # The REC, DSH and ALR IDs that start the titles of the artefacts, which the catalog
   # tests match against the catalog's rows (d012, Catalog checks). Kept in one place, so
   # a new artefact's titles are added here once; titles with no ID, such as a rule
-  # group's, add nothing.
-  artefact_ids = toset(flatten([
+  # group's, add nothing. DSH8's title is for its visitors and carries no ID (d012 D18), so
+  # its ID is read from its uid.
+  artefact_ids = toset(concat([upper(regex("^dsh[0-9]+", jsondecode(grafana_dashboard.showcase.config_json).uid))], flatten([
     for title in concat(
       [grafana_rule_group.watchdog.name], [for r in grafana_rule_group.watchdog.rule : r.name],
       flatten([for g in [grafana_rule_group.alr13, grafana_rule_group.alr8_capture, grafana_rule_group.alr8_pipeline, grafana_rule_group.alr3, grafana_rule_group.alr4, grafana_rule_group.alr10, grafana_rule_group.alr11, grafana_rule_group.alr15, grafana_rule_group.alr17, grafana_rule_group.alr18, grafana_rule_group.alr1, grafana_rule_group.alr2, grafana_rule_group.alr7, grafana_rule_group.alr21, grafana_rule_group.alr22] : concat([g.name], [for r in g.rule : r.name])]),
@@ -496,5 +497,5 @@ locals {
       [jsondecode(grafana_dashboard.monitoring.config_json).title],
       [jsondecode(grafana_dashboard.home.config_json).title],
     ) : regexall("^(?:REC|DSH|ALR)[0-9]+", title)
-  ]))
+  ])))
 }

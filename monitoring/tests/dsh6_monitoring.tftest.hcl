@@ -69,8 +69,8 @@ run "dsh6_panels_read_the_events_series_and_the_free_tiers_use" {
       for p in jsondecode(grafana_dashboard.monitoring.config_json).panels :
       [for t in p.targets : [t.expr, t.legendFormat]] == [
         ["max(grafanacloud_org_logs_usage) / 50", "Logs ingested"],
-        ["max(grafanacloud_logs_instance_query_usage) / (max(grafanacloud_org_logs_included_query_to_ingest_ratio) * max(grafanacloud_org_logs_usage))", "Logs queried"],
-        ["max(grafanacloud_instance_metrics_query_unadjusted_usage) / (20 * max(grafanacloud_org_metrics_billable_series) / 1000)", "Metrics queried"],
+        ["max(grafanacloud_logs_instance_query_usage) / (max(grafanacloud_org_logs_included_query_to_ingest_ratio) * max(grafanacloud_org_logs_usage) > 0)", "Logs queried"],
+        ["max(grafanacloud_instance_metrics_query_unadjusted_usage) / (20 * max(grafanacloud_org_metrics_billable_series) / 1000 > 0)", "Metrics queried"],
         ["max(grafanacloud_instance_active_series) / max(grafanacloud_org_metrics_included_series)", "Active series"],
         ["max(grafanacloud_org_sm_billable_check_executions) / 100000", "Check executions"],
       ]
