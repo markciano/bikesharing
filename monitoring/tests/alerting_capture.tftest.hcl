@@ -1,0 +1,388 @@
+# Tests of the alerts in capture.tf against a mocked provider: nothing reaches
+# Grafana Cloud and no credential is needed (d009, Test plan). terraform.tfvars and
+# mocks/grafana/ hold the placeholder values and mock data every test shares.
+mock_provider "grafana" {
+  source = "./tests/mocks/grafana"
+}
+
+# The alerts over REC1 are each the one rule of their own group (s020 P3); one() fails
+# the run if a group holds none or several. Each counts REC1's samples over the window the
+# event rules read today, so an event fires them for as long as before.
+
+# Verifies d009 R18, d012 R15, R16
+run "alr11_counts_rec1s_missed_minute_causes_outside_d9s_table_as_a_ticket" {
+  command = plan
+
+  # A failure with no error_type has no such label, which the matcher reads as "", so it
+  # fires too: the fail-safe default of d009 D9.
+  assert {
+    condition = (
+      jsondecode(one(grafana_rule_group.alr11.rule).data[0].model).expr ==
+      "sum by (system, version, feed, error_type) (sum_over_time(capture:events:count1m{event=~\"feed_failed|index_rejected\", error_type!~\"http|timeout|write\"}[5m]))"
+    )
+    error_message = "ALR11 must count REC1's failures whose error_type is none of D9's causes."
+  }
+
+  assert {
+    condition = (
+      jsondecode(one(grafana_rule_group.alr11.rule).data[1].model).conditions[0].evaluator.type == "gt" &&
+      jsondecode(one(grafana_rule_group.alr11.rule).data[1].model).conditions[0].evaluator.params[0] == 0 &&
+      one(grafana_rule_group.alr11.rule).labels == tomap({ alert_id = "ALR11", urgency = "ticket", component = "capture" }) &&
+      one(grafana_rule_group.alr11.rule).annotations.checks == "DQM11" &&
+      one(grafana_rule_group.alr11.rule).annotations.catalog_section == "quality-indicators"
+    )
+    error_message = "ALR11 must be a ticket of capture that fires on any count and checks DQM11, in the quality indicators' section."
+  }
+}
+
+# Verifies d009 R39, d012 R15, R16
+run "alr15_adds_rec1s_passes_with_no_event_to_the_failures_given_to_capture_over_seven_days" {
+  command = plan
+
+  # The passes are the largest count of a system's feeds; the passes with no event are
+  # counted for the dynamic feeds only, since a static feed is fetched less often. REC1 has
+  # no level label, so the failures are the registry's events of level error that list ALR15.
+  assert {
+    condition = (
+      jsondecode(one(grafana_rule_group.alr15.rule).data[0].model).expr ==
+      "((max by (system) (sum by (system, feed) (sum_over_time(capture:events:count1m{event=~\"feed_captured|feed_failed|index_rejected\"}[7d]))) - on (system) group_right () (sum by (system, feed) (sum_over_time(capture:events:count1m{event=~\"feed_captured|feed_failed|index_rejected\", feed=~\"free_bike_status|station_status\"}[7d])))) + on (system, feed) (sum by (system, feed) (sum_over_time(capture:events:count1m{event=~\"feed_failed|index_rejected\", error_type!~\"http|timeout\"}[7d])))) or (max by (system) (sum by (system, feed) (sum_over_time(capture:events:count1m{event=~\"feed_captured|feed_failed|index_rejected\"}[7d]))) - on (system) group_right () (sum by (system, feed) (sum_over_time(capture:events:count1m{event=~\"feed_captured|feed_failed|index_rejected\", feed=~\"free_bike_status|station_status\"}[7d]))))"
+    )
+    error_message = "ALR15 must add a feed's failures the provider is not given to its passes with no event, over REC1."
+  }
+
+  assert {
+    condition = (
+      jsondecode(one(grafana_rule_group.alr15.rule).data[1].model).conditions[0].evaluator.type == "gt" &&
+      jsondecode(one(grafana_rule_group.alr15.rule).data[1].model).conditions[0].evaluator.params[0] == local.alr15_minutes_given_to_capture &&
+      one(grafana_rule_group.alr15.rule).labels == tomap({ alert_id = "ALR15", urgency = "ticket", component = "capture" }) &&
+      one(grafana_rule_group.alr15.rule).annotations.checks == "DQM11"
+    )
+    error_message = "ALR15 must be a ticket of capture that fires over the minutes given to capture of 7 days and checks DQM11."
+  }
+
+  # The panel draws the alert's own expression, with the dashboard's system variable.
+  assert {
+    condition = (
+      replace(local.alr15_expr.panel, ", system=~\"$system\"", "") == local.alr15_expr.alert &&
+      jsondecode(one(grafana_rule_group.alr15.rule).data[0].model).expr == local.alr15_expr.alert
+    )
+    error_message = "ALR15 and its panel must share one expression."
+  }
+}
+
+# D5 resumes ALR15 as it rebuilds it; ALR6 resumes in slice 7.
+# Verifies d012 R15
+run "alr15_is_resumed_and_only_alr6_stays_paused" {
+  command = plan
+
+  assert {
+    condition     = !coalesce(one(grafana_rule_group.alr15.rule).is_paused, false) && local.paused_alerts == ["ALR6"]
+    error_message = "ALR15 must be evaluated, and only ALR6 stay paused until slice 7."
+  }
+}
+
+# ALR17's three measures are rules of one group, keyed by name. Each reads capture's
+# invocations over the last day through Infinity's backend parser as a table with no time
+# column, one row with no dimension, so the day's own p50 and sums; Cloudflare gives CPU
+# time in microseconds, so the CPU rule reads it in ms, the unit of its threshold. A row
+# with no invocation is dropped, so the rule has no series rather than a division by zero.
+# Verifies d012 R15, R18
+run "alr17_alerts_on_captures_cut_off_invocations_cpu_time_and_subrequests_over_a_day_as_tickets" {
+  command = plan
+
+  assert {
+    condition     = local.alr17_cpu_time_ms == 8 && local.alr17_subrequests == 40
+    error_message = "ALR17's thresholds must be 8 ms and 40 subrequests, 80% of the Free plan's limits."
+  }
+
+  assert {
+    condition = {
+      for r in grafana_rule_group.alr17.rule : r.name => [
+        jsondecode(r.data[0].model).root_selector,
+        jsondecode(r.data[1].model).conditions[0].evaluator.params[0],
+      ]
+      } == {
+      "ALR17 cut-off invocations" = ["([data.viewer.accounts.workersInvocationsAdaptive[sum.requests > 0].{\"invocations\": sum.requests}])", 0]
+      "ALR17 CPU time"            = ["([data.viewer.accounts.workersInvocationsAdaptive[sum.requests > 0].{\"p50\": quantiles.cpuTimeP50 / 1000}])", local.alr17_cpu_time_ms]
+      "ALR17 subrequests"         = ["([data.viewer.accounts.workersInvocationsAdaptive[sum.requests > 0].{\"subrequests\": sum.subrequests / sum.requests}])", local.alr17_subrequests]
+    }
+    error_message = "ALR17 must fire on any cut-off invocation, a day's CPU time p50 in ms above its threshold, or a day's mean subrequests per invocation above its threshold."
+  }
+
+  # Only the cut-off rule filters on the status Cloudflare gives an invocation cut off for
+  # CPU (DI19); no query groups by a dimension, so each returns the whole day as one row.
+  assert {
+    condition = {
+      for r in grafana_rule_group.alr17.rule : r.name => [
+        strcontains(jsondecode(r.data[0].model).url_options.body_graphql_query, "status: \"exceededCpu\""),
+        strcontains(jsondecode(r.data[0].model).url_options.body_graphql_query, "dimensions"),
+      ]
+      } == {
+      "ALR17 cut-off invocations" = [true, false]
+      "ALR17 CPU time"            = [false, false]
+      "ALR17 subrequests"         = [false, false]
+    }
+    error_message = "Only ALR17's cut-off rule must filter on exceededCpu, and no rule group by a dimension."
+  }
+
+  assert {
+    condition = alltrue([
+      for r in grafana_rule_group.alr17.rule :
+      r.data[0].datasource_uid == "cloudflare-analytics" &&
+      r.data[0].relative_time_range[0].from == 86400 &&
+      r.data[0].relative_time_range[0].to == 0 &&
+      jsondecode(r.data[0].model).parser == "backend" &&
+      jsondecode(r.data[0].model).format == "table" &&
+      jsondecode(r.data[0].model).url_options.method == "POST" &&
+      strcontains(jsondecode(r.data[0].model).url_options.body_graphql_query, "scriptName: \"bikesharing-capture\"") &&
+      strcontains(jsondecode(r.data[0].model).url_options.body_graphql_query, "datetime_geq: \"$${__from:date:iso}\", datetime_lt: \"$${__to:date:iso}\"") &&
+      jsondecode(r.data[1].model).conditions[0].evaluator.type == "gt" &&
+      r.labels == tomap({ alert_id = "ALR17", urgency = "ticket", component = "capture" })
+    ])
+    error_message = "ALR17 must be a ticket of capture that reads capture's script over the last 24 h through Infinity and fires above its thresholds."
+  }
+}
+
+# Verifies d012 R26, R28
+run "alr17_stays_normal_with_no_invocation_and_notifies_a_failed_query" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for r in grafana_rule_group.alr17.rule :
+      r.no_data_state == "OK" && r.exec_err_state == "Error" && r.for == "0s"
+    ])
+    error_message = "ALR17 must stay Normal with no series, notify a failed query and fire at once."
+  }
+}
+
+# Each rule links the panel that draws its measure; those with a threshold draw it as a line.
+# Verifies d012 R6, R7, R35
+run "alr17_links_its_runbook_entry_and_the_panel_of_each_measure" {
+  command = plan
+
+  # The anchor follows the runbook heading's text, as the_alerts_over_rec1_link_their_runbook_entry reads it.
+  assert {
+    condition = alltrue([
+      for r in grafana_rule_group.alr17.rule :
+      r.annotations.runbook_url == lookup({
+        for h in regexall("(?m)^#### ((ALR[0-9]+)\\. .+)$", file("../docs/observability.md")) :
+        h[1] => "${var.github_base_url}/blob/main/docs/observability.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
+      }, r.labels.alert_id, "no runbook") &&
+      r.annotations.__dashboardUid__ == "dsh2-capture"
+    ])
+    error_message = "ALR17 must link the anchor of its runbook entry in the catalog, and DSH2."
+  }
+
+  assert {
+    condition = {
+      for r in grafana_rule_group.alr17.rule : r.name => r.annotations.__panelId__
+      } == {
+      for name, title in {
+        "ALR17 cut-off invocations" = "Cut-off invocations"
+        "ALR17 CPU time"            = "CPU time (ALR17)"
+        "ALR17 subrequests"         = "Subrequests"
+      } : name => tostring(one([for p in jsondecode(grafana_dashboard.capture.config_json).panels : p.id if p.title == title]))
+    }
+    error_message = "Each of ALR17's rules must link the DSH2 panel that draws its measure."
+  }
+
+  assert {
+    condition = {
+      for p in jsondecode(grafana_dashboard.capture.config_json).panels : p.title => [
+        p.fieldConfig.defaults.custom.thresholdsStyle.mode,
+        p.fieldConfig.defaults.thresholds.steps[1],
+      ] if contains(["CPU time (ALR17)", "Subrequests"], p.title)
+      } == {
+      "CPU time (ALR17)" = [local.threshold_style.mode, { color = local.threshold_colours.ticket, value = local.alr17_cpu_time_ms }]
+      "Subrequests"      = [local.threshold_style.mode, { color = local.threshold_colours.ticket, value = local.alr17_subrequests }]
+    }
+    error_message = "DSH2's CPU time and Subrequests panels must draw ALR17's thresholds as lines."
+  }
+}
+
+# ALR6's module is planned on its own: its only output holds the titles, and a run block
+# that names the module reads its whole rule group directly. The rules are looked up by
+# name; one() fails the run if a level is missing or declared twice. A rule has five
+# steps: the error rate over the long window (A) and over the short one (B), the guard's
+# query (C), the math that holds both windows over the threshold while C has data (D) and
+# its threshold (E).
+
+# Verifies d009 R12
+run "alr6_has_three_levels_per_system_with_their_burn_rates_windows_and_thresholds" {
+  command = plan
+
+  module {
+    source = "./modules/error_budget_alert"
+  }
+
+  variables {
+    system              = "ambici"
+    target              = 0.995
+    folder_uid          = "folder-uid"
+    loki_datasource_uid = "loki-uid"
+    capture_silent_s    = 300
+    stock_feed          = "station_status"
+  }
+
+  assert {
+    condition = toset([for r in grafana_rule_group.this.rule : r.name]) == toset([
+      "ALR6 ambici page_1h", "ALR6 ambici page_6h", "ALR6 ambici ticket_3d",
+    ])
+    error_message = "The module must build one rule per level."
+  }
+
+  # The budget is 1 - target = 0.005, so the thresholds are 14.4, 6 and 1 times it.
+  assert {
+    condition = (
+      strcontains(jsondecode(one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "page_1h")]).data[0].model).expr, "[1h]") &&
+      strcontains(jsondecode(one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "page_1h")]).data[1].model).expr, "[5m]") &&
+      jsondecode(one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "page_1h")]).data[3].model).expression == "($A > ${14.4 * (1 - 0.995)}) && ($B > ${14.4 * (1 - 0.995)}) && $C"
+    )
+    error_message = "The 1 h level must compare 1 h and 5 min with 14.4 times the budget."
+  }
+
+  assert {
+    condition = (
+      strcontains(jsondecode(one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "page_6h")]).data[0].model).expr, "[6h]") &&
+      strcontains(jsondecode(one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "page_6h")]).data[1].model).expr, "[30m]") &&
+      jsondecode(one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "page_6h")]).data[3].model).expression == "($A > ${6 * (1 - 0.995)}) && ($B > ${6 * (1 - 0.995)}) && $C"
+    )
+    error_message = "The 6 h level must compare 6 h and 30 min with 6 times the budget."
+  }
+
+  assert {
+    condition = (
+      strcontains(jsondecode(one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "ticket_3d")]).data[0].model).expr, "[3d]") &&
+      strcontains(jsondecode(one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "ticket_3d")]).data[1].model).expr, "[6h]") &&
+      jsondecode(one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "ticket_3d")]).data[3].model).expression == "($A > ${1 * (1 - 0.995)}) && ($B > ${1 * (1 - 0.995)}) && $C"
+    )
+    error_message = "The 3 d level must compare 3 d and 6 h with 1 times the budget."
+  }
+
+  assert {
+    condition     = grafana_rule_group.this.folder_uid == "folder-uid" && alltrue([for r in grafana_rule_group.this.rule : r.labels.system == "ambici" && r.labels.alert_id == "ALR6"])
+    error_message = "Every rule must carry the system and ALR6's ID, in the given folder."
+  }
+}
+
+# Verifies d009 R12
+run "alr6_computes_the_error_rate_from_the_clean_captures_over_the_passes_that_reached_grafana" {
+  command = plan
+
+  module {
+    source = "./modules/error_budget_alert"
+  }
+
+  variables {
+    system              = "bicing"
+    target              = 0.97
+    folder_uid          = "folder-uid"
+    loki_datasource_uid = "loki-uid"
+    capture_silent_s    = 300
+    stock_feed          = "station_status"
+  }
+
+  # The passes are the largest count of a feed's events; a clean capture is an event of
+  # info level, as the registry gives it, of the feed that holds the station stock, which is what
+  # DQM7 counts. The events come from the registry.
+  assert {
+    condition = (
+      jsondecode(one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "page_1h")]).data[0].model).expr ==
+      "1 - (max by (system) (sum by (system, feed) (count_over_time({service_name=\"capture\"} | detected_level=\"info\" | event=~\"feed_captured|feed_failed\" | system=\"bicing\" | feed=\"station_status\" [1h]))) or (0 * max by (system) (sum by (system, feed) (count_over_time({service_name=\"capture\"} | event=~\"feed_captured|feed_failed\" | system=\"bicing\" [1h]))))) / max by (system) (sum by (system, feed) (count_over_time({service_name=\"capture\"} | event=~\"feed_captured|feed_failed\" | system=\"bicing\" [1h])))"
+    )
+    error_message = "The error rate must be one minus the clean captures over the passes in the window."
+  }
+
+  # A system with passes and no clean capture has no numerator series; the `or` gives it
+  # 0, so its error rate is 1 and not an empty result that never fires.
+  assert {
+    condition = alltrue([
+      for r in grafana_rule_group.this.rule :
+      strcontains(jsondecode(r.data[0].model).expr, ") or (0 * max by (system)") &&
+      strcontains(jsondecode(r.data[1].model).expr, ") or (0 * max by (system)")
+    ])
+    error_message = "The error rate must count a window with no clean capture as 0 clean captures."
+  }
+
+  # Bicing's target of 97% leaves a budget of 0.03.
+  assert {
+    condition     = jsondecode(one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "ticket_3d")]).data[3].model).expression == "($A > ${1 * (1 - 0.97)}) && ($B > ${1 * (1 - 0.97)}) && $C"
+    error_message = "The threshold must follow the system's own target."
+  }
+}
+
+# Verifies d009 R13
+run "alr6_pages_on_the_fast_levels_and_tickets_on_the_slow_one" {
+  command = plan
+
+  module {
+    source = "./modules/error_budget_alert"
+  }
+
+  variables {
+    system              = "ambici"
+    target              = 0.995
+    folder_uid          = "folder-uid"
+    loki_datasource_uid = "loki-uid"
+    capture_silent_s    = 300
+    stock_feed          = "station_status"
+  }
+
+  assert {
+    condition = (
+      one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "page_1h")]).labels.urgency == "page" &&
+      one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "page_6h")]).labels.urgency == "page" &&
+      one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "ticket_3d")]).labels.urgency == "ticket"
+    )
+    error_message = "The 1 h and 6 h levels must be pages and the 3 d level a ticket."
+  }
+}
+
+# Verifies d009 R42
+run "alr6_holds_only_while_capture_has_events_within_the_silence_threshold" {
+  command = plan
+
+  module {
+    source = "./modules/error_budget_alert"
+  }
+
+  variables {
+    system              = "ambici"
+    target              = 0.995
+    folder_uid          = "folder-uid"
+    loki_datasource_uid = "loki-uid"
+    capture_silent_s    = 300
+    stock_feed          = "station_status"
+  }
+
+  assert {
+    condition = alltrue([
+      for r in grafana_rule_group.this.rule :
+      jsondecode(r.data[2].model).expr == "sum(count_over_time({service_name=\"capture\"} [300s]))" &&
+      strcontains(jsondecode(r.data[3].model).expression, "$C") &&
+      r.condition == "E"
+    ])
+    error_message = "Every ALR6 rule must fire only when capture has events in the silence threshold's window."
+  }
+}
+
+# Verifies d009 R12
+run "alr6_rejects_a_target_outside_zero_and_one" {
+  command = plan
+
+  module {
+    source = "./modules/error_budget_alert"
+  }
+
+  variables {
+    system              = "ambici"
+    target              = 1
+    folder_uid          = "folder-uid"
+    loki_datasource_uid = "loki-uid"
+    capture_silent_s    = 300
+    stock_feed          = "station_status"
+  }
+
+  expect_failures = [var.target]
+}
