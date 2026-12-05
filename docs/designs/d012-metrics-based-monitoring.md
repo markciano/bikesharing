@@ -777,7 +777,8 @@ The configuration is tested with `terraform test`, the mock provider and `comman
 - `recording_rules.tftest.hcl` (new): each REC's expression, interval, offset, the pipeline's from `run_settings.json`, labels and title.
 - `dashboards.tftest.hcl` (new): the dashboards' shared settings, D19's colours, the 24 h range and the grid, and the playlist.
 - `dsh<N>_<folder>.tftest.hcl` (new), one per dashboard: its panels, range, variable and annotations, and DSH8's lack of variables, Infinity and alert state.
-- `alerting.tftest.hcl` (rewritten): each alert's series, threshold, state with no series (D21) and `runbook_url`; the runs of ALR5, ALR9 and ALR14 are removed, and their part of the assertions shared with other alerts, in the slice that retires them (D9).
+- `alerting.tftest.hcl` (rewritten): the notifications, routing and template, the derived thresholds, and the assertions shared by alerts of several components or by every rule; the runs of ALR5, ALR9 and ALR14 are removed, and their part of the assertions shared with other alerts, in the slice that retires them (D9).
+- `alerting_<component>.tftest.hcl` (new), one per component file: each alert's series, threshold, state with no series (D21) and `runbook_url`.
 - `catalog.tftest.hcl` (new): the catalog checks.
 - `infinity.tftest.hcl` (new): the Infinity data source's secure header and its only allowed host.
 
@@ -842,7 +843,8 @@ Options considered:
     │   ├── backtest.sh                           (new)       P2's backtest (slice 3)
     │   └── render-events.sh                      (new)       writes the catalog's events table (slice 1)
     └── tests/
-        ├── alerting.tftest.hcl                   (modified)  each alert's series, threshold, state with no series and runbook_url; ALR5's, ALR9's and ALR14's assertions removed
+        ├── alerting.tftest.hcl                   (modified)  the shared alerting and the assertions shared by several components; ALR5's, ALR9's and ALR14's assertions removed
+        ├── alerting_<component>.tftest.hcl       (new)       one per component: each alert's series, threshold, state with no series and runbook_url
         ├── recording_rules.tftest.hcl            (new)       each REC
         ├── dashboards.tftest.hcl                 (new)       the dashboards' shared settings and the playlist
         ├── dsh<N>_<folder>.tftest.hcl            (new)       one per DSH
@@ -910,7 +912,7 @@ A Test is a `terraform test` run with the mock provider (Tests), at unit level; 
 | R4 | Test | `catalog.tftest.hcl`: artefact IDs against catalog rows, both ways, retired rows excepted | unit |
 | R5 | Test | `catalog.tftest.hcl`: the events table against the one rendered from the registry | unit |
 | R6 | Inspection | Each runbook says what the alert means, how to check it and what to do | — |
-| R7 | Test | `alerting.tftest.hcl`: every alert but ALR12 carries `runbook_url` to its entry | unit |
+| R7 | Test | `alerting.tftest.hcl` and `alerting_<component>.tftest.hcl`: every alert but ALR12 carries `runbook_url` to its entry | unit |
 | R8 | Test | `catalog.tftest.hcl`: alerts in force against runbook headings, both ways | unit |
 | R9 | Test | `recording_rules.tftest.hcl`: REC1 and REC4 count their component's events by D4's labels | unit |
 | R10 | Test | `recording_rules.tftest.hcl`: REC2, REC3, REC5 to REC7 and REC9 to REC16 read their field, scaled to base units | unit |
@@ -918,21 +920,21 @@ A Test is a `terraform test` run with the mock provider (Tests), at unit level; 
 | R12 | Test | `recording_rules.tftest.hcl`: the pipeline's interval is 5 min and at most half the cadence of `run_settings.json`, the expression's `offset` follows its timeout, and the relative time range ends at `now` | unit |
 | R13 | Test, Demonstration | `recording_rules.tftest.hcl`: a counter sums and a measure takes the largest; `backtest.sh` on real logs | unit; — |
 | R14 | Test | `recording_rules.tftest.hcl`: each rule's labels are D4's, `error` never among them | unit |
-| R15 | Test | `alerting.tftest.hcl`: each alert's data source is D5's, never Loki | unit |
-| R16 | Test | `alerting.tftest.hcl`: each rebuilt alert's ID, labels and threshold local | unit |
-| R17 | Test | `alerting.tftest.hcl`: ALR13's three new thresholds at 80% | unit |
-| R18 | Test | `alerting.tftest.hcl`: ALR17's conditions and urgency | unit |
-| R19 | Test, Demonstration | `alerting.tftest.hcl`: ALR18's 30-day range, conditions and urgency; its figures on Cloudflare's data in slice 5 | unit; — |
-| R20 | Test | `alerting.tftest.hcl`: ALR19's window, threshold and urgency | unit |
-| R21 | Test | `alerting.tftest.hcl`: ALR20's window, thresholds and urgency | unit |
+| R15 | Test | `alerting.tftest.hcl` and `alerting_<component>.tftest.hcl`: each alert's data source is D5's, never Loki | unit |
+| R16 | Test | `alerting.tftest.hcl` and `alerting_<component>.tftest.hcl`: each rebuilt alert's ID, labels and threshold local | unit |
+| R17 | Test | `alerting_monitoring.tftest.hcl`: ALR13's three new thresholds at 80% | unit |
+| R18 | Test | `alerting_capture.tftest.hcl`: ALR17's conditions and urgency | unit |
+| R19 | Test, Demonstration | `alerting_storage.tftest.hcl`: ALR18's 30-day range, conditions and urgency; its figures on Cloudflare's data in slice 5 | unit; — |
+| R20 | Test | `alerting_pipeline.tftest.hcl`: ALR19's window, threshold and urgency | unit |
+| R21 | Test | `alerting_storage.tftest.hcl`: ALR20's window, thresholds and urgency | unit |
 | R22 | Inspection | ALR19's, ALR20's and ALR21's thresholds are named locals, the first two with their baseline | — |
 | R23 | Inspection | ALR19's and ALR20's catalog entries hold the re-baselining steps | — |
-| R24 | Test | `alerting.tftest.hcl`: ALR16's reference of 7 d over the vacuum task's outcome, its window of 50 h, per table, page | unit |
-| R25 | Test | `alerting.tftest.hcl`: ALR21 reads REC6 and REC16 against 1,718 MB, ticket | unit |
-| R26 | Test | `alerting.tftest.hcl`: those alerts' `no_data_state` is OK | unit |
-| R27 | Test | `alerting.tftest.hcl`: ALR8's expression fires on the absence of its component's series over its silence window | unit |
-| R28 | Test | `alerting.tftest.hcl`: every alert's `exec_err_state` is Error, with its urgency label | unit |
-| R29 | Test | `alerting.tftest.hcl`: ALR22's metric, 30 min and urgency | unit |
+| R24 | Test | `alerting_pipeline.tftest.hcl`: ALR16's reference of 7 d over the vacuum task's outcome, its window of 50 h, per table, page | unit |
+| R25 | Test | `alerting_pipeline.tftest.hcl`: ALR21 reads REC6 and REC16 against 1,718 MB, ticket | unit |
+| R26 | Test | `alerting.tftest.hcl` and `alerting_<component>.tftest.hcl`: those alerts' `no_data_state` is OK | unit |
+| R27 | Test | `alerting_monitoring.tftest.hcl`: ALR8's expression fires on the absence of its component's series over its silence window | unit |
+| R28 | Test | `alerting.tftest.hcl` and `alerting_<component>.tftest.hcl`: every alert's `exec_err_state` is Error, with its urgency label | unit |
+| R29 | Test | `alerting_monitoring.tftest.hcl`: ALR22's metric, 30 min and urgency | unit |
 | R30 | Demonstration | Slice 6 breaks a recording rule on purpose and reads the metric | — |
 | R31 | Demonstration | After each slice's apply: series written, alerts without Error, sources with data, `backtest.sh`'s output in the PR | — |
 | R32 | Test, Inspection | The existing tests of the notifications, routing, IRM and the synthetic check keep passing, their assertions unchanged; the notification's layout, routing and the heartbeat checks unchanged in the diff | unit; — |
@@ -2214,7 +2216,7 @@ Slice 5 in production and checked (D9). Expected summary: to add, the Infinity d
 ALR22 in the form Do 1's result sets ([D22](#d22-alr22-warns-when-rule-evaluations-keep-failing)):
 
 - `monitoring/monitoring.tf`: ALR22, ticket, 30 min, in its own rule group, linked to its DSH6 panel.
-- `monitoring/tests/alerting.tftest.hcl`: ALR22's metric, window, urgency, `no_data_state`, `exec_err_state`, `runbook_url` and panel link.
+- `monitoring/tests/alerting_monitoring.tftest.hcl`: ALR22's metric, window, urgency, `no_data_state`, `exec_err_state`, `runbook_url` and panel link.
 - `docs/observability.md`: ALR22's row and runbook.
 - `docs/sources/grafana-cloud.md`: whether the failed evaluations metric counts recording rules, with its date.
 
@@ -2225,7 +2227,7 @@ ALR22 in the form Do 1's result sets ([D22](#d22-alr22-warns-when-rule-evaluatio
 #### Do
 
 1. Ask the owner to create by hand, in a throwaway folder, a recording rule whose query fails, read the failed evaluations metric after 5 min, and delete the rule and the folder.
-2. Write ALR22's runs in `monitoring/tests/alerting.tftest.hcl` (red).
+2. Write ALR22's runs in `monitoring/tests/alerting_monitoring.tftest.hcl` (red).
 3. Write ALR22 in `monitoring/monitoring.tf`, over the metric if Do 1 counts the failure, or as one absence alert per recording rule that always writes a series (R30) (green).
 4. Write its row and runbook in `docs/observability.md`, and Do 1's fact in `docs/sources/grafana-cloud.md`.
 5. Run `bash monitoring/scripts/check-monitoring.sh`.
@@ -2402,7 +2404,7 @@ ALR6 as [ALR6 over series](#alr6-over-series) sets, in slice 7's PR, resumed:
 - `monitoring/modules/error_budget_alert/`: PromQL over REC1 in the metrics data source; clean minutes by the registry's events of level info that list ALR6; the guard over `alr8_capture_silent_s`; `runbook_url`; the dashboard's UID and the panel's ID as inputs, for the link to its panel.
 - `monitoring/capture.tf`: the module's instances in Capture's folder, not paused, each linked to DSH2's Burn rate panel.
 - `monitoring/alert_rules.tf` (removed): `grafana_folder.alerts`, now empty.
-- `monitoring/tests/alerting.tftest.hcl`: ALR6's queries over REC1, its levels, guard and labels unchanged, its panel link, and its `events_query` built from REC1's selector and its events.
+- `monitoring/tests/alerting_capture.tftest.hcl`: ALR6's queries over REC1, its levels, guard and labels unchanged, its panel link, and its `events_query` built from REC1's selector and its events.
 - `docs/observability.md`: ALR6's runbook; its burn rates and windows removed from Error budget alerts, which keeps the SQL query of the budget left in the month (D1).
 
 #### Reads
@@ -2413,7 +2415,7 @@ ALR6 as [ALR6 over series](#alr6-over-series) sets, in slice 7's PR, resumed:
 
 #### Do
 
-1. Rewrite ALR6's runs in `monitoring/tests/alerting.tftest.hcl` over REC1 (red).
+1. Rewrite ALR6's runs in `monitoring/tests/alerting_capture.tftest.hcl` over REC1 (red).
 2. Rewrite the module's queries in `monitoring/modules/error_budget_alert/`.
 3. Move its instances to Capture's folder, resumed, in `monitoring/capture.tf`, and remove `monitoring/alert_rules.tf` (green).
 4. Write ALR6's runbook in `docs/observability.md`.
@@ -2437,7 +2439,7 @@ ALR6 as [ALR6 over series](#alr6-over-series) sets, in slice 7's PR, resumed:
 
 - `monitoring/pipeline.tf`: ALR16 over REC4, the 7 d reference of `table_vacuumed` or `maintenance_failed` of `task` vacuum `unless` a `table_vacuumed` over 50 h, per `table`, page, in its own rule group, linked to its DSH4 panel.
 - `contracts/log-events.registry.json`: `ALR16` in the `alerts` of `table_vacuumed` and `maintenance_failed`.
-- `monitoring/tests/alerting.tftest.hcl`: ALR16's reference, window, label and urgency, Normal with no series, its `exec_err_state`, `runbook_url` and panel link.
+- `monitoring/tests/alerting_pipeline.tftest.hcl`: ALR16's reference, window, label and urgency, Normal with no series, its `exec_err_state`, `runbook_url` and panel link.
 - `docs/observability.md`: ALR16's row and runbook.
 
 #### Reads
@@ -2446,7 +2448,7 @@ ALR6 as [ALR6 over series](#alr6-over-series) sets, in slice 7's PR, resumed:
 
 #### Do
 
-1. Write ALR16's runs in `monitoring/tests/alerting.tftest.hcl` (red).
+1. Write ALR16's runs in `monitoring/tests/alerting_pipeline.tftest.hcl` (red).
 2. Write ALR16 in `monitoring/pipeline.tf` (green).
 3. Add `ALR16` to the registry's events.
 4. Write its row and runbook in `docs/observability.md`.
@@ -2470,7 +2472,7 @@ ALR6 as [ALR6 over series](#alr6-over-series) sets, in slice 7's PR, resumed:
 - `monitoring/locals.tf`: ALR19's 70 s, ALR20's 450 Class B and 45 Class A, each a named local with its baseline in a comment.
 - `monitoring/pipeline.tf`: ALR19, the 24 h p90 of REC5's runs, ticket. `monitoring/storage.tf`: ALR20, the 24 h sum of `bikesharing-lakehouse`'s operations by class divided by REC4's `run_finished` count in a Math expression, ticket. Each in its own rule group, linked to its panel. ALR19's threshold as a line on DSH4's Run time. **DI16**
 - `contracts/log-events.registry.json`: `ALR19` and `ALR20` in `run_finished`'s `alerts`.
-- `monitoring/tests/alerting.tftest.hcl`: their windows, thresholds, urgency, `no_data_state`, `exec_err_state`, `runbook_url` and panel links.
+- `monitoring/tests/alerting_pipeline.tftest.hcl` and `monitoring/tests/alerting_storage.tftest.hcl`: ALR19's and ALR20's windows, thresholds, urgency, `no_data_state`, `exec_err_state`, `runbook_url` and panel links.
 - `monitoring/tests/dsh4_pipeline.tftest.hcl`: ALR19's line on Run time.
 - `docs/observability.md`: their rows and runbooks, with the re-baselining steps (R23).
 
@@ -2481,7 +2483,7 @@ ALR6 as [ALR6 over series](#alr6-over-series) sets, in slice 7's PR, resumed:
 
 #### Do
 
-1. Write their runs in `monitoring/tests/alerting.tftest.hcl` (red).
+1. Write ALR19's runs in `monitoring/tests/alerting_pipeline.tftest.hcl` and ALR20's in `monitoring/tests/alerting_storage.tftest.hcl` (red).
 2. Write their locals in `monitoring/locals.tf`, ALR19 in `monitoring/pipeline.tf` and ALR20 in `monitoring/storage.tf` (green).
 3. Add them to the registry's `run_finished`.
 4. Write their rows and runbooks in `docs/observability.md`.
