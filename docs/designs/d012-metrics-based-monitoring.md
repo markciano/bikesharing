@@ -9,7 +9,7 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 41
+- Current: Step 42
 
 ## 1. Spec — what and why
 
@@ -2332,7 +2332,7 @@ DSH7's cards ([D17](#d17-dsh7-home-shows-each-components-status-and-key-figure))
 
 ### Step 41 — Architecture
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `docs: d012.s41 architecture monitors through recording rules and dashboards`
 - **R:** —
