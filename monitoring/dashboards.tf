@@ -16,6 +16,7 @@ locals {
     DSH5 = "dsh5-web"
     DSH6 = "dsh6-monitoring"
     DSH7 = "dsh7-home"
+    DSH8 = "dsh8-showcase"
   }
 
   # D10's defaults.
@@ -98,10 +99,13 @@ locals {
 
   # The grid of Panel sizes: Grafana's 24 columns, a panel 8 high and a stat 4, which
   # shares its panel's line. A line with fewer panels widens them to fill its columns.
+  # DSH8's status dots are 2 high and 4 wide, the six components on one line (d012 DI24).
   panel_grid = {
     columns     = 24
     height      = 8
     stat_height = 4
+    dot_height  = 2
+    dot_width   = 4
   }
 
   # Each dashboard's panel width: 12, two a line, where the dashboard fits one screen at
@@ -150,7 +154,8 @@ locals {
 
   # The grid of Panel sizes applied to each dashboard. Its file defines its rows, Service
   # before Data, each as lines of panels in its decision's order; a stat shares its panel's
-  # line, and `height` places a panel and is not sent to Grafana.
+  # line. `height` places a panel, and `width` one narrower than its dashboard's, such as a
+  # status dot; neither is sent to Grafana.
   dashboard_rows = {
     DSH1 = local.dsh1_rows
     DSH2 = local.dsh2_rows
@@ -159,6 +164,7 @@ locals {
     DSH5 = local.dsh5_rows
     DSH6 = local.dsh6_rows
     DSH7 = local.dsh7_rows
+    DSH8 = local.dsh8_rows
   }
 
   # Each line is as high as its highest panel, and each row starts below the previous one
@@ -173,8 +179,8 @@ locals {
     ]
   }
 
-  # Each dashboard's panels with their places on the grid, at its own width; a line with
-  # fewer panels than that width allows widens them to fill it.
+  # Each dashboard's panels with their places on the grid, at its own width or the panel's;
+  # a line with fewer panels than that width allows widens them to fill it.
   dashboard_panels = {
     for id, rows in local.dashboard_rows : id => flatten([
       for i, r in rows : concat(
@@ -188,11 +194,11 @@ locals {
         }],
         flatten([
           for k, l in r.lines : [
-            for m, p in l : merge({ for key, v in p : key => v if key != "height" }, {
+            for m, p in l : merge({ for key, v in p : key => v if !contains(["height", "width"], key) }, {
               gridPos = {
-                x = m * max(local.panel_width[id], floor(local.panel_grid.columns / length(l)))
+                x = m * lookup(p, "width", max(local.panel_width[id], floor(local.panel_grid.columns / length(l))))
                 y = local.dashboard_row_y[id][i] + 1 + sum(concat([0], slice(local.dashboard_line_heights[id][i], 0, k)))
-                w = max(local.panel_width[id], floor(local.panel_grid.columns / length(l)))
+                w = lookup(p, "width", max(local.panel_width[id], floor(local.panel_grid.columns / length(l))))
                 h = p.height
               }
             })
@@ -387,6 +393,64 @@ locals {
       ]
     },
   ]
+
+  # DSH8 Showcase (d012 D18, DSH8 Showcase shows the portfolio's visitors how the project
+  # runs): each panel is the local of its panel of origin, adjusted only where D18 departs
+  # from D10. A panel takes DSH8's ID and drops its links, since a visitor cannot open the
+  # full dashboards; a status shows as a dot in its colour (d012 DI24); a panel that selects
+  # its series by the system variable reads every system, since DSH8 has none.
+  dsh8_system_matcher = ", system=~\"$system\""
+
+  dsh8_dot_mappings = [for m in local.dsh7_status_mappings : merge(m, {
+    options = { for v, o in m.options : v => merge(o, { text = "●" }) }
+  })]
+
+  dsh8_status = [
+    for i, c in local.dsh7_cards : merge({ for k, v in local.dsh7_status[c.name] : k => v if k != "links" }, {
+      id          = 2 + i
+      height      = local.panel_grid.dot_height
+      width       = local.panel_grid.dot_width
+      fieldConfig = merge(local.dsh7_status[c.name].fieldConfig, { defaults = merge(local.dsh7_status[c.name].fieldConfig.defaults, { mappings = local.dsh8_dot_mappings }) })
+      options     = merge(local.dsh7_status[c.name].options, { colorMode = "value" })
+    })
+  ]
+
+  # DSH7's key figures but Storage's, which reads Cloudflare's API through Infinity.
+  dsh8_key_figure = [
+    for i, name in ["Source", "Capture", "Pipeline", "Web", "Monitoring"] :
+    merge({ for k, v in local.dsh7_key_figure[name] : k => v if k != "links" }, { id = 8 + i })
+  ]
+
+  dsh8_trends = [
+    merge(local.dsh2_minutes, {
+      id      = 14
+      targets = [for t in local.dsh2_minutes.targets : merge(t, { expr = replace(t.expr, local.dsh8_system_matcher, "") })]
+    }),
+    merge(local.dsh4_runs, { id = 15 }),
+    merge(local.dsh4_run_time, { id = 16 }),
+    merge(local.dsh5_published_file, { id = 17 }),
+  ]
+
+  # D18's rows: the statuses on one line above the key figures, then the trends.
+  dsh8_rows = [
+    {
+      id    = 1
+      title = "Key figures"
+      lines = [
+        local.dsh8_status,
+        slice(local.dsh8_key_figure, 0, 3),
+        slice(local.dsh8_key_figure, 3, 5),
+      ]
+    },
+    {
+      id    = 13
+      title = "Over time"
+      lines = [
+        slice(local.dsh8_trends, 0, 3),
+        slice(local.dsh8_trends, 3, 4),
+      ]
+    },
+  ]
 }
 
 # In the root folder, since it shows every component; no `system` variable and no
@@ -401,4 +465,46 @@ resource "grafana_dashboard" "home" {
     annotations = { list = [local.alert_annotation] }
     panels      = local.dashboard_panels["DSH7"]
   })
+}
+
+# In the root folder, like DSH7. A shared dashboard supports no variables, and an annotation
+# by tag would return every dashboard's matches, so DSH8 has neither; its range is D10's
+# 24 h, fixed by its share (D18).
+resource "grafana_dashboard" "showcase" {
+  folder = grafana_folder.bikesharing.uid
+  config_json = jsonencode({
+    uid         = local.dashboard_uids.DSH8
+    title       = "Barcelona bike sharing [live]"
+    time        = local.dashboard_defaults.time
+    templating  = { list = [] }
+    annotations = { list = [] }
+    panels      = local.dashboard_panels["DSH8"]
+  })
+}
+
+# DSH8 shared read-only with anyone who has its link, with no Grafana account; the viewer
+# keeps the saved range and sees no annotation. The link is paused with is_enabled = false
+# and revoked by removing this resource, which keeps the dashboard (D18, D24).
+resource "grafana_dashboard_public" "showcase" {
+  dashboard_uid          = jsondecode(grafana_dashboard.showcase.config_json).uid
+  share                  = "public"
+  is_enabled             = true
+  time_selection_enabled = false
+  annotations_enabled    = false
+}
+
+# DSH1 to DSH6 in D10's order, one every 20 s, so the owner presents the components from a
+# Grafana session; kiosk mode is chosen when it starts (d012 D20).
+resource "grafana_playlist" "components" {
+  name     = "Components"
+  interval = "20s"
+
+  dynamic "item" {
+    for_each = ["DSH1", "DSH2", "DSH3", "DSH4", "DSH5", "DSH6"]
+    content {
+      order = item.key + 1
+      type  = "dashboard_by_uid"
+      value = local.dashboard_uids[item.value]
+    }
+  }
 }

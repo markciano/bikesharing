@@ -9,9 +9,8 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 39
+- Current: Step 40
 - Notes:
-  - Step 39 starts by asking the owner whether D18's second point, no status cards on DSH8, still holds now that a status reads `GRAFANA_ALERTS` rather than the Alert list (DI23).
   - Step 26 stays 🔄 until its Do 4: compare REC4's `run_finished` count with Modal's console over a full UTC day after the apply of 2026-12-03, from 2026-12-05. Done: PR 4b merged and applied; its summary changed `alr8_capture` and `thresholds` and destroyed `events`, unused since Step 25; DSH4 with data or no data and no error; DSH1's Schema drift no data, no error; the six alerts Normal.
 
 ## 1. Spec — what and why
@@ -340,10 +339,10 @@ A Stat with no data turns grey through a value mapping of its null value, as Gra
 
 #### D18. DSH8 Showcase shows the portfolio's visitors how the project runs
 
-DSH8 is a separate dashboard, shared read-only with anyone who has its link (an externally shared dashboard), so the portfolio's visitors see the project running with no Grafana account. It holds the key figures of DSH7 and the trends that tell the project's story: capture, the pipeline and the page. Its panels read series only, so a visit runs no query against Cloudflare's API and no query over logs.
+DSH8 is a separate dashboard, shared read-only with anyone who has its link (an externally shared dashboard), so the portfolio's visitors see the project running with no Grafana account. It holds the statuses and key figures of DSH7 and the trends that tell the project's story: capture, the pipeline and the page. Its panels read series only, so a visit runs no query against Cloudflare's API and no query over logs.
 
 1. **Series only, no Infinity:** on the Free tier a shared dashboard has no query caching or rate limiting, so each view would call Cloudflare's API with the token that ALR17, ALR18 and ALR20 use. Storage's key figure, read through Infinity, is left out.
-2. **No status cards:** the Alert list panel's support in a shared dashboard is not documented, and each alert's state shows on the panel it links to, on the full dashboards; DSH8's panels draw their thresholds as lines only.
+2. **Statuses as dots, no links:** each component's status is DSH7's, a series a shared dashboard reads, shown as a dot in its colour on one line above the key figures, so a visitor sees each component's health at a glance and the trends keep the screen. No panel links to a full dashboard, which a visitor cannot open, and DSH8's panels draw their thresholds as lines only, with no alert state. **DI24**
 3. **No variables and no annotations by tag:** a shared dashboard supports no template variables, and an annotation query filtered by tag returns the matches of every dashboard in the organization.
 4. **Same definitions as the full dashboards:** a shared dashboard supports no library panels, so each panel of DSH8 is built from the same panel definition as its panel of origin.
 5. **Time range:** the last 24 h, fixed, since the share does not enable the time picker. Every view reads the same samples, which count against the metrics query allowance like the alerts' own queries, so a visit's cost is bounded; this departs from D10 on DSH8 only, as do its rows, its lack of variables (point 3) and its panels with no alert state (point 2), and the longer history stays on the full dashboards.
@@ -354,6 +353,7 @@ Rejected: sharing DSH7 and the full dashboards. They read Infinity and carry the
 
 | Row | Panel | Panel of origin | Visualization |
 |---|---|---|---|
+| Key figures | Each component's status | DSH7 › each card's status | Stat, as a dot |
 | Key figures | The provider's minutes (DQM11) | DSH7 › Source | Stat |
 | Key figures | The percentage of clean minutes | DSH7 › Capture | Stat |
 | Key figures | The percentage of runs that succeeded | DSH7 › Pipeline | Stat |
@@ -510,7 +510,7 @@ Dashboards:
 - **R43** DSH6 shall hold the panels of D16. (D16, D22)
 - **R44** DSH7 shall hold one card per component that links to its dashboard and shows its status, coloured by the highest urgency firing, or grey when the alert states are unknown, and its key figure, grey when it has no data, as D17 sets. (D17) **DI23**
 - **R45** DSH8, titled `Barcelona bike sharing [live]`, shall be shared read-only with anyone who has its link, and hold the panels of D18. (D18)
-- **R46** DSH8 shall read series only, show a fixed range of the last 24 h, draw thresholds as lines with no alert state, and have no variables, no annotations by tag, no status cards and no Infinity panel. (D18)
+- **R46** DSH8 shall read series only, show a fixed range of the last 24 h, draw thresholds as lines with no alert state, show each status as a dot, and have no variables, no annotations by tag, no links and no Infinity panel. (D18) **DI24**
 - **R47** Each panel of DSH8 shall be built from the same panel definition as its panel of origin. (D18)
 - **R48** Every dashboard shall colour its panels as D19 sets. (D19)
 - **R49** A playlist shall show DSH1 to DSH6, in that order, one every 20 s. (D20)
@@ -599,7 +599,7 @@ Each dashboard is a `grafana_dashboard` whose `config_json` is `jsonencode()` of
 - **Panels:** each panel is a local in its component's file, and its dashboard lists the locals of its panels.
 - **Shared settings:** D19's colours and D10's defaults (the 24 h time range, the `system` variable, the deployment annotations) are locals in one shared file, which every dashboard reads.
 - **Grid:** each component's file defines its dashboard's rows as lines of panels; the shared file places them on the grid of [Panel sizes](#panel-sizes) at that dashboard's width, and holds the draw styles of a count and a measure. **DI10**
-- **DSH8:** its panels are the locals of their panels of origin, adjusted only where D18 departs from D10 (no alert state, no variables), so D18's point 4 holds by construction.
+- **DSH8:** its panels are the locals of their panels of origin, adjusted only where D18 departs from D10 (no alert state, no variables, no links, statuses as dots), so D18's point 4 holds by construction. **DI24**
 - **Tests:** `terraform test` asserts on the decoded values, such as a panel's colour or DSH8's lack of variables.
 
 Options considered:
@@ -754,6 +754,7 @@ A playlist shows each dashboard from its top, with no scrolling (D20), about thr
 
 - **Width 12,** two panels a line, when the whole dashboard fits one screen at that width; **width 8,** three a line, otherwise.
 - **Height 8** for a panel; 4 for a stat, which shares its panel's line with the stats of the same panel (e.g. ALR18's three measures).
+- **A status dot** (DSH8) is 2 high and 4 wide, the six components on one line. **DI24**
 - **A line with fewer panels** widens them to fill its 24 columns, so a row leaves no gap.
 
 | Dashboard | Width | In the playlist |
@@ -952,7 +953,7 @@ A Test is a `terraform test` run with the mock provider (Tests), at unit level; 
 | R43 | Test | `dsh6_monitoring.tftest.hcl`: DSH6's panels | unit |
 | R44 | Test, Demonstration | `dsh7_home.tftest.hcl`: DSH7's cards and links; their colours and grey on live alerts in slice 6 | unit; — |
 | R45 | Test, Demonstration | `dsh8_showcase.tftest.hcl`: DSH8's title and share; its link opened with no Grafana session | unit; — |
-| R46 | Test | `dsh8_showcase.tftest.hcl`: DSH8 reads series only, fixed 24 h, no variables, tag annotations, cards or alert state | unit |
+| R46 | Test | `dsh8_showcase.tftest.hcl`: DSH8 reads series only, fixed 24 h, statuses as dots, no variables, tag annotations, links or alert state | unit |
 | R47 | Test | `dsh8_showcase.tftest.hcl`: each DSH8 panel equals its panel of origin but for D18's departures | unit |
 | R48 | Test | `dashboards.tftest.hcl`: each meaning's colour of D19 | unit |
 | R49 | Test | `dashboards.tftest.hcl`: the playlist's dashboards, order and 20 s | unit |
@@ -2274,7 +2275,7 @@ DSH7's cards ([D17](#d17-dsh7-home-shows-each-components-status-and-key-figure))
 
 ### Step 39 — DSH8 Showcase and the playlist
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d012.s39 DSH8 Showcase, shared read-only, and the playlist`
 - **R:** R2, R45, R46, R47, R49
@@ -2284,7 +2285,7 @@ DSH7's cards ([D17](#d17-dsh7-home-shows-each-components-status-and-key-figure))
 #### Scope
 
 - `monitoring/dashboards.tf`: DSH8, titled `Barcelona bike sharing [live]`, its panels the locals of their panels of origin with D18's departures, shared read-only with anyone who has its link; the playlist of DSH1 to DSH6, 20 s each.
-- `monitoring/tests/dsh8_showcase.tftest.hcl` (new): DSH8's title, share, fixed 24 h, no variables, no tag annotations, no cards, no Infinity panel, no alert state, each panel equal to its origin but for D18's departures.
+- `monitoring/tests/dsh8_showcase.tftest.hcl` (new): DSH8's title, share, fixed 24 h, statuses as dots, no variables, no tag annotations, no links, no Infinity panel, no alert state, each panel equal to its origin but for D18's departures. **DI24**
 - `monitoring/tests/dashboards.tftest.hcl`: the playlist's dashboards, order and interval.
 - `docs/observability.md`: DSH8's entry and the playlist.
 
@@ -2388,6 +2389,7 @@ Slice 6 in production and checked (D9). Expected summary: to add, DSH5 to DSH8, 
 - ALR12 is in Monitoring's folder, and Healthchecks.io receives its signal again after the apply (R32).
 - DSH7's cards show their colours on live alerts, and grey for a key figure with no data (R44).
 - DSH8 opens read-only with no session (R45).
+- DSH8's status dots show their title and a legible dot in their colours, 2 high; if not, they go to 3 high in `panel_grid` (DI24).
 
 ### Step 43 — ALR6 over REC1
 
@@ -2620,3 +2622,4 @@ Slice 7 in production, at least 3 days after Step 21's apply, the latest of the 
 | DI21 | [D13](#d13-dsh3-storage-shows-r2s-use-per-bucket-per-hour) | DSH3's Write retries counts every capture event that logs `write_attempts`, taken from the registry: the feeds' and the index's, whose series shows as the system's `index` | `index_refreshed` and `index_rejected` also write an object to R2 with retries; the registry is the events' only source | Step 33 |
 | DI22 | [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), [Step 36](#step-36--dsh6-monitoring-and-alr13-extended), `docs/sources/grafana-cloud.md` | ALR13 reads each new measure as its use over its allowance, against 80%: active series over `grafanacloud_org_metrics_included_series`; logs queried over the query-to-ingest ratio times the month's logs written; metrics queried over 20 billion MQU per 1,000 of `grafanacloud_org_metrics_billable_series`. Its logs query rule fires once applied, on the queries of the alerts that read logs until 2026-12-03 | Usage against the provider's own limit (USE method); on the Free tier both query allowances' `…_included_usage` metrics are 0, so each is derived from its documented formula. The Free tier's MQU allowance may follow the 10k limit instead of the billable series, which the documentation does not settle: the billable series give the smaller allowance, so ALR13 never warns late | Step 36 |
 | DI23 | [D17](#d17-dsh7-home-shows-each-components-status-and-key-figure), [D19](#d19-every-dashboard-gives-a-colour-one-meaning), [R44](#13-requirements), [Step 38](#step-38--dsh7-home) | Each DSH7 card's status is a Stat over `GRAFANA_ALERTS`, by `grafana_folder` and `urgency`, coloured by thresholds and grey when ALR12's series is missing; its key figure turns grey on its own when it has no data | The Alert list's Stat view shows its count in white with no colour option, so neither of D17's forms could colour a card; Grafana Cloud writes each alert's state to that series with its labels. Storage's and Web's key figures come from Infinity, which PromQL cannot combine with the status | Step 38 |
+| DI24 | [D18](#d18-dsh8-showcase-shows-the-portfolios-visitors-how-the-project-runs), [R46](#13-requirements), [Panel sizes](#panel-sizes), [Dashboards as code](#dashboards-as-code), [Step 39](#step-39--dsh8-showcase-and-the-playlist) | DSH8 shows each component's status, DSH7's Stat over `GRAFANA_ALERTS`, as a dot 2 high and 4 wide, the six on one line above the key figures; no DSH8 panel links to a full dashboard | A status page shows each component's health at a glance. D18 left cards out because the Alert list's support in a shared dashboard is not documented; since DI23 a status reads a series, which a shared dashboard supports. A dot adds 2 units of height where a card would add 8, so the trends keep the screen; a visitor cannot open the full dashboards | Step 39 |
