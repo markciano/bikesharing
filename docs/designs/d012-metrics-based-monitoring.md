@@ -9,7 +9,7 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 40
+- Current: Step 41
 
 ## 1. Spec — what and why
 
@@ -700,7 +700,7 @@ D3's and D8's checks are `terraform test` runs in `monitoring/tests/catalog.tfte
 |---|---|---|
 | Every artefact has a catalog entry | A REC, DSH or ALR ID that starts a title in the plan has no row in the catalog | `Artefacts with no catalog entry: <IDs>` |
 | Every catalog entry has an artefact | A row's ID starts no title in the plan, and the row is not marked retired | `Catalog entries with no artefact: <IDs>` |
-| Every alert in force has a runbook | An alert in force has no `#### ALRn.` heading, or a heading has no alert in force (added in slice 6) | `Alerts in force with no runbook: <IDs>`, `Runbooks with no alert in force: <IDs>` |
+| Every alert in force has a runbook | An alert in force, one in the plan and not paused, has no `#### ALRn.` heading, or a heading has no alert in force (added in slice 6) **DI25** | `Alerts in force with no runbook: <IDs>`, `Runbooks with no alert in force: <IDs>` |
 | The events table matches the registry | The catalog's text between `<!-- events:start -->` and `<!-- events:end -->` differs from the table a local renders from the registry | `The events table differs from the registry: run monitoring/scripts/render-events.sh` |
 
 - **Reading the catalog:** `regexall()` takes the IDs from the first cell of each row of the REC, DSH and ALR tables, and the runbooks from their headings, in the forms D2 and D8 fix.
@@ -2305,7 +2305,7 @@ DSH7's cards ([D17](#d17-dsh7-home-shows-each-components-status-and-key-figure))
 
 ### Step 40 — Runbook check
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d012.s40 CI checks every alert in force against its runbook`
 - **R:** R8
@@ -2407,6 +2407,7 @@ ALR6 as [ALR6 over series](#alr6-over-series) sets, in slice 7's PR, resumed:
 - `monitoring/alert_rules.tf` (removed): `grafana_folder.alerts`, now empty.
 - `monitoring/tests/alerting_capture.tftest.hcl`: ALR6's queries over REC1, its levels, guard and labels unchanged, its panel link, and its `events_query` built from REC1's selector and its events.
 - `docs/observability.md`: ALR6's runbook; its burn rates and windows removed from Error budget alerts, which keeps the SQL query of the budget left in the month (D1).
+- `monitoring/tests/catalog.tftest.hcl`: the runbook check no longer subtracts `local.paused_alerts`, which goes with `monitoring/alert_rules.tf`. **DI25**
 
 #### Reads
 
@@ -2623,3 +2624,4 @@ Slice 7 in production, at least 3 days after Step 21's apply, the latest of the 
 | DI22 | [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), [Step 36](#step-36--dsh6-monitoring-and-alr13-extended), `docs/sources/grafana-cloud.md` | ALR13 reads each new measure as its use over its allowance, against 80%: active series over `grafanacloud_org_metrics_included_series`; logs queried over the query-to-ingest ratio times the month's logs written; metrics queried over 20 billion MQU per 1,000 of `grafanacloud_org_metrics_billable_series`. Its logs query rule fires once applied, on the queries of the alerts that read logs until 2026-12-03 | Usage against the provider's own limit (USE method); on the Free tier both query allowances' `…_included_usage` metrics are 0, so each is derived from its documented formula. The Free tier's MQU allowance may follow the 10k limit instead of the billable series, which the documentation does not settle: the billable series give the smaller allowance, so ALR13 never warns late | Step 36 |
 | DI23 | [D17](#d17-dsh7-home-shows-each-components-status-and-key-figure), [D19](#d19-every-dashboard-gives-a-colour-one-meaning), [R44](#13-requirements), [Step 38](#step-38--dsh7-home) | Each DSH7 card's status is a Stat over `GRAFANA_ALERTS`, by `grafana_folder` and `urgency`, coloured by thresholds and grey when ALR12's series is missing; its key figure turns grey on its own when it has no data | The Alert list's Stat view shows its count in white with no colour option, so neither of D17's forms could colour a card; Grafana Cloud writes each alert's state to that series with its labels. Storage's and Web's key figures come from Infinity, which PromQL cannot combine with the status | Step 38 |
 | DI24 | [D18](#d18-dsh8-showcase-shows-the-portfolios-visitors-how-the-project-runs), [R46](#13-requirements), [Panel sizes](#panel-sizes), [Dashboards as code](#dashboards-as-code), [Step 39](#step-39--dsh8-showcase-and-the-playlist) | DSH8 shows each component's status, DSH7's Stat over `GRAFANA_ALERTS`, as a dot 2 high and 4 wide, the six on one line above the key figures; no DSH8 panel links to a full dashboard | A status page shows each component's health at a glance. D18 left cards out because the Alert list's support in a shared dashboard is not documented; since DI23 a status reads a series, which a shared dashboard supports. A dot adds 2 units of height where a card would add 8, so the trends keep the screen; a visitor cannot open the full dashboards | Step 39 |
+| DI25 | [Catalog checks](#catalog-checks), [Step 40](#step-40--runbook-check), [Step 43](#step-43--alr6-over-rec1) | The runbook check leaves out the paused alerts, `local.paused_alerts`, until Step 43 resumes ALR6 and writes its runbook | A paused alert sends no notification, so nothing links to its runbook; ALR6 is kept and paused until Step 43, which writes its runbook | Step 40 |
