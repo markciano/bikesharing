@@ -494,6 +494,7 @@ locals {
       [jsondecode(grafana_dashboard.pipeline.config_json).title],
       [jsondecode(grafana_dashboard.web.config_json).title],
       [jsondecode(grafana_dashboard.monitoring.config_json).title],
+      [jsondecode(grafana_dashboard.home.config_json).title],
     ) : regexall("^(?:REC|DSH|ALR)[0-9]+", title)
   ]))
 }

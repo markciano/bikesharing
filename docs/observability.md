@@ -165,7 +165,7 @@ A recording rule queries the events in Loki over its last interval and writes a 
 
 ## Dashboards
 
-A dashboard reads the series of the recording rules, and Cloudflare's own metrics of R2 and Workers through the Infinity data source; it opens on the last 24 h, and lays its panels out in one row per signal, Service before Data.
+A dashboard reads the series of the recording rules, and Cloudflare's own metrics of R2 and Workers through the Infinity data source; it opens on the last 24 h, and lays its panels out in one row per signal, Service before Data. DSH7, the entry point, also reads the alerts' states, and shows one card per component instead.
 
 | ID | Summary | Shows |
 |---|---|---|
@@ -175,6 +175,7 @@ A dashboard reads the series of the recording rules, and Cloudflare's own metric
 | DSH4 | Pipeline | The pipeline's runs, maintenance and data: runs by outcome, each run's time with its 24 h p90 (ALR7) and peak memory, the run's and the page deployment's (ALR7, ALR21), the dbt models' and tests' time, the discovery backlog per system and the drained stage; the files compaction removes and adds, the vacuums and their deleted files (ALR16), the partitions and rows retention deletes, each maintenance task's time and failures; the failing data quality rules and batches (ALR1, ALR2), the failing rows per dbt test and the rows each run inserts |
 | DSH5 | Web | The page's deployment and its published files: the page's deployments by hour, those that succeeded and those that failed (ALR3); the synthetic check's response time per file and probe; and whether each probe read each published file with data within its target (ALR4) |
 | DSH6 | Monitoring | The copy to Grafana and the Free tier's use: the events of capture and the pipeline that reach Grafana, by hour (ALR8); the month's use of each Free tier limit, as a share of it, and its course over time with ALR13's threshold: logs ingested, logs queried, metrics queried, active series and check executions (ALR13); and the stack's failed rule evaluations (ALR22) |
+| DSH7 | Home | Each component's status and key figure, one card each, in the order of DSH1 to DSH6, linking to its dashboard: the status is green when none of the alerts of the component's folder fires, orange when a ticket does and red when a page does, read from `GRAFANA_ALERTS`, and grey when ALR12's series is missing, since the states are then unknown; the key figure is the provider's minutes, the worst system's clean minutes, the share of R2's free tier used over the last 30 days, the runs that succeeded, the published file checks that passed and the month's highest share of a Free tier limit, grey when it has no data |
 
 DQM11 gives a minute with no capture of a feed to the provider when the pass logs an HTTP error status or a timeout from the provider, and to capture otherwise. Grafana keeps 14 days of events, so the month's value is queried with SQL over R2.
 
