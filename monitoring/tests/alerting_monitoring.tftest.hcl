@@ -298,3 +298,65 @@ run "alr12_always_holds_and_a_missing_condition_still_fires" {
     error_message = "ALR12 must be a page that fires at once, even with no data."
   }
 }
+
+# The metric counts the failures of recording rules too, as a rule broken on purpose
+# showed (docs/sources/grafana-cloud.md, Alerting; d012 D22).
+# Verifies d012 R29
+run "alr22_raises_a_ticket_when_rule_evaluations_keep_failing_for_30_min" {
+  command = plan
+
+  assert {
+    condition = (
+      jsondecode(one(grafana_rule_group.alr22.rule).data[0].model).expr ==
+      "sum(grafanacloud_grafana_instance_alerting_rule_evaluation_failures_total:rate5m)" &&
+      one(grafana_rule_group.alr22.rule).data[0].datasource_uid == var.usage_datasource_uid &&
+      jsondecode(one(grafana_rule_group.alr22.rule).data[1].model).conditions[0].evaluator.type == "gt" &&
+      jsondecode(one(grafana_rule_group.alr22.rule).data[1].model).conditions[0].evaluator.params[0] == 0 &&
+      one(grafana_rule_group.alr22.rule).condition == "B" &&
+      one(grafana_rule_group.alr22.rule).for == "1800s"
+    )
+    error_message = "ALR22 must fire when the usage data source counts failed rule evaluations for 30 min."
+  }
+
+  assert {
+    condition     = one(grafana_rule_group.alr22.rule).labels == tomap({ alert_id = "ALR22", urgency = "ticket", component = "grafana" })
+    error_message = "ALR22 must be a ticket of Grafana."
+  }
+}
+
+# Verifies d012 R26, R28
+run "alr22_stays_normal_with_no_series_and_notifies_a_failed_query" {
+  command = plan
+
+  override_resource {
+    target          = grafana_folder.monitoring
+    values          = { uid = "monitoring-folder" }
+    override_during = plan
+  }
+
+  assert {
+    condition = (
+      one(grafana_rule_group.alr22.rule).no_data_state == "OK" &&
+      one(grafana_rule_group.alr22.rule).exec_err_state == "Error" &&
+      grafana_rule_group.alr22.folder_uid == "monitoring-folder"
+    )
+    error_message = "ALR22 must stay Normal with no series, notify a failed query and live in Monitoring's folder."
+  }
+}
+
+# Verifies d012 R7, R35
+run "alr22_links_its_runbook_entry_and_its_panel_of_dsh6" {
+  command = plan
+
+  assert {
+    condition = (
+      one(grafana_rule_group.alr22.rule).annotations.runbook_url == lookup({
+        for h in regexall("(?m)^#### ((ALR[0-9]+)\\. .+)$", file("../docs/observability.md")) :
+        h[1] => "${var.github_base_url}/blob/main/docs/observability.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
+      }, "ALR22", "no runbook") &&
+      one(grafana_rule_group.alr22.rule).annotations.__dashboardUid__ == "dsh6-monitoring" &&
+      one(grafana_rule_group.alr22.rule).annotations.__panelId__ == tostring(one([for p in jsondecode(grafana_dashboard.monitoring.config_json).panels : p.id if p.title == "Rule evaluation failures (ALR22)"]))
+    )
+    error_message = "ALR22 must link the anchor of its runbook entry in the catalog, and DSH6's Rule evaluation failures."
+  }
+}

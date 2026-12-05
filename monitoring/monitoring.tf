@@ -381,6 +381,70 @@ resource "grafana_rule_group" "alr13" {
   }
 }
 
+# ALR22 over grafanacloud-usage (d012 D22), in its own rule group (s020 P3), linked to its
+# panel of DSH6 and to its runbook. The metric counts the failed evaluations of alert and
+# recording rules alike, per stack, so the runbook finds the rule by its health. No
+# series means nothing failed; a failed query notifies as DatasourceError (d012 D21).
+resource "grafana_rule_group" "alr22" {
+  name             = "ALR22 Rule evaluations fail"
+  folder_uid       = grafana_folder.monitoring.uid
+  interval_seconds = local.event_rules_interval_s
+
+  rule {
+    name           = "ALR22 Rule evaluations fail"
+    condition      = "B"
+    for            = "${local.alr22_failing_s}s"
+    no_data_state  = "OK"
+    exec_err_state = "Error"
+
+    labels = { alert_id = "ALR22", urgency = "ticket", component = "grafana" }
+
+    annotations = {
+      summary          = "Grafana's rule evaluations keep failing"
+      value            = "{{ printf \"%.3f\" $values.A.Value }} failed evaluations per second"
+      threshold        = "failing for ${local.alr22_failing_s / 60} min"
+      runbook_url      = "${local.runbook_base_url}#alr22-rule-evaluations-keep-failing"
+      __dashboardUid__ = jsondecode(grafana_dashboard.monitoring.config_json).uid
+      __panelId__      = tostring(local.dsh6_rule_failures.id)
+    }
+
+    data {
+      ref_id         = "A"
+      datasource_uid = var.usage_datasource_uid
+      query_type     = "instant"
+
+      relative_time_range {
+        from = local.event_rules_window_s
+        to   = 0
+      }
+
+      model = jsonencode({
+        refId     = "A"
+        queryType = "instant"
+        instant   = true
+        expr      = local.dsh6_rule_failures.targets[0].expr
+      })
+    }
+
+    data {
+      ref_id         = "B"
+      datasource_uid = "__expr__"
+
+      relative_time_range {
+        from = 0
+        to   = 0
+      }
+
+      model = jsonencode({
+        refId      = "B"
+        type       = "threshold"
+        expression = "A"
+        conditions = [{ evaluator = { type = "gt", params = [0] } }]
+      })
+    }
+  }
+}
+
 # The watchdog's rule: its condition always holds, and no data fires it too, so the
 # signal reaches the check as long as Grafana evaluates and notifies (d009 D13, A
 # watchdog outside Grafana watches its alerting). Its own policy sends it, never IRM.
