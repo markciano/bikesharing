@@ -16,11 +16,13 @@ locals {
   # The Free tier's measures in D16's order, each as its use over its limit, which ALR13,
   # the stat and the line read (docs/sources/grafana-cloud.md, Free tier; d012 DI22). The
   # logs query allowance is the query-to-ingest ratio times the month's logs written, and
-  # the metrics query allowance, in billions of MQU, follows the billable series.
+  # the metrics query allowance, in billions of MQU, follows the billable series. A derived
+  # allowance of 0, such as no logs written yet at the start of a month, gives no series
+  # rather than +Inf, which would make ALR13 fire.
   free_tier_use = {
     "Logs ingested"    = "max(grafanacloud_org_logs_usage) / ${local.free_tier_logs_gb}"
-    "Logs queried"     = "max(grafanacloud_logs_instance_query_usage) / (max(grafanacloud_org_logs_included_query_to_ingest_ratio) * max(grafanacloud_org_logs_usage))"
-    "Metrics queried"  = "max(grafanacloud_instance_metrics_query_unadjusted_usage) / (${local.mqu_billion_per_1000_series} * max(grafanacloud_org_metrics_billable_series) / 1000)"
+    "Logs queried"     = "max(grafanacloud_logs_instance_query_usage) / (max(grafanacloud_org_logs_included_query_to_ingest_ratio) * max(grafanacloud_org_logs_usage) > 0)"
+    "Metrics queried"  = "max(grafanacloud_instance_metrics_query_unadjusted_usage) / (${local.mqu_billion_per_1000_series} * max(grafanacloud_org_metrics_billable_series) / 1000 > 0)"
     "Active series"    = "max(grafanacloud_instance_active_series) / max(grafanacloud_org_metrics_included_series)"
     "Check executions" = "max(grafanacloud_org_sm_billable_check_executions) / ${local.free_tier_synthetic_executions}"
   }

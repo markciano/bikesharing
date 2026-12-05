@@ -285,6 +285,8 @@ locals {
   # system variable, except Storage's, ALR18's three measures over the last 30 days, each
   # as its share of its free tier, and Monitoring's, the month's use of each Free tier limit.
   # Clean minutes are the worst system's, each against its own passes as ALR6 counts them.
+  # A count with no sample in the range reads 0 while its component sends events, so a
+  # figure shows no data only when they stop (D17).
   dsh7_clean_minutes = "max by (system) (sum by (system, feed) (sum_over_time(${local.dsh2_capture_events}{event=~\"${local.dsh2_alr6_clean_events}\", feed=\"${local.alr6_stock_feed}\"}[$__range])))"
   dsh7_passes        = "max by (system) (sum by (system, feed) (sum_over_time(${local.dsh2_capture_events}{event=~\"${local.alert_event_regex["ALR6"]}\"}[$__range])))"
   dsh7_runs          = "sum(sum_over_time(${local.dsh4_events}{event=\"run_finished\"%s}[$__range]))"
@@ -294,7 +296,7 @@ locals {
       title      = "Provider's minutes (DQM11)"
       datasource = local.dsh7_prometheus
       unit       = "none"
-      expr       = "sum(sum_over_time(${local.dsh1_capture_events}{event=\"feed_failed\", error_type=~\"${join("|", local.provider_error_types)}\"}[$__range]))"
+      expr       = "sum(sum_over_time(${local.dsh1_capture_events}{event=\"feed_failed\", error_type=~\"${join("|", local.provider_error_types)}\"}[$__range])) or 0 * sum(sum_over_time(${local.dsh1_capture_events}[$__range]))"
     }
     Capture = {
       title      = "Clean minutes (DQM7)"
@@ -306,7 +308,7 @@ locals {
       title      = "Runs that succeeded"
       datasource = local.dsh7_prometheus
       unit       = "percentunit"
-      expr       = format("%s / %s", format(local.dsh7_runs, ", outcome=\"succeeded\""), format(local.dsh7_runs, ""))
+      expr       = format("(%s or 0 * %s) / %s", format(local.dsh7_runs, ", outcome=\"succeeded\""), format(local.dsh7_runs, ""), format(local.dsh7_runs, ""))
     }
     Web = {
       title      = "Published file checks that passed"

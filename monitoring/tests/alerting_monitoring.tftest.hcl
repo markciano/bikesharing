@@ -194,8 +194,8 @@ run "alr13_alerts_at_80_percent_of_the_query_allowances_and_the_active_series" {
         jsondecode(r.data[1].model).conditions[0].evaluator.params[0],
       ] if contains(["ALR13 logs queried", "ALR13 metrics queried", "ALR13 active series"], r.name)
       } == {
-      "ALR13 logs queried"    = ["max(grafanacloud_logs_instance_query_usage) / (max(grafanacloud_org_logs_included_query_to_ingest_ratio) * max(grafanacloud_org_logs_usage))", "gt", local.alr13_percent / 100]
-      "ALR13 metrics queried" = ["max(grafanacloud_instance_metrics_query_unadjusted_usage) / (20 * max(grafanacloud_org_metrics_billable_series) / 1000)", "gt", local.alr13_percent / 100]
+      "ALR13 logs queried"    = ["max(grafanacloud_logs_instance_query_usage) / (max(grafanacloud_org_logs_included_query_to_ingest_ratio) * max(grafanacloud_org_logs_usage) > 0)", "gt", local.alr13_percent / 100]
+      "ALR13 metrics queried" = ["max(grafanacloud_instance_metrics_query_unadjusted_usage) / (20 * max(grafanacloud_org_metrics_billable_series) / 1000 > 0)", "gt", local.alr13_percent / 100]
       "ALR13 active series"   = ["max(grafanacloud_instance_active_series) / max(grafanacloud_org_metrics_included_series)", "gt", local.alr13_percent / 100]
     }
     error_message = "ALR13 must fire above 80% of the logs and metrics query allowances and of the active series limit."

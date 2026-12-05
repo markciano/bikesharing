@@ -171,7 +171,8 @@ run "a_status_takes_the_colour_of_the_highest_urgency_firing_or_grey" {
 
 # Each key figure reads what its dashboard reads, over the dashboard's range, with no
 # system variable. Pipeline's selects the outcome succeeded, of run_finished's outcome
-# Literal in pipeline/src/bikesharing/core/events.py.
+# Literal in pipeline/src/bikesharing/core/events.py. A count with no sample reads 0 while
+# its component sends events, so a figure shows no data only when they stop (D17).
 # Verifies d012 R44
 run "each_key_figure_reads_its_components_measure" {
   command = plan
@@ -182,7 +183,7 @@ run "each_key_figure_reads_its_components_measure" {
       if contains(["Provider's minutes (DQM11)", "Clean minutes (DQM7)", "Runs that succeeded", "Published file checks that passed", "Free tier used this month"], p.title)
       } == {
       "Provider's minutes (DQM11)" = [
-        "sum(sum_over_time(capture:events:count1m{event=\"feed_failed\", error_type=~\"${join("|", local.provider_error_types)}\"}[$__range]))",
+        "sum(sum_over_time(capture:events:count1m{event=\"feed_failed\", error_type=~\"${join("|", local.provider_error_types)}\"}[$__range])) or 0 * sum(sum_over_time(capture:events:count1m[$__range]))",
       ]
       "Clean minutes (DQM7)" = [
         format(
@@ -193,7 +194,7 @@ run "each_key_figure_reads_its_components_measure" {
         ),
       ]
       "Runs that succeeded" = [
-        "sum(sum_over_time(pipeline:events:count5m{event=\"run_finished\", outcome=\"succeeded\"}[$__range])) / sum(sum_over_time(pipeline:events:count5m{event=\"run_finished\"}[$__range]))",
+        "(sum(sum_over_time(pipeline:events:count5m{event=\"run_finished\", outcome=\"succeeded\"}[$__range])) or 0 * sum(sum_over_time(pipeline:events:count5m{event=\"run_finished\"}[$__range]))) / sum(sum_over_time(pipeline:events:count5m{event=\"run_finished\"}[$__range]))",
       ]
       "Published file checks that passed" = [
         "avg(avg_over_time(probe_success{job=~\"${local.synthetic_check_job_prefix}.+\"}[$__range]))",
