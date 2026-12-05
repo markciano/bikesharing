@@ -41,7 +41,7 @@ The configuration declares Grafana Cloud's recording rules, alerting, dashboards
 
 ### Thresholds and queries
 
-- Every threshold is a named local in `locals.tf`, never a literal figure in a rule. One that depends on other data is derived from it, `pipeline/src/bikesharing/core/run_settings.json` or the event registry `contracts/log-events.registry.json`, read with `jsondecode(file(...))`; a fixed one states its reason in a comment.
+- Every threshold is a named local in `locals.tf`, never a literal figure in a rule. One that depends on other data is derived from it, `pipeline/src/bikesharing/core/run_settings.json` or the event registry `contracts/log-events.registry.json`, read with `jsondecode(file(...))`; a fixed one states its reason in a comment. A condition that fires on any occurrence, `gt 0`, is not a threshold and is written as it is.
 - A query that filters a label by a value, such as `status=~"fail|error"` or `outcome="failed"`, uses only values its producer writes: they are checked in the function that emits the event (its `Literal` type or its docstring), and the test that asserts the query cites that function in a comment. TODO(T085): the registry declares each categorical field's values and tests check alerts, panels and producers against them, replacing this manual check.
 
 ### Secrets and deployment
