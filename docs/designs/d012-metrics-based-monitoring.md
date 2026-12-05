@@ -10,8 +10,6 @@
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
 - Current: Step 40
-- Notes:
-  - Step 26 stays 🔄 until its Do 4: compare REC4's `run_finished` count with Modal's console over a full UTC day after the apply of 2026-12-03, from 2026-12-05. Done: PR 4b merged and applied; its summary changed `alr8_capture` and `thresholds` and destroyed `events`, unused since Step 25; DSH4 with data or no data and no error; DSH1's Schema drift no data, no error; the six alerts Normal.
 
 ## 1. Spec — what and why
 
@@ -1858,7 +1856,7 @@ The pipeline's rules in production and checked against their logs. Expected summ
 
 ### Step 26 — PR 4b merged, applied and checked
 
-- **Status:** 🔄 in progress
+- **Status:** ✅ done
 - **Who:** Owner
 - **Commit:** —
 - **R:** R31
@@ -2571,6 +2569,8 @@ Slice 7 in production, at least 3 days after Step 21's apply, the latest of the 
   No window held several events. Every rule has empty intervals, as expected: a 5 min interval at a cadence of 10 to 15 min (DI15), REC11 and REC12 written only by a run that compacts, and REC13 to REC15 only by the daily maintenance.
 
   In Grafana's Explore, over 2026-12-04 from 00:00 UTC, after that day's maintenance at 03:19 UTC, the 12 series of REC4 to REC16 had samples. REC13 had one per table, `processed_objects` and `station_stock`. REC13 to REC15 read 0 at 03:19 UTC, since no file was yet past vacuum's 7-day retention, nor any partition past its 12 months. REC11 and REC12 had samples about every 2 h, 20 files removed and 2 added per compaction.
+
+- **Slice 4 in production (Step 26):** PR 4b merged and applied on 2026-12-03; its summary changed `alr8_capture` and `thresholds` and destroyed `events`, unused since Step 25. DSH4's panels showed data, or no data where their events did not occur, and no error; DSH1's Schema drift no data and no error; the six alerts Normal. REC4's `run_finished` count against the runs in Modal's console, over the UTC day 2026-12-04, read at 2026-12-05T00:16:00Z to cover the rule's 660 s offset and 5 min window. Threshold: equal, each run counted once. It passed: 96 in REC4, 96 runs in Modal, none failed.
 
 - **ALR18 against Cloudflare (Step 34):** on 2026-12-04, over the last 30 days, ALR18's figures in Grafana against the sum of Cloudflare's dashboard for the account's two buckets, `bikesharing-bronze` and `bikesharing-lakehouse`. Threshold: equal within R2's sampling. Every measure passed:
 
