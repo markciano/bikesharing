@@ -30,7 +30,7 @@ TODO(T078.2): remove the dashed path once every alert reads a series.
 | Storage | — | — | [DSH3](#dashboards) | — | — |
 | Pipeline | [pipeline](#events) | [REC4 to REC16](#recording-rules) | [DSH4](#dashboards) | [ALR1, ALR2, ALR7, ALR21](#alerts) | [Pipeline](#heartbeat-checks) |
 | Web | — | — | [DSH5](#dashboards) | [ALR3, ALR4](#alerts) | — |
-| Monitoring | — | — | — | [ALR8, ALR12, ALR13](#alerts) | [Watchdog](#heartbeat-checks) |
+| Monitoring | — | — | — | [ALR8, ALR12, ALR13, ALR22](#alerts) | [Watchdog](#heartbeat-checks) |
 
 ## Sources
 
@@ -174,7 +174,7 @@ A dashboard reads the series of the recording rules, and Cloudflare's own metric
 | DSH3 | Storage | R2's use per bucket, per hour, read from Cloudflare's GraphQL Analytics API: the storage and the Class A and Class B operations over the last 30 days; the lakehouse's operations per pipeline run, each hour's and their moving 24 h mean; the operations by action type and by response status, the stored data, the object count and the bytes retrieved per bucket; and capture's writes to R2 that needed a retry, per feed |
 | DSH4 | Pipeline | The pipeline's runs, maintenance and data: runs by outcome, each run's time with its 24 h p90 (ALR7) and peak memory, the run's and the page deployment's (ALR7, ALR21), the dbt models' and tests' time, the discovery backlog per system and the drained stage; the files compaction removes and adds, the vacuums and their deleted files (ALR16), the partitions and rows retention deletes, each maintenance task's time and failures; the failing data quality rules and batches (ALR1, ALR2), the failing rows per dbt test and the rows each run inserts |
 | DSH5 | Web | The page's deployment and its published files: the page's deployments by hour, those that succeeded and those that failed (ALR3); the synthetic check's response time per file and probe; and whether each probe read each published file with data within its target (ALR4) |
-| DSH6 | Monitoring | The copy to Grafana and the Free tier's use: the events of capture and the pipeline that reach Grafana, by hour (ALR8); the month's use of each Free tier limit, as a share of it, and its course over time with ALR13's threshold: logs ingested, logs queried, metrics queried, active series and check executions (ALR13); and the stack's failed rule evaluations |
+| DSH6 | Monitoring | The copy to Grafana and the Free tier's use: the events of capture and the pipeline that reach Grafana, by hour (ALR8); the month's use of each Free tier limit, as a share of it, and its course over time with ALR13's threshold: logs ingested, logs queried, metrics queried, active series and check executions (ALR13); and the stack's failed rule evaluations (ALR22) |
 
 DQM11 gives a minute with no capture of a feed to the provider when the pass logs an HTTP error status or a timeout from the provider, and to capture otherwise. Grafana keeps 14 days of events, so the month's value is queried with SQL over R2.
 
@@ -202,6 +202,7 @@ One row per alert. The urgency follows [d009 › D11](designs/d009-monitoring.md
 | ALR17 | Capture nears its Workers limits | — | ticket |
 | ALR18 | R2's use over the last 30 days exceeds its free tier for a month | — | ticket |
 | ALR21 | A run's memory nears its request | — | ticket |
+| ALR22 | Grafana's rule evaluations keep failing | — | ticket |
 
 ALR6 is paused: its rules stay defined but Grafana does not evaluate them, since its queries read days of capture's logs every minute. TODO(T078): review its cost and resume it.
 
@@ -311,6 +312,12 @@ One entry per alert in force: what it means, how to check it and what to do. Its
 - **Means:** REC6 shows a run whose `peak_memory_mb`, or REC16 a page deployment whose `deploy_peak_memory_mb`, passed 1,718 MB, 80% of the run's memory request of 2048 MiB. Each peak is compared on its own, since the two do not add up to the container's memory. Above the request, Modal bills the extra memory and grants it only when the worker has memory free, so the run may run short before it reaches the hard limit that ALR7 watches. One-off runs set DuckDB's limit from the same request, so they raise it too.
 - **Check:** DSH4 › Peak memory shows the run's and the page deployment's peaks with the thresholds as lines, and whether the peaks keep growing or one run stands out, such as a catch-up after a stop. The notification's `summary` names which peak passed, and its events link opens that peak's events, `run_finished` or `page_deployed`.
 - **Do:** a single catch-up needs nothing. Peaks that keep growing go to a task that finds the cause, such as more data per run, and fixes it or raises the request in `pipeline/modal_image.py` and this alert's threshold with it.
+
+#### ALR22. Rule evaluations keep failing
+
+- **Means:** Grafana Cloud counted failed evaluations of the stack's rules, alert or recording, for 30 min, two of the pipeline's cadences, so a single failed evaluation does not raise it. A recording rule that fails writes no series for the intervals it misses, and they are not filled in later: its alerts read no series and stay Normal, and its panels show a gap. An alert rule that fails also notifies as DatasourceError with its own urgency. The metric counts per stack, so the notification does not name the rule.
+- **Check:** DSH6 › Rule evaluation failures shows since when and how many per second. Grafana's list of alert rules shows each rule's health: the failing one shows Error, and its details the query's error, such as a parse error, a timeout or a query limit of Loki.
+- **Do:** a rule that a recent deployment broke goes to a task that fixes it and deploys the fix with `bash monitoring/scripts/deploy.sh`; a query that hits a limit of Loki or Grafana Cloud, or a change on their side, goes to a task that fixes the query. A failing REC1 or REC4 also raises ALR8, whose runbook applies. The alert clears once the failures stop.
 
 ## Checks
 
