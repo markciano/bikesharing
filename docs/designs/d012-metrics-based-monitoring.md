@@ -9,7 +9,7 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 42
+- Current: Step 43
 
 ## 1. Spec — what and why
 
@@ -2358,10 +2358,10 @@ DSH7's cards ([D17](#d17-dsh7-home-shows-each-components-status-and-key-figure))
 
 ### Step 42 — PR 6 merged, applied and checked
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Owner
 - **Commit:** —
-- **R:** R31, R44, R45
+- **R:** R31, R32, R44, R45
 - **Model:** sonnet · low
 - **Review:** no
 
@@ -2583,6 +2583,15 @@ Slice 7 in production, at least 3 days after Step 21's apply, the latest of the 
 
   Storage reads below the current size since GB-month is the mean over the range and bronze grows daily. The operations read above since ALR18 counts the whole account, as R2's free tier does, and Cloudflare's dashboard shows only existing buckets: DSH3 showed the test buckets deleted within the 30 days, such as `bikesharing-capture-spike` with 190k HeadObject and `bikesharing-t077-lakehouse-copy` with 40k GetObject, which cover the difference, and 515 account-level operations; its 157k DeleteObject are free, counted in neither class.
 
+- **Slice 6 in production (Step 42):** PR 6 merged and applied on 2026-12-06. Its summary added DSH5 to DSH8, DSH8's share, the playlist and the groups of ALR4, ALR13 and ALR22; changed ALR3's, ALR8's two parts' and ALR18's groups; replaced `watchdog`; and destroyed `thresholds`. `events` was already destroyed in Step 26. ALR18's change follows no change in its code, likely an edit made in Grafana, which the apply reverts; the owner accepted it. Checks (R31, R32, R44, R45):
+  - DSH5 to DSH8 showed data and no error.
+  - ALR4, ALR13, ALR18 and ALR22 evaluated without Error. ALR13's logs query rule fired, as expected (DI22).
+  - ALR12 is in Monitoring's folder, firing, and Healthchecks.io received its signal after the apply.
+  - DSH7's cards showed their colours on live alerts.
+  - DSH8's link opened read-only with no session.
+  - The playlist showed DSH1 to DSH6 in turn.
+  - DSH8's status dots, 2 high, read too small, and the Stat values of DSH7 and DSH8 too large (DI26).
+
 ### 4.2 Known gaps at close
 
 <!-- What the task leaves undone or imperfect, each with its `TODO(TNNN)` marker, which names the task that covers it (CLAUDE.md › Pending items): requirements not fully met, File layout items not delivered, TODOs citing this task. "None" is valid. -->
@@ -2625,3 +2634,4 @@ Slice 7 in production, at least 3 days after Step 21's apply, the latest of the 
 | DI23 | [D17](#d17-dsh7-home-shows-each-components-status-and-key-figure), [D19](#d19-every-dashboard-gives-a-colour-one-meaning), [R44](#13-requirements), [Step 38](#step-38--dsh7-home) | Each DSH7 card's status is a Stat over `GRAFANA_ALERTS`, by `grafana_folder` and `urgency`, coloured by thresholds and grey when ALR12's series is missing; its key figure turns grey on its own when it has no data | The Alert list's Stat view shows its count in white with no colour option, so neither of D17's forms could colour a card; Grafana Cloud writes each alert's state to that series with its labels. Storage's and Web's key figures come from Infinity, which PromQL cannot combine with the status | Step 38 |
 | DI24 | [D18](#d18-dsh8-showcase-shows-the-portfolios-visitors-how-the-project-runs), [R46](#13-requirements), [Panel sizes](#panel-sizes), [Dashboards as code](#dashboards-as-code), [Step 39](#step-39--dsh8-showcase-and-the-playlist) | DSH8 shows each component's status, DSH7's Stat over `GRAFANA_ALERTS`, as a dot 2 high and 4 wide, the six on one line above the key figures; no DSH8 panel links to a full dashboard | A status page shows each component's health at a glance. D18 left cards out because the Alert list's support in a shared dashboard is not documented; since DI23 a status reads a series, which a shared dashboard supports. A dot adds 2 units of height where a card would add 8, so the trends keep the screen; a visitor cannot open the full dashboards | Step 39 |
 | DI25 | [Catalog checks](#catalog-checks), [Step 40](#step-40--runbook-check), [Step 43](#step-43--alr6-over-rec1) | The runbook check leaves out the paused alerts, `local.paused_alerts`, until Step 43 resumes ALR6 and writes its runbook | A paused alert sends no notification, so nothing links to its runbook; ALR6 is kept and paused until Step 43, which writes its runbook | Step 40 |
+| DI26 | [DI24](#43-decisions-taken-during-implementation), [Panel sizes](#panel-sizes), [Step 42](#step-42--pr-6-merged-applied-and-checked) | DSH8's status dots stay 2 high, and the Stat text sizes of DSH7 and DSH8 as Grafana sets them, until after the design closes; Step 42's move of the dots to 3 high is not made | The sizes change how the dashboards read, not what they show: R31, R44 and R45 passed, so the owner adjusts them after the design closes | Step 42 |
