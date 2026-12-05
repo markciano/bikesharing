@@ -165,7 +165,7 @@ A recording rule queries the events in Loki over its last interval and writes a 
 
 ## Dashboards
 
-A dashboard reads the series of the recording rules, and Cloudflare's own metrics of R2 and Workers through the Infinity data source; it opens on the last 24 h, and lays its panels out in one row per signal, Service before Data. DSH7, the entry point, also reads the alerts' states, and shows one card per component instead.
+A dashboard reads the series of the recording rules, and Cloudflare's own metrics of R2 and Workers through the Infinity data source; it opens on the last 24 h, and lays its panels out in one row per signal, Service before Data. DSH7, the entry point, also reads the alerts' states, and shows one card per component instead; DSH8, the public showcase, shows those states as dots above its panels.
 
 | ID | Summary | Shows |
 |---|---|---|
@@ -176,8 +176,11 @@ A dashboard reads the series of the recording rules, and Cloudflare's own metric
 | DSH5 | Web | The page's deployment and its published files: the page's deployments by hour, those that succeeded and those that failed (ALR3); the synthetic check's response time per file and probe; and whether each probe read each published file with data within its target (ALR4) |
 | DSH6 | Monitoring | The copy to Grafana and the Free tier's use: the events of capture and the pipeline that reach Grafana, by hour (ALR8); the month's use of each Free tier limit, as a share of it, and its course over time with ALR13's threshold: logs ingested, logs queried, metrics queried, active series and check executions (ALR13); and the stack's failed rule evaluations (ALR22) |
 | DSH7 | Home | Each component's status and key figure, one card each, in the order of DSH1 to DSH6, linking to its dashboard: the status is green when none of the alerts of the component's folder fires, orange when a ticket does and red when a page does, read from `GRAFANA_ALERTS`, and grey when ALR12's series is missing, since the states are then unknown; the key figure is the provider's minutes, the worst system's clean minutes, the share of R2's free tier used over the last 30 days, the runs that succeeded, the published file checks that passed and the month's highest share of a Free tier limit, grey when it has no data |
+| DSH8 | Showcase | How the project runs, for the portfolio's visitors, titled `Barcelona bike sharing [live]` and shared read-only with anyone who has its link, with no Grafana account: each component's status as a dot in DSH7's colours; DSH7's key figures but Storage's; the captured and missed minutes, the runs by outcome, the run time with its 24 h p90, and whether each published file was read and fresh. Each panel is its panel of origin with no link and over every system; it reads series only, so a view queries no logs and no Cloudflare API, over the last 24 h, fixed. The link is paused or revoked from its share, which keeps the dashboard |
 
 DQM11 gives a minute with no capture of a feed to the provider when the pass logs an HTTP error status or a timeout from the provider, and to capture otherwise. Grafana keeps 14 days of events, so the month's value is queried with SQL over R2.
+
+The playlist `Components` shows DSH1 to DSH6 in turn, one every 20 s, to present the project from a Grafana session; each dashboard shows from its top, in kiosk mode if chosen when it starts.
 
 ## Alerts
 

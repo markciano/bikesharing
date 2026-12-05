@@ -116,6 +116,12 @@ run "panels_follow_the_grid_of_panel_sizes" {
     error_message = "Panels must sit on 24 columns, 8 high, and a stat 4 high."
   }
 
+  # DSH8's status dots, the six components on one line (d012 DI24).
+  assert {
+    condition     = local.panel_grid.dot_height == 2 && local.panel_grid.dot_width == 4
+    error_message = "A status dot must be 2 high and 4 wide."
+  }
+
   assert {
     condition = local.panel_width == {
       DSH1 = 8
@@ -135,16 +141,45 @@ run "panels_follow_the_grid_of_panel_sizes" {
 run "no_line_holds_more_panels_than_its_dashboards_width_allows" {
   command = plan
 
-  # Three panels a line at width 8 and two at width 12, so no panel falls off the grid's
-  # 24 columns.
+  # Three panels a line at width 8 and two at width 12, or six status dots at their own
+  # width, so no panel falls off the grid's 24 columns.
   assert {
     condition = alltrue(flatten([
       for id, rows in local.dashboard_rows : [
         for r in rows : [
-          for l in r.lines : length(l) <= floor(local.panel_grid.columns / local.panel_width[id])
+          for l in r.lines : sum([for p in l : lookup(p, "width", local.panel_width[id])]) <= local.panel_grid.columns
         ]
       ]
     ]))
     error_message = "A line of a dashboard holds more panels than its width allows on the grid's 24 columns."
+  }
+}
+
+# The playlist shows each component's dashboard, DSH1 to DSH6 in D10's order, one every
+# 20 s (d012 D20).
+# Verifies d012 R49
+run "the_playlist_shows_dsh1_to_dsh6_in_turn_every_20_s" {
+  command = plan
+
+  assert {
+    condition = { for i in grafana_playlist.components.item : i.order => i.value } == {
+      1 = jsondecode(grafana_dashboard.source.config_json).uid
+      2 = jsondecode(grafana_dashboard.capture.config_json).uid
+      3 = jsondecode(grafana_dashboard.storage.config_json).uid
+      4 = jsondecode(grafana_dashboard.pipeline.config_json).uid
+      5 = jsondecode(grafana_dashboard.web.config_json).uid
+      6 = jsondecode(grafana_dashboard.monitoring.config_json).uid
+    }
+    error_message = "The playlist must show DSH1 to DSH6, in that order."
+  }
+
+  assert {
+    condition     = alltrue([for i in grafana_playlist.components.item : i.type == "dashboard_by_uid"])
+    error_message = "The playlist must name each dashboard by its uid."
+  }
+
+  assert {
+    condition     = grafana_playlist.components.interval == "20s"
+    error_message = "The playlist must show each dashboard for 20 s."
   }
 }
