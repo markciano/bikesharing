@@ -161,7 +161,7 @@ locals {
 resource "grafana_dashboard" "source" {
   folder = grafana_folder.source.uid
   config_json = jsonencode({
-    uid         = "dsh1-source"
+    uid         = local.dashboard_uids.DSH1
     title       = "DSH1 Source"
     time        = local.dashboard_defaults.time
     templating  = { list = [local.system_variable] }

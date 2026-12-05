@@ -135,7 +135,7 @@ locals {
 resource "grafana_dashboard" "monitoring" {
   folder = grafana_folder.monitoring.uid
   config_json = jsonencode({
-    uid         = "dsh6-monitoring"
+    uid         = local.dashboard_uids.DSH6
     title       = "DSH6 Monitoring"
     time        = local.dashboard_defaults.time
     templating  = { list = [] }

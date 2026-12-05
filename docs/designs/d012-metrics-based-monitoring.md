@@ -9,8 +9,9 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 38
+- Current: Step 39
 - Notes:
+  - Step 39 starts by asking the owner whether D18's second point, no status cards on DSH8, still holds now that a status reads `GRAFANA_ALERTS` rather than the Alert list (DI23).
   - Step 26 stays 🔄 until its Do 4: compare REC4's `run_finished` count with Modal's console over a full UTC day after the apply of 2026-12-03, from 2026-12-05. Done: PR 4b merged and applied; its summary changed `alr8_capture` and `thresholds` and destroyed `events`, unused since Step 25; DSH4 with data or no data and no error; DSH1's Schema drift no data, no error; the six alerts Normal.
 
 ## 1. Spec — what and why
@@ -322,8 +323,8 @@ DSH6 holds the needs of Monitoring in [s020 › D4](../spikes/s020-grafana-monit
 
 DSH7 is the entry point to the monitoring system, as [s020 › P6](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs) sets: one card per component, in the order of D10, each linking to the component's dashboard. It reads only alert states and the sources its dashboards already read, and is built in slice 6.
 
-- **Status:** a summary of every alert in the component's folder, the alerts whose panel is on its dashboard, by the highest urgency firing: green when none fires, orange when a ticket fires, red when a page fires.
-- **Unknown:** a card whose key figure has no data, such as a component whose events stop reaching Grafana, shows grey instead of green, since its state is unknown; a firing alert of its folder still sets its colour. Each card reads only its own component's alerts: the silence itself is ALR8's, on the Monitoring card. Grafana's Alert list panel, in its Stat view, filters the alerts by folder and by label, and reads the alerting API, so it adds no series and no logs.
+- **Status:** the highest urgency firing among the alerts of the component's folder, the alerts whose panel is on its dashboard: green when none fires, orange when a ticket fires, red when a page fires. It is a Stat coloured by thresholds over `GRAFANA_ALERTS`, the series where Grafana Cloud writes the state of each Grafana-managed alert with its labels, `urgency`, `alert_id` and `grafana_folder` among them; the Alert list panel shows its count with no colour. The series exists only while an alert fires or is pending, so it adds a few series while one fires, and no logs. **DI23**
+- **Unknown:** the status shows grey when ALR12's series is missing, since the watchdog always fires and the alert states are then unknown; a key figure with no data, such as a component whose events stop reaching Grafana, shows grey on its own. Each card reads only its own component's alerts, and Monitoring's excludes ALR12: the silence itself is ALR8's, on the Monitoring card. **DI23**
 - **Key figure:** one figure that tells how the component is doing when no alert fires, shown under the status; it sets no colour, except grey when it has no data. It covers the dashboard's time range, except Storage's, over the last 30 days, and Monitoring's, the month's use.
 
 | Component | Key figure | Why |
@@ -335,7 +336,7 @@ DSH7 is the entry point to the monitoring system, as [s020 › P6](../spikes/s02
 | Web | The percentage of the published files' checks that pass | What a visitor sees (ALR4) |
 | Monitoring | The highest share of a Free tier limit | What ALR13 watches |
 
-Checked first by slice 6: whether the Stat view colours by the `urgency` label; if not, each card counts its firing pages and tickets in two panels, which give the colour. And how a card turns grey when its key figure has no data, in Grafana's named grey.
+A Stat with no data turns grey through a value mapping of its null value, as Grafana's source code sets and its documentation does not state; slice 6's apply shows it (Step 42).
 
 #### D18. DSH8 Showcase shows the portfolio's visitors how the project runs
 
@@ -372,7 +373,7 @@ The dashboards keep Grafana's font, theme and palette, as a reader who knows Gra
 | Ok, succeeded, captured | `green` | Runs that succeeded, captured minutes, a check that passes, a status with no alert firing (D17) |
 | Warning, retry | `orange` | A ticket (D17), blocked requests, write retries |
 | Failure, missed | `red` | A page (D17), failed runs, missed minutes, a check that fails |
-| Unknown, no data | Grey | A status card whose key figure has no data (D17) |
+| Unknown, no data | Grey, `#808080`, since Grafana's palette has none | A key figure with no data, or a status whose alert states are unknown (D17) **DI23** |
 | Neutral measure of one series | `blue` | Times, memory, rows, sizes |
 | Several series by a label (`feed`, `table`, `node`…) | Grafana's classic palette | Stacked bars and series by label |
 | Alert threshold | A dashed line in its urgency's colour: `orange` for a ticket, `red` for a page | The panels with a threshold (D10) |
@@ -507,7 +508,7 @@ Dashboards:
 - **R41** DSH4 shall hold the panels, annotations and variable of D14. (D14)
 - **R42** DSH5 shall hold the panels of D15. (D15)
 - **R43** DSH6 shall hold the panels of D16. (D16, D22)
-- **R44** DSH7 shall hold one card per component that links to its dashboard and shows its status, coloured by the highest urgency firing, or grey when no alert fires and its key figure has no data, and its key figure, as D17 sets. (D17)
+- **R44** DSH7 shall hold one card per component that links to its dashboard and shows its status, coloured by the highest urgency firing, or grey when the alert states are unknown, and its key figure, grey when it has no data, as D17 sets. (D17) **DI23**
 - **R45** DSH8, titled `Barcelona bike sharing [live]`, shall be shared read-only with anyone who has its link, and hold the panels of D18. (D18)
 - **R46** DSH8 shall read series only, show a fixed range of the last 24 h, draw thresholds as lines with no alert state, and have no variables, no annotations by tag, no status cards and no Infinity panel. (D18)
 - **R47** Each panel of DSH8 shall be built from the same panel definition as its panel of origin. (D18)
@@ -2239,7 +2240,7 @@ ALR22 in the form Do 1's result sets ([D22](#d22-alr22-warns-when-rule-evaluatio
 
 ### Step 38 — DSH7 Home
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude, with the owner for Do 1
 - **Commit:** `feat: d012.s38 DSH7 Home`
 - **R:** R2, R36, R44
@@ -2248,12 +2249,12 @@ ALR22 in the form Do 1's result sets ([D22](#d22-alr22-warns-when-rule-evaluatio
 
 #### Scope
 
-DSH7's cards in the form Do 1's result sets ([D17](#d17-dsh7-home-shows-each-components-status-and-key-figure)):
+DSH7's cards ([D17](#d17-dsh7-home-shows-each-components-status-and-key-figure)):
 
-- `monitoring/dashboards.tf`: DSH7, one card per component, each linking to its dashboard, with its status and key figure; Monitoring's card excludes ALR12 by `alert_id`, since the watchdog always fires with `urgency` page.
+- `monitoring/dashboards.tf`: DSH7, one card per component, each linking to its dashboard, with its status over `GRAFANA_ALERTS` by `grafana_folder` and its key figure; Monitoring's card excludes ALR12 by `alert_id`, since the watchdog always fires with `urgency` page. **DI23**
 - `monitoring/tests/dsh7_home.tftest.hcl` (new): DSH7's cards, links and range.
 - `docs/observability.md`: DSH7's entry.
-- `docs/sources/grafana-cloud.md`: whether the Alert list's Stat view colours by the `urgency` label, and how a panel with no data turns grey, with its date.
+- `docs/sources/grafana-cloud.md`: that the Alert list's Stat view has no colour, `GRAFANA_ALERTS`'s labels and states, and how a Stat with no data turns grey, with their date.
 
 #### Reads
 
@@ -2261,9 +2262,9 @@ DSH7's cards in the form Do 1's result sets ([D17](#d17-dsh7-home-shows-each-com
 
 #### Do
 
-1. Ask the owner to try, on a throwaway dashboard made by hand and deleted after, the Alert list's Stat view filtered by folder and excluding one `alert_id`, its colour by `urgency`, and a stat with no data in Grafana's named grey.
+1. Ask the owner to try, on a throwaway dashboard made by hand and deleted after, the Alert list's Stat view filtered by folder and excluding one `alert_id`, and a Stat with no data turned grey by a value mapping; and to read `GRAFANA_ALERTS`'s labels in Explore.
 2. Write DSH7's runs in `monitoring/tests/dsh7_home.tftest.hcl` (red).
-3. Write DSH7 in `monitoring/dashboards.tf`, with the Stat view, or two panels per card counting pages and tickets if Do 1 shows no colour by label (green).
+3. Write DSH7 in `monitoring/dashboards.tf`, each card's status over `GRAFANA_ALERTS` (green).
 4. Write DSH7's entry in `docs/observability.md`, and Do 1's facts in `docs/sources/grafana-cloud.md`.
 5. Run `bash monitoring/scripts/check-monitoring.sh`.
 
@@ -2618,3 +2619,4 @@ Slice 7 in production, at least 3 days after Step 21's apply, the latest of the 
 | DI20 | [Infinity and the Cloudflare token](#infinity-and-the-cloudflare-token) | An R2 action type that Cloudflare's pricing does not list counts as Class A; its free operations count in neither class | Conservative estimate, as the free tier taken per account: Class A has the smaller free tier, so ALR18 and ALR20 never read short; R2's operations over 30 days held two such types, at most 31 a bucket. Free operations, such as the deletes of compaction, would make ALR18 fire while the billed use is below the free tier | Step 27, Step 33 |
 | DI21 | [D13](#d13-dsh3-storage-shows-r2s-use-per-bucket-per-hour) | DSH3's Write retries counts every capture event that logs `write_attempts`, taken from the registry: the feeds' and the index's, whose series shows as the system's `index` | `index_refreshed` and `index_rejected` also write an object to R2 with retries; the registry is the events' only source | Step 33 |
 | DI22 | [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), [Step 36](#step-36--dsh6-monitoring-and-alr13-extended), `docs/sources/grafana-cloud.md` | ALR13 reads each new measure as its use over its allowance, against 80%: active series over `grafanacloud_org_metrics_included_series`; logs queried over the query-to-ingest ratio times the month's logs written; metrics queried over 20 billion MQU per 1,000 of `grafanacloud_org_metrics_billable_series`. Its logs query rule fires once applied, on the queries of the alerts that read logs until 2026-12-03 | Usage against the provider's own limit (USE method); on the Free tier both query allowances' `…_included_usage` metrics are 0, so each is derived from its documented formula. The Free tier's MQU allowance may follow the 10k limit instead of the billable series, which the documentation does not settle: the billable series give the smaller allowance, so ALR13 never warns late | Step 36 |
+| DI23 | [D17](#d17-dsh7-home-shows-each-components-status-and-key-figure), [D19](#d19-every-dashboard-gives-a-colour-one-meaning), [R44](#13-requirements), [Step 38](#step-38--dsh7-home) | Each DSH7 card's status is a Stat over `GRAFANA_ALERTS`, by `grafana_folder` and `urgency`, coloured by thresholds and grey when ALR12's series is missing; its key figure turns grey on its own when it has no data | The Alert list's Stat view shows its count in white with no colour option, so neither of D17's forms could colour a card; Grafana Cloud writes each alert's state to that series with its labels. Storage's and Web's key figures come from Infinity, which PromQL cannot combine with the status | Step 38 |

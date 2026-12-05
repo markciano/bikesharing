@@ -127,7 +127,7 @@ locals {
 resource "grafana_dashboard" "web" {
   folder = grafana_folder.web.uid
   config_json = jsonencode({
-    uid         = "dsh5-web"
+    uid         = local.dashboard_uids.DSH5
     title       = "DSH5 Web"
     time        = local.dashboard_defaults.time
     templating  = { list = [] }

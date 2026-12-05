@@ -404,7 +404,7 @@ locals {
 resource "grafana_dashboard" "capture" {
   folder = grafana_folder.capture.uid
   config_json = jsonencode({
-    uid         = "dsh2-capture"
+    uid         = local.dashboard_uids.DSH2
     title       = "DSH2 Capture"
     time        = local.dashboard_defaults.time
     templating  = { list = [local.system_variable] }

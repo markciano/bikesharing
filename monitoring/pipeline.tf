@@ -456,7 +456,7 @@ locals {
 resource "grafana_dashboard" "pipeline" {
   folder = grafana_folder.pipeline.uid
   config_json = jsonencode({
-    uid         = "dsh4-pipeline"
+    uid         = local.dashboard_uids.DSH4
     title       = "DSH4 Pipeline"
     time        = local.dashboard_defaults.time
     templating  = { list = [local.system_variable] }

@@ -5,6 +5,19 @@
 # Dashboards as code, Panel sizes).
 
 locals {
+  # Each dashboard's uid, fixed so that a link to it holds. Every dashboard reads its own
+  # here, and DSH7 links to the others with it, since reading it from their config would
+  # make the shared grid depend on itself.
+  dashboard_uids = {
+    DSH1 = "dsh1-source"
+    DSH2 = "dsh2-capture"
+    DSH3 = "dsh3-storage"
+    DSH4 = "dsh4-pipeline"
+    DSH5 = "dsh5-web"
+    DSH6 = "dsh6-monitoring"
+    DSH7 = "dsh7-home"
+  }
+
   # D10's defaults.
 
   # The window of the daily alerts. The reader widens it up to the 14 days metrics are
@@ -145,6 +158,7 @@ locals {
     DSH4 = local.dsh4_rows
     DSH5 = local.dsh5_rows
     DSH6 = local.dsh6_rows
+    DSH7 = local.dsh7_rows
   }
 
   # Each line is as high as its highest panel, and each row starts below the previous one
@@ -187,4 +201,204 @@ locals {
       )
     ])
   }
+
+  # DSH7 Home (d012 D17, DSH7 Home shows each component's status and key figure): one card
+  # per component in D10's order, three a line, each a status above its key figure, both
+  # linking to the component's dashboard.
+  dsh7_prometheus = { type = "prometheus", uid = var.prometheus_datasource_uid }
+
+  # A status reads GRAFANA_ALERTS, where Grafana Cloud writes each firing or pending alert
+  # with its labels (docs/sources/grafana-cloud.md, Alerting; d012 DI23): 2 when a page of
+  # the component's folder fires, 1 when a ticket does, 0 when none does; -1 when ALR12's
+  # series is missing, since the watchdog always fires and the states are then unknown.
+  # The watchdog fires with urgency page, so Monitoring's card leaves it out.
+  dsh7_cards = [
+    { name = "Source", dashboard = "DSH1", folder = grafana_folder.source.title, filter = "" },
+    { name = "Capture", dashboard = "DSH2", folder = grafana_folder.capture.title, filter = "" },
+    { name = "Storage", dashboard = "DSH3", folder = grafana_folder.storage.title, filter = "" },
+    { name = "Pipeline", dashboard = "DSH4", folder = grafana_folder.pipeline.title, filter = "" },
+    { name = "Web", dashboard = "DSH5", folder = grafana_folder.web.title, filter = "" },
+    { name = "Monitoring", dashboard = "DSH6", folder = grafana_folder.monitoring.title, filter = ", alert_id!=\"ALR12\"" },
+  ]
+  dsh7_watchdog = "count(GRAFANA_ALERTS{alertstate=\"firing\", alert_id=\"ALR12\"})"
+
+  dsh7_status_thresholds = {
+    mode = "absolute"
+    steps = [
+      { color = local.colours.unknown, value = null },
+      { color = local.colours.ok, value = 0 },
+      { color = local.threshold_colours.ticket, value = 1 },
+      { color = local.threshold_colours.page, value = 2 },
+    ]
+  }
+  dsh7_status_mappings = [{
+    type = "value"
+    options = {
+      "-1" = { text = "Unknown", color = local.colours.unknown, index = 0 }
+      "0"  = { text = "OK", color = local.colours.ok, index = 1 }
+      "1"  = { text = "Ticket firing", color = local.threshold_colours.ticket, index = 2 }
+      "2"  = { text = "Page firing", color = local.threshold_colours.page, index = 3 }
+    }
+  }]
+
+  # Each card's panel IDs: its line's statuses, then its line's key figures.
+  dsh7_status_id = { for i, c in local.dsh7_cards : c.name => 2 + floor(i / 3) * 6 + i % 3 }
+
+  dsh7_status = {
+    for c in local.dsh7_cards : c.name => {
+      id         = local.dsh7_status_id[c.name]
+      type       = "stat"
+      title      = c.name
+      height     = local.panel_grid.stat_height
+      datasource = local.dsh7_prometheus
+      links      = [{ title = "${c.name} dashboard", url = "/d/${local.dashboard_uids[c.dashboard]}" }]
+      targets = [{
+        refId   = "A"
+        instant = true
+        expr = format(
+          "(2 * clamp_max(count(%s), 1) or clamp_max(count(%s), 1) or vector(0)) and on() %s or on() vector(-1)",
+          "GRAFANA_ALERTS{alertstate=\"firing\", grafana_folder=\"${c.folder}\"${c.filter}, urgency=\"page\"}",
+          "GRAFANA_ALERTS{alertstate=\"firing\", grafana_folder=\"${c.folder}\"${c.filter}, urgency=\"ticket\"}",
+          local.dsh7_watchdog,
+        )
+      }]
+      fieldConfig = {
+        defaults  = { color = { mode = "thresholds" }, thresholds = local.dsh7_status_thresholds, mappings = local.dsh7_status_mappings }
+        overrides = []
+      }
+      options = {
+        reduceOptions = { calcs = ["lastNotNull"], fields = "", values = false }
+        colorMode     = "background"
+        graphMode     = "none"
+        textMode      = "value"
+      }
+    }
+  }
+
+  # Each key figure reads what its dashboard reads, over the dashboard's range and with no
+  # system variable, except Storage's, ALR18's three measures over the last 30 days, each
+  # as its share of its free tier, and Monitoring's, the month's use of each Free tier limit.
+  # Clean minutes are the worst system's, each against its own passes as ALR6 counts them.
+  dsh7_clean_minutes = "max by (system) (sum by (system, feed) (sum_over_time(${local.dsh2_capture_events}{event=~\"${local.dsh2_alr6_clean_events}\", feed=\"${local.alr6_stock_feed}\"}[$__range])))"
+  dsh7_passes        = "max by (system) (sum by (system, feed) (sum_over_time(${local.dsh2_capture_events}{event=~\"${local.alert_event_regex["ALR6"]}\"}[$__range])))"
+  dsh7_runs          = "sum(sum_over_time(${local.dsh4_events}{event=\"run_finished\"%s}[$__range]))"
+
+  dsh7_key_figures = {
+    Source = {
+      title      = "Provider's minutes (DQM11)"
+      datasource = local.dsh7_prometheus
+      unit       = "none"
+      expr       = "sum(sum_over_time(${local.dsh1_capture_events}{event=\"feed_failed\", error_type=~\"${join("|", local.provider_error_types)}\"}[$__range]))"
+    }
+    Capture = {
+      title      = "Clean minutes (DQM7)"
+      datasource = local.dsh7_prometheus
+      unit       = "percentunit"
+      expr       = format("min((%s or (0 * %s)) / %s)", local.dsh7_clean_minutes, local.dsh7_passes, local.dsh7_passes)
+    }
+    Pipeline = {
+      title      = "Runs that succeeded"
+      datasource = local.dsh7_prometheus
+      unit       = "percentunit"
+      expr       = format("%s / %s", format(local.dsh7_runs, ", outcome=\"succeeded\""), format(local.dsh7_runs, ""))
+    }
+    Web = {
+      title      = "Published file checks that passed"
+      datasource = local.dsh7_prometheus
+      unit       = "percentunit"
+      expr       = "avg(avg_over_time(probe_success${local.dsh5_checks}[$__range]))"
+    }
+    Monitoring = {
+      title      = "Free tier used this month"
+      datasource = local.dsh6_usage
+      unit       = "percentunit"
+      expr       = format("max(%s)", join(" or ", [for m in local.free_tier_measures : "label_replace(${local.free_tier_use[m]}, \"measure\", \"${m}\", \"\", \"\")"]))
+    }
+  }
+
+  dsh7_key_figure_style = {
+    type   = "stat"
+    height = local.panel_grid.stat_height
+    fieldConfig = {
+      defaults = {
+        color = { mode = "fixed", fixedColor = "text" }
+        mappings = [{
+          type    = "special"
+          options = { match = "null+nan", result = { text = "No data", color = local.colours.unknown, index = 0 } }
+        }]
+      }
+      overrides = []
+    }
+    options = {
+      reduceOptions = { calcs = ["lastNotNull"], fields = "", values = false }
+      colorMode     = "value"
+      graphMode     = "none"
+      textMode      = "value"
+    }
+  }
+
+  dsh7_key_figure = merge(
+    {
+      for c in local.dsh7_cards : c.name => merge(local.dsh7_key_figure_style, {
+        id          = local.dsh7_status_id[c.name] + 3
+        title       = local.dsh7_key_figures[c.name].title
+        datasource  = local.dsh7_key_figures[c.name].datasource
+        links       = local.dsh7_status[c.name].links
+        targets     = [{ refId = "A", instant = true, expr = local.dsh7_key_figures[c.name].expr }]
+        fieldConfig = merge(local.dsh7_key_figure_style.fieldConfig, { defaults = merge(local.dsh7_key_figure_style.fieldConfig.defaults, { unit = local.dsh7_key_figures[c.name].unit }) })
+      }) if c.name != "Storage"
+    },
+    {
+      # Infinity gives each measure as one row of the column `share`, the merge puts the
+      # three in one table, and the stat shows the highest.
+      Storage = merge(local.dsh7_key_figure_style, {
+        id         = local.dsh7_status_id["Storage"] + 3
+        title      = "R2's free tier used over 30 days"
+        datasource = local.dsh3_infinity
+        links      = local.dsh7_status["Storage"].links
+        timeFrom   = "30d"
+        targets = [
+          for i, k in ["ALR18 storage", "ALR18 Class A operations", "ALR18 Class B operations"] : merge(local.dsh3_infinity_query, {
+            refId         = substr("ABC", i, 1)
+            format        = "table"
+            url_options   = { method = "POST", body_type = "graphql", body_graphql_query = local.alr18_rules[k].query, body_graphql_variables = "{}" }
+            root_selector = format(local.infinity_jsonata, "[(${local.alr18_rules[k].selector}).{\"share\": ${local.alr18_rules[k].column} / ${local.alr18_rules[k].threshold}}]")
+            columns       = [{ selector = "share", text = "Share", type = "number" }]
+          })
+        ]
+        transformations = [{ id = "merge", options = {} }]
+        fieldConfig     = merge(local.dsh7_key_figure_style.fieldConfig, { defaults = merge(local.dsh7_key_figure_style.fieldConfig.defaults, { unit = "percentunit" }) })
+        options         = merge(local.dsh7_key_figure_style.options, { reduceOptions = { calcs = ["max"], fields = "", values = false } })
+      })
+    },
+  )
+
+  # One row, as lines of three statuses, each line followed by its key figures, placed by
+  # the shared grid above. IDs are fixed, as on every dashboard.
+  dsh7_rows = [
+    {
+      id    = 1
+      title = "Components"
+      lines = [
+        [for c in slice(local.dsh7_cards, 0, 3) : local.dsh7_status[c.name]],
+        [for c in slice(local.dsh7_cards, 0, 3) : local.dsh7_key_figure[c.name]],
+        [for c in slice(local.dsh7_cards, 3, 6) : local.dsh7_status[c.name]],
+        [for c in slice(local.dsh7_cards, 3, 6) : local.dsh7_key_figure[c.name]],
+      ]
+    },
+  ]
+}
+
+# In the root folder, since it shows every component; no `system` variable and no
+# deployment annotation, since it compares no systems and shows no time series (D17).
+resource "grafana_dashboard" "home" {
+  folder = grafana_folder.bikesharing.uid
+  config_json = jsonencode({
+    uid         = local.dashboard_uids.DSH7
+    title       = "DSH7 Home"
+    time        = local.dashboard_defaults.time
+    templating  = { list = [] }
+    annotations = { list = [local.alert_annotation] }
+    panels      = local.dashboard_panels["DSH7"]
+  })
 }
