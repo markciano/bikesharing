@@ -70,14 +70,14 @@ run "alr15_adds_rec1s_passes_with_no_event_to_the_failures_given_to_capture_over
   }
 }
 
-# D5 resumes ALR15 as it rebuilds it; ALR6 resumes in slice 7.
+# D5 resumes ALR15 as it rebuilds it.
 # Verifies d012 R15
-run "alr15_is_resumed_and_only_alr6_stays_paused" {
+run "alr15_is_resumed" {
   command = plan
 
   assert {
-    condition     = !coalesce(one(grafana_rule_group.alr15.rule).is_paused, false) && local.paused_alerts == ["ALR6"]
-    error_message = "ALR15 must be evaluated, and only ALR6 stay paused until slice 7."
+    condition     = !coalesce(one(grafana_rule_group.alr15.rule).is_paused, false)
+    error_message = "ALR15 must be evaluated."
   }
 }
 
@@ -201,12 +201,53 @@ run "alr17_links_its_runbook_entry_and_the_panel_of_each_measure" {
   }
 }
 
-# ALR6's module is planned on its own: its only output holds the titles, and a run block
-# that names the module reads its whole rule group directly. The rules are looked up by
-# name; one() fails the run if a level is missing or declared twice. A rule has five
-# steps: the error rate over the long window (A) and over the short one (B), the guard's
-# query (C), the math that holds both windows over the threshold while C has data (D) and
-# its threshold (E).
+# ALR6's links are read from the root, through the module's annotations: its runbook
+# entry, DSH2's Burn rate panel and the events it counts, from REC1's selector.
+# Verifies d012 R7, R32, R35
+run "alr6_links_its_runbook_entry_its_panel_and_the_events_it_counts" {
+  command = plan
+
+  assert {
+    condition     = toset(keys(module.error_budget_alert)) == toset(keys(var.dqm7_targets))
+    error_message = "ALR6 must have one instance per system."
+  }
+
+  # The anchor follows the runbook heading's text, as the_alerts_over_rec1_link_their_runbook_entry reads it.
+  assert {
+    condition = alltrue(flatten([
+      for system, m in module.error_budget_alert : [
+        for name, a in m.annotations :
+        a.runbook_url == lookup({
+          for h in regexall("(?m)^#### ((ALR[0-9]+)\\. .+)$", file("../docs/observability.md")) :
+          h[1] => "${var.github_base_url}/blob/main/docs/observability.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
+        }, "ALR6", "no runbook") &&
+        a.__dashboardUid__ == "dsh2-capture" &&
+        a.__panelId__ == tostring(one([for p in jsondecode(grafana_dashboard.capture.config_json).panels : p.id if p.title == "Burn rate (ALR6)"]))
+      ]
+    ]))
+    error_message = "Every ALR6 rule must link the anchor of its runbook entry in the catalog, and DSH2's Burn rate panel."
+  }
+
+  # The link is REC1's selector, the registry's events that list ALR6 and the system; the
+  # alert never runs it.
+  assert {
+    condition = alltrue(flatten([
+      for system, m in module.error_budget_alert : [
+        for name, a in m.annotations :
+        a.events_query == "{service_name=\"capture\"} | event=~\"feed_captured|feed_failed\" | system=\"${system}\"" &&
+        startswith(a.events_query, local.recording_rules["REC1"].selector)
+      ]
+    ]))
+    error_message = "Every ALR6 rule must link the events it counts of its system, from REC1's selector."
+  }
+}
+
+# ALR6's module is planned on its own: a run block that names the module reads its whole
+# rule group directly. The rules are looked up by name; one() fails the run if a level is
+# missing or declared twice. A rule has five steps: the error rate over the long window (A)
+# and over the short one (B), the guard's query (C), the math that holds both windows over
+# the threshold while C has data (D) and its threshold (E). Each reads REC1's series in the
+# metrics data source.
 
 # Verifies d009 R12
 run "alr6_has_three_levels_per_system_with_their_burn_rates_windows_and_thresholds" {
@@ -217,12 +258,17 @@ run "alr6_has_three_levels_per_system_with_their_burn_rates_windows_and_threshol
   }
 
   variables {
-    system              = "ambici"
-    target              = 0.995
-    folder_uid          = "folder-uid"
-    loki_datasource_uid = "loki-uid"
-    capture_silent_s    = 300
-    stock_feed          = "station_status"
+    system                    = "ambici"
+    target                    = 0.995
+    folder_uid                = "folder-uid"
+    prometheus_datasource_uid = "prometheus-uid"
+    series                    = "capture:events:count1m"
+    events_selector           = "{service_name=\"capture\"}"
+    capture_silent_s          = 300
+    stock_feed                = "station_status"
+    runbook_url               = "runbook-url"
+    dashboard_uid             = "dsh2-capture"
+    panel_id                  = 9
   }
 
   assert {
@@ -261,13 +307,17 @@ run "alr6_has_three_levels_per_system_with_their_burn_rates_windows_and_threshol
   }
 
   assert {
-    condition     = grafana_rule_group.this.folder_uid == "folder-uid" && alltrue([for r in grafana_rule_group.this.rule : r.labels.system == "ambici" && r.labels.alert_id == "ALR6"])
-    error_message = "Every rule must carry the system and ALR6's ID, in the given folder."
+    condition = (
+      grafana_rule_group.this.folder_uid == "folder-uid" &&
+      alltrue([for r in grafana_rule_group.this.rule : r.labels == tomap({ alert_id = "ALR6", urgency = r.labels.urgency, system = "ambici", component = "capture" })])
+    )
+    error_message = "Every rule must carry the system, ALR6's ID and capture's component, in the given folder."
   }
 }
 
-# Verifies d009 R12
-run "alr6_computes_the_error_rate_from_the_clean_captures_over_the_passes_that_reached_grafana" {
+# ALR6 resumes over REC1 (d012 D9), with no rule paused.
+# Verifies d012 R15
+run "alr6_is_evaluated_and_reads_no_logs" {
   command = plan
 
   module {
@@ -275,23 +325,60 @@ run "alr6_computes_the_error_rate_from_the_clean_captures_over_the_passes_that_r
   }
 
   variables {
-    system              = "bicing"
-    target              = 0.97
-    folder_uid          = "folder-uid"
-    loki_datasource_uid = "loki-uid"
-    capture_silent_s    = 300
-    stock_feed          = "station_status"
+    system                    = "ambici"
+    target                    = 0.995
+    folder_uid                = "folder-uid"
+    prometheus_datasource_uid = "prometheus-uid"
+    series                    = "capture:events:count1m"
+    events_selector           = "{service_name=\"capture\"}"
+    capture_silent_s          = 300
+    stock_feed                = "station_status"
+    runbook_url               = "runbook-url"
+    dashboard_uid             = "dsh2-capture"
+    panel_id                  = 9
   }
 
-  # The passes are the largest count of a feed's events; a clean capture is an event of
-  # info level, as the registry gives it, of the feed that holds the station stock, which is what
-  # DQM7 counts. The events come from the registry.
+  assert {
+    condition = alltrue([
+      for r in grafana_rule_group.this.rule :
+      !coalesce(r.is_paused, false) &&
+      alltrue([for d in slice(r.data, 0, 3) : d.datasource_uid == "prometheus-uid" && !strcontains(jsondecode(d.model).expr, "{service_name=")])
+    ])
+    error_message = "Every ALR6 rule must be evaluated and query only the metrics data source, with no LogQL."
+  }
+}
+
+# Verifies d009 R12, d012 R16
+run "alr6_computes_the_error_rate_from_the_clean_minutes_over_the_passes_in_rec1" {
+  command = plan
+
+  module {
+    source = "./modules/error_budget_alert"
+  }
+
+  variables {
+    system                    = "bicing"
+    target                    = 0.97
+    folder_uid                = "folder-uid"
+    prometheus_datasource_uid = "prometheus-uid"
+    series                    = "capture:events:count1m"
+    events_selector           = "{service_name=\"capture\"}"
+    capture_silent_s          = 300
+    stock_feed                = "station_status"
+    runbook_url               = "runbook-url"
+    dashboard_uid             = "dsh2-capture"
+    panel_id                  = 9
+  }
+
+  # The passes are the largest count of a feed's events; a clean minute is an event of the
+  # feed that holds the station stock, which is what DQM7 counts, of info level as the
+  # registry gives it, since REC1 has no level label. The events come from the registry.
   assert {
     condition = (
       jsondecode(one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "page_1h")]).data[0].model).expr ==
-      "1 - (max by (system) (sum by (system, feed) (count_over_time({service_name=\"capture\"} | detected_level=\"info\" | event=~\"feed_captured|feed_failed\" | system=\"bicing\" | feed=\"station_status\" [1h]))) or (0 * max by (system) (sum by (system, feed) (count_over_time({service_name=\"capture\"} | event=~\"feed_captured|feed_failed\" | system=\"bicing\" [1h]))))) / max by (system) (sum by (system, feed) (count_over_time({service_name=\"capture\"} | event=~\"feed_captured|feed_failed\" | system=\"bicing\" [1h])))"
+      "1 - (max by (system) (sum by (system, feed) (sum_over_time(capture:events:count1m{event=~\"feed_captured\", feed=\"station_status\", system=\"bicing\"}[1h]))) or (0 * max by (system) (sum by (system, feed) (sum_over_time(capture:events:count1m{event=~\"feed_captured|feed_failed\", system=\"bicing\"}[1h]))))) / max by (system) (sum by (system, feed) (sum_over_time(capture:events:count1m{event=~\"feed_captured|feed_failed\", system=\"bicing\"}[1h])))"
     )
-    error_message = "The error rate must be one minus the clean captures over the passes in the window."
+    error_message = "The error rate must be one minus REC1's clean minutes over its passes in the window."
   }
 
   # A system with passes and no clean capture has no numerator series; the `or` gives it
@@ -321,12 +408,17 @@ run "alr6_pages_on_the_fast_levels_and_tickets_on_the_slow_one" {
   }
 
   variables {
-    system              = "ambici"
-    target              = 0.995
-    folder_uid          = "folder-uid"
-    loki_datasource_uid = "loki-uid"
-    capture_silent_s    = 300
-    stock_feed          = "station_status"
+    system                    = "ambici"
+    target                    = 0.995
+    folder_uid                = "folder-uid"
+    prometheus_datasource_uid = "prometheus-uid"
+    series                    = "capture:events:count1m"
+    events_selector           = "{service_name=\"capture\"}"
+    capture_silent_s          = 300
+    stock_feed                = "station_status"
+    runbook_url               = "runbook-url"
+    dashboard_uid             = "dsh2-capture"
+    panel_id                  = 9
   }
 
   assert {
@@ -348,18 +440,24 @@ run "alr6_holds_only_while_capture_has_events_within_the_silence_threshold" {
   }
 
   variables {
-    system              = "ambici"
-    target              = 0.995
-    folder_uid          = "folder-uid"
-    loki_datasource_uid = "loki-uid"
-    capture_silent_s    = 300
-    stock_feed          = "station_status"
+    system                    = "ambici"
+    target                    = 0.995
+    folder_uid                = "folder-uid"
+    prometheus_datasource_uid = "prometheus-uid"
+    series                    = "capture:events:count1m"
+    events_selector           = "{service_name=\"capture\"}"
+    capture_silent_s          = 300
+    stock_feed                = "station_status"
+    runbook_url               = "runbook-url"
+    dashboard_uid             = "dsh2-capture"
+    panel_id                  = 9
   }
 
+  # Any series of REC1 within ALR8's silence threshold, so a silent capture is ALR8's.
   assert {
     condition = alltrue([
       for r in grafana_rule_group.this.rule :
-      jsondecode(r.data[2].model).expr == "sum(count_over_time({service_name=\"capture\"} [300s]))" &&
+      jsondecode(r.data[2].model).expr == "sum(count_over_time(capture:events:count1m[300s]))" &&
       strcontains(jsondecode(r.data[3].model).expression, "$C") &&
       r.condition == "E"
     ])
@@ -376,13 +474,53 @@ run "alr6_rejects_a_target_outside_zero_and_one" {
   }
 
   variables {
-    system              = "ambici"
-    target              = 1
-    folder_uid          = "folder-uid"
-    loki_datasource_uid = "loki-uid"
-    capture_silent_s    = 300
-    stock_feed          = "station_status"
+    system                    = "ambici"
+    target                    = 1
+    folder_uid                = "folder-uid"
+    prometheus_datasource_uid = "prometheus-uid"
+    series                    = "capture:events:count1m"
+    events_selector           = "{service_name=\"capture\"}"
+    capture_silent_s          = 300
+    stock_feed                = "station_status"
+    runbook_url               = "runbook-url"
+    dashboard_uid             = "dsh2-capture"
+    panel_id                  = 9
   }
 
   expect_failures = [var.target]
+}
+
+# The module passes its links through to every rule; the root's run above checks the
+# values capture.tf gives them.
+# Verifies d012 R7, R35
+run "alr6_annotates_each_rule_with_its_runbook_and_its_panel" {
+  command = plan
+
+  module {
+    source = "./modules/error_budget_alert"
+  }
+
+  variables {
+    system                    = "ambici"
+    target                    = 0.995
+    folder_uid                = "folder-uid"
+    prometheus_datasource_uid = "prometheus-uid"
+    series                    = "capture:events:count1m"
+    events_selector           = "{service_name=\"capture\"}"
+    capture_silent_s          = 300
+    stock_feed                = "station_status"
+    runbook_url               = "runbook-url"
+    dashboard_uid             = "dsh2-capture"
+    panel_id                  = 9
+  }
+
+  assert {
+    condition = alltrue([
+      for r in grafana_rule_group.this.rule :
+      r.annotations.runbook_url == "runbook-url" &&
+      r.annotations.__dashboardUid__ == "dsh2-capture" &&
+      r.annotations.__panelId__ == "9"
+    ])
+    error_message = "Every ALR6 rule must carry its runbook_url and the link to its panel."
+  }
 }

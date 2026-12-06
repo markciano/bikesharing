@@ -559,12 +559,17 @@ run "every_alr6_data_block_whose_model_has_a_query_type_declares_it" {
   }
 
   variables {
-    system              = "ambici"
-    target              = 0.995
-    folder_uid          = "folder-uid"
-    loki_datasource_uid = "loki-uid"
-    capture_silent_s    = 300
-    stock_feed          = "station_status"
+    system                    = "ambici"
+    target                    = 0.995
+    folder_uid                = "folder-uid"
+    prometheus_datasource_uid = "prometheus-uid"
+    series                    = "capture:events:count1m"
+    events_selector           = "{service_name=\"capture\"}"
+    capture_silent_s          = 300
+    stock_feed                = "station_status"
+    runbook_url               = "runbook-url"
+    dashboard_uid             = "dsh2-capture"
+    panel_id                  = 9
   }
 
   assert {

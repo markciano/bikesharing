@@ -208,24 +208,16 @@ One row per alert. The urgency follows [d009 › D11](designs/d009-monitoring.md
 | ALR21 | A run's memory nears its request | — | ticket |
 | ALR22 | Grafana's rule evaluations keep failing | — | ticket |
 
-ALR6 is paused: its rules stay defined but Grafana does not evaluate them, since its queries read days of capture's logs every minute. TODO(T078): review its cost and resume it.
-
 ALR12 never goes through Grafana's notifications or IRM, since every other alert is silent when Grafana is. The limits and costs of Cloudflare and Modal are watched by each provider's own usage and budget notifications.
 
 ### Error budget alerts
 
-ALR6 follows the multiwindow, multi-burn-rate alert of the SRE Workbook, written as LogQL alert rules over capture's events. For each system and window:
+ALR6 follows the multiwindow, multi-burn-rate alert of the SRE Workbook, over REC1's counts of capture's events. For each system and window:
 
-- **Error rate:** one minus the minutes with a `feed_captured` over the minutes DQM7 counts in the window in which capture's events reach Grafana. Grafana counts those passes as the largest count, among capture's dynamic feeds, of `feed_captured` and `feed_failed` events in the window: every pass writes one of the two for each dynamic feed and sends all its events in one request.
+- **Error rate:** one minus the minutes with a `feed_captured` of the feed that holds the station stock over the minutes DQM7 counts in the window in which capture's events reach Grafana. Grafana counts those passes as the largest count, among capture's dynamic feeds, of `feed_captured` and `feed_failed` events in the window: every pass writes one of the two for each dynamic feed and sends all its events in one request.
 - **Minutes with no pass in Grafana:** a pass the cron never ran, a pass that wrote no event or a gap in Grafana's ingest counts in no window, since Grafana cannot tell them apart. Capture's heartbeat reports a capture that stores nothing, and DQM7's monthly value over R2 counts every minute.
-- **Burn rate:** the error rate over the system's budget, one minus its DQM7 target.
-- **Firing:** a level fires when both its windows exceed its burn rate: the long window shows the burn is serious and the short one that it is still going on. Every window fits Grafana's 14 days.
-
-| Level | Burn rate | Long window | Short window | Budget spent in the long window |
-|---|---|---|---|---|
-| Page | 14.4 | 1 h | 5 min | 2% |
-| Page | 6 | 6 h | 30 min | 5% |
-| Ticket | 1 | 3 d | 6 h | 10% |
+- **Burn rate:** the error rate over the system's budget, one minus its DQM7 target. A burn rate of 1 spends the month's budget in exactly a month.
+- **Levels:** two pages, at fast burns that would spend the month's budget in days, and a ticket, at a slow burn that would spend it within the month. Each level has a long and a short window and fires when both exceed its burn rate: the long window shows the burn is serious and the short one that it is still going on. Their burn rates and windows are set in Terraform, and DSH2 › Burn rate draws them.
 
 ALR6 is evaluated only while capture's events reach Grafana. A capture silent altogether raises ALR8 instead, so a broken send never pages the owner for data that R2 holds. ALR15 counts a feed's minutes given to capture the same way, over 7 days. The budget left in the month is queried with SQL over R2 ([ADR-0036](decisions/0036-log-convention-across-components.md)).
 
@@ -322,6 +314,12 @@ One entry per alert in force: what it means, how to check it and what to do. Its
 - **Means:** Grafana Cloud counted failed evaluations of the stack's rules, alert or recording, for 30 min, two of the pipeline's cadences, so a single failed evaluation does not raise it. A recording rule that fails writes no series for the intervals it misses, and they are not filled in later: its alerts read no series and stay Normal, and its panels show a gap. An alert rule that fails also notifies as DatasourceError with its own urgency. The metric counts per stack, so the notification does not name the rule.
 - **Check:** DSH6 › Rule evaluation failures shows since when and how many per second. Grafana's list of alert rules shows each rule's health: the failing one shows Error, and its details the query's error, such as a parse error, a timeout or a query limit of Loki.
 - **Do:** a rule that a recent deployment broke goes to a task that fixes it and deploys the fix with `bash monitoring/scripts/deploy.sh`; a query that hits a limit of Loki or Grafana Cloud, or a change on their side, goes to a task that fixes the query. A failing REC1 or REC4 also raises ALR8, whose runbook applies. The alert clears once the failures stop.
+
+#### ALR6. Capture burns a system's monthly error budget at a rate that would exhaust it
+
+- **Means:** a system's capture misses the minutes DQM7 counts faster than its target allows, by [Error budget alerts](#error-budget-alerts): its passes that reached Grafana logged no `feed_captured` for the feed that holds the station stock, because the provider failed or capture did. A page is a fast burn, which spends the month's budget in days if it goes on; the ticket is a slow one, which spends it before the month ends. The notification's `value` and `threshold` give the error rate and the level's limit. A capture that sends no events raises ALR8 instead.
+- **Check:** DSH2 › Burn rate shows which system and level and since when; DSH2 › Captured and missed minutes shows which feeds fail. The notification's events link opens the system's `feed_captured` and `feed_failed` events, whose `error_type` and `error` hold the cause. DSH1 › Provider's minutes (DQM11) shows whether the provider fails; ALR11 and ALR15 report the minutes that are capture's own. The budget left in the month is queried with SQL over R2.
+- **Do:** a provider's outage needs nothing in capture: note it, since its minutes still spend DQM7's budget, and wait for it to end. A fault of capture, such as failed writes to R2 or passes cut short, goes to a task that fixes it. The alert clears once either window of its level drops below the level's burn rate.
 
 ## Checks
 

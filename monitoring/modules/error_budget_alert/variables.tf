@@ -20,8 +20,18 @@ variable "folder_uid" {
   type        = string
 }
 
-variable "loki_datasource_uid" {
-  description = "Loki data source the queries run on."
+variable "prometheus_datasource_uid" {
+  description = "Metrics data source that holds REC1's series, where the queries run."
+  type        = string
+}
+
+variable "series" {
+  description = "REC1's metric, capture's events per minute by event, system and feed, which the queries read."
+  type        = string
+}
+
+variable "events_selector" {
+  description = "REC1's LogQL stream selector, which starts the link to the events the alert counts."
   type        = string
 }
 
@@ -30,13 +40,22 @@ variable "stock_feed" {
   type        = string
 }
 
-variable "paused" {
-  description = "Whether Grafana stops evaluating the rules, which stay defined."
-  type        = bool
-  default     = false
+variable "capture_silent_s" {
+  description = "Seconds with no capture event after which ALR8 fires; the rules hold only while REC1 has a series within them, so a broken send never pages for data that R2 holds."
+  type        = number
 }
 
-variable "capture_silent_s" {
-  description = "Seconds with no capture event after which ALR8 fires; the rules hold only while capture has an event within them, so a broken send never pages for data that R2 holds."
+variable "runbook_url" {
+  description = "URL of ALR6's runbook entry in the catalog, which the notification links."
+  type        = string
+}
+
+variable "dashboard_uid" {
+  description = "UID of the dashboard whose panel draws the alert's burn rate."
+  type        = string
+}
+
+variable "panel_id" {
+  description = "ID of the panel that draws the alert's burn rate, in the dashboard of dashboard_uid."
   type        = number
 }

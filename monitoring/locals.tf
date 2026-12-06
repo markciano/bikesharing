@@ -67,6 +67,23 @@ locals {
   # system). It duplicates capture's source table, as the list above does.
   alr6_stock_feed = "station_status"
 
+  dynamic_feeds_filter = "feed=~\"${join("|", local.capture_dynamic_feeds)}\""
+
+  # The error types of capture's failures that d009 D9's table gives a cause: an HTTP
+  # error status, a timeout reaching the provider and a failed write to R2. Any other
+  # is a cause the table does not list, which ALR11 reports.
+  classified_error_types = ["http", "timeout", "write"]
+
+  # The causes d009 D9 gives to the provider; every other failure of a feed is a minute
+  # given to capture, so ALR15 counts it.
+  provider_error_types = ["http", "timeout"]
+
+  # The cadence and window of the alerts that fire on an event: evaluated every minute
+  # over the last 5 min, so an event that reaches Loki a few minutes late still falls in
+  # a window.
+  event_rules_interval_s = 60
+  event_rules_window_s   = 300
+
   # The watchdog policy's repeat_interval: the signal must reach Healthchecks.io well
   # inside its period of 5 min and grace of 10 min.
   alr12_repeat_interval = "5m"
@@ -474,6 +491,10 @@ locals {
       )
     ],
   ))
+
+  # The catalog that holds each alert's runbook; an alert's runbook_url adds its entry's
+  # anchor (d012 D8, Each alert links to its runbook in the catalog).
+  runbook_base_url = "${var.github_base_url}/blob/main/docs/observability.md"
 
   # The REC, DSH and ALR IDs that start the titles of the artefacts, which the catalog
   # tests match against the catalog's rows (d012, Catalog checks). Kept in one place, so

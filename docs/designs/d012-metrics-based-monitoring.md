@@ -9,7 +9,7 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 43
+- Current: Step 44
 
 ## 1. Spec — what and why
 
@@ -2391,7 +2391,7 @@ Slice 6 in production and checked (D9). Expected summary: to add, DSH5 to DSH8, 
 
 ### Step 43 — ALR6 over REC1
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d012.s43 ALR6 reads REC1 and is resumed`
 - **R:** R2, R6, R7, R15, R16, R26, R28, R32, R33, R35

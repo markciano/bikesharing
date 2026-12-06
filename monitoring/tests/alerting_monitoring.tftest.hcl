@@ -257,7 +257,6 @@ run "alr8_links_its_panel_of_dsh6" {
   }
 }
 
-# Only ALR6 is left in the alerts' folder, until Step 43 moves it (d012, Terraform layout).
 run "alr12_lives_in_monitorings_folder" {
   command = plan
 

@@ -52,20 +52,26 @@ resource "grafana_rule_group" "capture_recording" {
   }
 }
 
-# ALR6, the error budget burn: one rule group per system, from its DQM7 target (d009 D7,
-# Capture completeness target per system). A new system is one more entry of the
-# variable.
+# ALR6, the error budget burn over REC1: one rule group per system, from its DQM7 target
+# (d009 D7, Capture completeness target per system), linked to DSH2's Burn rate panel and
+# to its runbook. A new system is one more entry of the variable. The panel draws the
+# module's levels, so the link reads the dashboard's UID and the panel's ID from locals,
+# not from the dashboard, which would make a cycle.
 module "error_budget_alert" {
   source   = "./modules/error_budget_alert"
   for_each = var.dqm7_targets
 
-  system              = each.key
-  target              = each.value
-  folder_uid          = grafana_folder.alerts.uid
-  loki_datasource_uid = var.loki_datasource_uid
-  stock_feed          = local.alr6_stock_feed
-  capture_silent_s    = local.alr8_capture_silent_s
-  paused              = contains(local.paused_alerts, "ALR6")
+  system                    = each.key
+  target                    = each.value
+  folder_uid                = grafana_folder.capture.uid
+  prometheus_datasource_uid = var.prometheus_datasource_uid
+  series                    = local.recording_rules["REC1"].metric
+  events_selector           = local.recording_rules["REC1"].selector
+  stock_feed                = local.alr6_stock_feed
+  capture_silent_s          = local.alr8_capture_silent_s
+  runbook_url               = "${local.runbook_base_url}#alr6-capture-burns-a-systems-monthly-error-budget-at-a-rate-that-would-exhaust-it"
+  dashboard_uid             = local.dashboard_uids.DSH2
+  panel_id                  = local.dsh2_burn_rate_id
 }
 
 locals {
@@ -310,9 +316,10 @@ locals {
   }
 
   # A point every 5 min, ALR6's shortest window, so the 3-day window is not read again
-  # every minute of the range.
+  # every minute of the range. ALR6's module reads its ID.
+  dsh2_burn_rate_id = 9
   dsh2_burn_rate = {
-    id         = 9
+    id         = local.dsh2_burn_rate_id
     type       = "timeseries"
     title      = "Burn rate (ALR6)"
     height     = local.panel_grid.height
