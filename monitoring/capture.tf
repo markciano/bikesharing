@@ -497,6 +497,10 @@ resource "grafana_rule_group" "alr15" {
   interval_seconds = local.event_rules_interval_s
 
   rule {
+    # Paused: each evaluation reads 7 days of REC1, which alone exceeds the Free tier's
+    # metrics query allowance (d012 DI27).
+    # TODO(T078.2): resume ALR15 once its query cost fits the Free tier's allowance.
+    is_paused      = true
     name           = "ALR15 Capture's minutes over 7 days"
     condition      = "B"
     for            = "0s"

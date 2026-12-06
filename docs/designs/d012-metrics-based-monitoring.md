@@ -110,7 +110,7 @@ Each alert takes the action that [s020 › D5](../spikes/s020-grafana-monitoring
 | ALR3 | Rebuilt | REC4: `page_deploy_failed` | any is counted |
 | ALR4 | Kept | Synthetic Monitoring | as today |
 | ALR5 | Retired | — | — |
-| ALR6 | Rebuilt, and resumed | REC1 | as today, the multiwindow, multi-burn-rate alert of [Error budget alerts](../observability.md#error-budget-alerts): a page at a burn rate of 14.4 over 1 h and 5 min, or of 6 over 6 h and 30 min; a ticket at 1 over 3 d and 6 h; a level fires when both its windows exceed its burn rate |
+| ALR6 | Rebuilt, and paused **DI27** | REC1 | as today, the multiwindow, multi-burn-rate alert of [Error budget alerts](../observability.md#error-budget-alerts): a page at a burn rate of 14.4 over 1 h and 5 min, or of 6 over 6 h and 30 min; a ticket at 1 over 3 d and 6 h; a level fires when both its windows exceed its burn rate |
 | ALR7 | Rebuilt | REC5 (the run's `duration_s`), REC6 | as today: `alr7_duration_s` and `alr7_memory_mb`, 80% of each limit |
 | ALR8 | Rebuilt | REC1 and REC4: no series for its component | as today: `alr8_capture_silent_s`, `alr8_pipeline_silent_s` |
 | ALR9 | Retired | — | — |
@@ -119,7 +119,7 @@ Each alert takes the action that [s020 › D5](../spikes/s020-grafana-monitoring
 | ALR12 | Kept | The watchdog | as today |
 | ALR13 | Kept, and extended | `grafanacloud-usage` | as today for logs and check executions; and 80% of the logs query allowance, of the metrics query allowance and of the 10k active series **DI22** |
 | ALR14 | Retired | — | — |
-| ALR15 | Rebuilt, and resumed | REC1 | as today: `alr15_minutes_given_to_capture` over `alr15_window` |
+| ALR15 | Rebuilt, and paused **DI27** | REC1 | as today: `alr15_minutes_given_to_capture` over `alr15_window` |
 | ALR16 | New | REC4: `table_vacuumed`, per `table` | none is counted over 50 h (D6) |
 | ALR17 | New, ticket | Infinity: capture's Workers invocations | any invocation cut off for CPU; or, over a day, CPU time's p50 above 8 ms (80% of the 10 ms limit) or the mean subrequests per invocation above 40 (80% of 50) **DI18** **DI19** |
 | ALR18 | New, ticket | Infinity: R2's Class A and Class B operations and storage, summed over the account's buckets | the last 30 days' use exceeds R2's free tier for a month |
@@ -2635,3 +2635,4 @@ Slice 7 in production, at least 3 days after Step 21's apply, the latest of the 
 | DI24 | [D18](#d18-dsh8-showcase-shows-the-portfolios-visitors-how-the-project-runs), [R46](#13-requirements), [Panel sizes](#panel-sizes), [Dashboards as code](#dashboards-as-code), [Step 39](#step-39--dsh8-showcase-and-the-playlist) | DSH8 shows each component's status, DSH7's Stat over `GRAFANA_ALERTS`, as a dot 2 high and 4 wide, the six on one line above the key figures; no DSH8 panel links to a full dashboard | A status page shows each component's health at a glance. D18 left cards out because the Alert list's support in a shared dashboard is not documented; since DI23 a status reads a series, which a shared dashboard supports. A dot adds 2 units of height where a card would add 8, so the trends keep the screen; a visitor cannot open the full dashboards | Step 39 |
 | DI25 | [Catalog checks](#catalog-checks), [Step 40](#step-40--runbook-check), [Step 43](#step-43--alr6-over-rec1) | The runbook check leaves out the paused alerts, `local.paused_alerts`, until Step 43 resumes ALR6 and writes its runbook | A paused alert sends no notification, so nothing links to its runbook; ALR6 is kept and paused until Step 43, which writes its runbook | Step 40 |
 | DI26 | [DI24](#43-decisions-taken-during-implementation), [Panel sizes](#panel-sizes), [Step 42](#step-42--pr-6-merged-applied-and-checked) | DSH8's status dots stay 2 high, and the Stat text sizes of DSH7 and DSH8 as Grafana sets them, until after the design closes; Step 42's move of the dots to 3 high is not made | The sizes change how the dashboards read, not what they show: R31, R44 and R45 passed, so the owner adjusts them after the design closes | Step 42 |
+| DI27 | [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), [Step 43](#step-43--alr6-over-rec1) | ALR6 and ALR15 are paused until their metrics query cost fits the Free tier's allowance (contain first, then fix, as in incident response) | Grafana counts 10 MQU per sample read; evaluated every minute, ALR15 reads 5 × 7 d of REC1 and ALR6's 3-day level 3 × 3 d, about 21.8 and 5.6 billion MQU a month for one series each, against 5.2 billion for the stack's 260 billable series | Step 44 |

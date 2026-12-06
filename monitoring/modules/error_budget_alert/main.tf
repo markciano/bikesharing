@@ -62,6 +62,10 @@ resource "grafana_rule_group" "this" {
     for_each = local.levels
 
     content {
+      # Paused: the 3-day level reads 3 days of REC1 every minute, which exceeds the Free
+      # tier's metrics query allowance (d012 DI27).
+      # TODO(T078.2): resume ALR6 once its query cost fits the Free tier's allowance.
+      is_paused = true
       name      = "ALR6 ${var.system} ${rule.key}"
       condition = "E"
       for       = "0s"
