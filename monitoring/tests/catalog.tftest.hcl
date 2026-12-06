@@ -52,16 +52,15 @@ run "every_catalog_entry_has_an_artefact" {
 run "every_alert_in_force_has_a_runbook" {
   command = plan
 
-  # An alert in force is one with an artefact in the plan that is not paused: a retired
-  # alert keeps its row and has no runbook (d012 D8), and a paused one sends no
-  # notification, so it gets its runbook when it resumes.
+  # An alert in force is one with an artefact in the plan: a retired alert keeps its row
+  # and has no runbook (d012 D8).
   assert {
     condition = length(setsubtract(
-      setsubtract(toset([for id in local.artefact_ids : id if startswith(id, "ALR")]), local.paused_alerts),
+      toset([for id in local.artefact_ids : id if startswith(id, "ALR")]),
       toset(flatten(regexall("(?m)^#### (ALR[0-9]+)\\. ", file("../docs/observability.md")))),
     )) == 0
     error_message = "Alerts in force with no runbook: ${join(", ", sort(setsubtract(
-      setsubtract(toset([for id in local.artefact_ids : id if startswith(id, "ALR")]), local.paused_alerts),
+      toset([for id in local.artefact_ids : id if startswith(id, "ALR")]),
       toset(flatten(regexall("(?m)^#### (ALR[0-9]+)\\. ", file("../docs/observability.md")))),
     )))}"
   }
@@ -69,11 +68,11 @@ run "every_alert_in_force_has_a_runbook" {
   assert {
     condition = length(setsubtract(
       toset(flatten(regexall("(?m)^#### (ALR[0-9]+)\\. ", file("../docs/observability.md")))),
-      setsubtract(toset([for id in local.artefact_ids : id if startswith(id, "ALR")]), local.paused_alerts),
+      toset([for id in local.artefact_ids : id if startswith(id, "ALR")]),
     )) == 0
     error_message = "Runbooks with no alert in force: ${join(", ", sort(setsubtract(
       toset(flatten(regexall("(?m)^#### (ALR[0-9]+)\\. ", file("../docs/observability.md")))),
-      setsubtract(toset([for id in local.artefact_ids : id if startswith(id, "ALR")]), local.paused_alerts),
+      toset([for id in local.artefact_ids : id if startswith(id, "ALR")]),
     )))}"
   }
 }
