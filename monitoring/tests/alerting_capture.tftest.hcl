@@ -70,14 +70,14 @@ run "alr15_adds_rec1s_passes_with_no_event_to_the_failures_given_to_capture_over
   }
 }
 
-# D5 resumes ALR15 as it rebuilds it.
+# D5 rebuilds ALR15, and DI27 pauses it while its metrics query cost exceeds the Free tier's allowance.
 # Verifies d012 R15
-run "alr15_is_resumed" {
+run "alr15_is_paused" {
   command = plan
 
   assert {
-    condition     = !coalesce(one(grafana_rule_group.alr15.rule).is_paused, false)
-    error_message = "ALR15 must be evaluated."
+    condition     = one(grafana_rule_group.alr15.rule).is_paused == true
+    error_message = "ALR15 must be paused (DI27)."
   }
 }
 
@@ -315,9 +315,9 @@ run "alr6_has_three_levels_per_system_with_their_burn_rates_windows_and_threshol
   }
 }
 
-# ALR6 resumes over REC1 (d012 D9), with no rule paused.
+# ALR6 reads REC1 (d012 D9), and DI27 pauses every rule while its metrics query cost exceeds the Free tier's allowance.
 # Verifies d012 R15
-run "alr6_is_evaluated_and_reads_no_logs" {
+run "alr6_is_paused_and_reads_no_logs" {
   command = plan
 
   module {
@@ -341,10 +341,10 @@ run "alr6_is_evaluated_and_reads_no_logs" {
   assert {
     condition = alltrue([
       for r in grafana_rule_group.this.rule :
-      !coalesce(r.is_paused, false) &&
+      r.is_paused == true &&
       alltrue([for d in slice(r.data, 0, 3) : d.datasource_uid == "prometheus-uid" && !strcontains(jsondecode(d.model).expr, "{service_name=")])
     ])
-    error_message = "Every ALR6 rule must be evaluated and query only the metrics data source, with no LogQL."
+    error_message = "Every ALR6 rule must be paused (DI27) and query only the metrics data source, with no LogQL."
   }
 }
 
