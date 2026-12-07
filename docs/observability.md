@@ -87,7 +87,7 @@ Every event of every component, as the registry holds it.
 | pipeline | `heartbeat_failed` | `warn` | `signal`, `attempts`, `error_type` | no | — | A ping to the heartbeat check failed after its attempts. |
 | pipeline | `log_cleaned` | `info` | `table`, `duration_s` | no | — | A table's expired log files were removed. |
 | pipeline | `log_upload_failed` | `warn` | `error_type` | no | — | The run's log object could not be written to R2. |
-| pipeline | `maintenance_failed` | `warn` | `table`, `task`, `error_type`, `error` | no | — | A maintenance task failed on one table, and the run went on. |
+| pipeline | `maintenance_failed` | `warn` | `table`, `task`, `error_type`, `error` | no | ALR16 | A maintenance task failed on one table, and the run went on. |
 | pipeline | `node_finished` | `info` | `node`, `status`, `duration_s`, `rows`, `num_failures` | no | — | One node of dbt's build finished, with its outcome. |
 | pipeline | `objects_discovered` | `info` | `ambici`, `bicing` | no | — | Discovery listed bronze, with one field per system holding its listed and pending objects and whether it swept in full. |
 | pipeline | `otlp_send_failed` | `warn` | `error_type` | no | — | The run's copy of its events to Grafana failed; written to stdout only. |
@@ -100,7 +100,7 @@ Every event of every component, as the registry holds it.
 | pipeline | `schema_drift_field` | `warn` | `system`, `field`, `change` | yes | ALR2 | A field was added to or dropped from a system's feed. |
 | pipeline | `stage_drained` | `warn` | `end_instant` | no | — | No object is left in bronze before the stage's end instant. |
 | pipeline | `table_compacted` | `info` | `table`, `partitions`, `files_removed`, `files_added`, `duration_s` | no | — | A table's partitions due for compaction were compacted. |
-| pipeline | `table_vacuumed` | `info` | `table`, `files_deleted`, `duration_s` | no | — | A table's data files removed from its log for longer than their retention were deleted. |
+| pipeline | `table_vacuumed` | `info` | `table`, `files_deleted`, `duration_s` | no | ALR16 | A table's data files removed from its log for longer than their retention were deleted. |
 | pipeline | `volume_not_evaluated` | `info` | `system`, `captured_at`, `captures_in_window` | no | — | The volume drop rule was not evaluated for a capture, for lack of captures in its window. |
 
 <!-- events:end -->
@@ -204,6 +204,7 @@ One row per alert. The urgency follows [d009 › D11](designs/d009-monitoring.md
 | ALR13 | Grafana's use nears a limit of its Free tier | — | ticket |
 | ALR14 | Retired: an event the registry does not hold reached Grafana | — | — |
 | ALR15 | A feed's minutes given to capture over the last 7 days exceed the 7-day share of DQM11's target | DQM11 | ticket |
+| ALR16 | A table has not been vacuumed for two maintenance days | — | page |
 | ALR17 | Capture nears its Workers limits | — | ticket |
 | ALR18 | R2's use over the last 30 days exceeds its free tier for a month | — | ticket |
 | ALR21 | A run's memory nears its request | — | ticket |
@@ -211,7 +212,7 @@ One row per alert. The urgency follows [d009 › D11](designs/d009-monitoring.md
 
 ALR12 never goes through Grafana's notifications or IRM, since every other alert is silent when Grafana is. The limits and costs of Cloudflare and Modal are watched by each provider's own usage and budget notifications.
 
-An alert's window bounds what it reads and how often it is evaluated, since each evaluation reads its whole window again ([ADR-0054](decisions/0054-monitoring-rules-bounded-by-window-and-cadence.md)): an alert whose windows are 1 h or shorter may read a per-minute series, such as REC1's, and be evaluated every minute; a longer window reads a series with a step of 5 min or more, such as REC17's, and the alert is evaluated no more often than that step; an alert whose shortest window exceeds 1 h is evaluated every hour. So ALR6's pages are evaluated every 5 min, and its ticket and ALR15 every hour. A rule that reads another rule's series reads it 1 min behind where its window must hold the latest sample, as REC17 and ALR6 do, since a sample just written may not be queryable yet. Such an alert fires later than its events by up to the step plus its evaluation interval and that minute, which its runbook states.
+An alert's window bounds what it reads and how often it is evaluated, since each evaluation reads its whole window again ([ADR-0054](decisions/0054-monitoring-rules-bounded-by-window-and-cadence.md)): an alert whose windows are 1 h or shorter may read a per-minute series, such as REC1's, and be evaluated every minute; a longer window reads a series with a step of 5 min or more, such as REC17's, and the alert is evaluated no more often than that step; an alert whose shortest window exceeds 1 h is evaluated every hour. So ALR6's pages are evaluated every 5 min, and its ticket, ALR15 and ALR16 every hour. A rule that reads another rule's series reads it 1 min behind where its window must hold the latest sample, as REC17 and ALR6 do, since a sample just written may not be queryable yet. Such an alert fires later than its events by up to the step plus its evaluation interval and that minute, which its runbook states.
 
 ### Error budget alerts
 
@@ -293,6 +294,12 @@ One entry per alert in force: what it means, how to check it and what to do. Its
 - **Means:** a dynamic feed has more minutes missed by capture's own fault over the last 7 days than its share of [DQM11](data-quality.md#quality-indicators)'s monthly target: failures with an error type DQM11 does not give to the provider, and passes that logged no event for the feed. It fires up to about 1 h 12 min after the minute that raises it: REC1 counts a minute up to about 6 min after it starts, REC17 sums it within 6 min, and the alert is evaluated every hour, as [Alerts](#alerts) sets.
 - **Check:** DSH2 › Capture's minutes over 7 days shows which feed and since when; DSH2 › Captured and missed minutes shows the failures, and the notification's events link opens them with their `error_type`. The month's value is queried with SQL over R2, as [Error budget alerts](#error-budget-alerts) says.
 - **Do:** find the cause, a failed write to R2, a new error type (which also raises ALR11) or passes cut short, and open a task to fix it. The alert clears as the bad minutes leave the 7-day window.
+
+#### ALR16. A table has not been vacuumed for two maintenance days
+
+- **Means:** REC4 holds, for a table, a `table_vacuumed` or a `maintenance_failed` of `task` vacuum over the last 7 days, but no `table_vacuumed` over the last 50 h: two maintenance days passed without a vacuum, because the vacuum failed or the daily maintenance did not run, such as a run that reached its timeout before it. From the third day, the files removed in that gap stay in R2 unreferenced ([d010 › Vacuum and tombstone retention](designs/d010-delta-maintenance-and-access.md#vacuum-and-tombstone-retention)), so it pages while a day is left to act. One day without a vacuum does not raise it. It fires up to about 1 h 16 min after the 50 h pass: REC4 counts an event up to 16 min after it, and the alert is evaluated every hour, as [Alerts](#alerts) sets. The notification's `summary` names the table.
+- **Check:** DSH4 › Vacuum shows the table's vacuums and since when; DSH4's maintenance panels show whether its vacuum fails, and DSH4 › Runs by outcome whether the runs end before their maintenance. The notification's events link opens the `table_vacuumed` and `maintenance_failed` events, whose `error_type` and `error` hold the cause; Modal's console shows whether the maintenance ran.
+- **Do:** fix the cause before the third day: a fault of the pipeline's code or a run that keeps reaching its timeout goes to a task that fixes it now. A table that was retired raises it until it leaves the 7-day window: silence it for that table. The alert clears with the table's next `table_vacuumed`.
 
 #### ALR17. Capture nears its Workers limits
 

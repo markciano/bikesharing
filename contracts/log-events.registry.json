@@ -151,7 +151,7 @@
       "levels": ["warn"],
       "fields": ["table", "task", "error_type", "error"],
       "needs_action": false,
-      "alerts": [],
+      "alerts": ["ALR16"],
       "description": "A maintenance task failed on one table, and the run went on."
     },
     {
@@ -268,7 +268,7 @@
       "levels": ["info"],
       "fields": ["table", "files_deleted", "duration_s"],
       "needs_action": false,
-      "alerts": [],
+      "alerts": ["ALR16"],
       "description": "A table's data files removed from its log for longer than their retention were deleted."
     },
     {

@@ -148,3 +148,63 @@ run "alr21_alerts_on_rec6s_and_rec16s_peak_memory_near_the_request_as_tickets" {
     error_message = "ALR21 must be a ticket of the pipeline that fires above its threshold."
   }
 }
+
+# ALR16 reads the absence of a vacuum: the tables with the vacuum task's outcome over 7 d,
+# unless one was vacuumed over 50 h, so a new table is watched with no list to keep. Its
+# windows exceed 1 h, so it is evaluated every hour (ADR-0054). table_vacuumed carries no
+# task, which the matcher reads as "". The task is maintenance_failed's MaintenanceTask
+# Literal in pipeline/src/bikesharing/core/events.py, which holds vacuum.
+# Verifies d012 R15, R24, R60
+run "alr16_pages_a_table_with_a_vacuum_outcome_over_7d_and_no_vacuum_over_50h" {
+  command = plan
+
+  assert {
+    condition = (
+      jsondecode(one(grafana_rule_group.alr16.rule).data[0].model).expr ==
+      "sum by (table) (sum_over_time(pipeline:events:count5m{event=~\"maintenance_failed|table_vacuumed\", task=~\"|vacuum\"}[7d])) unless sum by (table) (sum_over_time(pipeline:events:count5m{event=\"table_vacuumed\"}[50h]))"
+    )
+    error_message = "ALR16 must read the tables with REC4's vacuum outcome over 7 d, unless one has a table_vacuumed over 50 h."
+  }
+
+  assert {
+    condition = (
+      grafana_rule_group.alr16.interval_seconds == 3600 &&
+      jsondecode(one(grafana_rule_group.alr16.rule).data[1].model).conditions[0].evaluator.type == "gt" &&
+      jsondecode(one(grafana_rule_group.alr16.rule).data[1].model).conditions[0].evaluator.params[0] == 0 &&
+      one(grafana_rule_group.alr16.rule).labels == tomap({ alert_id = "ALR16", urgency = "page", component = "pipeline" })
+    )
+    error_message = "ALR16 must be a page of the pipeline, evaluated every hour, that fires for any table it returns."
+  }
+}
+
+# Verifies d012 R26, R28
+run "alr16_stays_normal_with_every_table_vacuumed_and_notifies_a_failed_query" {
+  command = plan
+
+  assert {
+    condition = (
+      one(grafana_rule_group.alr16.rule).no_data_state == "OK" &&
+      one(grafana_rule_group.alr16.rule).exec_err_state == "Error" &&
+      one(grafana_rule_group.alr16.rule).for == "0s"
+    )
+    error_message = "ALR16 must stay Normal with no series, notify a failed query and fire at once."
+  }
+}
+
+# Verifies d012 R6, R7, R35
+run "alr16_links_its_runbook_entry_and_dsh4s_vacuum_panel" {
+  command = plan
+
+  # The anchor follows the runbook heading's text, as the_alerts_over_rec1_link_their_runbook_entry reads it.
+  assert {
+    condition = (
+      one(grafana_rule_group.alr16.rule).annotations.runbook_url == lookup({
+        for h in regexall("(?m)^#### ((ALR[0-9]+)\\. .+)$", file("../docs/observability.md")) :
+        h[1] => "${var.github_base_url}/blob/main/docs/observability.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
+      }, "ALR16", "no runbook") &&
+      one(grafana_rule_group.alr16.rule).annotations.__dashboardUid__ == jsondecode(grafana_dashboard.pipeline.config_json).uid &&
+      one(grafana_rule_group.alr16.rule).annotations.__panelId__ == tostring(one([for p in jsondecode(grafana_dashboard.pipeline.config_json).panels : p.id if p.title == "Vacuum (ALR16)"]))
+    )
+    error_message = "ALR16 must link the anchor of its runbook entry in the catalog, and DSH4's vacuum panel."
+  }
+}

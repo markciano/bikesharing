@@ -598,7 +598,7 @@ run "every_alert_the_registry_cites_is_declared_by_terraform" {
       contains(concat(
         [for r in grafana_rule_group.alr13.rule : r.labels.alert_id],
         [for r in grafana_rule_group.watchdog.rule : r.labels.alert_id],
-        [for g in [grafana_rule_group.alr8_capture, grafana_rule_group.alr8_pipeline, grafana_rule_group.alr10, grafana_rule_group.alr11, grafana_rule_group.alr15, grafana_rule_group.alr1, grafana_rule_group.alr2, grafana_rule_group.alr3, grafana_rule_group.alr4] : one(g.rule).labels.alert_id],
+        [for g in [grafana_rule_group.alr8_capture, grafana_rule_group.alr8_pipeline, grafana_rule_group.alr10, grafana_rule_group.alr11, grafana_rule_group.alr15, grafana_rule_group.alr16, grafana_rule_group.alr1, grafana_rule_group.alr2, grafana_rule_group.alr3, grafana_rule_group.alr4] : one(g.rule).labels.alert_id],
         [for r in grafana_rule_group.alr7.rule : r.labels.alert_id],
         [for r in grafana_rule_group.alr21.rule : r.labels.alert_id],
         ["ALR6"],

@@ -9,7 +9,7 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 45
+- Current: Step 46
 
 ## 1. Spec — what and why
 
@@ -2482,7 +2482,7 @@ REC17 and the two alerts over it, as [Recording rule windows](#recording-rule-wi
 
 ### Step 45 — ALR16
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d012.s45 ALR16 pages on the second day without a vacuum`
 - **R:** R2, R6, R7, R15, R24, R26, R28, R35, R60
