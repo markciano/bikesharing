@@ -283,13 +283,13 @@ run "the_alerts_over_the_pipelines_series_read_the_metrics_data_source_never_lok
 
   assert {
     condition = alltrue([
-      for r in concat([one(grafana_rule_group.alr1.rule), one(grafana_rule_group.alr2.rule), one(grafana_rule_group.alr3.rule), one(grafana_rule_group.alr19.rule)], tolist(grafana_rule_group.alr7.rule), tolist(grafana_rule_group.alr21.rule)) :
+      for r in concat([one(grafana_rule_group.alr1.rule), one(grafana_rule_group.alr2.rule), one(grafana_rule_group.alr3.rule), one(grafana_rule_group.alr16.rule), one(grafana_rule_group.alr19.rule)], tolist(grafana_rule_group.alr7.rule), tolist(grafana_rule_group.alr21.rule)) :
       r.data[0].datasource_uid == var.prometheus_datasource_uid &&
       strcontains(jsondecode(r.data[0].model).expr, "pipeline:") &&
       !strcontains(jsondecode(r.data[0].model).expr, "{service_name=") &&
       alltrue([for d in r.data : d.datasource_uid != var.loki_datasource_uid])
     ])
-    error_message = "ALR1, ALR2, ALR3, ALR7, ALR19 and ALR21 must read the pipeline's series in the metrics data source, and no query of theirs Loki."
+    error_message = "ALR1, ALR2, ALR3, ALR7, ALR16, ALR19 and ALR21 must read the pipeline's series in the metrics data source, and no query of theirs Loki."
   }
 }
 
@@ -539,6 +539,7 @@ run "every_data_block_whose_model_has_a_query_type_declares_it" {
         tolist(grafana_rule_group.alr10.rule),
         tolist(grafana_rule_group.alr11.rule),
         tolist(grafana_rule_group.alr15.rule),
+        tolist(grafana_rule_group.alr16.rule),
         tolist(grafana_rule_group.alr1.rule),
         tolist(grafana_rule_group.alr2.rule),
         tolist(grafana_rule_group.alr7.rule),
