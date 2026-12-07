@@ -20,8 +20,9 @@ locals {
 
   # One rule group per urgency, each at its own cadence (ADR-0054): the page levels, whose
   # shortest windows are 1 h or less, at the step of the series they read; the ticket
-  # level, whose shortest window exceeds 1 h, every hour. The page group keeps the name of
-  # the single group it replaced, so an apply changes it in place.
+  # level, whose shortest window exceeds 1 h, every hour. The page group keeps the folder
+  # and name of the single group it replaced, and its address through the moved block
+  # below, so an apply changes it in place; the ticket group is new.
   groups = {
     page   = { name = "ALR6 ${var.system}", interval_s = var.group_intervals_s.page }
     ticket = { name = "ALR6 ${var.system} ticket", interval_s = var.group_intervals_s.ticket }

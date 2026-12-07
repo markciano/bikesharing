@@ -379,7 +379,7 @@ run "alr6_reads_rec17_and_no_logs_and_is_not_paused" {
 
 # The page levels evaluate at REC17's step, and the ticket level, whose shortest window
 # exceeds 1 h, every hour (ADR-0054). The page group keeps the name of the single group it
-# replaces, so an apply changes it in place.
+# replaces, which with its folder and address lets an apply change it in place.
 # Verifies d012 R60
 run "alr6_evaluates_its_page_levels_every_5_min_and_its_ticket_level_every_hour" {
   command = plan
