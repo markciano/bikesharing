@@ -27,8 +27,8 @@ The configuration declares Grafana Cloud's recording rules, alerting, dashboards
 
 ### Recording rules
 
-- A recording rule over Loki is an entry of the `recording_rules` local, by its REC ID; its expression is derived from the entry's attributes, never written by hand.
-- A recording rule over another rule's series, such as REC17, is a rule group of its own in its component's file: its attributes are a local, its expression is derived from them, and it reads its window 1 min behind, so a sample just written is queryable. Where the rule reads the pipeline, its offset follows the timeout in `run_settings.json`, and its interval is fixed and at most half the cadence there, which a test checks.
+- A recording rule over Loki is an entry of the `recording_rules` local, by its REC ID; its expression is derived from the entry's attributes, never written by hand. Where the rule reads the pipeline, its offset follows the timeout in `run_settings.json`, and its interval is fixed and at most half the cadence there, which a test checks.
+- A recording rule over another rule's series, such as REC17, is a rule group of its own in its component's file: its attributes are a local, its expression is derived from them, and it reads its window 1 min behind, so a sample just written is queryable.
 - Only a recording rule queries Loki, over its last interval; an alert rule, a dashboard panel or an annotation reads the series of a recording rule or an existing metric, never logs ([ADR-0053](../../../docs/decisions/0053-monitoring-reads-metrics-from-recording-rules.md)).
 
 ### Alerts
