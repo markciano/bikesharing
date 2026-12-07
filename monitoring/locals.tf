@@ -113,6 +113,16 @@ locals {
   # a rolling window of the 7 days the threshold above is shared for.
   alr15_window = "7d"
 
+  # ALR16 fires on the second maintenance day without a vacuum, one before its files stay in
+  # R2 unreferenced. Two days are 48 h, or 49 h across the change to winter time, since the
+  # maintenance starts at 04:00 Madrid time; 50 h leaves 1 h of margin (d012 D6, ALR16
+  # warns on the second day without a vacuum).
+  alr16_window = "50h"
+
+  # The tables ALR16 watches: those with a vacuum outcome within a week, so a table whose
+  # maintenance stops stays watched, and a retired one leaves the alert after 7 days.
+  alr16_reference_window = "7d"
+
   # ALR17 warns at 80% of each Workers limit of the Free plan, the margin ALR7 uses: 10 ms
   # of CPU time per Cron Trigger invocation, against the day's p50, and 50 subrequests per
   # invocation, against the day's mean (d012 D5, ALR17).
@@ -508,7 +518,7 @@ locals {
   artefact_ids = toset(concat([upper(regex("^dsh[0-9]+", jsondecode(grafana_dashboard.showcase.config_json).uid))], flatten([
     for title in concat(
       [grafana_rule_group.watchdog.name], [for r in grafana_rule_group.watchdog.rule : r.name],
-      flatten([for g in [grafana_rule_group.alr13, grafana_rule_group.alr8_capture, grafana_rule_group.alr8_pipeline, grafana_rule_group.alr3, grafana_rule_group.alr4, grafana_rule_group.alr10, grafana_rule_group.alr11, grafana_rule_group.alr15, grafana_rule_group.alr17, grafana_rule_group.alr18, grafana_rule_group.alr1, grafana_rule_group.alr2, grafana_rule_group.alr7, grafana_rule_group.alr21, grafana_rule_group.alr22] : concat([g.name], [for r in g.rule : r.name])]),
+      flatten([for g in [grafana_rule_group.alr13, grafana_rule_group.alr8_capture, grafana_rule_group.alr8_pipeline, grafana_rule_group.alr3, grafana_rule_group.alr4, grafana_rule_group.alr10, grafana_rule_group.alr11, grafana_rule_group.alr15, grafana_rule_group.alr16, grafana_rule_group.alr17, grafana_rule_group.alr18, grafana_rule_group.alr1, grafana_rule_group.alr2, grafana_rule_group.alr7, grafana_rule_group.alr21, grafana_rule_group.alr22] : concat([g.name], [for r in g.rule : r.name])]),
       flatten([for m in module.error_budget_alert : m.titles]),
       [for g in grafana_rule_group.capture_recording : g.name],
       flatten([for g in grafana_rule_group.capture_recording : [for r in g.rule : r.name]]),

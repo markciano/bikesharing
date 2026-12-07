@@ -74,6 +74,16 @@ locals {
   # for days, so it is a ticket (d012 D7).
   alr21_urgency = "ticket"
 
+  # ALR16 warns a day before a vacuum's delay leaves files in R2 unreferenced, which waiting
+  # makes worse, so it is a page (d012 D6, ALR16 warns on the second day without a vacuum).
+  alr16_urgency = "page"
+
+  # ALR16's tables: those with the vacuum task's outcome over its reference window, unless
+  # one was vacuumed over its window, Prometheus's pattern for a series that disappears.
+  # table_vacuumed has no task label, which the matcher reads as "".
+  alr16_matchers = "event=~\"${local.alert_event_regex["ALR16"]}\", task=~\"|vacuum\""
+  alr16_expr     = "sum by (table) (sum_over_time(${local.dsh4_events}{${local.alr16_matchers}}[${local.alr16_reference_window}])) unless sum by (table) (sum_over_time(${local.dsh4_events}{event=\"table_vacuumed\"}[${local.alr16_window}]))"
+
   # The statuses of rule_checked that ALR1 and ALR2 select. REC4 has no level label, and the
   # pipeline writes a check at a level set by its status: fail and error at error, warn at
   # warn, pass at info. A rule of severity warn that fails has status warn, so the severity
@@ -465,7 +475,7 @@ resource "grafana_dashboard" "pipeline" {
   })
 }
 
-# ALR1 and ALR2 over REC4, ALR7 over REC5 and REC6, and ALR21 over REC6 and REC16 (d012 D5),
+# ALR1, ALR2 and ALR16 over REC4, ALR7 over REC5 and REC6, and ALR21 over REC6 and REC16 (d012 D5),
 # each in its own rule group (s020 P3), linked to its panel of DSH4 and to its runbook. No
 # series is nothing to count or measure; a failed query notifies as DatasourceError with the
 # alert's urgency (d012 D21).
@@ -575,6 +585,69 @@ resource "grafana_rule_group" "alr2" {
         queryType = "instant"
         instant   = true
         expr      = "sum by (system, version, rule) (sum_over_time(${local.dsh4_events}{${local.alr2_matchers}}[${local.pipeline_alert_window}]))"
+      })
+    }
+
+    data {
+      ref_id         = "B"
+      datasource_uid = "__expr__"
+
+      relative_time_range {
+        from = 0
+        to   = 0
+      }
+
+      model = jsonencode({
+        refId      = "B"
+        type       = "threshold"
+        expression = "A"
+        conditions = [{ evaluator = { type = "gt", params = [0] } }]
+      })
+    }
+  }
+}
+
+# ALR16, a table with the vacuum task's outcome over 7 d and no vacuum over 50 h: any table
+# the expression returns. Its windows exceed 1 h, so it is evaluated every hour (ADR-0054,
+# Monitoring rules bounded by window and cadence). Every table vacuumed returns no series,
+# which is Normal (d012 D21, An alert with no series follows its meaning).
+resource "grafana_rule_group" "alr16" {
+  name             = "ALR16 A table not vacuumed for two days"
+  folder_uid       = grafana_folder.pipeline.uid
+  interval_seconds = local.long_window_rules_interval_s
+
+  rule {
+    name           = "ALR16 A table not vacuumed for two days"
+    condition      = "B"
+    for            = "0s"
+    no_data_state  = "OK"
+    exec_err_state = "Error"
+
+    labels = { alert_id = "ALR16", urgency = local.alr16_urgency, component = "pipeline" }
+
+    annotations = {
+      summary          = "Table {{ $labels.table }} has had no vacuum for ${local.alr16_window}"
+      events_query     = "${local.recording_rules["REC4"].selector} | event=~\"${local.alert_event_regex["ALR16"]}\""
+      runbook_url      = "${local.runbook_base_url}#alr16-a-table-has-not-been-vacuumed-for-two-maintenance-days"
+      __dashboardUid__ = jsondecode(grafana_dashboard.pipeline.config_json).uid
+      __panelId__      = tostring(local.dsh4_vacuum.id)
+    }
+
+    data {
+      ref_id         = "A"
+      datasource_uid = var.prometheus_datasource_uid
+      query_type     = "instant"
+
+      relative_time_range {
+        from = local.pipeline_rule_interval_s
+        to   = 0
+      }
+
+      model = jsonencode({
+        refId     = "A"
+        queryType = "instant"
+        instant   = true
+        expr      = local.alr16_expr
       })
     }
 
