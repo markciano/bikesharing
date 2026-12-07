@@ -139,6 +139,20 @@ locals {
     class_b_operations = 10000000
   }
 
+  # ALR19 and ALR20 report a run that grows slower or reads more: twice the baseline, measured
+  # in Modal's and Cloudflare's consoles since 2026-11-28 03:00 UTC at 4 runs an hour, over
+  # 24 h, so one long run such as the daily maintenance does not move them (d012 D5, ALR19
+  # and ALR20). The baseline is measured again after a change that adds models or tables, as
+  # their runbooks in docs/observability.md set, and these change with it.
+  regression_window_h = 24
+
+  # Baseline: the runs' p50 of 35 s, and their p90 about the same.
+  alr19_duration_s = 70
+
+  # Baseline on bikesharing-lakehouse: about 90 Class A and 900 Class B operations an hour,
+  # 22.5 and 225 per run.
+  alr20_operations_per_run = { A = 45, B = 450 }
+
   # ALR21 warns at 80% of the run's memory request of 2048 MiB, 2,147 MB, the margin ALR7
   # uses; a peak above the request is billed and granted only when the worker has memory
   # free (d012 D7, ALR21 warns when a run's memory nears its request). The request is set in
@@ -518,7 +532,7 @@ locals {
   artefact_ids = toset(concat([upper(regex("^dsh[0-9]+", jsondecode(grafana_dashboard.showcase.config_json).uid))], flatten([
     for title in concat(
       [grafana_rule_group.watchdog.name], [for r in grafana_rule_group.watchdog.rule : r.name],
-      flatten([for g in [grafana_rule_group.alr13, grafana_rule_group.alr8_capture, grafana_rule_group.alr8_pipeline, grafana_rule_group.alr3, grafana_rule_group.alr4, grafana_rule_group.alr10, grafana_rule_group.alr11, grafana_rule_group.alr15, grafana_rule_group.alr16, grafana_rule_group.alr17, grafana_rule_group.alr18, grafana_rule_group.alr1, grafana_rule_group.alr2, grafana_rule_group.alr7, grafana_rule_group.alr21, grafana_rule_group.alr22] : concat([g.name], [for r in g.rule : r.name])]),
+      flatten([for g in [grafana_rule_group.alr13, grafana_rule_group.alr8_capture, grafana_rule_group.alr8_pipeline, grafana_rule_group.alr3, grafana_rule_group.alr4, grafana_rule_group.alr10, grafana_rule_group.alr11, grafana_rule_group.alr15, grafana_rule_group.alr16, grafana_rule_group.alr17, grafana_rule_group.alr18, grafana_rule_group.alr19, grafana_rule_group.alr20, grafana_rule_group.alr1, grafana_rule_group.alr2, grafana_rule_group.alr7, grafana_rule_group.alr21, grafana_rule_group.alr22] : concat([g.name], [for r in g.rule : r.name])]),
       flatten([for m in module.error_budget_alert : m.titles]),
       [for g in grafana_rule_group.capture_recording : g.name],
       flatten([for g in grafana_rule_group.capture_recording : [for r in g.rule : r.name]]),

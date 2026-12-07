@@ -9,7 +9,7 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 46
+- Current: Step 47
 
 ## 1. Spec — what and why
 
@@ -2514,7 +2514,7 @@ REC17 and the two alerts over it, as [Recording rule windows](#recording-rule-wi
 
 ### Step 46 — ALR19 and ALR20
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d012.s46 ALR19 and ALR20 report a slower run or more reads per run`
 - **R:** R2, R6, R7, R15, R20, R21, R22, R23, R26, R28, R35, R60
