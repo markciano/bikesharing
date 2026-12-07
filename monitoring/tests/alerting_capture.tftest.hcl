@@ -471,9 +471,20 @@ run "alr6_computes_the_error_rate_from_the_clean_minutes_over_the_passes_in_rec1
   assert {
     condition = (
       jsondecode(one([for r in flatten([for g in grafana_rule_group.this : g.rule]) : r if endswith(r.name, "page_1h")]).data[0].model).expr ==
-      "1 - (max by (system) (sum by (system, feed) (sum_over_time(capture:events:count5m{event=~\"feed_captured\", feed=\"station_status\", system=\"bicing\"}[1h]))) or (0 * max by (system) (sum by (system, feed) (sum_over_time(capture:events:count5m{event=~\"feed_captured|feed_failed\", system=\"bicing\"}[1h]))))) / max by (system) (sum by (system, feed) (sum_over_time(capture:events:count5m{event=~\"feed_captured|feed_failed\", system=\"bicing\"}[1h])))"
+      "1 - (max by (system) (sum by (system, feed) (sum_over_time(capture:events:count5m{event=~\"feed_captured\", feed=\"station_status\", system=\"bicing\"}[1h] offset 1m))) or (0 * max by (system) (sum by (system, feed) (sum_over_time(capture:events:count5m{event=~\"feed_captured|feed_failed\", system=\"bicing\"}[1h] offset 1m))))) / max by (system) (sum by (system, feed) (sum_over_time(capture:events:count5m{event=~\"feed_captured|feed_failed\", system=\"bicing\"}[1h] offset 1m)))"
     )
-    error_message = "The error rate must be one minus REC17's clean minutes over its passes in the window."
+    error_message = "The error rate must be one minus REC17's clean minutes over its passes in the window, 1 min behind."
+  }
+
+  # Every window reads 1 min behind, so the sample REC17 has just written is queryable: a
+  # 5 min window then always holds one of REC17's samples.
+  assert {
+    condition = alltrue([
+      for r in flatten([for g in grafana_rule_group.this : g.rule]) :
+      length(regexall("\\[[0-9]+[mhd]\\] offset 1m\\)", jsondecode(r.data[0].model).expr)) == 3 &&
+      length(regexall("\\[[0-9]+[mhd]\\] offset 1m\\)", jsondecode(r.data[1].model).expr)) == 3
+    ])
+    error_message = "Every window of ALR6's error rates must read REC17 1 min behind."
   }
 
   # A system with passes and no clean capture has no numerator series; the `or` gives it

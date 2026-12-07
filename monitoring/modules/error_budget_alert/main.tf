@@ -39,6 +39,12 @@ locals {
 
   budget = 1 - var.target
 
+  # Each window reads its series 1 min behind, the margin for a sample just written to
+  # become queryable: a group evaluates at its own second, and with no margin a 5 min
+  # window over a series with a 5 min step could miss its only sample at every evaluation
+  # (d012, ALR6 over series).
+  read_offset = "1m"
+
   # The error rate over a window: one minus the clean minutes over the passes that reached
   # Grafana, each the sum of REC17's counts over the window. A window with passes and no
   # clean minute has no series for the clean side, so the `or` gives it 0 (a series of the
@@ -46,12 +52,12 @@ locals {
   # fires, which would silence the alert in a total outage of a system's captures.
   passes = {
     for window in distinct(flatten([for v in local.levels : [v.long, v.short]])) : window => (
-      "max by (system) (sum by (system, feed) (sum_over_time(${var.series}{event=~\"${local.events_regex}\", system=\"${var.system}\"}[${window}])))"
+      "max by (system) (sum by (system, feed) (sum_over_time(${var.series}{event=~\"${local.events_regex}\", system=\"${var.system}\"}[${window}] offset ${local.read_offset})))"
     )
   }
   clean = {
     for window in keys(local.passes) : window => (
-      "max by (system) (sum by (system, feed) (sum_over_time(${var.series}{event=~\"${local.clean_regex}\", feed=\"${var.stock_feed}\", system=\"${var.system}\"}[${window}])))"
+      "max by (system) (sum by (system, feed) (sum_over_time(${var.series}{event=~\"${local.clean_regex}\", feed=\"${var.stock_feed}\", system=\"${var.system}\"}[${window}] offset ${local.read_offset})))"
     )
   }
   error_rate = {

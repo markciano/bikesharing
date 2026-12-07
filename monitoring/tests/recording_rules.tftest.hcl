@@ -142,8 +142,9 @@ run "each_capture_rule_writes_its_series_under_its_title_in_its_own_group" {
   }
 }
 
-# REC17 reads REC1's series, not Loki, with no offset: REC1 writes each minute once and
-# never rewrites it. Its windows touch, so each of REC1's samples is read once.
+# REC17 reads REC1's series, not Loki, 1 min behind, so a sample REC1 has just written is
+# queryable before its window is read. Its windows touch, so each of REC1's samples is
+# read once.
 # Verifies d012 R59
 run "rec17_sums_rec1_over_5_min_every_5_min_by_its_four_labels" {
   command = plan
@@ -157,15 +158,15 @@ run "rec17_sums_rec1_over_5_min_every_5_min_by_its_four_labels" {
   assert {
     condition = (
       jsondecode(one(one(grafana_rule_group.rec17.rule).data).model).expr ==
-      "sum by (event, system, feed, error_type) (sum_over_time(capture:events:count1m[5m]))"
+      "sum by (event, system, feed, error_type) (sum_over_time(capture:events:count1m[5m] offset 1m))"
     )
-    error_message = "REC17 must sum REC1 over 5 min by event, system, feed and error type."
+    error_message = "REC17 must sum REC1 over 5 min, 1 min behind, by event, system, feed and error type."
   }
 
   assert {
     condition = (
       grafana_rule_group.rec17.interval_seconds == 300 &&
-      one(one(grafana_rule_group.rec17.rule).data).relative_time_range[0].from == 300 &&
+      one(one(grafana_rule_group.rec17.rule).data).relative_time_range[0].from == 360 &&
       one(one(grafana_rule_group.rec17.rule).data).relative_time_range[0].to == 0
     )
     error_message = "REC17 must evaluate every 300 s over a range that holds its window and ends at now."

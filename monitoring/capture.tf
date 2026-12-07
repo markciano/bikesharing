@@ -54,17 +54,20 @@ resource "grafana_rule_group" "capture_recording" {
 
 # REC17, REC1 summed over 5 min, the series that rules over windows longer than 1 h read
 # (ADR-0054). It reads REC1 in the metrics data source, not Loki, so it sits outside
-# recording_rules, with no offset: REC1 writes each minute once, already behind its
-# events, and never rewrites it. Its windows touch, so each of REC1's samples is read once
-# (d012, Recording rule windows).
+# recording_rules. REC1 writes each minute once and never rewrites it, so REC17 reads it
+# 1 min behind, the margin for a sample REC1 has just written to become queryable: each
+# group evaluates at its own second, and a window read before its last sample arrives
+# would miss it for good. Its windows touch, so each of REC1's samples is read once (d012,
+# Recording rule windows).
 locals {
   rec17 = {
     title      = "REC17 Capture events over 5 min"
     metric     = "capture:events:count5m"
     labels     = ["event", "system", "feed", "error_type"]
     interval_s = 300
+    offset_s   = 60
   }
-  rec17_expr = "sum by (${join(", ", local.rec17.labels)}) (sum_over_time(${local.recording_rules["REC1"].metric}[${local.rec17.interval_s / 60}m]))"
+  rec17_expr = "sum by (${join(", ", local.rec17.labels)}) (sum_over_time(${local.recording_rules["REC1"].metric}[${local.rec17.interval_s / 60}m] offset ${local.rec17.offset_s / 60}m))"
 }
 
 resource "grafana_rule_group" "rec17" {
@@ -87,7 +90,7 @@ resource "grafana_rule_group" "rec17" {
       query_type     = "instant"
 
       relative_time_range {
-        from = local.rec17.interval_s
+        from = local.rec17.interval_s + local.rec17.offset_s
         to   = 0
       }
 
