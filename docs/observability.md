@@ -376,3 +376,69 @@ Every notification uses one message template, managed by Terraform, that reads o
 - **Links:** the section of [data-quality.md](data-quality.md) that holds the checked item (Runtime rules for a `DQR`, Quality indicators for a `DQM`), the alert's entry in [Runbooks](#runbooks), or its row in [Alerts](#alerts) when it has none, and Grafana's Explore on the events that raised it, filtered by their labels and time.
 
 The rule's text is not copied into the notification: the summary names the kind of failure and the item is one link away.
+
+## Query costs
+
+What the monitoring's rules spend of Grafana Cloud's metrics query allowance each month, so that a new rule or an audit starts from these figures. The allowance is in [Grafana Cloud › Free tier](sources/grafana-cloud.md#free-tier), and how an alert's window bounds its cadence in [Alerts](#alerts).
+
+### Cost model
+
+Grafana meters every query that reads metrics in metrics query units (MQU), 10 per sample read, and each evaluation of a rule reads its whole window again. A rule's cost a month is:
+
+```text
+MQU a month = series read × MQU per series a month
+MQU per series a month = 10 × samples per series in its windows × evaluations a month
+```
+
+- **Series read:** the series its selectors match, counted by metric and event over the last 7 days.
+- **MQU per series a month:** derived from the rule's windows, the step of the series it reads and its cadence, as Terraform sets them: 43,200 evaluations a month at 1 min, 8,640 at 5 min, 720 at 1 h. A rule with several queries or windows adds them up.
+
+The figures are an upper bound: a series counts as if it had a sample at every step, while the series of rare events have few. A `~` marks a count taken from the events the rule most likely selects.
+
+### Cost per rule
+
+Measured on 2026-12-07, in millions of MQU, most costly first.
+
+| Rule | Reads | Series read | MQU per series a month | MQU a month |
+|---|---|---|---|---|
+| ALR15 | REC17 | ~14 | 14.5 | ~203 |
+| ALR6, page levels | REC17 | 8 | 7.9 | 63 |
+| ALR8, pipeline | REC4 | 22 | 2.6 | 57 |
+| ALR6, ticket level | REC17 | 8 | 6.7 | 54 |
+| ALR16 | REC4 | 2 | 18.8 | 38 |
+| ALR8, capture | REC1 | 8 | 2.2 | 17 |
+| ALR11 | REC1 | 2 | 2.2 | 4.3 |
+| REC17 | REC1 | 8 | 0.4 | 3.5 |
+| ALR1 | REC4 | ≤ 6 | 0.4 | 2.6 |
+| ALR2 | REC4 | ≤ 6 | 0.4 | 2.6 |
+| ALR4 | `probe_success` | ~3 | 0.9 | ~2.6 |
+| ALR10 | REC1 | 1 | 2.2 | 2.2 |
+| ALR19 | REC5 | 1 | 2.1 | 2.1 |
+| ALR20 | REC4 | 1 | 2.1 | 2.1 |
+| ALR7 | REC5, REC6 | ~2 | 0.4 | ~0.9 |
+| ALR3 | REC4 | 1 | 0.4 | 0.4 |
+| ALR21 | REC6 | 1 | 0.4 | 0.4 |
+| ALR22 | Grafana's rule evaluation failures | 1 | 0.4 | 0.4 |
+| **Total** | | | | **≈ 456** |
+
+ALR17 and ALR18 read Cloudflare's API through Infinity, not metrics. ALR12 reads no series, and ALR13 reads `grafanacloud-usage`, whose cost in MQU is not documented. Dashboards also spend MQU each time a panel loads, which this table does not count.
+
+### Model against measured use
+
+| Date | Rules deployed | Model, MQU a month | Measured, MQU a month |
+|---|---|---|---|
+| 2026-12-07 | All but REC17, ALR6, ALR15, ALR16, ALR19 and ALR20 | ≈ 90 M | ≈ 29 M, from the rise over 1 h |
+
+### Measuring it again
+
+1. Series read, on the stack's Prometheus, as an instant query; each rule's series are those of the events it selects:
+
+   ```text
+   count by (name, event) (count_over_time(label_replace({__name__=~"capture:.*|pipeline:.*"}, "name", "$1", "__name__", "(.+)")[7d:5m]))
+   ```
+
+2. Measured use, on `grafanacloud-usage`, over one full UTC day, times 30 for a month:
+
+   ```text
+   delta(grafanacloud_instance_metrics_query_unadjusted_usage[24h])
+   ```
