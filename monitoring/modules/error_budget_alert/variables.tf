@@ -21,12 +21,12 @@ variable "folder_uid" {
 }
 
 variable "group_intervals_s" {
-  description = "Each rule group's interval in seconds (ADR-0054): `page`, the page levels', no shorter than the step of `series`; `ticket`, the ticket level's, every hour since its shortest window exceeds 1 h."
+  description = "Each rule group's interval in seconds (ADR-0054): `page`, the page levels', the step of `series`, which their windows over 1 h require to be 5 min or more; `ticket`, the ticket level's, an hour, since its shortest window exceeds 1 h."
   type        = object({ page = number, ticket = number })
 
   validation {
-    condition     = var.group_intervals_s.page > 0 && var.group_intervals_s.ticket >= 3600
-    error_message = "group_intervals_s.page must be positive, and group_intervals_s.ticket at least 3600."
+    condition     = var.group_intervals_s.page >= 300 && var.group_intervals_s.ticket == 3600
+    error_message = "group_intervals_s.page must be at least 300, and group_intervals_s.ticket 3600 (ADR-0054)."
   }
 }
 
