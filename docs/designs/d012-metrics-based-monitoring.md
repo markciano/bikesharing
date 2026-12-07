@@ -3,7 +3,7 @@
 - **Task:** T078.2
 - **Kind:** build
 - **ADRs:** [ADR-0013](../decisions/0013-github-flow-with-rebase-merge.md), [ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md), [ADR-0051](../decisions/0051-monitoring-configuration-as-code.md), [ADR-0053](../decisions/0053-monitoring-reads-metrics-from-recording-rules.md)
-- **New ADRs from this doc:** none
+- **New ADRs from this doc:** [ADR-0054](../decisions/0054-monitoring-rules-bounded-by-window-and-cadence.md)
 
 ## Status
 
