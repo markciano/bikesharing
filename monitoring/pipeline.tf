@@ -74,6 +74,10 @@ locals {
   # for days, so it is a ticket (d012 D7).
   alr21_urgency = "ticket"
 
+  # ALR19 reports a regression, whose action, finding its cause, can wait for days, so it is
+  # a ticket (d012 D5, ALR19 and ALR20).
+  alr19_urgency = "ticket"
+
   # ALR16 warns a day before a vacuum's delay leaves files in R2 unreferenced, which waiting
   # makes worse, so it is a page (d012 D6, ALR16 warns on the second day without a vacuum).
   alr16_urgency = "page"
@@ -142,9 +146,8 @@ locals {
     options     = local.timeseries_options
   }
 
-  # Each run's time as a point and the moving p90 over 24 h, the window of the daily
-  # alerts, as a line. ALR7's threshold is drawn; ALR19's is added with its local (d012
-  # DI16).
+  # Each run's time as a point and the moving p90 over 24 h, the window ALR19 reads, as a
+  # line, with ALR19's and ALR7's thresholds; steps ascend, as Grafana reads them.
   dsh4_run_time = {
     id         = 3
     type       = "timeseries"
@@ -160,8 +163,8 @@ locals {
       },
       {
         refId        = "B"
-        expr         = "quantile_over_time(0.9, ${local.dsh4_durations}{event=\"run_finished\"}[24h])"
-        legendFormat = "p90 over 24 h"
+        expr         = "quantile_over_time(0.9, ${local.dsh4_durations}{event=\"run_finished\"}[${local.regression_window_h}h])"
+        legendFormat = "p90 over ${local.regression_window_h} h"
       },
     ]
     fieldConfig = {
@@ -173,6 +176,7 @@ locals {
           mode = "absolute"
           steps = [
             { color = "transparent", value = null },
+            { color = local.threshold_colours[local.alr19_urgency], value = local.alr19_duration_s },
             { color = local.threshold_colours[local.alr7_urgency], value = local.alr7_duration_s },
           ]
         }
@@ -475,7 +479,7 @@ resource "grafana_dashboard" "pipeline" {
   })
 }
 
-# ALR1, ALR2 and ALR16 over REC4, ALR7 over REC5 and REC6, and ALR21 over REC6 and REC16 (d012 D5),
+# ALR1, ALR2 and ALR16 over REC4, ALR7 over REC5 and REC6, ALR19 over REC5, and ALR21 over REC6 and REC16 (d012 D5),
 # each in its own rule group (s020 P3), linked to its panel of DSH4 and to its runbook. No
 # series is nothing to count or measure; a failed query notifies as DatasourceError with the
 # alert's urgency (d012 D21).
@@ -665,6 +669,70 @@ resource "grafana_rule_group" "alr16" {
         type       = "threshold"
         expression = "A"
         conditions = [{ evaluator = { type = "gt", params = [0] } }]
+      })
+    }
+  }
+}
+
+# ALR19, the runs' p90 over 24 h from REC5 above twice its baseline. Its window exceeds 1 h,
+# so it is evaluated every hour (ADR-0054). No run over 24 h is no series, which is Normal;
+# ALR8 reports the silence.
+resource "grafana_rule_group" "alr19" {
+  name             = "ALR19 Runs grow slower"
+  folder_uid       = grafana_folder.pipeline.uid
+  interval_seconds = local.long_window_rules_interval_s
+
+  rule {
+    name           = "ALR19 Runs grow slower"
+    condition      = "B"
+    for            = "0s"
+    no_data_state  = "OK"
+    exec_err_state = "Error"
+
+    labels = { alert_id = "ALR19", urgency = local.alr19_urgency, component = "pipeline" }
+
+    annotations = {
+      summary          = "The pipeline's runs grew slower over ${local.regression_window_h} h"
+      value            = "p90 {{ printf \"%.0f\" $values.A.Value }} s"
+      threshold        = "over ${local.alr19_duration_s} s"
+      events_query     = "${local.recording_rules["REC5"].selector} | event=~\"${local.alert_event_regex["ALR19"]}\""
+      runbook_url      = "${local.runbook_base_url}#alr19-the-pipelines-runs-grow-slower"
+      __dashboardUid__ = jsondecode(grafana_dashboard.pipeline.config_json).uid
+      __panelId__      = tostring(local.dsh4_run_time.id)
+    }
+
+    data {
+      ref_id         = "A"
+      datasource_uid = var.prometheus_datasource_uid
+      query_type     = "instant"
+
+      relative_time_range {
+        from = local.pipeline_rule_interval_s
+        to   = 0
+      }
+
+      model = jsonencode({
+        refId     = "A"
+        queryType = "instant"
+        instant   = true
+        expr      = "quantile_over_time(0.9, ${local.dsh4_durations}{event=~\"${local.alert_event_regex["ALR19"]}\"}[${local.regression_window_h}h])"
+      })
+    }
+
+    data {
+      ref_id         = "B"
+      datasource_uid = "__expr__"
+
+      relative_time_range {
+        from = 0
+        to   = 0
+      }
+
+      model = jsonencode({
+        refId      = "B"
+        type       = "threshold"
+        expression = "A"
+        conditions = [{ evaluator = { type = "gt", params = [local.alr19_duration_s] } }]
       })
     }
   }

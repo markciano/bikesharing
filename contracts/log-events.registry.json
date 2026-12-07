@@ -223,7 +223,7 @@
       "levels": ["info", "error"],
       "fields": ["outcome", "batches", "rows_inserted", "duration_s", "peak_memory_mb", "error_type", "error"],
       "needs_action": false,
-      "alerts": ["ALR7", "ALR21"],
+      "alerts": ["ALR7", "ALR19", "ALR20", "ALR21"],
       "description": "The run ended, with its outcome, duration and peak memory."
     },
     {

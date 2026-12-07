@@ -5,7 +5,7 @@ mock_provider "grafana" {
   source = "./tests/mocks/grafana"
 }
 
-# DSH4 Pipeline (d012 D14), with ALR7's thresholds; Steps 25 and 45 add ALR21's and ALR19's.
+# DSH4 Pipeline (d012 D14), with ALR7's, ALR19's and ALR21's thresholds.
 
 # Verifies d012 R34, R41
 run "dsh4_holds_d14s_rows_and_panels_in_order" {
@@ -227,8 +227,8 @@ run "dsh4_carries_the_alerts_state_and_thresholds_and_the_pipelines_deployments"
     error_message = "DSH4 must carry the alerts' state changes and the pipeline's deployment annotations."
   }
 
-  # ALR7's ticket, 80% of the timeout and of the container's memory, and ALR21's ticket,
-  # 80% of the memory request.
+  # ALR7's ticket, 80% of the timeout and of the container's memory; ALR19's ticket, twice
+  # the run time's baseline p90; and ALR21's ticket, 80% of the memory request.
   assert {
     condition = {
       for p in jsondecode(grafana_dashboard.pipeline.config_json).panels : p.title => {
@@ -236,10 +236,10 @@ run "dsh4_carries_the_alerts_state_and_thresholds_and_the_pipelines_deployments"
         steps = [for s in slice(p.fieldConfig.defaults.thresholds.steps, 1, length(p.fieldConfig.defaults.thresholds.steps)) : [s.color, s.value]]
       } if contains(["Run time (ALR7, ALR19)", "Peak memory (ALR21)"], p.title)
       } == {
-      "Run time (ALR7, ALR19)" = { style = "dashed", steps = [["orange", 480]] }
+      "Run time (ALR7, ALR19)" = { style = "dashed", steps = [["orange", 70], ["orange", 480]] }
       "Peak memory (ALR21)"    = { style = "dashed", steps = [["orange", 1718000000], ["orange", 3436000000]] }
     }
-    error_message = "Run time and Peak memory must draw ALR7's and ALR21's thresholds as dashed orange lines."
+    error_message = "Run time and Peak memory must draw ALR7's, ALR19's and ALR21's thresholds as dashed orange lines."
   }
 
   # ALR1, ALR2 and ALR16 fire on any count or absence, so their panels draw no line.

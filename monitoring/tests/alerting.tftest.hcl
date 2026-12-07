@@ -283,13 +283,13 @@ run "the_alerts_over_the_pipelines_series_read_the_metrics_data_source_never_lok
 
   assert {
     condition = alltrue([
-      for r in concat([one(grafana_rule_group.alr1.rule), one(grafana_rule_group.alr2.rule), one(grafana_rule_group.alr3.rule)], tolist(grafana_rule_group.alr7.rule), tolist(grafana_rule_group.alr21.rule)) :
+      for r in concat([one(grafana_rule_group.alr1.rule), one(grafana_rule_group.alr2.rule), one(grafana_rule_group.alr3.rule), one(grafana_rule_group.alr19.rule)], tolist(grafana_rule_group.alr7.rule), tolist(grafana_rule_group.alr21.rule)) :
       r.data[0].datasource_uid == var.prometheus_datasource_uid &&
       strcontains(jsondecode(r.data[0].model).expr, "pipeline:") &&
       !strcontains(jsondecode(r.data[0].model).expr, "{service_name=") &&
       alltrue([for d in r.data : d.datasource_uid != var.loki_datasource_uid])
     ])
-    error_message = "ALR1, ALR2, ALR3, ALR7 and ALR21 must read the pipeline's series in the metrics data source, and no query of theirs Loki."
+    error_message = "ALR1, ALR2, ALR3, ALR7, ALR19 and ALR21 must read the pipeline's series in the metrics data source, and no query of theirs Loki."
   }
 }
 
@@ -542,6 +542,8 @@ run "every_data_block_whose_model_has_a_query_type_declares_it" {
         tolist(grafana_rule_group.alr1.rule),
         tolist(grafana_rule_group.alr2.rule),
         tolist(grafana_rule_group.alr7.rule),
+        tolist(grafana_rule_group.alr19.rule),
+        tolist(grafana_rule_group.alr20.rule),
         tolist(grafana_rule_group.alr21.rule),
         ) : [
         for d in r.data : try(d.query_type == jsondecode(d.model).queryType, false)
@@ -598,8 +600,9 @@ run "every_alert_the_registry_cites_is_declared_by_terraform" {
       contains(concat(
         [for r in grafana_rule_group.alr13.rule : r.labels.alert_id],
         [for r in grafana_rule_group.watchdog.rule : r.labels.alert_id],
-        [for g in [grafana_rule_group.alr8_capture, grafana_rule_group.alr8_pipeline, grafana_rule_group.alr10, grafana_rule_group.alr11, grafana_rule_group.alr15, grafana_rule_group.alr16, grafana_rule_group.alr1, grafana_rule_group.alr2, grafana_rule_group.alr3, grafana_rule_group.alr4] : one(g.rule).labels.alert_id],
+        [for g in [grafana_rule_group.alr8_capture, grafana_rule_group.alr8_pipeline, grafana_rule_group.alr10, grafana_rule_group.alr11, grafana_rule_group.alr15, grafana_rule_group.alr16, grafana_rule_group.alr19, grafana_rule_group.alr1, grafana_rule_group.alr2, grafana_rule_group.alr3, grafana_rule_group.alr4] : one(g.rule).labels.alert_id],
         [for r in grafana_rule_group.alr7.rule : r.labels.alert_id],
+        [for r in grafana_rule_group.alr20.rule : r.labels.alert_id],
         [for r in grafana_rule_group.alr21.rule : r.labels.alert_id],
         ["ALR6"],
       ), id)

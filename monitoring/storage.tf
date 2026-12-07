@@ -455,3 +455,116 @@ resource "grafana_rule_group" "alr18" {
     }
   }
 }
+
+locals {
+  # ALR20 reports a regression, whose action, finding its cause, can wait for days, so it is
+  # a ticket (d012 D5, ALR19 and ALR20).
+  alr20_urgency = "ticket"
+
+  # ALR20's runs: REC4's run_finished over the window, summed into one series with no labels,
+  # as Infinity's row has none, so the Math expression pairs them.
+  alr20_runs_expr = "sum(sum_over_time(${local.dsh3_pipeline_events}{event=~\"${local.alert_event_regex["ALR20"]}\"}[${local.regression_window_h}h]))"
+}
+
+# ALR20, the lakehouse's operations of a class per run over 24 h above twice its baseline,
+# one rule per class: the class's operations from Cloudflare, read as ALR18 reads them, the
+# hourly query DSH3's Operations per run shows, divided by REC4's runs in a server-side Math
+# expression. Its window exceeds 1 h, so it is evaluated every hour (ADR-0054). No run over
+# 24 h is no series, which is Normal; ALR8 reports the silence.
+resource "grafana_rule_group" "alr20" {
+  name             = "ALR20 Runs read more"
+  folder_uid       = grafana_folder.storage.uid
+  interval_seconds = local.long_window_rules_interval_s
+
+  dynamic "rule" {
+    for_each = local.alr20_operations_per_run
+
+    content {
+      name           = "ALR20 Class ${rule.key} operations per run"
+      condition      = "D"
+      for            = "0s"
+      no_data_state  = "OK"
+      exec_err_state = "Error"
+
+      labels = { alert_id = "ALR20", urgency = local.alr20_urgency, component = "storage" }
+
+      annotations = {
+        summary          = "The pipeline's runs read more Class ${rule.key} operations of ${local.r2_lakehouse_bucket} over ${local.regression_window_h} h"
+        value            = "{{ printf \"%.0f\" $values.C.Value }} per run"
+        threshold        = "over ${rule.value} per run"
+        events_query     = "${local.recording_rules["REC4"].selector} | event=~\"${local.alert_event_regex["ALR20"]}\""
+        runbook_url      = "${local.runbook_base_url}#alr20-the-pipelines-runs-read-more-from-r2"
+        __dashboardUid__ = jsondecode(grafana_dashboard.storage.config_json).uid
+        __panelId__      = tostring(local.dsh3_operations_per_run.id)
+      }
+
+      data {
+        ref_id         = "A"
+        datasource_uid = grafana_data_source.cloudflare_analytics.uid
+
+        relative_time_range {
+          from = local.regression_window_h * 3600
+          to   = 0
+        }
+
+        model = jsonencode(merge(local.dsh3_infinity_query, {
+          format        = "table"
+          url_options   = { method = "POST", body_type = "graphql", body_graphql_query = local.r2_queries.lakehouse_operations_hourly[rule.key], body_graphql_variables = "{}" }
+          root_selector = format(local.infinity_jsonata, "[{\"operations\": ${local.r2_operations_sum}}]")
+          columns       = [{ selector = "operations", text = "operations", type = "number" }]
+        }))
+      }
+
+      data {
+        ref_id         = "B"
+        datasource_uid = var.prometheus_datasource_uid
+        query_type     = "instant"
+
+        relative_time_range {
+          from = local.pipeline_rule_interval_s
+          to   = 0
+        }
+
+        model = jsonencode({
+          refId     = "B"
+          queryType = "instant"
+          instant   = true
+          expr      = local.alr20_runs_expr
+        })
+      }
+
+      data {
+        ref_id         = "C"
+        datasource_uid = "__expr__"
+
+        relative_time_range {
+          from = 0
+          to   = 0
+        }
+
+        model = jsonencode({
+          refId      = "C"
+          type       = "math"
+          expression = "$A / $B"
+        })
+      }
+
+      data {
+        ref_id         = "D"
+        datasource_uid = "__expr__"
+
+        relative_time_range {
+          from = 0
+          to   = 0
+        }
+
+        model = jsonencode({
+          refId      = "D"
+          type       = "threshold"
+          expression = "C"
+          conditions = [{ evaluator = { type = "gt", params = [rule.value] } }]
+        })
+      }
+    }
+  }
+}

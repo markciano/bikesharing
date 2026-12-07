@@ -208,3 +208,65 @@ run "alr16_links_its_runbook_entry_and_dsh4s_vacuum_panel" {
     error_message = "ALR16 must link the anchor of its runbook entry in the catalog, and DSH4's vacuum panel."
   }
 }
+
+# ALR19 reads the runs' p90 over 24 h from REC5, against twice the baseline's p90 of 35 s.
+# Its window exceeds 1 h, so it is evaluated every hour (ADR-0054).
+# Verifies d012 R15, R20, R60
+run "alr19_tickets_a_24h_p90_of_rec5s_run_time_above_twice_its_baseline" {
+  command = plan
+
+  assert {
+    condition     = local.alr19_duration_s == 70
+    error_message = "ALR19's threshold must be 70 s, twice the baseline's p90 of 35 s."
+  }
+
+  assert {
+    condition = (
+      jsondecode(one(grafana_rule_group.alr19.rule).data[0].model).expr ==
+      "quantile_over_time(0.9, pipeline:duration_seconds:max5m{event=~\"run_finished\"}[24h])" &&
+      jsondecode(one(grafana_rule_group.alr19.rule).data[1].model).conditions[0].evaluator.type == "gt" &&
+      jsondecode(one(grafana_rule_group.alr19.rule).data[1].model).conditions[0].evaluator.params[0] == local.alr19_duration_s
+    )
+    error_message = "ALR19 must fire when the 24 h p90 of REC5's run time passes its threshold."
+  }
+
+  assert {
+    condition = (
+      grafana_rule_group.alr19.interval_seconds == 3600 &&
+      one(grafana_rule_group.alr19.rule).labels == tomap({ alert_id = "ALR19", urgency = "ticket", component = "pipeline" })
+    )
+    error_message = "ALR19 must be a ticket of the pipeline, evaluated every hour."
+  }
+}
+
+# Verifies d012 R26, R28
+run "alr19_stays_normal_with_no_run_and_notifies_a_failed_query" {
+  command = plan
+
+  assert {
+    condition = (
+      one(grafana_rule_group.alr19.rule).no_data_state == "OK" &&
+      one(grafana_rule_group.alr19.rule).exec_err_state == "Error" &&
+      one(grafana_rule_group.alr19.rule).for == "0s"
+    )
+    error_message = "ALR19 must stay Normal with no series, notify a failed query and fire at once."
+  }
+}
+
+# Verifies d012 R6, R7, R35
+run "alr19_links_its_runbook_entry_and_dsh4s_run_time_panel" {
+  command = plan
+
+  # The anchor follows the runbook heading's text, as the_alerts_over_rec1_link_their_runbook_entry reads it.
+  assert {
+    condition = (
+      one(grafana_rule_group.alr19.rule).annotations.runbook_url == lookup({
+        for h in regexall("(?m)^#### ((ALR[0-9]+)\\. .+)$", file("../docs/observability.md")) :
+        h[1] => "${var.github_base_url}/blob/main/docs/observability.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
+      }, "ALR19", "no runbook") &&
+      one(grafana_rule_group.alr19.rule).annotations.__dashboardUid__ == jsondecode(grafana_dashboard.pipeline.config_json).uid &&
+      one(grafana_rule_group.alr19.rule).annotations.__panelId__ == tostring(one([for p in jsondecode(grafana_dashboard.pipeline.config_json).panels : p.id if p.title == "Run time (ALR7, ALR19)"]))
+    )
+    error_message = "ALR19 must link the anchor of its runbook entry in the catalog, and DSH4's run time panel."
+  }
+}
