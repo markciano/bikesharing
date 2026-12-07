@@ -26,11 +26,11 @@ TODO(T078.2): remove the dashed path once every alert reads a series.
 | Component | Events | Recording rules | Dashboards | Alerts | Checks |
 |---|---|---|---|---|---|
 | Source | — | — | [DSH1](#dashboards) | [ALR10](#alerts) | — |
-| Capture | [capture](#events) | [REC1, REC2, REC3, REC17](#recording-rules) | [DSH2](#dashboards) | [ALR6, ALR11, ALR15](#alerts) | [Capture](#heartbeat-checks) |
-| Storage | — | — | [DSH3](#dashboards) | — | — |
-| Pipeline | [pipeline](#events) | [REC4 to REC16](#recording-rules) | [DSH4](#dashboards) | [ALR1, ALR2, ALR7, ALR21](#alerts) | [Pipeline](#heartbeat-checks) |
+| Capture | [capture](#events) | [REC1, REC2, REC3, REC17](#recording-rules) | [DSH2](#dashboards) | [ALR6, ALR11, ALR15, ALR17](#alerts) | [Capture](#heartbeat-checks) |
+| Storage | — | — | [DSH3](#dashboards) | [ALR18, ALR20](#alerts) | — |
+| Pipeline | [pipeline](#events) | [REC4 to REC16](#recording-rules) | [DSH4](#dashboards) | [ALR1, ALR2, ALR7, ALR16, ALR19, ALR21](#alerts) | [Pipeline](#heartbeat-checks) |
 | Web | — | — | [DSH5](#dashboards) | [ALR3, ALR4](#alerts) | — |
-| Monitoring | — | — | — | [ALR8, ALR12, ALR13, ALR22](#alerts) | [Watchdog](#heartbeat-checks) |
+| Monitoring | — | — | [DSH6](#dashboards) | [ALR8, ALR12, ALR13, ALR22](#alerts) | [Watchdog](#heartbeat-checks) |
 
 ## Sources
 
