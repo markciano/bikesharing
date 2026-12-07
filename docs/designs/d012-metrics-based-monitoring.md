@@ -78,7 +78,7 @@ Capture's rules come from its needs in [s020 › D4](../spikes/s020-grafana-moni
 | REC2 | The provider's response time, `latency_ms` | `feed_captured`, `feed_failed`, `index_refreshed`, `index_rejected` | `system`, `feed` | The provider's latency panel |
 | REC3 | The response size, `bytes` | `feed_captured`, `index_refreshed` | `system`, `feed` | The response size panel |
 
-REC17 sums REC1 over 5 min, every 5 min, by `event`, `system`, `feed` and `error_type`, the labels its readers filter on: ALR6 and ALR15 (clean and failed minutes). It reads a series, not logs, so it adds no logs query, and each of REC1's samples is read once. **DI28**
+REC17 sums REC1 over 5 min, every 5 min, by `event`, `system`, `feed` and `error_type`, the labels its readers filter on: ALR6 and ALR15 (clean and failed minutes), and their panels on DSH2. It reads a series, not logs, so it adds no logs query, and each of REC1's samples is read once. **DI28**
 
 A label takes only values from a small set, so the series stay few: REC1 has at most about 200, against the Free tier's 10k active series, and an `error`'s text is never a label. `unknown_feeds` is empty in almost every minute; whether it reaches Loki as text or as a list is checked by slice 3's backtest ([s020 › P2](../spikes/s020-grafana-monitoring-approach.md#23-production-inputs)).
 
@@ -239,8 +239,8 @@ DSH2 holds the needs of Capture in [s020 › D4](../spikes/s020-grafana-monitori
 | Service | Subrequests | Infinity: the mean per invocation, by hour **DI18** | Time series, with ALR17's threshold of 40 |
 | Service | Cut-off invocations | Infinity: invocations cut off for CPU **DI19** | Bars |
 | Data | Captured and missed minutes | REC1: `feed_captured` and `feed_failed`, by `feed` | Stacked bars |
-| Data | Burn rate (ALR6) | REC1: the error rate over the budget, in the windows of 1 h, 6 h and 3 d | Time series, with the burn rates 14.4, 6 and 1 and ALR6's state |
-| Data | Capture's minutes over 7 days (ALR15) | REC1: the minutes given to capture, as a moving 7-day sum by `feed` | Time series, with ALR15's threshold and state |
+| Data | Burn rate (ALR6) | REC17: the error rate over the budget, in the windows of 1 h, 6 h and 3 d **DI28** | Time series, with the burn rates 14.4, 6 and 1 and ALR6's state |
+| Data | Capture's minutes over 7 days (ALR15) | REC17: the minutes given to capture, as a moving 7-day sum by `feed` **DI28** | Time series, with ALR15's threshold and state |
 | Data | Response size | REC3, by `feed` | Time series, in bytes |
 
 - **Passes:** capture's cadence as Grafana sees it; the heartbeat check still watches it from outside, and the silence of the copy to Grafana (ALR8) is on DSH6.
@@ -2440,20 +2440,60 @@ ALR6 as [ALR6 over series](#alr6-over-series) sets, in slice 7's PR, resumed:
 - `bash monitoring/scripts/check-monitoring.sh` passes.
 - No query of the module reads Loki (R15).
 
-### Step 44 — ALR16
+### Step 44 — REC17, and ALR6 and ALR15 over it
 
 - **Status:** 💤 todo
 - **Who:** Claude
-- **Commit:** `feat: d012.s44 ALR16 pages on the second day without a vacuum`
-- **R:** R2, R6, R7, R15, R24, R26, R28, R35
+- **Commit:** `feat: d012.s44 ALR6 and ALR15 read REC17 at bounded cadences`
+- **R:** R14, R15, R16, R26, R33, R59, R60
+- **Model:** opus · high
+- **Review:** code
+
+#### Scope
+
+REC17 and the two alerts over it, as [Recording rule windows](#recording-rule-windows) and [ALR6 over series](#alr6-over-series) set, resumed. **DI28**
+
+- `monitoring/capture.tf`: REC17, a recording rule over the metrics data source in its own rule group every 300 s, `sum by (event, system, feed, error_type) (sum_over_time(capture:events:count1m[5m]))`, written as `capture:events:count5m`; ALR15's alert over REC17, its rule group every 3,600 s, not paused; ALR6's instances not paused.
+- `monitoring/modules/error_budget_alert/`: its queries over REC17; the page levels in one rule group every 300 s, the ticket level in another every 3,600 s; the `TODO(T078.2)` on its pause removed.
+- `monitoring/tests/recording_rules.tftest.hcl`: REC17's expression, interval and labels (R59).
+- `monitoring/tests/alerting_capture.tftest.hcl`: ALR6's and ALR15's queries over REC17, each rule group's interval, none paused (R60).
+- `monitoring/capture.tf` and `monitoring/tests/dsh2_capture.tftest.hcl`: DSH2's Burn rate and Capture's minutes over 7 days over REC17, as [D12](#d12-dsh2-capture-shows-its-passes-limits-and-completeness) sets.
+- `docs/observability.md`: REC17's row in Recording rules; in Alerts, the cadences of [ADR-0054](../decisions/0054-monitoring-rules-bounded-by-window-and-cadence.md); ALR6's and ALR15's runbooks, how late each can fire.
+
+#### Reads
+
+- This design › [Recording rule windows](#recording-rule-windows), REC17, and [ALR6 over series](#alr6-over-series).
+- `monitoring/capture.tf`: ALR15's rule group and `alr15_expr`.
+- `monitoring/modules/error_budget_alert/`: today's queries over REC1 and its single rule group.
+
+#### Do
+
+1. Write REC17's runs in `monitoring/tests/recording_rules.tftest.hcl` and ALR6's and ALR15's in `monitoring/tests/alerting_capture.tftest.hcl` (red).
+2. Write REC17 in `monitoring/capture.tf`.
+3. Rewrite the module's queries over REC17 and split its rule group by cadence; move ALR15 to REC17 at its cadence; resume both, removing the pause and its `TODO(T078.2)`; move DSH2's two panels to REC17 (green).
+4. Write REC17's row, the cadences and the two runbooks' lag in `docs/observability.md`.
+5. Run `bash monitoring/scripts/check-monitoring.sh`.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh` passes.
+- No alert whose window exceeds 1 h reads `capture:events:count1m` (R60).
+- `grep -rn "TODO(T078.2)" monitoring` lists no pause of ALR6 or ALR15.
+
+### Step 45 — ALR16
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s45 ALR16 pages on the second day without a vacuum`
+- **R:** R2, R6, R7, R15, R24, R26, R28, R35, R60
 - **Model:** opus · medium
 - **Review:** no
 
 #### Scope
 
-- `monitoring/pipeline.tf`: ALR16 over REC4, the 7 d reference of `table_vacuumed` or `maintenance_failed` of `task` vacuum `unless` a `table_vacuumed` over 50 h, per `table`, page, in its own rule group, linked to its DSH4 panel.
+- `monitoring/pipeline.tf`: ALR16 over REC4, the 7 d reference of `table_vacuumed` or `maintenance_failed` of `task` vacuum `unless` a `table_vacuumed` over 50 h, per `table`, page, in its own rule group every 3,600 s (R60), linked to its DSH4 panel.
 - `contracts/log-events.registry.json`: `ALR16` in the `alerts` of `table_vacuumed` and `maintenance_failed`.
-- `monitoring/tests/alerting_pipeline.tftest.hcl`: ALR16's reference, window, label and urgency, Normal with no series, its `exec_err_state`, `runbook_url` and panel link.
+- `monitoring/tests/alerting_pipeline.tftest.hcl`: ALR16's reference, window, interval, label and urgency, Normal with no series, its `exec_err_state`, `runbook_url` and panel link.
 - `docs/observability.md`: ALR16's row and runbook.
 
 #### Reads
@@ -2472,21 +2512,21 @@ ALR6 as [ALR6 over series](#alr6-over-series) sets, in slice 7's PR, resumed:
 
 - `bash monitoring/scripts/check-monitoring.sh`, `npm test --prefix capture` and `bash pipeline/scripts/check-pipeline.sh` pass.
 
-### Step 45 — ALR19 and ALR20
+### Step 46 — ALR19 and ALR20
 
 - **Status:** 💤 todo
 - **Who:** Claude
-- **Commit:** `feat: d012.s45 ALR19 and ALR20 report a slower run or more reads per run`
-- **R:** R2, R6, R7, R15, R20, R21, R22, R23, R26, R28, R35
+- **Commit:** `feat: d012.s46 ALR19 and ALR20 report a slower run or more reads per run`
+- **R:** R2, R6, R7, R15, R20, R21, R22, R23, R26, R28, R35, R60
 - **Model:** opus · medium
 - **Review:** code
 
 #### Scope
 
 - `monitoring/locals.tf`: ALR19's 70 s, ALR20's 450 Class B and 45 Class A, each a named local with its baseline in a comment.
-- `monitoring/pipeline.tf`: ALR19, the 24 h p90 of REC5's runs, ticket. `monitoring/storage.tf`: ALR20, the 24 h sum of `bikesharing-lakehouse`'s operations by class divided by REC4's `run_finished` count in a Math expression, ticket. Each in its own rule group, linked to its panel. ALR19's threshold as a line on DSH4's Run time. **DI16**
+- `monitoring/pipeline.tf`: ALR19, the 24 h p90 of REC5's runs, ticket. `monitoring/storage.tf`: ALR20, the 24 h sum of `bikesharing-lakehouse`'s operations by class divided by REC4's `run_finished` count in a Math expression, ticket. Each in its own rule group every 3,600 s (R60), linked to its panel. ALR19's threshold as a line on DSH4's Run time. **DI16**
 - `contracts/log-events.registry.json`: `ALR19` and `ALR20` in `run_finished`'s `alerts`.
-- `monitoring/tests/alerting_pipeline.tftest.hcl` and `monitoring/tests/alerting_storage.tftest.hcl`: ALR19's and ALR20's windows, thresholds, urgency, `no_data_state`, `exec_err_state`, `runbook_url` and panel links.
+- `monitoring/tests/alerting_pipeline.tftest.hcl` and `monitoring/tests/alerting_storage.tftest.hcl`: ALR19's and ALR20's windows, intervals, thresholds, urgency, `no_data_state`, `exec_err_state`, `runbook_url` and panel links.
 - `monitoring/tests/dsh4_pipeline.tftest.hcl`: ALR19's line on Run time.
 - `docs/observability.md`: their rows and runbooks, with the re-baselining steps (R23).
 
@@ -2507,19 +2547,19 @@ ALR6 as [ALR6 over series](#alr6-over-series) sets, in slice 7's PR, resumed:
 
 - `bash monitoring/scripts/check-monitoring.sh`, `npm test --prefix capture` and `bash pipeline/scripts/check-pipeline.sh` pass.
 
-### Step 46 — PR 7 merged, applied and checked
+### Step 47 — PR 7 merged, applied and checked
 
 - **Status:** 💤 todo
 - **Who:** Owner
 - **Commit:** —
-- **R:** R31, R33
+- **R:** R31, R33, R60
 - **Model:** sonnet · low
 - **Review:** no
-- **Records:** the apply's UTC date and the days since Step 21's apply, threshold at least 3 (D9); and the state of ALR6, ALR16, ALR19 and ALR20 at their first evaluations, threshold Normal or a firing that matches its events; window: the first hour after the apply; source: Grafana's alert rules.
+- **Records:** the state of ALR6, ALR15, ALR16, ALR19 and ALR20 at their first evaluations, threshold Normal or a firing that matches its events; window: the first hour after the apply; source: Grafana's alert rules. The rise of `grafanacloud_instance_metrics_query_unadjusted_usage` over the first full UTC day after the apply, threshold 30 times it below 10% of the allowance (R60); source: `grafanacloud-usage`.
 
 #### Scope
 
-Slice 7 in production, at least 3 days after Step 21's apply, the latest of the series ALR6, ALR16, ALR19 and ALR20 read (D9). Expected summary: to add, the rule groups of ALR16, ALR19 and ALR20; ALR6's groups replaced in Capture's folder and changed to REC1; to destroy, `grafana_folder.alerts`, now empty. The PR carries `Closes #N`.
+Slice 7 in production, more than 3 days after Step 21's apply, the latest of the series ALR16, ALR19 and ALR20 read, and ALR6 with REC17 (D9). Expected summary: to add, REC17's rule group, ALR6's ticket rule groups and those of ALR16, ALR19 and ALR20; to change, ALR6's page and ALR15's rule groups, over REC17 and not paused; nothing to destroy. The PR carries `Closes #N`.
 
 #### Reads
 
@@ -2527,15 +2567,16 @@ Slice 7 in production, at least 3 days after Step 21's apply, the latest of the 
 
 #### Do
 
-1. Open PR 7 as a draft once Steps 43 to 45 are pushed; until 3 days have passed since Step 21's apply, it stays unmerged, so `main` keeps matching production, and other tasks may run meanwhile on their own branches.
-2. Rebase the branch on `origin/main`, mark PR 7 ready, wait for its checks, and rebase merge it, in the session that applies it.
-3. Apply with `bash monitoring/scripts/deploy.sh`.
-4. Open the alert rules of Capture, Storage and Pipeline.
+1. Once Steps 44 to 46 are pushed, mark PR 7 ready, wait for its checks, and rebase merge it, in the session that applies it.
+2. Apply with `bash monitoring/scripts/deploy.sh`.
+3. Open the alert rules of Capture, Storage and Pipeline.
+4. The next UTC day, read the rise of the metrics query use over the first full day.
 
 #### Check
 
-- ALR6, ALR16, ALR19 and ALR20 evaluate without Error, and ALR6 is not paused (R31, R33).
-- None fires on the warm-up; one that fires matches the events that raised it (R31).
+- ALR6, ALR15, ALR16, ALR19 and ALR20 evaluate without Error, and none is paused (R31, R33).
+- None fires on the warm-up but ALR6's ticket level, which reads a short window for 3 days; one that fires matches the events that raised it (R31).
+- A full day's metrics query use, times 30, is below 10% of the allowance (R60).
 
 ## 4. Close
 
@@ -2636,7 +2677,7 @@ Slice 7 in production, at least 3 days after Step 21's apply, the latest of the 
 | DI13 | [D4](#d4-one-event-counter-per-component-and-one-rule-per-measure), [D14](#d14-dsh4-pipeline-shows-its-runs-its-maintenance-and-its-data), [Series names](#series-names), [Step 21](#step-21--pr-4a-merged-applied-and-backtested) | REC8 and DSH4's Rows per table panel are retired until T084 makes the pipeline report each model's rows (no metric without a source) | `node_finished` always carries `rows` null (s017 F9), so REC8 would write no series and fail Step 21's backtest | Step 20 |
 | DI14 | [Recording rule windows](#recording-rule-windows), [Step 19](#step-19--pr-3b-merged-applied-and-checked) | Capture's offset is 240 s, the 200 s rounded up to a whole minute, so the rules' cuts stay away from the passes' events. **refines #4** **refines DI6** | REC2 cut its windows at `:40`, where the passes write, and held 21 samples for 30 events of one feed; REC1 and REC3, which cut elsewhere, held 30. The owner accepts the 40 s of delay | Step 12 |
 | DI15 | [D4](#d4-one-event-counter-per-component-and-one-rule-per-measure), [R12](#13-requirements), [Series names](#series-names), [Recording rule windows](#recording-rule-windows), [Step 20](#step-20--the-pipelines-rules), [Step 21](#step-21--pr-4a-merged-applied-and-backtested) | The pipeline's rules evaluate every 5 min, a fixed local, with the offset unchanged; a test checks that the interval is at most half the cadence, and their series end in `5m`, as Prometheus's `level:metric:operations` names the aggregation's range | A window one cadence long, placed by Grafana's evaluation minute, can hold the end of two runs and the next one none; at half the cadence it holds one at most in the normal case, where a run lasts far less than its timeout, and in every case with today's values. The cadence of 10 to 15 min keeps the interval and the names | Step 19 |
-| DI16 | [D14](#d14-dsh4-pipeline-shows-its-runs-its-maintenance-and-its-data), [Step 22](#step-22--dsh4-pipeline), [Step 25](#step-25--alr21), [Step 45](#step-45--alr19-and-alr20) | DSH4 is built with ALR7's thresholds only; Step 25 adds ALR21's line to Peak memory and Step 45 ALR19's to Run time, each with its local | Every threshold has one named local, created by its alert's step; a figure written in the panel would be a second definition | Step 22 |
+| DI16 | [D14](#d14-dsh4-pipeline-shows-its-runs-its-maintenance-and-its-data), [Step 22](#step-22--dsh4-pipeline), [Step 25](#step-25--alr21), [Step 46](#step-46--alr19-and-alr20) | DSH4 is built with ALR7's thresholds only; Step 25 adds ALR21's line to Peak memory and Step 46 ALR19's to Run time, each with its local | Every threshold has one named local, created by its alert's step; a figure written in the panel would be a second definition | Step 22 |
 | DI17 | [D4](#d4-one-event-counter-per-component-and-one-rule-per-measure), [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), [D14](#d14-dsh4-pipeline-shows-its-runs-its-maintenance-and-its-data), `contracts/log-events.registry.json` | `rule_checked` lists ALR1 and ALR2 in the registry; ALR1 selects its `status` fail or error and ALR2 its `status` warn, and DSH4's Failing rules panel the three | The pipeline writes a failed rule of severity warn with `status` warn, so "severity warn with status fail" would never fire; `status` sets the event's level, which ALR1 and ALR2 read before REC4, and the registry is each alert's only source of events | Step 23 |
 | DI18 | [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), [D12](#d12-dsh2-capture-shows-its-passes-limits-and-completeness), [R18](#13-requirements), [Infinity and the Cloudflare token](#infinity-and-the-cloudflare-token), [Step 27](#step-27--infinity-the-cloudflare-token-and-the-graphql-facts) | ALR17 and DSH2's Subrequests read the mean subrequests per invocation, the sum of subrequests over the sum of invocations, in place of the most of an invocation (USE method: use against the limit) | `workersInvocationsAdaptive` gives `sum_subrequests` and no maximum; both sums carry the same sampling factor, so the mean holds in sampled minutes, where a per-minute sum reached 10 times a pass's 4 or 5 | Step 27 |
 | DI19 | [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), [D12](#d12-dsh2-capture-shows-its-passes-limits-and-completeness), [R18](#13-requirements), [Infinity and the Cloudflare token](#infinity-and-the-cloudflare-token), [Step 27](#step-27--infinity-the-cloudflare-token-and-the-graphql-facts) | ALR17 and DSH2's Cut-off invocations read only invocations cut off for CPU, the status `exceededCpu`; the memory limit is not watched | A pass uses about 2 MB of the 128 MB limit, by the owner's figure, while its CPU time sits near its limit (D5) | Step 27 |
@@ -2648,4 +2689,4 @@ Slice 7 in production, at least 3 days after Step 21's apply, the latest of the 
 | DI25 | [Catalog checks](#catalog-checks), [Step 40](#step-40--runbook-check), [Step 43](#step-43--alr6-over-rec1) | The runbook check leaves out the paused alerts, `local.paused_alerts`, until Step 43 resumes ALR6 and writes its runbook | A paused alert sends no notification, so nothing links to its runbook; ALR6 is kept and paused until Step 43, which writes its runbook | Step 40 |
 | DI26 | [DI24](#43-decisions-taken-during-implementation), [Panel sizes](#panel-sizes), [Step 42](#step-42--pr-6-merged-applied-and-checked) | DSH8's status dots stay 2 high, and the Stat text sizes of DSH7 and DSH8 as Grafana sets them, until after the design closes; Step 42's move of the dots to 3 high is not made | The sizes change how the dashboards read, not what they show: R31, R44 and R45 passed, so the owner adjusts them after the design closes | Step 42 |
 | DI27 | [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), [Step 43](#step-43--alr6-over-rec1) | ALR6 and ALR15 are paused until their metrics query cost fits the Free tier's allowance (contain first, then fix, as in incident response) **→ DI28** | Grafana counts 10 MQU per sample read; evaluated every minute, ALR15 reads 5 × 7 d of REC1 and ALR6's 3-day level 3 × 3 d, about 21.8 and 5.6 billion MQU a month for one series each, against 5.2 billion for the stack's 260 billable series | Step 44 |
-| DI28 | [D4](#d4-one-event-counter-per-component-and-one-rule-per-measure), [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), [D9](#d9-each-alert-is-rebuilt-in-place-and-checked-after-its-deployment), [R33, R59, R60](#13-requirements), [Recording rule windows](#recording-rule-windows), [ALR6 over series](#alr6-over-series) | ALR6 and ALR15 read REC17, REC1 summed over 5 min; ALR6's page levels evaluate every 5 min, its ticket level, ALR15, ALR16, ALR19 and ALR20 every hour; ALR6 changes with REC17 in one apply, its ticket level reading a short window for 3 days. Grafana's guidance on metrics query cost, as [ADR-0054](../decisions/0054-monitoring-rules-bounded-by-window-and-cadence.md) sets **replaces DI27** | Each evaluation reads its whole window again: at these cadences monitoring reads about 4% of the 5.2 billion MQU a month that the stack's 258 billable series give, against about 6 times that before; an alert on a monthly budget keeps its use up to 30 min late, and one apply closes the fix without a second deployment | Step 44 |
+| DI28 | [D4](#d4-one-event-counter-per-component-and-one-rule-per-measure), [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), [D9](#d9-each-alert-is-rebuilt-in-place-and-checked-after-its-deployment), [D12](#d12-dsh2-capture-shows-its-passes-limits-and-completeness), [R33, R59, R60](#13-requirements), [Recording rule windows](#recording-rule-windows), [ALR6 over series](#alr6-over-series) | ALR6 and ALR15 read REC17, REC1 summed over 5 min; ALR6's page levels evaluate every 5 min, its ticket level, ALR15, ALR16, ALR19 and ALR20 every hour; ALR6 changes with REC17 in one apply, its ticket level reading a short window for 3 days; DSH2's Burn rate and 7-day panels read REC17 too. Grafana's guidance on metrics query cost, as [ADR-0054](../decisions/0054-monitoring-rules-bounded-by-window-and-cadence.md) sets **replaces DI27** | Each evaluation reads its whole window again: at these cadences monitoring reads about 4% of the 5.2 billion MQU a month that the stack's 258 billable series give, against about 6 times that before; an alert on a monthly budget keeps its use up to 30 min late, and one apply closes the fix without a second deployment | Step 44 |
