@@ -385,9 +385,10 @@ run "alr1_alr2_and_alr3_group_by_system_and_name_none" {
   }
 }
 
-# The alerts over REC1 are each the one rule of their own group (s020 P3); one() fails
-# the run if a group holds none or several. Each counts REC1's samples over the window the
-# event rules read today, so an event fires them for as long as before.
+# The alerts over capture's events are each the one rule of their own group (s020 P3);
+# one() fails the run if a group holds none or several. ALR10 and ALR11 count REC1's
+# samples over the window the event rules read today, so an event fires them for as long
+# as before; ALR15 counts REC17's over its 7 days (ADR-0054).
 
 # Verifies d012 R15
 run "the_alerts_over_rec1_read_the_metrics_data_source_never_loki" {
@@ -397,11 +398,11 @@ run "the_alerts_over_rec1_read_the_metrics_data_source_never_loki" {
     condition = alltrue([
       for r in [one(grafana_rule_group.alr10.rule), one(grafana_rule_group.alr11.rule), one(grafana_rule_group.alr15.rule)] :
       r.data[0].datasource_uid == var.prometheus_datasource_uid &&
-      strcontains(jsondecode(r.data[0].model).expr, "capture:events:count1m{") &&
+      strcontains(jsondecode(r.data[0].model).expr, r.labels.alert_id == "ALR15" ? "capture:events:count5m{" : "capture:events:count1m{") &&
       !strcontains(jsondecode(r.data[0].model).expr, "{service_name=") &&
       alltrue([for d in r.data : d.datasource_uid != var.loki_datasource_uid])
     ])
-    error_message = "ALR10, ALR11 and ALR15 must read REC1 in the metrics data source, and no query of theirs Loki."
+    error_message = "ALR10 and ALR11 must read REC1, and ALR15 REC17, in the metrics data source, and no query of theirs Loki."
   }
 }
 
@@ -563,7 +564,9 @@ run "every_alr6_data_block_whose_model_has_a_query_type_declares_it" {
     target                    = 0.995
     folder_uid                = "folder-uid"
     prometheus_datasource_uid = "prometheus-uid"
-    series                    = "capture:events:count1m"
+    series                    = "capture:events:count5m"
+    guard_series              = "capture:events:count1m"
+    group_intervals_s         = { page = 300, ticket = 3600 }
     events_selector           = "{service_name=\"capture\"}"
     capture_silent_s          = 300
     stock_feed                = "station_status"
@@ -574,7 +577,7 @@ run "every_alr6_data_block_whose_model_has_a_query_type_declares_it" {
 
   assert {
     condition = alltrue(flatten([
-      for r in grafana_rule_group.this.rule : [
+      for r in flatten([for g in grafana_rule_group.this : g.rule]) : [
         for d in r.data : try(d.query_type == jsondecode(d.model).queryType, false)
         if can(jsondecode(d.model).queryType)
       ]

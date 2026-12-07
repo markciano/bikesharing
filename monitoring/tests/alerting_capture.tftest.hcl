@@ -36,18 +36,19 @@ run "alr11_counts_rec1s_missed_minute_causes_outside_d9s_table_as_a_ticket" {
 }
 
 # Verifies d009 R39, d012 R15, R16
-run "alr15_adds_rec1s_passes_with_no_event_to_the_failures_given_to_capture_over_seven_days" {
+run "alr15_adds_rec17s_passes_with_no_event_to_the_failures_given_to_capture_over_seven_days" {
   command = plan
 
   # The passes are the largest count of a system's feeds; the passes with no event are
-  # counted for the dynamic feeds only, since a static feed is fetched less often. REC1 has
-  # no level label, so the failures are the registry's events of level error that list ALR15.
+  # counted for the dynamic feeds only, since a static feed is fetched less often. REC17
+  # has no level label, so the failures are the registry's events of level error that list
+  # ALR15.
   assert {
     condition = (
       jsondecode(one(grafana_rule_group.alr15.rule).data[0].model).expr ==
-      "((max by (system) (sum by (system, feed) (sum_over_time(capture:events:count1m{event=~\"feed_captured|feed_failed|index_rejected\"}[7d]))) - on (system) group_right () (sum by (system, feed) (sum_over_time(capture:events:count1m{event=~\"feed_captured|feed_failed|index_rejected\", feed=~\"free_bike_status|station_status\"}[7d])))) + on (system, feed) (sum by (system, feed) (sum_over_time(capture:events:count1m{event=~\"feed_failed|index_rejected\", error_type!~\"http|timeout\"}[7d])))) or (max by (system) (sum by (system, feed) (sum_over_time(capture:events:count1m{event=~\"feed_captured|feed_failed|index_rejected\"}[7d]))) - on (system) group_right () (sum by (system, feed) (sum_over_time(capture:events:count1m{event=~\"feed_captured|feed_failed|index_rejected\", feed=~\"free_bike_status|station_status\"}[7d]))))"
+      "((max by (system) (sum by (system, feed) (sum_over_time(capture:events:count5m{event=~\"feed_captured|feed_failed|index_rejected\"}[7d]))) - on (system) group_right () (sum by (system, feed) (sum_over_time(capture:events:count5m{event=~\"feed_captured|feed_failed|index_rejected\", feed=~\"free_bike_status|station_status\"}[7d])))) + on (system, feed) (sum by (system, feed) (sum_over_time(capture:events:count5m{event=~\"feed_failed|index_rejected\", error_type!~\"http|timeout\"}[7d])))) or (max by (system) (sum by (system, feed) (sum_over_time(capture:events:count5m{event=~\"feed_captured|feed_failed|index_rejected\"}[7d]))) - on (system) group_right () (sum by (system, feed) (sum_over_time(capture:events:count5m{event=~\"feed_captured|feed_failed|index_rejected\", feed=~\"free_bike_status|station_status\"}[7d]))))"
     )
-    error_message = "ALR15 must add a feed's failures the provider is not given to its passes with no event, over REC1."
+    error_message = "ALR15 must add a feed's failures the provider is not given to its passes with no event, over REC17."
   }
 
   assert {
@@ -70,14 +71,26 @@ run "alr15_adds_rec1s_passes_with_no_event_to_the_failures_given_to_capture_over
   }
 }
 
-# D5 rebuilds ALR15, and DI27 pauses it while its metrics query cost exceeds the Free tier's allowance.
-# Verifies d012 R15
-run "alr15_is_paused" {
+# ALR15's 7-day window reads REC17, whose step is 5 min, and evaluates every hour, since
+# its shortest window exceeds 1 h (ADR-0054).
+# Verifies d012 R60
+run "alr15_reads_rec17_every_hour_and_is_not_paused" {
   command = plan
 
   assert {
-    condition     = one(grafana_rule_group.alr15.rule).is_paused == true
-    error_message = "ALR15 must be paused (DI27)."
+    condition = (
+      grafana_rule_group.alr15.interval_seconds == 3600 &&
+      one(grafana_rule_group.alr15.rule).is_paused != true
+    )
+    error_message = "ALR15 must evaluate every hour and not be paused."
+  }
+
+  assert {
+    condition = (
+      strcontains(jsondecode(one(grafana_rule_group.alr15.rule).data[0].model).expr, "capture:events:count5m{") &&
+      !strcontains(jsondecode(one(grafana_rule_group.alr15.rule).data[0].model).expr, "capture:events:count1m")
+    )
+    error_message = "ALR15 must read REC17, never REC1's per-minute series."
   }
 }
 
@@ -242,12 +255,12 @@ run "alr6_links_its_runbook_entry_its_panel_and_the_events_it_counts" {
   }
 }
 
-# ALR6's module is planned on its own: a run block that names the module reads its whole
-# rule group directly. The rules are looked up by name; one() fails the run if a level is
-# missing or declared twice. A rule has five steps: the error rate over the long window (A)
-# and over the short one (B), the guard's query (C), the math that holds both windows over
-# the threshold while C has data (D) and its threshold (E). Each reads REC1's series in the
-# metrics data source.
+# ALR6's module is planned on its own: a run block that names the module reads its rule
+# groups directly, one per cadence. The rules are looked up by name; one() fails the run if
+# a level is missing or declared twice. A rule has five steps: the error rate over the long
+# window (A) and over the short one (B), the guard's query (C), the math that holds both
+# windows over the threshold while C has data (D) and its threshold (E). A and B read
+# REC17's series and C REC1's, in the metrics data source.
 
 # Verifies d009 R12
 run "alr6_has_three_levels_per_system_with_their_burn_rates_windows_and_thresholds" {
@@ -262,7 +275,9 @@ run "alr6_has_three_levels_per_system_with_their_burn_rates_windows_and_threshol
     target                    = 0.995
     folder_uid                = "folder-uid"
     prometheus_datasource_uid = "prometheus-uid"
-    series                    = "capture:events:count1m"
+    series                    = "capture:events:count5m"
+    guard_series              = "capture:events:count1m"
+    group_intervals_s         = { page = 300, ticket = 3600 }
     events_selector           = "{service_name=\"capture\"}"
     capture_silent_s          = 300
     stock_feed                = "station_status"
@@ -272,7 +287,7 @@ run "alr6_has_three_levels_per_system_with_their_burn_rates_windows_and_threshol
   }
 
   assert {
-    condition = toset([for r in grafana_rule_group.this.rule : r.name]) == toset([
+    condition = toset([for r in flatten([for g in grafana_rule_group.this : g.rule]) : r.name]) == toset([
       "ALR6 ambici page_1h", "ALR6 ambici page_6h", "ALR6 ambici ticket_3d",
     ])
     error_message = "The module must build one rule per level."
@@ -281,43 +296,44 @@ run "alr6_has_three_levels_per_system_with_their_burn_rates_windows_and_threshol
   # The budget is 1 - target = 0.005, so the thresholds are 14.4, 6 and 1 times it.
   assert {
     condition = (
-      strcontains(jsondecode(one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "page_1h")]).data[0].model).expr, "[1h]") &&
-      strcontains(jsondecode(one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "page_1h")]).data[1].model).expr, "[5m]") &&
-      jsondecode(one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "page_1h")]).data[3].model).expression == "($A > ${14.4 * (1 - 0.995)}) && ($B > ${14.4 * (1 - 0.995)}) && $C"
+      strcontains(jsondecode(one([for r in flatten([for g in grafana_rule_group.this : g.rule]) : r if endswith(r.name, "page_1h")]).data[0].model).expr, "[1h]") &&
+      strcontains(jsondecode(one([for r in flatten([for g in grafana_rule_group.this : g.rule]) : r if endswith(r.name, "page_1h")]).data[1].model).expr, "[5m]") &&
+      jsondecode(one([for r in flatten([for g in grafana_rule_group.this : g.rule]) : r if endswith(r.name, "page_1h")]).data[3].model).expression == "($A > ${14.4 * (1 - 0.995)}) && ($B > ${14.4 * (1 - 0.995)}) && $C"
     )
     error_message = "The 1 h level must compare 1 h and 5 min with 14.4 times the budget."
   }
 
   assert {
     condition = (
-      strcontains(jsondecode(one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "page_6h")]).data[0].model).expr, "[6h]") &&
-      strcontains(jsondecode(one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "page_6h")]).data[1].model).expr, "[30m]") &&
-      jsondecode(one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "page_6h")]).data[3].model).expression == "($A > ${6 * (1 - 0.995)}) && ($B > ${6 * (1 - 0.995)}) && $C"
+      strcontains(jsondecode(one([for r in flatten([for g in grafana_rule_group.this : g.rule]) : r if endswith(r.name, "page_6h")]).data[0].model).expr, "[6h]") &&
+      strcontains(jsondecode(one([for r in flatten([for g in grafana_rule_group.this : g.rule]) : r if endswith(r.name, "page_6h")]).data[1].model).expr, "[30m]") &&
+      jsondecode(one([for r in flatten([for g in grafana_rule_group.this : g.rule]) : r if endswith(r.name, "page_6h")]).data[3].model).expression == "($A > ${6 * (1 - 0.995)}) && ($B > ${6 * (1 - 0.995)}) && $C"
     )
     error_message = "The 6 h level must compare 6 h and 30 min with 6 times the budget."
   }
 
   assert {
     condition = (
-      strcontains(jsondecode(one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "ticket_3d")]).data[0].model).expr, "[3d]") &&
-      strcontains(jsondecode(one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "ticket_3d")]).data[1].model).expr, "[6h]") &&
-      jsondecode(one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "ticket_3d")]).data[3].model).expression == "($A > ${1 * (1 - 0.995)}) && ($B > ${1 * (1 - 0.995)}) && $C"
+      strcontains(jsondecode(one([for r in flatten([for g in grafana_rule_group.this : g.rule]) : r if endswith(r.name, "ticket_3d")]).data[0].model).expr, "[3d]") &&
+      strcontains(jsondecode(one([for r in flatten([for g in grafana_rule_group.this : g.rule]) : r if endswith(r.name, "ticket_3d")]).data[1].model).expr, "[6h]") &&
+      jsondecode(one([for r in flatten([for g in grafana_rule_group.this : g.rule]) : r if endswith(r.name, "ticket_3d")]).data[3].model).expression == "($A > ${1 * (1 - 0.995)}) && ($B > ${1 * (1 - 0.995)}) && $C"
     )
     error_message = "The 3 d level must compare 3 d and 6 h with 1 times the budget."
   }
 
   assert {
     condition = (
-      grafana_rule_group.this.folder_uid == "folder-uid" &&
-      alltrue([for r in grafana_rule_group.this.rule : r.labels == tomap({ alert_id = "ALR6", urgency = r.labels.urgency, system = "ambici", component = "capture" })])
+      alltrue([for g in grafana_rule_group.this : g.folder_uid == "folder-uid"]) &&
+      alltrue([for r in flatten([for g in grafana_rule_group.this : g.rule]) : r.labels == tomap({ alert_id = "ALR6", urgency = r.labels.urgency, system = "ambici", component = "capture" })])
     )
     error_message = "Every rule must carry the system, ALR6's ID and capture's component, in the given folder."
   }
 }
 
-# ALR6 reads REC1 (d012 D9), and DI27 pauses every rule while its metrics query cost exceeds the Free tier's allowance.
-# Verifies d012 R15
-run "alr6_is_paused_and_reads_no_logs" {
+# ALR6's windows read REC17, whose step is 5 min, and its guard REC1 within 5 min
+# (ADR-0054); no rule is paused.
+# Verifies d012 R15, R60
+run "alr6_reads_rec17_and_no_logs_and_is_not_paused" {
   command = plan
 
   module {
@@ -329,7 +345,9 @@ run "alr6_is_paused_and_reads_no_logs" {
     target                    = 0.995
     folder_uid                = "folder-uid"
     prometheus_datasource_uid = "prometheus-uid"
-    series                    = "capture:events:count1m"
+    series                    = "capture:events:count5m"
+    guard_series              = "capture:events:count1m"
+    group_intervals_s         = { page = 300, ticket = 3600 }
     events_selector           = "{service_name=\"capture\"}"
     capture_silent_s          = 300
     stock_feed                = "station_status"
@@ -340,16 +358,91 @@ run "alr6_is_paused_and_reads_no_logs" {
 
   assert {
     condition = alltrue([
-      for r in grafana_rule_group.this.rule :
-      r.is_paused == true &&
+      for r in flatten([for g in grafana_rule_group.this : g.rule]) :
+      r.is_paused != true &&
       alltrue([for d in slice(r.data, 0, 3) : d.datasource_uid == "prometheus-uid" && !strcontains(jsondecode(d.model).expr, "{service_name=")])
     ])
-    error_message = "Every ALR6 rule must be paused (DI27) and query only the metrics data source, with no LogQL."
+    error_message = "No ALR6 rule may be paused, and each must query only the metrics data source, with no LogQL."
+  }
+
+  assert {
+    condition = alltrue([
+      for r in flatten([for g in grafana_rule_group.this : g.rule]) :
+      strcontains(jsondecode(r.data[0].model).expr, "capture:events:count5m{") &&
+      strcontains(jsondecode(r.data[1].model).expr, "capture:events:count5m{") &&
+      !strcontains(jsondecode(r.data[0].model).expr, "capture:events:count1m") &&
+      !strcontains(jsondecode(r.data[1].model).expr, "capture:events:count1m")
+    ])
+    error_message = "Every ALR6 window must read REC17, never REC1's per-minute series."
+  }
+}
+
+# The page levels evaluate at REC17's step, and the ticket level, whose shortest window
+# exceeds 1 h, every hour (ADR-0054). The page group keeps the name of the single group it
+# replaces, so an apply changes it in place.
+# Verifies d012 R60
+run "alr6_evaluates_its_page_levels_every_5_min_and_its_ticket_level_every_hour" {
+  command = plan
+
+  module {
+    source = "./modules/error_budget_alert"
+  }
+
+  variables {
+    system                    = "ambici"
+    target                    = 0.995
+    folder_uid                = "folder-uid"
+    prometheus_datasource_uid = "prometheus-uid"
+    series                    = "capture:events:count5m"
+    guard_series              = "capture:events:count1m"
+    group_intervals_s         = { page = 300, ticket = 3600 }
+    events_selector           = "{service_name=\"capture\"}"
+    capture_silent_s          = 300
+    stock_feed                = "station_status"
+    runbook_url               = "runbook-url"
+    dashboard_uid             = "dsh2-capture"
+    panel_id                  = 9
+  }
+
+  assert {
+    condition = (
+      grafana_rule_group.this["page"].name == "ALR6 ambici" &&
+      grafana_rule_group.this["page"].interval_seconds == 300 &&
+      toset([for r in grafana_rule_group.this["page"].rule : r.name]) == toset(["ALR6 ambici page_1h", "ALR6 ambici page_6h"])
+    )
+    error_message = "The page levels must be one group, named ALR6 and the system, every 300 s."
+  }
+
+  assert {
+    condition = (
+      grafana_rule_group.this["ticket"].name == "ALR6 ambici ticket" &&
+      grafana_rule_group.this["ticket"].interval_seconds == 3600 &&
+      toset([for r in grafana_rule_group.this["ticket"].rule : r.name]) == toset(["ALR6 ambici ticket_3d"])
+    )
+    error_message = "The ticket level must be its own group every 3,600 s."
+  }
+}
+
+# The root gives ALR6 REC17 for its windows and REC1 for its guard, at ADR-0054's cadences.
+# Verifies d012 R60
+run "alr6_reads_rec17_at_adr_0054s_cadences_in_every_system" {
+  command = plan
+
+  assert {
+    condition = alltrue(flatten([
+      for system, m in module.error_budget_alert : [
+        for name, r in m.reads :
+        r.interval_seconds == (strcontains(name, " ticket_") ? 3600 : 300) &&
+        alltrue([for q in slice(r.queries, 0, 2) : strcontains(q, "capture:events:count5m{") && !strcontains(q, "count1m")]) &&
+        r.queries[2] == "sum(count_over_time(capture:events:count1m[300s]))"
+      ]
+    ]))
+    error_message = "Every ALR6 instance must read REC17 in its windows and REC1 in its guard, its page group every 300 s and its ticket group every 3,600 s."
   }
 }
 
 # Verifies d009 R12, d012 R16
-run "alr6_computes_the_error_rate_from_the_clean_minutes_over_the_passes_in_rec1" {
+run "alr6_computes_the_error_rate_from_the_clean_minutes_over_the_passes_in_rec17" {
   command = plan
 
   module {
@@ -361,7 +454,9 @@ run "alr6_computes_the_error_rate_from_the_clean_minutes_over_the_passes_in_rec1
     target                    = 0.97
     folder_uid                = "folder-uid"
     prometheus_datasource_uid = "prometheus-uid"
-    series                    = "capture:events:count1m"
+    series                    = "capture:events:count5m"
+    guard_series              = "capture:events:count1m"
+    group_intervals_s         = { page = 300, ticket = 3600 }
     events_selector           = "{service_name=\"capture\"}"
     capture_silent_s          = 300
     stock_feed                = "station_status"
@@ -372,20 +467,20 @@ run "alr6_computes_the_error_rate_from_the_clean_minutes_over_the_passes_in_rec1
 
   # The passes are the largest count of a feed's events; a clean minute is an event of the
   # feed that holds the station stock, which is what DQM7 counts, of info level as the
-  # registry gives it, since REC1 has no level label. The events come from the registry.
+  # registry gives it, since REC17 has no level label. The events come from the registry.
   assert {
     condition = (
-      jsondecode(one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "page_1h")]).data[0].model).expr ==
-      "1 - (max by (system) (sum by (system, feed) (sum_over_time(capture:events:count1m{event=~\"feed_captured\", feed=\"station_status\", system=\"bicing\"}[1h]))) or (0 * max by (system) (sum by (system, feed) (sum_over_time(capture:events:count1m{event=~\"feed_captured|feed_failed\", system=\"bicing\"}[1h]))))) / max by (system) (sum by (system, feed) (sum_over_time(capture:events:count1m{event=~\"feed_captured|feed_failed\", system=\"bicing\"}[1h])))"
+      jsondecode(one([for r in flatten([for g in grafana_rule_group.this : g.rule]) : r if endswith(r.name, "page_1h")]).data[0].model).expr ==
+      "1 - (max by (system) (sum by (system, feed) (sum_over_time(capture:events:count5m{event=~\"feed_captured\", feed=\"station_status\", system=\"bicing\"}[1h]))) or (0 * max by (system) (sum by (system, feed) (sum_over_time(capture:events:count5m{event=~\"feed_captured|feed_failed\", system=\"bicing\"}[1h]))))) / max by (system) (sum by (system, feed) (sum_over_time(capture:events:count5m{event=~\"feed_captured|feed_failed\", system=\"bicing\"}[1h])))"
     )
-    error_message = "The error rate must be one minus REC1's clean minutes over its passes in the window."
+    error_message = "The error rate must be one minus REC17's clean minutes over its passes in the window."
   }
 
   # A system with passes and no clean capture has no numerator series; the `or` gives it
   # 0, so its error rate is 1 and not an empty result that never fires.
   assert {
     condition = alltrue([
-      for r in grafana_rule_group.this.rule :
+      for r in flatten([for g in grafana_rule_group.this : g.rule]) :
       strcontains(jsondecode(r.data[0].model).expr, ") or (0 * max by (system)") &&
       strcontains(jsondecode(r.data[1].model).expr, ") or (0 * max by (system)")
     ])
@@ -394,7 +489,7 @@ run "alr6_computes_the_error_rate_from_the_clean_minutes_over_the_passes_in_rec1
 
   # Bicing's target of 97% leaves a budget of 0.03.
   assert {
-    condition     = jsondecode(one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "ticket_3d")]).data[3].model).expression == "($A > ${1 * (1 - 0.97)}) && ($B > ${1 * (1 - 0.97)}) && $C"
+    condition     = jsondecode(one([for r in flatten([for g in grafana_rule_group.this : g.rule]) : r if endswith(r.name, "ticket_3d")]).data[3].model).expression == "($A > ${1 * (1 - 0.97)}) && ($B > ${1 * (1 - 0.97)}) && $C"
     error_message = "The threshold must follow the system's own target."
   }
 }
@@ -412,7 +507,9 @@ run "alr6_pages_on_the_fast_levels_and_tickets_on_the_slow_one" {
     target                    = 0.995
     folder_uid                = "folder-uid"
     prometheus_datasource_uid = "prometheus-uid"
-    series                    = "capture:events:count1m"
+    series                    = "capture:events:count5m"
+    guard_series              = "capture:events:count1m"
+    group_intervals_s         = { page = 300, ticket = 3600 }
     events_selector           = "{service_name=\"capture\"}"
     capture_silent_s          = 300
     stock_feed                = "station_status"
@@ -423,9 +520,9 @@ run "alr6_pages_on_the_fast_levels_and_tickets_on_the_slow_one" {
 
   assert {
     condition = (
-      one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "page_1h")]).labels.urgency == "page" &&
-      one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "page_6h")]).labels.urgency == "page" &&
-      one([for r in grafana_rule_group.this.rule : r if endswith(r.name, "ticket_3d")]).labels.urgency == "ticket"
+      one([for r in flatten([for g in grafana_rule_group.this : g.rule]) : r if endswith(r.name, "page_1h")]).labels.urgency == "page" &&
+      one([for r in flatten([for g in grafana_rule_group.this : g.rule]) : r if endswith(r.name, "page_6h")]).labels.urgency == "page" &&
+      one([for r in flatten([for g in grafana_rule_group.this : g.rule]) : r if endswith(r.name, "ticket_3d")]).labels.urgency == "ticket"
     )
     error_message = "The 1 h and 6 h levels must be pages and the 3 d level a ticket."
   }
@@ -444,7 +541,9 @@ run "alr6_holds_only_while_capture_has_events_within_the_silence_threshold" {
     target                    = 0.995
     folder_uid                = "folder-uid"
     prometheus_datasource_uid = "prometheus-uid"
-    series                    = "capture:events:count1m"
+    series                    = "capture:events:count5m"
+    guard_series              = "capture:events:count1m"
+    group_intervals_s         = { page = 300, ticket = 3600 }
     events_selector           = "{service_name=\"capture\"}"
     capture_silent_s          = 300
     stock_feed                = "station_status"
@@ -456,7 +555,7 @@ run "alr6_holds_only_while_capture_has_events_within_the_silence_threshold" {
   # Any series of REC1 within ALR8's silence threshold, so a silent capture is ALR8's.
   assert {
     condition = alltrue([
-      for r in grafana_rule_group.this.rule :
+      for r in flatten([for g in grafana_rule_group.this : g.rule]) :
       jsondecode(r.data[2].model).expr == "sum(count_over_time(capture:events:count1m[300s]))" &&
       strcontains(jsondecode(r.data[3].model).expression, "$C") &&
       r.condition == "E"
@@ -478,7 +577,9 @@ run "alr6_rejects_a_target_outside_zero_and_one" {
     target                    = 1
     folder_uid                = "folder-uid"
     prometheus_datasource_uid = "prometheus-uid"
-    series                    = "capture:events:count1m"
+    series                    = "capture:events:count5m"
+    guard_series              = "capture:events:count1m"
+    group_intervals_s         = { page = 300, ticket = 3600 }
     events_selector           = "{service_name=\"capture\"}"
     capture_silent_s          = 300
     stock_feed                = "station_status"
@@ -505,7 +606,9 @@ run "alr6_annotates_each_rule_with_its_runbook_and_its_panel" {
     target                    = 0.995
     folder_uid                = "folder-uid"
     prometheus_datasource_uid = "prometheus-uid"
-    series                    = "capture:events:count1m"
+    series                    = "capture:events:count5m"
+    guard_series              = "capture:events:count1m"
+    group_intervals_s         = { page = 300, ticket = 3600 }
     events_selector           = "{service_name=\"capture\"}"
     capture_silent_s          = 300
     stock_feed                = "station_status"
@@ -516,7 +619,7 @@ run "alr6_annotates_each_rule_with_its_runbook_and_its_panel" {
 
   assert {
     condition = alltrue([
-      for r in grafana_rule_group.this.rule :
+      for r in flatten([for g in grafana_rule_group.this : g.rule]) :
       r.annotations.runbook_url == "runbook-url" &&
       r.annotations.__dashboardUid__ == "dsh2-capture" &&
       r.annotations.__panelId__ == "9"

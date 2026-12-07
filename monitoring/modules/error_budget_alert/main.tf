@@ -1,5 +1,5 @@
 # ALR6, the error budget burn of one system, as the SRE Workbook's multiwindow,
-# multi-burn-rate alert over REC1's series: a level fires when its long and its short
+# multi-burn-rate alert over REC17's series: a level fires when its long and its short
 # window both burn the budget faster than its rate (d009, Error budget alerts; d012, ALR6
 # over series). The version of the provider is set by the root configuration.
 
@@ -18,10 +18,19 @@ locals {
     ticket_3d = { urgency = "ticket", burn_rate = 1, long = "3d", short = "6h" }
   }
 
+  # One rule group per urgency, each at its own cadence (ADR-0054): the page levels, whose
+  # shortest windows are 1 h or less, at the step of the series they read; the ticket
+  # level, whose shortest window exceeds 1 h, every hour. The page group keeps the name of
+  # the single group it replaced, so an apply changes it in place.
+  groups = {
+    page   = { name = "ALR6 ${var.system}", interval_s = var.group_intervals_s.page }
+    ticket = { name = "ALR6 ${var.system} ticket", interval_s = var.group_intervals_s.ticket }
+  }
+
   # The events ALR6 reads come from the registry, never written by hand. A pass writes
   # one of them for each dynamic feed, so the largest count among a system's feeds is
   # its passes that reached Grafana; a clean minute is an event of the feed that holds
-  # the station stock, the minutes DQM7 counts, of info level. REC1 has no level label,
+  # the station stock, the minutes DQM7 counts, of info level. REC17 has no level label,
   # so the level is read from the registry, where each event has one (d012, ALR6 over
   # series).
   registry     = jsondecode(file("${path.module}/../../../contracts/log-events.registry.json"))
@@ -31,7 +40,7 @@ locals {
   budget = 1 - var.target
 
   # The error rate over a window: one minus the clean minutes over the passes that reached
-  # Grafana, each the sum of REC1's counts over the window. A window with passes and no
+  # Grafana, each the sum of REC17's counts over the window. A window with passes and no
   # clean minute has no series for the clean side, so the `or` gives it 0 (a series of the
   # passes' labels times 0): the error rate is then 1, not an empty result that never
   # fires, which would silence the alert in a total outage of a system's captures.
@@ -50,22 +59,26 @@ locals {
   }
 
   # Any series of REC1 within ALR8's silence threshold.
-  guard = "sum(count_over_time(${var.series}[${var.capture_silent_s}s]))"
+  guard = "sum(count_over_time(${var.guard_series}[${var.capture_silent_s}s]))"
+}
+
+# The single group of earlier versions holds the page levels now.
+moved {
+  from = grafana_rule_group.this
+  to   = grafana_rule_group.this["page"]
 }
 
 resource "grafana_rule_group" "this" {
-  name             = "ALR6 ${var.system}"
+  for_each = local.groups
+
+  name             = each.value.name
   folder_uid       = var.folder_uid
-  interval_seconds = 60
+  interval_seconds = each.value.interval_s
 
   dynamic "rule" {
-    for_each = local.levels
+    for_each = { for name, level in local.levels : name => level if level.urgency == each.key }
 
     content {
-      # Paused: the 3-day level reads 3 days of REC1 every minute, which exceeds the Free
-      # tier's metrics query allowance (d012 DI27).
-      # TODO(T078.2): resume ALR6 once its query cost fits the Free tier's allowance.
-      is_paused = true
       name      = "ALR6 ${var.system} ${rule.key}"
       condition = "E"
       for       = "0s"
@@ -81,7 +94,8 @@ resource "grafana_rule_group" "this" {
       }
 
       # The template skips an annotation that is absent. The events link is the LogQL of
-      # the passes the alert counts, from REC1's selector; the alert never runs it.
+      # the passes the alert counts, from REC1's selector, which REC17 sums; the alert
+      # never runs it.
       annotations = {
         summary          = "${var.system} spends its error budget ${rule.value.burn_rate} times faster than it allows"
         value            = "{{ printf \"%.4f\" $values.A.Value }} error rate in ${rule.value.long}"

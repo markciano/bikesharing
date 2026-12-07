@@ -84,6 +84,10 @@ locals {
   event_rules_interval_s = 60
   event_rules_window_s   = 300
 
+  # A rule whose shortest window exceeds 1 h is evaluated every hour, over a series with a
+  # step of 5 min or more (ADR-0054, Monitoring rules bounded by window and cadence).
+  long_window_rules_interval_s = 3600
+
   # The watchdog policy's repeat_interval: the signal must reach Healthchecks.io well
   # inside its period of 5 min and grace of 10 min.
   alr12_repeat_interval = "5m"
@@ -508,6 +512,7 @@ locals {
       flatten([for m in module.error_budget_alert : m.titles]),
       [for g in grafana_rule_group.capture_recording : g.name],
       flatten([for g in grafana_rule_group.capture_recording : [for r in g.rule : r.name]]),
+      [grafana_rule_group.rec17.name], [for r in grafana_rule_group.rec17.rule : r.name],
       [for g in grafana_rule_group.pipeline_recording : g.name],
       flatten([for g in grafana_rule_group.pipeline_recording : [for r in g.rule : r.name]]),
       [jsondecode(grafana_dashboard.source.config_json).title],

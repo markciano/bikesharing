@@ -142,6 +142,55 @@ run "each_capture_rule_writes_its_series_under_its_title_in_its_own_group" {
   }
 }
 
+# REC17 reads REC1's series, not Loki, with no offset: REC1 writes each minute once and
+# never rewrites it. Its windows touch, so each of REC1's samples is read once.
+# Verifies d012 R59
+run "rec17_sums_rec1_over_5_min_every_5_min_by_its_four_labels" {
+  command = plan
+
+  override_resource {
+    target          = grafana_folder.capture
+    values          = { uid = "capture-folder" }
+    override_during = plan
+  }
+
+  assert {
+    condition = (
+      jsondecode(one(one(grafana_rule_group.rec17.rule).data).model).expr ==
+      "sum by (event, system, feed, error_type) (sum_over_time(capture:events:count1m[5m]))"
+    )
+    error_message = "REC17 must sum REC1 over 5 min by event, system, feed and error type."
+  }
+
+  assert {
+    condition = (
+      grafana_rule_group.rec17.interval_seconds == 300 &&
+      one(one(grafana_rule_group.rec17.rule).data).relative_time_range[0].from == 300 &&
+      one(one(grafana_rule_group.rec17.rule).data).relative_time_range[0].to == 0
+    )
+    error_message = "REC17 must evaluate every 300 s over a range that holds its window and ends at now."
+  }
+
+  assert {
+    condition = (
+      one(one(grafana_rule_group.rec17.rule).record).metric == "capture:events:count5m" &&
+      one(one(grafana_rule_group.rec17.rule).record).from == "A" &&
+      one(one(grafana_rule_group.rec17.rule).record).target_datasource_uid == var.prometheus_datasource_uid &&
+      one(one(grafana_rule_group.rec17.rule).data).datasource_uid == var.prometheus_datasource_uid
+    )
+    error_message = "REC17 must read the metrics data source and write capture:events:count5m to it."
+  }
+
+  assert {
+    condition = (
+      grafana_rule_group.rec17.folder_uid == "capture-folder" &&
+      grafana_rule_group.rec17.name == one(grafana_rule_group.rec17.rule).name &&
+      startswith(grafana_rule_group.rec17.name, "REC17 ")
+    )
+    error_message = "REC17 must be titled with its ID in its own group of Capture's folder."
+  }
+}
+
 # The pipeline's rules below run with a cadence of 10 min and a timeout of 300 s, so each
 # reads its 5 min, 360 s behind; the last runs check the values of run_settings.json.
 
