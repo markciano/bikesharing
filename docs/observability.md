@@ -162,7 +162,7 @@ A recording rule queries the events in Loki over its last interval and writes a 
 | REC14 | Retention partitions deleted | The partitions retention deleted per 5 min, by table |
 | REC15 | Retention rows deleted | The rows retention deleted per 5 min, by table |
 | REC16 | Page deployment peak memory | The page deployment's peak memory per 5 min |
-| REC17 | Capture events over 5 min | REC1's counts of capture's events summed per 5 min, by event, system, feed and error type |
+| REC17 | Capture events over 5 min | REC1's counts of capture's events summed per 5 min, 1 min behind, by event, system, feed and error type |
 
 ## Dashboards
 
@@ -211,7 +211,7 @@ One row per alert. The urgency follows [d009 › D11](designs/d009-monitoring.md
 
 ALR12 never goes through Grafana's notifications or IRM, since every other alert is silent when Grafana is. The limits and costs of Cloudflare and Modal are watched by each provider's own usage and budget notifications.
 
-An alert's window bounds what it reads and how often it is evaluated, since each evaluation reads its whole window again ([ADR-0054](decisions/0054-monitoring-rules-bounded-by-window-and-cadence.md)): an alert whose windows are 1 h or shorter may read a per-minute series, such as REC1's, and be evaluated every minute; a longer window reads a series with a step of 5 min or more, such as REC17's, and the alert is evaluated no more often than that step; an alert whose shortest window exceeds 1 h is evaluated every hour. So ALR6's pages are evaluated every 5 min, and its ticket and ALR15 every hour. Such an alert fires later than its events by up to the step plus its evaluation interval, which its runbook states.
+An alert's window bounds what it reads and how often it is evaluated, since each evaluation reads its whole window again ([ADR-0054](decisions/0054-monitoring-rules-bounded-by-window-and-cadence.md)): an alert whose windows are 1 h or shorter may read a per-minute series, such as REC1's, and be evaluated every minute; a longer window reads a series with a step of 5 min or more, such as REC17's, and the alert is evaluated no more often than that step; an alert whose shortest window exceeds 1 h is evaluated every hour. So ALR6's pages are evaluated every 5 min, and its ticket and ALR15 every hour. A rule that reads another rule's series reads it 1 min behind where its window must hold the latest sample, as REC17 and ALR6 do, since a sample just written may not be queryable yet. Such an alert fires later than its events by up to the step plus its evaluation interval and that minute, which its runbook states.
 
 ### Error budget alerts
 
@@ -290,7 +290,7 @@ One entry per alert in force: what it means, how to check it and what to do. Its
 
 #### ALR15. A feed's minutes given to capture over the last 7 days exceed the 7-day share of DQM11's target
 
-- **Means:** a dynamic feed has more minutes missed by capture's own fault over the last 7 days than its share of [DQM11](data-quality.md#quality-indicators)'s monthly target: failures with an error type DQM11 does not give to the provider, and passes that logged no event for the feed. It fires up to about 1 h 11 min after the minute that raises it: REC1 counts a minute up to about 6 min after it starts, REC17 sums it within 5 min, and the alert is evaluated every hour, as [Alerts](#alerts) sets.
+- **Means:** a dynamic feed has more minutes missed by capture's own fault over the last 7 days than its share of [DQM11](data-quality.md#quality-indicators)'s monthly target: failures with an error type DQM11 does not give to the provider, and passes that logged no event for the feed. It fires up to about 1 h 12 min after the minute that raises it: REC1 counts a minute up to about 6 min after it starts, REC17 sums it within 6 min, and the alert is evaluated every hour, as [Alerts](#alerts) sets.
 - **Check:** DSH2 › Capture's minutes over 7 days shows which feed and since when; DSH2 › Captured and missed minutes shows the failures, and the notification's events link opens them with their `error_type`. The month's value is queried with SQL over R2, as [Error budget alerts](#error-budget-alerts) says.
 - **Do:** find the cause, a failed write to R2, a new error type (which also raises ALR11) or passes cut short, and open a task to fix it. The alert clears as the bad minutes leave the 7-day window.
 
@@ -320,7 +320,7 @@ One entry per alert in force: what it means, how to check it and what to do. Its
 
 #### ALR6. Capture burns a system's monthly error budget at a rate that would exhaust it
 
-- **Means:** a system's capture misses the minutes DQM7 counts faster than its target allows, by [Error budget alerts](#error-budget-alerts): its passes that reached Grafana logged no `feed_captured` for the feed that holds the station stock, because the provider failed or capture did. A page is a fast burn, which spends the month's budget in days if it goes on; the ticket is a slow one, which spends it before the month ends. The notification's `value` and `threshold` give the error rate and the level's limit. A page fires up to about 16 min after the minutes that raise it, and the ticket up to about 1 h 11 min: REC1 counts a minute up to about 6 min after it starts, REC17 sums it within 5 min, and the pages are evaluated every 5 min and the ticket every hour, as [Alerts](#alerts) sets. A capture that sends no events raises ALR8 instead.
+- **Means:** a system's capture misses the minutes DQM7 counts faster than its target allows, by [Error budget alerts](#error-budget-alerts): its passes that reached Grafana logged no `feed_captured` for the feed that holds the station stock, because the provider failed or capture did. A page is a fast burn, which spends the month's budget in days if it goes on; the ticket is a slow one, which spends it before the month ends. The notification's `value` and `threshold` give the error rate and the level's limit. A page fires up to about 18 min after the minutes that raise it, and the ticket up to about 1 h 13 min: REC1 counts a minute up to about 6 min after it starts, REC17 sums it within 6 min, and ALR6 reads REC17 1 min behind, its pages every 5 min and its ticket every hour, as [Alerts](#alerts) sets. A capture that sends no events raises ALR8 instead.
 - **Check:** DSH2 › Burn rate shows which system and level and since when; DSH2 › Captured and missed minutes shows which feeds fail. The notification's events link opens the system's `feed_captured` and `feed_failed` events, whose `error_type` and `error` hold the cause. DSH1 › Provider's minutes (DQM11) shows whether the provider fails; ALR11 and ALR15 report the minutes that are capture's own. The budget left in the month is queried with SQL over R2.
 - **Do:** a provider's outage needs nothing in capture: note it, since its minutes still spend DQM7's budget, and wait for it to end. A fault of capture, such as failed writes to R2 or passes cut short, goes to a task that fixes it. The alert clears once either window of its level drops below the level's burn rate.
 
