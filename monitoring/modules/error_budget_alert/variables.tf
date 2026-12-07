@@ -16,17 +16,32 @@ variable "target" {
 }
 
 variable "folder_uid" {
-  description = "Grafana folder that holds the rule group."
+  description = "Grafana folder that holds the rule groups."
   type        = string
 }
 
+variable "group_intervals_s" {
+  description = "Each rule group's interval in seconds (ADR-0054): `page`, the page levels', no shorter than the step of `series`; `ticket`, the ticket level's, every hour since its shortest window exceeds 1 h."
+  type        = object({ page = number, ticket = number })
+
+  validation {
+    condition     = var.group_intervals_s.page > 0 && var.group_intervals_s.ticket >= 3600
+    error_message = "group_intervals_s.page must be positive, and group_intervals_s.ticket at least 3600."
+  }
+}
+
 variable "prometheus_datasource_uid" {
-  description = "Metrics data source that holds REC1's series, where the queries run."
+  description = "Metrics data source that holds REC17's and REC1's series, where the queries run."
   type        = string
 }
 
 variable "series" {
-  description = "REC1's metric, capture's events per minute by event, system and feed, which the queries read."
+  description = "REC17's metric, capture's events per 5 min by event, system, feed and error type, which the error rates read."
+  type        = string
+}
+
+variable "guard_series" {
+  description = "REC1's metric, capture's events per minute, which the guard reads over capture_silent_s."
   type        = string
 }
 
@@ -41,7 +56,7 @@ variable "stock_feed" {
 }
 
 variable "capture_silent_s" {
-  description = "Seconds with no capture event after which ALR8 fires; the rules hold only while REC1 has a series within them, so a broken send never pages for data that R2 holds."
+  description = "Seconds with no capture event after which ALR8 fires; the rules hold only while guard_series has a series within them, so a broken send never pages for data that R2 holds."
   type        = number
 }
 

@@ -9,7 +9,7 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 44
+- Current: Step 45
 
 ## 1. Spec — what and why
 
@@ -2442,7 +2442,7 @@ ALR6 as [ALR6 over series](#alr6-over-series) sets, in slice 7's PR, resumed:
 
 ### Step 44 — REC17, and ALR6 and ALR15 over it
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d012.s44 ALR6 and ALR15 read REC17 at bounded cadences`
 - **R:** R14, R15, R16, R26, R33, R59, R60

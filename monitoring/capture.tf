@@ -52,11 +52,61 @@ resource "grafana_rule_group" "capture_recording" {
   }
 }
 
-# ALR6, the error budget burn over REC1: one rule group per system, from its DQM7 target
-# (d009 D7, Capture completeness target per system), linked to DSH2's Burn rate panel and
-# to its runbook. A new system is one more entry of the variable. The panel draws the
-# module's levels, so the link reads the dashboard's UID and the panel's ID from locals,
-# not from the dashboard, which would make a cycle.
+# REC17, REC1 summed over 5 min, the series that rules over windows longer than 1 h read
+# (ADR-0054). It reads REC1 in the metrics data source, not Loki, so it sits outside
+# recording_rules, with no offset: REC1 writes each minute once, already behind its
+# events, and never rewrites it. Its windows touch, so each of REC1's samples is read once
+# (d012, Recording rule windows).
+locals {
+  rec17 = {
+    title      = "REC17 Capture events over 5 min"
+    metric     = "capture:events:count5m"
+    labels     = ["event", "system", "feed", "error_type"]
+    interval_s = 300
+  }
+  rec17_expr = "sum by (${join(", ", local.rec17.labels)}) (sum_over_time(${local.recording_rules["REC1"].metric}[${local.rec17.interval_s / 60}m]))"
+}
+
+resource "grafana_rule_group" "rec17" {
+  name             = local.rec17.title
+  folder_uid       = grafana_folder.capture.uid
+  interval_seconds = local.rec17.interval_s
+
+  rule {
+    name = local.rec17.title
+
+    record {
+      metric                = local.rec17.metric
+      from                  = "A"
+      target_datasource_uid = var.prometheus_datasource_uid
+    }
+
+    data {
+      ref_id         = "A"
+      datasource_uid = var.prometheus_datasource_uid
+      query_type     = "instant"
+
+      relative_time_range {
+        from = local.rec17.interval_s
+        to   = 0
+      }
+
+      model = jsonencode({
+        refId     = "A"
+        queryType = "instant"
+        instant   = true
+        expr      = local.rec17_expr
+      })
+    }
+  }
+}
+
+# ALR6, the error budget burn over REC17: two rule groups per system, from its DQM7 target
+# (d009 D7, Capture completeness target per system), its page levels at REC17's step and
+# its ticket level every hour (ADR-0054), linked to DSH2's Burn rate panel and to its
+# runbook. A new system is one more entry of the variable. The panel draws the module's
+# levels, so the link reads the dashboard's UID and the panel's ID from locals, not from
+# the dashboard, which would make a cycle.
 module "error_budget_alert" {
   source   = "./modules/error_budget_alert"
   for_each = var.dqm7_targets
@@ -64,8 +114,10 @@ module "error_budget_alert" {
   system                    = each.key
   target                    = each.value
   folder_uid                = grafana_folder.capture.uid
+  group_intervals_s         = { page = local.rec17.interval_s, ticket = local.long_window_rules_interval_s }
   prometheus_datasource_uid = var.prometheus_datasource_uid
-  series                    = local.recording_rules["REC1"].metric
+  series                    = local.rec17.metric
+  guard_series              = local.recording_rules["REC1"].metric
   events_selector           = local.recording_rules["REC1"].selector
   stock_feed                = local.alr6_stock_feed
   capture_silent_s          = local.alr8_capture_silent_s
@@ -78,9 +130,12 @@ locals {
   dsh2_capture_events = local.recording_rules["REC1"].metric
   dsh2_datasource     = { type = "prometheus", uid = var.prometheus_datasource_uid }
 
-  # REC1 has no level label, so an event's level is read from the registry (d012, ALR6 over
-  # series): ALR6's clean minutes are its events of info level, and ALR15's failures its
-  # events of error level.
+  # ALR6's and ALR15's panels read REC17, as the alerts do (d012 D12).
+  dsh2_capture_events_5m = local.rec17.metric
+
+  # REC17 has no level label, so an event's level is read from the registry (d012, ALR6
+  # over series): ALR6's clean minutes are its events of info level, and ALR15's failures
+  # its events of error level.
   dsh2_alr6_clean_events = join("|", sort(distinct([for e in local.registry.events : e.event if contains(e.alerts, "ALR6") && contains(e.levels, "info")])))
   alr15_failure_events   = join("|", sort(distinct([for e in local.registry.events : e.event if contains(e.alerts, "ALR15") && contains(e.levels, "error")])))
 
@@ -97,9 +152,9 @@ locals {
         legendFormat = "{{system}} · ${level.long}"
         expr = format(
           "(1 - (%s or (0 * %s)) / %s) / (1 - %s)",
-          "max by (system) (sum by (system, feed) (sum_over_time(${local.dsh2_capture_events}{event=~\"${local.dsh2_alr6_clean_events}\", feed=\"${local.alr6_stock_feed}\", system=\"${system}\", system=~\"$system\"}[${level.long}])))",
-          "max by (system) (sum by (system, feed) (sum_over_time(${local.dsh2_capture_events}{event=~\"${local.alert_event_regex["ALR6"]}\", system=\"${system}\", system=~\"$system\"}[${level.long}])))",
-          "max by (system) (sum by (system, feed) (sum_over_time(${local.dsh2_capture_events}{event=~\"${local.alert_event_regex["ALR6"]}\", system=\"${system}\", system=~\"$system\"}[${level.long}])))",
+          "max by (system) (sum by (system, feed) (sum_over_time(${local.dsh2_capture_events_5m}{event=~\"${local.dsh2_alr6_clean_events}\", feed=\"${local.alr6_stock_feed}\", system=\"${system}\", system=~\"$system\"}[${level.long}])))",
+          "max by (system) (sum by (system, feed) (sum_over_time(${local.dsh2_capture_events_5m}{event=~\"${local.alert_event_regex["ALR6"]}\", system=\"${system}\", system=~\"$system\"}[${level.long}])))",
+          "max by (system) (sum by (system, feed) (sum_over_time(${local.dsh2_capture_events_5m}{event=~\"${local.alert_event_regex["ALR6"]}\", system=\"${system}\", system=~\"$system\"}[${level.long}])))",
           target,
         )
       }
@@ -116,7 +171,7 @@ locals {
     for level in local.dsh2_burn_rate_levels : { color = local.threshold_colours[level.urgency], value = level.burn_rate }
   ]
 
-  # ALR15's count over REC1, one definition that the alert reads and its panel draws with
+  # ALR15's count over REC17, one definition that the alert reads and its panel draws with
   # the dashboard's system variable: the passes are the largest count of a system's feeds;
   # a dynamic feed's passes with no event are the passes minus its events; the failures
   # given to capture are its failures with an error type that DQM11 does not give to the
@@ -126,10 +181,10 @@ locals {
       "(%[1]s + on (system, feed) (%[2]s)) or %[1]s",
       format(
         "(max by (system) (sum by (system, feed) (sum_over_time(%s{event=~\"%s\"%s}[%s]))) - on (system) group_right () (sum by (system, feed) (sum_over_time(%s{event=~\"%s\", %s%s}[%s]))))",
-        local.dsh2_capture_events, local.alert_event_regex["ALR15"], matchers, local.alr15_window,
-        local.dsh2_capture_events, local.alert_event_regex["ALR15"], local.dynamic_feeds_filter, matchers, local.alr15_window,
+        local.dsh2_capture_events_5m, local.alert_event_regex["ALR15"], matchers, local.alr15_window,
+        local.dsh2_capture_events_5m, local.alert_event_regex["ALR15"], local.dynamic_feeds_filter, matchers, local.alr15_window,
       ),
-      "sum by (system, feed) (sum_over_time(${local.dsh2_capture_events}{event=~\"${local.alr15_failure_events}\", error_type!~\"${join("|", local.provider_error_types)}\"${matchers}}[${local.alr15_window}]))",
+      "sum by (system, feed) (sum_over_time(${local.dsh2_capture_events_5m}{event=~\"${local.alr15_failure_events}\", error_type!~\"${join("|", local.provider_error_types)}\"${matchers}}[${local.alr15_window}]))",
     )
   }
   alr15_urgency = "ticket"
@@ -490,17 +545,13 @@ resource "grafana_rule_group" "alr11" {
 }
 
 # ALR15, a feed's minutes given to capture over its window above the share of DQM11's
-# target, the expression its panel draws.
+# target, the expression its panel draws. Its 7 days read REC17 every hour (ADR-0054).
 resource "grafana_rule_group" "alr15" {
   name             = "ALR15 Capture's minutes over 7 days"
   folder_uid       = grafana_folder.capture.uid
-  interval_seconds = local.event_rules_interval_s
+  interval_seconds = local.long_window_rules_interval_s
 
   rule {
-    # Paused: each evaluation reads 7 days of REC1, which alone exceeds the Free tier's
-    # metrics query allowance (d012 DI27).
-    # TODO(T078.2): resume ALR15 once its query cost fits the Free tier's allowance.
-    is_paused      = true
     name           = "ALR15 Capture's minutes over 7 days"
     condition      = "B"
     for            = "0s"
