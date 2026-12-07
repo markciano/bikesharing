@@ -423,6 +423,62 @@ run "alr6_evaluates_its_page_levels_every_5_min_and_its_ticket_level_every_hour"
   }
 }
 
+# The page levels' windows exceed 1 h, so they read a series with a step of 5 min or more
+# and evaluate no more often than it; the ticket level evaluates every hour (ADR-0054).
+# Verifies d012 R60
+run "alr6_rejects_a_page_interval_under_5_min" {
+  command = plan
+
+  module {
+    source = "./modules/error_budget_alert"
+  }
+
+  variables {
+    system                    = "ambici"
+    target                    = 0.995
+    folder_uid                = "folder-uid"
+    prometheus_datasource_uid = "prometheus-uid"
+    series                    = "capture:events:count5m"
+    guard_series              = "capture:events:count1m"
+    group_intervals_s         = { page = 60, ticket = 3600 }
+    events_selector           = "{service_name=\"capture\"}"
+    capture_silent_s          = 300
+    stock_feed                = "station_status"
+    runbook_url               = "runbook-url"
+    dashboard_uid             = "dsh2-capture"
+    panel_id                  = 9
+  }
+
+  expect_failures = [var.group_intervals_s]
+}
+
+# Verifies d012 R60
+run "alr6_rejects_a_ticket_interval_other_than_an_hour" {
+  command = plan
+
+  module {
+    source = "./modules/error_budget_alert"
+  }
+
+  variables {
+    system                    = "ambici"
+    target                    = 0.995
+    folder_uid                = "folder-uid"
+    prometheus_datasource_uid = "prometheus-uid"
+    series                    = "capture:events:count5m"
+    guard_series              = "capture:events:count1m"
+    group_intervals_s         = { page = 300, ticket = 7200 }
+    events_selector           = "{service_name=\"capture\"}"
+    capture_silent_s          = 300
+    stock_feed                = "station_status"
+    runbook_url               = "runbook-url"
+    dashboard_uid             = "dsh2-capture"
+    panel_id                  = 9
+  }
+
+  expect_failures = [var.group_intervals_s]
+}
+
 # The root gives ALR6 REC17 for its windows and REC1 for its guard, at ADR-0054's cadences.
 # Verifies d012 R60
 run "alr6_reads_rec17_at_adr_0054s_cadences_in_every_system" {
