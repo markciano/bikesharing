@@ -189,7 +189,7 @@ Both also need the account's ID, which is not secret: wrangler reads it from `CL
 
 #### Guards
 
-The script first moves to the project root, found with `git rev-parse --show-toplevel` from its own folder, so it runs the same from any working directory. It reads its configuration from the environment (Twelve-Factor, Config). When `.env` exists at the project root, it loads it first, as monitoring's scripts do; unlike them, a missing `.env` does not stop it, since in CI (T066) the variables come from the runner's secrets. It never turns on command tracing (bash's `xtrace`), which would print the credentials loaded.
+The script first moves to the project root, found with `git rev-parse --show-toplevel` from its own folder, so it runs the same from any working directory. It reads its configuration from the environment (Twelve-Factor, Config). When `.env` exists at the project root, it loads it first, as monitoring's scripts do; unlike them, a missing `.env` does not stop it, since in CI (T066) the variables come from the runner's secrets. It never turns on command tracing (bash's `xtrace`), which would print the credentials loaded. It reads its standard input from `/dev/null`, so no command it runs can wait for an answer and the owner's machine behaves as CI does (R1).
 
 It then runs the guards in this order, as the pipeline's [`deploy.sh`](../../pipeline/scripts/deploy.sh) does, before anything is deployed:
 

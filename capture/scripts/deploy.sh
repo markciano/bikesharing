@@ -29,6 +29,9 @@
 # Never turn on bash's command tracing: it would print the credentials loaded from .env
 # (d013 D4, Deployment security).
 set -euo pipefail
+# No command may wait for an answer, such as wrangler confirming a deployment over changes
+# made in the dashboard: from a terminal the script then behaves as it does in CI.
+exec </dev/null
 
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 cd "$root"

@@ -37,13 +37,16 @@ const VARIABLES = { ...CREDENTIALS, CLOUDFLARE_ACCOUNT_ID: "test-account-id" };
 // `DEPLOY_OUTPUT` to the file `WRANGLER_OUTPUT_FILE_PATH` names, records that path and
 // exits with `DEPLOY_EXIT`; `wrangler rollback` exits with `ROLLBACK_EXIT`. `node`, the
 // smoke test, prints a line and exits with `NODE_EXIT`, or, with `NODE_HANG` set, waits
-// until a signal ends it.
+// until a signal ends it. Whatever a stand-in reads from its standard input is appended to
+// the file `STAND_IN_INPUT` names.
 const STAND_IN = `
 const { appendFileSync, readFileSync, writeFileSync } = require("node:fs");
 const [tool, ...argv] = process.argv.slice(2);
 const call = { tool, argv, cwd: process.cwd() };
 if (tool === "npx" && argv.includes("deploy")) call.output = process.env.WRANGLER_OUTPUT_FILE_PATH;
 appendFileSync(process.env.STAND_IN_CALLS, JSON.stringify(call) + "\\n");
+const input = readFileSync(0, "utf8");
+if (input) appendFileSync(process.env.STAND_IN_INPUT, input);
 if (tool === "npm") process.exitCode = Number(process.env.NPM_EXIT ?? 0);
 if (tool === "npx" && argv.includes("status")) {
   const [answer, ...rest] = JSON.parse(readFileSync(process.env.STATUS_QUEUE, "utf8"));
@@ -99,6 +102,7 @@ function createRepo() {
   const bin = join(dir, "bin");
   const callsFile = join(dir, "calls.jsonl");
   const statusQueue = join(dir, "status-queue.json");
+  const inputFile = join(dir, "input.txt");
   // Built from nothing, so no real credential of the caller reaches the script; the
   // developer's own Git configuration (signing, hooks) must not reach it either.
   const env = {
@@ -112,6 +116,7 @@ function createRepo() {
     GIT_COMMITTER_EMAIL: "test@example.com",
     STAND_IN_CALLS: callsFile,
     STATUS_QUEUE: statusQueue,
+    STAND_IN_INPUT: inputFile,
     DEPLOY_OUTPUT: wranglerOutput(DEPLOYED),
     ...VARIABLES,
   };
@@ -163,14 +168,17 @@ function createRepo() {
      * Runs the script with `/bin/bash`, which on macOS is bash 3.2.
      * @param {Record<string, string | undefined>} [extraEnv] `undefined` unsets a variable
      * @param {string} [cwd]
+     * @param {string} [input] What the script's standard input holds before it closes
      */
-    deploy: (extraEnv = {}, cwd = root) =>
+    deploy: (extraEnv = {}, cwd = root, input = "") =>
       spawnSync("/bin/bash", [join(root, "capture", "scripts", "deploy.sh")], {
         cwd,
         env: { ...env, ...extraEnv },
         encoding: "utf8",
-        input: "",
+        input,
       }),
+    /** @returns {string} What the stand-ins read from their standard input */
+    input: () => (existsSync(inputFile) ? readFileSync(inputFile, "utf8") : ""),
     /**
      * Starts the script in a process group of its own, so a test can signal the script
      * and the command it waits for together, as Ctrl-C or a cancelled CI job does.
@@ -477,6 +485,18 @@ describe("the deployment", () => {
     expect(t0 <= t1).toBe(true);
     expect(smokeTest.cwd).toBe(repo.root);
     expect(result.stdout).toContain("smoke test output");
+  });
+
+  // Verifies d013 R1
+  test.each([
+    ["a passed smoke test", {}, []],
+    ["a rollback", failSmokeTest(), [activeDeployment([DEPLOYED, 100]), activeDeployment(["previous-version", 100])]],
+  ])("no command the script runs reads the script's standard input, through %s", (_case, env, after) => {
+    repo.queueStatus(activeDeployment(["previous-version", 100]), ...after);
+
+    repo.deploy(env, repo.root, "y\ny\ny\ny\ny\n");
+
+    expect(repo.input()).toBe("");
   });
 
   test("wrangler's output file is removed when the script ends", () => {
