@@ -618,7 +618,7 @@ resource "grafana_rule_group" "alr2" {
 resource "grafana_rule_group" "alr16" {
   name             = "ALR16 A table not vacuumed for two days"
   folder_uid       = grafana_folder.pipeline.uid
-  interval_seconds = local.long_window_rules_interval_s
+  interval_seconds = local.ticket_rules_interval_s
 
   rule {
     name           = "ALR16 A table not vacuumed for two days"

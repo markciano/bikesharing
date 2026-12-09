@@ -88,6 +88,20 @@ locals {
   # step of 5 min or more (ADR-0054, Monitoring rules bounded by window and cadence).
   long_window_rules_interval_s = 3600
 
+  # Cadence by response (ADR-0054, Cadence by response; d012 DI32): a rule is evaluated no
+  # faster than its alert can be acted on, so a faster evaluation spends query use for nothing.
+  # A page is acted on within 30 min, so the page levels of ALR6 and ALR8's pipeline rule
+  # are evaluated every 30 min.
+  page_rules_interval_s = 1800
+
+  # A ticket is read within hours, and ALR16's second day without a vacuum leaves a day to
+  # act: ALR6's ticket level and ALR16 are evaluated every 6 h.
+  ticket_rules_interval_s = 21600
+
+  # ALR15's target is a 7-day window of a monthly target, so a day's delay loses no time to
+  # act: it is evaluated once a day.
+  daily_rules_interval_s = 86400
+
   # The watchdog policy's repeat_interval: the signal must reach Healthchecks.io well
   # inside its period of 5 min and grace of 10 min.
   alr12_repeat_interval = "5m"

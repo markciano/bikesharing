@@ -151,7 +151,7 @@ run "alr21_alerts_on_rec6s_and_rec16s_peak_memory_near_the_request_as_tickets" {
 
 # ALR16 reads the absence of a vacuum: the tables with the vacuum task's outcome over 7 d,
 # unless one was vacuumed over 50 h, so a new table is watched with no list to keep. Its
-# windows exceed 1 h, so it is evaluated every hour (ADR-0054). table_vacuumed carries no
+# windows exceed 1 h and a day leaves time to act, so it is evaluated every 6 h (ADR-0054, d012 DI32). table_vacuumed carries no
 # task, which the matcher reads as "". The task is maintenance_failed's MaintenanceTask
 # Literal in pipeline/src/bikesharing/core/events.py, which holds vacuum.
 # Verifies d012 R15, R24, R60
@@ -168,12 +168,12 @@ run "alr16_pages_a_table_with_a_vacuum_outcome_over_7d_and_no_vacuum_over_50h" {
 
   assert {
     condition = (
-      grafana_rule_group.alr16.interval_seconds == 3600 &&
+      grafana_rule_group.alr16.interval_seconds == 21600 &&
       jsondecode(one(grafana_rule_group.alr16.rule).data[1].model).conditions[0].evaluator.type == "gt" &&
       jsondecode(one(grafana_rule_group.alr16.rule).data[1].model).conditions[0].evaluator.params[0] == 0 &&
       one(grafana_rule_group.alr16.rule).labels == tomap({ alert_id = "ALR16", urgency = "page", component = "pipeline" })
     )
-    error_message = "ALR16 must be a page of the pipeline, evaluated every hour, that fires for any table it returns."
+    error_message = "ALR16 must be a page of the pipeline, evaluated every 6 h, that fires for any table it returns."
   }
 }
 

@@ -74,15 +74,15 @@ run "alr15_adds_rec17s_passes_with_no_event_to_the_failures_given_to_capture_ove
 # ALR15's 7-day window reads REC17, whose step is 5 min, and evaluates every hour, since
 # its shortest window exceeds 1 h (ADR-0054).
 # Verifies d012 R60
-run "alr15_reads_rec17_every_hour_and_is_not_paused" {
+run "alr15_reads_rec17_once_a_day_and_is_not_paused" {
   command = plan
 
   assert {
     condition = (
-      grafana_rule_group.alr15.interval_seconds == 3600 &&
+      grafana_rule_group.alr15.interval_seconds == 86400 &&
       one(grafana_rule_group.alr15.rule).is_paused != true
     )
-    error_message = "ALR15 must evaluate every hour and not be paused."
+    error_message = "ALR15 must evaluate once a day and not be paused."
   }
 
   assert {
@@ -453,7 +453,7 @@ run "alr6_rejects_a_page_interval_under_5_min" {
 }
 
 # Verifies d012 R60
-run "alr6_rejects_a_ticket_interval_other_than_an_hour" {
+run "alr6_rejects_a_ticket_interval_shorter_than_an_hour" {
   command = plan
 
   module {
@@ -467,7 +467,7 @@ run "alr6_rejects_a_ticket_interval_other_than_an_hour" {
     prometheus_datasource_uid = "prometheus-uid"
     series                    = "capture:events:count5m"
     guard_series              = "capture:events:count1m"
-    group_intervals_s         = { page = 300, ticket = 7200 }
+    group_intervals_s         = { page = 300, ticket = 1800 }
     events_selector           = "{service_name=\"capture\"}"
     capture_silent_s          = 300
     stock_feed                = "station_status"
@@ -488,12 +488,12 @@ run "alr6_reads_rec17_at_adr_0054s_cadences_in_every_system" {
     condition = alltrue(flatten([
       for system, m in module.error_budget_alert : [
         for name, r in m.reads :
-        r.interval_seconds == (strcontains(name, " ticket_") ? 3600 : 300) &&
+        r.interval_seconds == (strcontains(name, " ticket_") ? 21600 : 1800) &&
         alltrue([for q in slice(r.queries, 0, 2) : strcontains(q, "capture:events:count5m{") && !strcontains(q, "count1m")]) &&
         r.queries[2] == "sum(count_over_time(capture:events:count1m[300s]))"
       ]
     ]))
-    error_message = "Every ALR6 instance must read REC17 in its windows and REC1 in its guard, its page group every 300 s and its ticket group every 3,600 s."
+    error_message = "Every ALR6 instance must read REC17 in its windows and REC1 in its guard, its page group every 1,800 s and its ticket group every 21,600 s."
   }
 }
 

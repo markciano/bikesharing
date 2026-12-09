@@ -117,7 +117,7 @@ module "error_budget_alert" {
   system                    = each.key
   target                    = each.value
   folder_uid                = grafana_folder.capture.uid
-  group_intervals_s         = { page = local.rec17.interval_s, ticket = local.long_window_rules_interval_s }
+  group_intervals_s         = { page = local.page_rules_interval_s, ticket = local.ticket_rules_interval_s }
   prometheus_datasource_uid = var.prometheus_datasource_uid
   series                    = local.rec17.metric
   guard_series              = local.recording_rules["REC1"].metric
@@ -552,7 +552,7 @@ resource "grafana_rule_group" "alr11" {
 resource "grafana_rule_group" "alr15" {
   name             = "ALR15 Capture's minutes over 7 days"
   folder_uid       = grafana_folder.capture.uid
-  interval_seconds = local.long_window_rules_interval_s
+  interval_seconds = local.daily_rules_interval_s
 
   rule {
     name           = "ALR15 Capture's minutes over 7 days"

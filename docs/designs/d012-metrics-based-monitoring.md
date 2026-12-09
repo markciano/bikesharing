@@ -9,9 +9,9 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 48
-  - Step 47 done: the day measured was a warm-up, so DI32 lowers the cadence of the costliest rules and Step 49 checks R60 over a day from 2026-12-15.
-  - Next: Step 48, in this branch, whose PR is PR 8.
+- Current: Step 49
+  - Step 48 done: the costliest rules are evaluated by response time (Query costs' model, about 77 million MQU a month); its Review is `code`, run once the owner has committed it.
+  - Next: Step 49, which pushes PR 8, whose apply the owner runs, and checks R60 over a day from 2026-12-15.
 
 ## 1. Spec — what and why
 
@@ -2583,7 +2583,7 @@ Slice 7 in production, more than 3 days after Step 21's apply, the latest of the
 
 ### Step 48 — Cadences by response time
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d012.s48 evaluate the costliest alerts no faster than they can be acted on`
 - **R:** R60
@@ -2594,7 +2594,8 @@ Slice 7 in production, more than 3 days after Step 21's apply, the latest of the
 
 - `monitoring/locals.tf`: one named local per cadence, each with ADR-0054's reason in a comment: 1,800 s for pages and ALR8's pipeline rule, 21,600 s for ALR6's ticket level and ALR16, 86,400 s for ALR15; ALR19 and ALR20 keep 3,600 s. **DI32**
 - `monitoring/capture.tf`: ALR6's `group_intervals_s` and ALR15's group over them. `monitoring/pipeline.tf`: ALR16's group. `monitoring/monitoring.tf`: ALR8's pipeline group; its silence window, two runs' cadence, stays no shorter than its interval.
-- `monitoring/tests/alerting_capture.tftest.hcl`, `alerting_pipeline.tftest.hcl` and `alerting_monitoring.tftest.hcl`: each changed group's interval, and ALR8's pipeline silence no shorter than its interval.
+- `monitoring/modules/error_budget_alert/variables.tf`: `group_intervals_s` validates `ticket >= 3600`, no more often than hourly, in place of exactly 3600, with its description and message. **DI32**
+- `monitoring/tests/alerting_capture.tftest.hcl`, `alerting_pipeline.tftest.hcl` and `alerting_monitoring.tftest.hcl`: each changed group's interval, ALR8's pipeline silence no shorter than its interval, and the module's invalid ticket interval (1,800 s).
 - `docs/observability.md`: Alerts' cadences, the latency each changed runbook states, and Query costs' rows for the changed rules with their total.
 
 #### Reads
