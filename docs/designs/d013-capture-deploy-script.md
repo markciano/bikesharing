@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 5 (Claude). `.env.example` was updated in Step 1, so Step 5 only has to check it.
+- Current: Step 6 (Claude).
 
 ## 1. Spec — what and why
 
@@ -719,7 +719,7 @@ The smoke test's I/O and its command line, run against the recorded responses wi
 
 ### Step 5 — `deploy.sh`: guards
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d013.s5 add capture's deploy script with its guards`
 - **R:** R2, R3, R4, R5, R20, R21, R23
