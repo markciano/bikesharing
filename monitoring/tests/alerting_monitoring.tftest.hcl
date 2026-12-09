@@ -29,6 +29,16 @@ run "alr8_fires_when_rec4_has_no_series_within_the_pipelines_threshold" {
     error_message = "ALR8 on the pipeline must fire at once when REC4 has no series in the metrics data source over the pipeline's threshold."
   }
 
+  # A page's response time is 30 min, so the rule is evaluated no faster, and its silence
+  # is never shorter than its interval (d012 DI32).
+  assert {
+    condition = (
+      grafana_rule_group.alr8_pipeline.interval_seconds == 1800 &&
+      local.alr8_pipeline_silent_s >= grafana_rule_group.alr8_pipeline.interval_seconds
+    )
+    error_message = "ALR8 on the pipeline must be evaluated every 1,800 s, with a silence no shorter than its interval."
+  }
+
   # REC4 writes an event 660 s after it, so when ALR8 fires the last event is at least
   # 30 min and 660 s old.
   assert {

@@ -217,7 +217,7 @@ resource "grafana_rule_group" "alr8_capture" {
 resource "grafana_rule_group" "alr8_pipeline" {
   name             = "ALR8 Pipeline sends no events"
   folder_uid       = grafana_folder.monitoring.uid
-  interval_seconds = local.event_rules_interval_s
+  interval_seconds = local.page_rules_interval_s
 
   rule {
     name           = "ALR8 Pipeline sends no events"
