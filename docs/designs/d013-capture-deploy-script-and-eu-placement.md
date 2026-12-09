@@ -53,15 +53,18 @@ A security decision lists its threats in this table, with IDs `TH1`, `TH2`… pe
 
 Capture deploys only through its own script, which takes no arguments and asks for nothing, so the owner's machine and CI (T066) run it the same way. It applies [ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md) as the pipeline's script does, then checks the deployment on production itself. Capture has no URL and runs only on its cron, so unlike the pipeline's script it cannot start a run: it waits for the first pass of the new version.
 
-1. It refuses to deploy unless the working tree is clean, untracked files included, and its commit is the latest of `main`: only reviewed code that passed CI reaches production.
+1. It refuses to deploy unless the working tree is clean, untracked files included, its commit is the latest of `main`, and both credentials it needs, the deployment token and the read-only bronze credential, are set in the environment: only reviewed code that passed CI reaches production, and no deployment goes out that the script cannot then check.
 2. It deploys with the commit's SHA as the deployment's tag, so the platform's history names the commit.
-3. It waits for the first pass run by the deployed version and runs on it the smoke test of [d004 › Deployment](d004-bronze-data-capture.md#deployment): each dynamic feed has a new object under `raw/` that passes `gunzip -t`, and the pass's log object has `recompressed: false` and the deployed version in `version`. It ends with success only if every check passes, and otherwise names the check that failed. A deployment that loads but cannot run a pass is thus caught when it happens, with or without someone watching.
+3. It waits for the first pass run by the deployed version and runs on it the smoke test of [d004 › Deployment](d004-bronze-data-capture.md#deployment): each dynamic feed has a new object under `raw/` that passes `gunzip -t`, and the pass's log object has `recompressed: false` and the deployed version in `version`. It ends with success only if every check passes, and otherwise names the check that failed. It waits for that pass at most over two cron invocations, since the deployment may land in the minute of the first one; with no pass of the new version by then, it fails, since a deployment that runs no pass is as broken as one whose passes fail. A deployment that loads but cannot run a pass is thus caught when it happens, with or without someone watching. A feed whose fetch failed in that pass, as its log records, does not fail the deployment: the source is outside it, and one feed that arrived already covers what only production shows. The script then ends with success and a warning naming the feeds left unchecked, which the owner may check on a later pass.
+4. If the smoke test fails, it rolls capture back to the version that was active before the deployment, says so, and ends with failure; the fix then reaches production through a PR like any other. Capture's feeds are real-time, so every minute a broken version runs loses data that cannot be captured again, unlike the pipeline, whose missed runs are caught up later ([ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md)). From the script's second deployment on, the previous version was deployed by the script too, so its tag still names its commit.
 
 The check reads the pass's objects in the bronze bucket with a read-only credential of its own, since the deployment token reaches Workers only.
 
 Rejected:
 
 - **Deploy and tag only, the smoke test staying manual.** No new credential, but a CI deployment would end green with a broken pass, found only when monitoring alerts.
+- **Check a failed feed again on the next pass, within the same wait.** It checks more, but two failed fetches in a row from a source, such as Bicing's 403s, would fail a sound deployment.
+- **Fix forward on a failed smoke test, as the pipeline's script does.** Simpler and consistent with the pipeline, but capture would lose data for as long as the owner takes to react, and longer when the fix goes through a PR and its CI.
 
 #### D2. Capture's execution location stays unchanged
 
@@ -72,6 +75,16 @@ What would change it: a Cloudflare control that places scheduled invocations, or
 Rejected:
 
 - **Run the pass in a Durable Object created in the `eu` jurisdiction.** The only documented guarantee of EU execution ([Data location](https://developers.cloudflare.com/durable-objects/reference/data-location/)): the cron would only call the object, which runs the unchanged pass. It lost on what it adds to capture: a new part with its own failure mode, duration billing that must stay within the Free plan's daily limit (past it, passes fail until 00:00 UTC), a CPU limit on the Free plan the documentation leaves unclear, and close follow-up after going live.
+
+#### D3. A deployment changes only the code version
+
+Deploying through the script changes which code runs and nothing else, as a release under Twelve-Factor's build, release, run does:
+
+- **Capture's output is unchanged:** bronze keys, the pass log objects, the log events and their copy to Grafana Cloud keep their form; `version` stays Cloudflare's version ID, and the commit's SHA lives in the platform's deployment history, not in the data. Its readers, the pipeline and monitoring, need no change.
+- **No pass is lost to a deployment:** a pass in progress ends on the version it started with and the next starts on the new one, so the one-minute cadence holds.
+- **The Worker's configuration is kept:** its secrets are not touched, and every other setting still comes from `wrangler.jsonc`, so a deployment cannot drop the heartbeat or the copy to Grafana Cloud.
+- **The smoke test only reads:** it writes nothing to bronze or anywhere else in production, so checking a deployment cannot alter the data it checks.
+- **A refused deployment leaves production as it was:** every guard runs before anything is deployed.
 
 ### 1.3 Requirements
 
@@ -113,7 +126,6 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| `OQ4` | What must not break when capture is redeployed through the script: cadence, gaps in passes, bronze keys, log events and their copy to Grafana Cloud? | D1 | |
 
 ## 2. Plan — how
 
