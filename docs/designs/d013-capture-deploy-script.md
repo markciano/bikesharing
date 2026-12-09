@@ -59,7 +59,7 @@ A security decision lists its threats in this table, with IDs `TH1`, `TH2`… pe
 
 Capture deploys only through its own script, which takes no arguments and asks for nothing, so the owner's machine and CI (T066) run it the same way. It applies [ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md) as the pipeline's script does, then checks the deployment on production itself. Capture has no URL and runs only on its cron, so unlike the pipeline's script it cannot start a run: it waits for the first pass of the new version.
 
-1. It refuses to deploy unless the working tree is clean, untracked files included, its commit is the latest of `main`, and what it needs to deploy and check is set in the environment: the deployment token, the read-only bronze credential and the account's ID. It also refuses unless capture's active deployment is a single version serving all traffic, which it can roll back to. Only reviewed code that passed CI reaches production, and no deployment goes out that the script cannot then check or undo. **#1** **#2**
+1. It refuses to deploy unless the working tree is clean, untracked files included, its commit is the latest of `main`, and what it needs to deploy and check is set in the environment: the deployment token, the read-only bronze credential and the account's ID. It also refuses unless capture's active deployment is a single version serving all traffic, which it can roll back to. A guard it cannot evaluate, because a read of GitHub or Cloudflare fails or a tool it needs is missing, counts as failed: a guard that passed on stale or missing data would let through what it exists to stop. Only reviewed code that passed CI reaches production, and no deployment goes out that the script cannot then check or undo. **#1** **#2**
 2. It deploys with the commit's SHA as the deployment's tag, so the platform's history names the commit.
 3. It waits for the first pass run by the deployed version and runs on it the smoke test of [d004 › Deployment](d004-bronze-data-capture.md#deployment): each dynamic feed the pass's log records as captured has a new object under `raw/` that passes `gunzip -t`, and the pass's log object has `recompressed: false` and the deployed version in `version`. It ends with success only if every check passes, and otherwise names the check that failed. It waits for that pass at most over two cron invocations, since the deployment may land in the minute of the first one; with no pass of the new version by then, it fails, since a deployment that runs no pass is as broken as one whose passes fail. A deployment that loads but cannot run a pass is thus caught when it happens, with or without someone watching. A dynamic feed the log does not record as captured, because its fetch failed or its source fetched none, does not fail the deployment: the source is outside it, and one captured feed already covers what only production shows. The script then ends with success and a warning naming the feeds left unchecked, which the owner may check on a later pass. If the log records no feed as captured, the smoke test fails: nothing was checked, and a version whose fetches all fail looks the same as every source being down, which is far less likely.
 4. If the smoke test fails, or cannot read bronze because a read fails or exceeds its timeout, it rolls capture back to the version that was active before the deployment and ends with failure, saying it rolled back only once that version serves all traffic again. If the rollback fails or leaves anything else active, it says capture still runs the deployed version and how to roll back by hand, so the owner never reads a rollback that did not happen. A deployment that cannot be checked is treated as broken: rolling back a sound version loses no data, since both capture, while leaving a broken one running does. The fix then reaches production through a PR like any other. Capture's feeds are real-time, so every minute a broken version runs loses data that cannot be captured again, unlike the pipeline, whose missed runs are caught up later ([ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md)). From the script's second deployment on, the previous version was deployed by the script too, so its tag still names its commit. It rolls back only while the active deployment is still the deployed version alone: if another deployment has changed it in the meantime, it leaves that in place, names its versions and ends with failure, so one deployment never undoes another.
@@ -98,7 +98,7 @@ The script's two credentials are the only way into production it adds, and its g
 
 | # | Threat (STRIDE) | Impact | Control | Requirement |
 |---|---|---|---|---|
-| `TH1` | Tampering: the guard compares the commit with an out-of-date local copy of `main` and lets an older commit through | Production goes back to older code without anyone noticing, undoing fixes | The commit is compared with `main` as it stands on GitHub when the script runs | R3 |
+| `TH1` | Tampering: the guard compares the commit with an out-of-date local copy of `main` and lets an older commit through | Production goes back to older code without anyone noticing, undoing fixes | The commit is compared with `main` as it stands on GitHub when the script runs; if GitHub cannot be read, the script refuses | R3, R23 |
 | `TH2` | Elevation of privilege: a leaked deployment token reaches more than capture's Worker (other Workers, DNS, R2) | An attacker changes or deletes other parts of the account | The deployment token can only deploy and roll back Workers in the project's account | R18 |
 | `TH3` | Elevation of privilege: a leaked bronze credential can write or reach other buckets | An attacker alters or deletes bronze, which cannot be captured again | The bronze credential reads objects of the bronze bucket only | R19 |
 | `TH4` | Information disclosure: the script prints a credential in its output, which in CI is a public log | A credential is exposed to anyone who reads the log | The script never prints a credential's value, not even on failure | R20 |
@@ -137,6 +137,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 - **R20** The deploy script shall not print the value of any credential, on success or on failure. (D4)
 - **R21** If capture's active deployment is not a single version at 100% of traffic, then the deploy script shall refuse to deploy and name the active versions with their percentages. (D1, #2)
 - **R22** If the rollback fails, or does not leave the version active before the deployment at 100% of traffic, then the deploy script shall say capture still runs the deployed version, print that previous version's ID and the command that rolls back to it by hand, and end with failure. (D1)
+- **R23** If the deploy script cannot evaluate a guard, because a read of GitHub or Cloudflare fails or a tool it needs is missing, then it shall refuse to deploy as R5 sets, naming that guard. (D1, D4)
 
 ### 1.4 Done when
 
@@ -201,7 +202,15 @@ It then runs the guards in this order, as the pipeline's [`deploy.sh`](../../pip
 4. `CLOUDFLARE_API_TOKEN`, `CAPTURE_SMOKE_R2_ACCESS_KEY_ID`, `CAPTURE_SMOKE_R2_SECRET_ACCESS_KEY` and `CLOUDFLARE_ACCOUNT_ID` are set and not empty. A missing one is named by its variable, never by its value.
 5. Capture's active deployment is a single version at 100% of traffic, as [Active version](#active-version) reads it. It runs after `npm ci` (see [Deployment](#deployment)), since it needs wrangler.
 
-Before the guards, the script checks that `jq` is installed, as monitoring's scripts do; it parses wrangler's JSON output. Each refusal prints `error: refusing to deploy:` followed by the guard that failed, to standard error, and exits with status 1.
+Before the guards, the script checks that `jq` is installed, as monitoring's scripts do; it parses wrangler's JSON output.
+
+A guard that cannot be evaluated refuses (fail closed, R23):
+
+- **Guard 1:** a `git fetch` that exits non-zero refuses; guard 3 never compares with a `FETCH_HEAD` left by an earlier fetch.
+- **`jq`:** a missing `jq` refuses before guard 1.
+- **Guard 5:** a `deployments status` that exits non-zero, or whose output `jq` cannot parse into at least one version ID with its percentage, refuses.
+
+Each refusal prints `error: refusing to deploy:` followed by the guard that failed, to standard error, and exits with status 1.
 
 #### Deployment
 
@@ -476,6 +485,7 @@ bash capture/scripts/deploy.sh
 | R20 | Test | No credential value set in the test's environment appears in the output, on success, refusal or rollback | integration |
 | R21 | Test | A `deployments status` with two versions is refused, naming each with its percentage | integration |
 | R22 | Test | With `rollback` exiting non-zero, and with it exiting 0 but the next `deployments status` not `<previous>` at 100%, the script says capture still runs the deployed version, prints `<previous>` and the rollback command, and exits with 1 | integration |
+| R23 | Test | A `git fetch` that fails against an unreachable `origin`, `jq` missing from the `PATH`, and a `deployments status` that exits non-zero or returns JSON with no version are each refused naming their guard, and the `npx` stand-in records no `deploy` | integration |
 
 ### 2.6 What does not change
 
