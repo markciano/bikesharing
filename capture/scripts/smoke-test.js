@@ -275,7 +275,7 @@ export async function runSmokeTest(input, deps) {
  * The command line: parses `argv`, reads the credentials and the account's ID from `env`,
  * runs `runSmokeTest` and writes its result. Exit status: 0 when every check passes, with a
  * warning if some feeds were not checked; 1 when a check fails or bronze cannot be read;
- * 2 when an argument or a variable is missing or invalid.
+ * 2 when an argument or a variable is missing, or `--t0` or `--t1` is not an ISO 8601 UTC time.
  * @param {{ argv: string[], env: Record<string, string | undefined>,
  *           stdout: (line: string) => void, stderr: (line: string) => void }} io
  * @param {Deps} deps
@@ -301,10 +301,11 @@ export async function main({ argv, env, stdout, stderr }, deps) {
   ];
   if (missing.length > 0) return usageError(`missing ${missing.join(", ")}`);
 
+  // The `Z` is required: a time with no zone would be read as local time.
+  const notUtc = ["t0", "t1"].find((name) => !values[name].endsWith("Z") || Number.isNaN(Date.parse(values[name])));
+  if (notUtc) return usageError(`--${notUtc} is not an ISO 8601 UTC time`);
   const t0 = new Date(values.t0);
   const t1 = new Date(values.t1);
-  if (Number.isNaN(t0.getTime())) return usageError("--t0 is not a date");
-  if (Number.isNaN(t1.getTime())) return usageError("--t1 is not a date");
 
   const [accountId, accessKeyId, secretAccessKey] = VARIABLES.map((name) => env[name]);
   const result = await runSmokeTest({ version: values.version, t0, t1, accountId, accessKeyId, secretAccessKey }, deps);
