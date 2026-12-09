@@ -18,7 +18,8 @@ General comment rules are in `general.md`.
 
 ## Tools
 
-- `vitest` with `@cloudflare/vitest-plugin`, which runs the tests inside `workerd`, the Workers runtime, through Miniflare, its local simulator.
+- `vitest` with `@cloudflare/vitest-plugin`, which runs the Worker's tests inside `workerd`, the Workers runtime, through Miniflare, its local simulator.
+- `vitest.config.js` declares two Vitest projects: `worker`, the Worker's tests in `workerd`, and `scripts`, the tests of `capture/scripts/` in Node, which runs them.
 - A binding is how the Worker reaches a resource (an R2 bucket, a secret, a value) as an object in `env`, configured in `wrangler.jsonc`; in tests Miniflare provides the same objects, with R2 in memory.
 - `npm test --prefix capture` runs every test, `npm test --prefix capture -- <test path>` one file.
 
@@ -37,11 +38,17 @@ General comment rules are in `general.md`.
 
 - Producer side: they read the shared vectors in `contracts/` by relative path and check that the Worker's output meets them.
 
+## Script tests
+
+- The smoke test receives `fetch`, the clock and the wait as parameters; its integration tests pass a `fetch` that answers with recorded R2 responses from `test/fixtures/r2/`, so its S3 client runs as in production with no network.
+- `deploy.sh` runs for real in a temporary Git repository with a bare repository as its `origin`, created and removed by each test; stand-ins for `npx` and `node` come first on the `PATH`, record how they were called and answer as the test sets.
+
 ## Not covered by local tests
 
-- No local simulation verifies `encodeResponseBody: 'manual'`: do not write a test for it; the post-deploy smoke test covers it.
+- No local simulation verifies `encodeResponseBody: 'manual'`: do not write a test for it; the smoke test that `capture/scripts/deploy.sh` runs after each deployment covers it.
 
 ## Files and names
 
 - `test/unit/<module>.test.js`, `test/integration/<module>.test.js` and `test/contract/<contract>.test.js`.
+- The scripts' tests: `test/scripts/unit/<script>.test.js` and `test/scripts/integration/<script>.test.js`.
 - Test names are plain sentences.
