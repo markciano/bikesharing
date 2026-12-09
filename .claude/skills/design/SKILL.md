@@ -48,7 +48,7 @@ The design doc follows the blocks of the template. This skill fills Spec, Plan a
      - the recommendation marked, with a one-line reason and the standard or pattern that applies.
 
    A concern that upgrades a dependency or a runtime, settled or asked, is first checked as `.claude/rules/code/dependencies.md` › Upgrades sets.
-3. Once the owner picks, write one row in **Decision summary** and, where the template's Approach comment allows it, **Options considered**.
+3. Once the owner picks, write **Options considered** where the template's Approach comment allows it, and a row in **Decision summary** only when `.claude/rules/docs/decision-log.md` › What is logged requires it.
    A cross-cutting decision becomes an **ADR**: write it during the Plan from [adr-template.md](adr-template.md); the owner approves it on the edit's diff. Link it in the header.
 4. With every concern decided, write **File layout**, then **Components** and **Test plan** when they apply. A change to the overall structure also updates CLAUDE.md › Project structure; ask the owner.
 5. **Rule documents and document-only deliverables.** Every file in File layout that states rules or decisions (ADRs, `.claude/rules/`, skills, templates, `CLAUDE.md`) is written and approved now, one per message, on the edit's diff. Implementation builds the remaining files and verifies them against these; a mismatch is fixed in the design, not in the build.
