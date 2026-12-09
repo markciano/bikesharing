@@ -276,7 +276,7 @@ The scripts are tested at the lowest level that can verify each requirement, as 
 
 - **Unit:** the smoke test's decisions are pure functions, tested on values: the listing's start key, the deadline from `T1`, the pass checked among the logs found, and the checks that pass or fail for a log and its objects.
 - **Integration, smoke test:** the smoke test receives `fetch` as a parameter; the test passes one that answers with recorded R2 responses, listings as XML and objects as bytes, so the S3 client, the gzip check and the read timeout run as in production.
-- **Integration, `deploy.sh`:** the script runs for real in a temporary Git repository with a bare repository as its `origin`, both created and removed by the test, as the pipeline's [`test_deploy_script.py`](../../pipeline/tests/integration/test_deploy_script.py) does. Stand-ins for `npx` and `node` come first on the `PATH`: each records how it was called, returns the JSON a test sets for `deployments status` and for wrangler's output file, and exits as the test says. The tests check every refusal, the calls made and their arguments, the rollback and when it is not made, and that no credential value appears in the output.
+- **Integration, `deploy.sh`:** the script runs for real in a temporary Git repository with a bare repository as its `origin`, both created and removed by the test, as the pipeline's [`test_deploy_script.py`](../../pipeline/tests/integration/test_deploy_script.py) does. Stand-ins for `npm`, `npx` and `node` come first on the `PATH`, so no test installs packages or reaches the network: each records how it was called, `npx` returns the JSON a test sets for `deployments status` and for wrangler's output file, and each exits as the test says. The tests check every refusal, the calls made and their arguments, the rollback and when it is not made, and that no credential value appears in the output.
 - **Demonstration on the first deployment:** what comes only from wrangler's source, not checked against the pinned version: the shape of its JSON output, the tag in the deployment history, and each token's access. The rollback is demonstrated right after it, without a broken deployment: the owner runs the script's rollback command by hand to the previous version, checks that it asks for nothing and that the active deployment is that version at 100%, then runs the script again to deploy the commit back. Rolling back to a sound version loses no data (D1).
 
 These tests need Node, not the Workers runtime: `vitest.config.js` declares two Vitest projects, `worker`, the existing tests in `workerd`, and `scripts`, the tests under `test/scripts/` in Node, so `npm test --prefix capture` still runs every test.
@@ -318,7 +318,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 │           ├── unit/smoke-test.test.js         (new) start key, deadline, pass chosen, checks per log and objects
 │           └── integration/
 │               ├── smoke-test.test.js          (new) the smoke test against recorded R2 responses through an injected fetch
-│               └── deploy.test.js              (new) deploy.sh in a temporary Git repository, with stand-ins for npx and node
+│               └── deploy.test.js              (new) deploy.sh in a temporary Git repository, with stand-ins for npm, npx and node
 └── docs/
     ├── architecture.md                   (modified) §8 Deployments: capture's script checks the first pass of the new version and rolls back when it fails
     ├── testing-strategy.md               (modified) Cloudflare Worker: the smoke test run by deploy.sh (Type, Runs); test/scripts/ and the `scripts` project (Where)
@@ -464,7 +464,7 @@ bash capture/scripts/deploy.sh
 | R2 | Test | Uncommitted changes and untracked files are each refused, listing their files | integration |
 | R3 | Test | A `HEAD` behind the `main` of the bare `origin` is refused | integration |
 | R4 | Test | Each of the four variables, missing or empty, is refused by its name | integration |
-| R5 | Test | Each refusal prints `error: refusing to deploy:` with its guard, exits with 1, and the `npx` stand-in records no `deploy` | integration |
+| R5 | Test | Each refusal prints `error: refusing to deploy:` with its guard, exits with 1, and the `npx` stand-in records no `deploy`; a refusal by guards 1 to 4 also leaves the `npm` stand-in uncalled, and once they pass it records `ci --prefix capture` | integration |
 | R6 | Test, Demonstration | The `npx` stand-in records `wrangler deploy --tag <full SHA> --message capture/scripts/deploy.sh`; on the first deployment, the deployment history shows the tag | integration; — |
 | R7 | Test | `deadline` for `T1` on and off a minute boundary; with no log of the version, `runSmokeTest` fails at the deadline on a fake clock | unit, integration |
 | R8 | Test, Demonstration | `isGzip` on complete, truncated and plain bytes; `runSmokeTest` fails on a missing object and on one that fails the gzip check; on the first deployment, the real pass passes | unit, integration; — |
