@@ -19,8 +19,8 @@ Phase: the blocks and reviews completed. A document-only task shows only Spec ·
 Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
 
 - State: Draft 📝
-- Phase: [x] Spec · [x] Plan · [x] Plan review · [ ] Steps · [ ] Steps review
-- Current: Steps › Prerequisites. The owner's `.env` needs the variables of [Credentials](#credentials) before Step 1.
+- Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [ ] Steps review
+- Current: Steps review. The owner's `.env` needs the variables of [Credentials](#credentials) before Step 3.
 
 ## 1. Spec — what and why
 
@@ -418,6 +418,21 @@ export function isGzip(bytes) {}
 export async function runSmokeTest(input, deps) {}
 ```
 
+Its command line is `main`, exported so the integration tests run it with an injected `fetch`, with no network; the module calls it with the process's values only when run directly:
+
+```js
+/**
+ * The command line: parses `argv`, reads the credentials and the account's ID from `env`,
+ * runs `runSmokeTest` and writes its result as the table below sets.
+ * @param {{ argv: string[], env: Record<string, string | undefined>,
+ *           stdout: (line: string) => void, stderr: (line: string) => void }} io
+ * @param {{ fetch: typeof fetch, now: () => Date, sleep: (ms: number) => Promise<void>,
+ *           limits: Limits }} deps
+ * @returns {Promise<0 | 1 | 2>} the exit status
+ */
+export async function main(io, deps) {}
+```
+
 Run on its own, the module reads the credentials and the account's ID from the environment, as [Credentials](#credentials) sets, and runs with production `LIMITS`:
 
 ```bash
@@ -513,35 +528,339 @@ Each step is one reviewable result and one commit, touching at most 2–3 files.
 - **Node 26.12.1**, the pin of `capture/.nvmrc`, installed through fnm. Verify: `node --version` inside `capture/` prints `v26.12.1`.
 - **jq 1.7.1**, as macOS ships it; no install. Verify: `jq --version` prints `jq-1.7.1` or a later 1.7 release.
 - **bash 3.2.57**, macOS's `/bin/bash`; no install. `deploy.sh` runs on it as well as on CI's bash 5, so it uses no feature newer than bash 3.2 (no associative arrays, `mapfile` or `${var,,}`). Verify: `bash --version`.
+- **curl 8.7.1**, as macOS ships it; no install. Step 3 records R2's responses with its `--aws-sigv4` option. Verify: `curl --version`.
 - **Deployment token** `bikesharing-capture-deploy`, already used to deploy by hand ([Credentials](#credentials)): its only permission is the Workers Editor role on the account's Workers, and it has not expired. Verify in the dashboard under Manage account › Account API tokens (R18).
 - **Bronze read token** `bikesharing-capture-smoke-test`, new: account-owned R2 token, Object Read only, scoped to `bikesharing-bronze` ([Credentials](#credentials)). Verify in the dashboard under R2 › Manage API tokens that it lists that bucket only, with Object Read (R19).
 - **`.env`** at the project root sets `CLOUDFLARE_API_TOKEN` (the deployment token), `CLOUDFLARE_ACCOUNT_ID`, `CAPTURE_SMOKE_R2_ACCESS_KEY_ID` and `CAPTURE_SMOKE_R2_SECRET_ACCESS_KEY` (the bronze read token's S3 key pair), and `TF_VAR_cloudflare_account_id=${CLOUDFLARE_ACCOUNT_ID}` after it. Verify, from the project root: `bash -c 'set -a; source .env; test -n "$CLOUDFLARE_ACCOUNT_ID" && test "$TF_VAR_cloudflare_account_id" = "$CLOUDFLARE_ACCOUNT_ID" && echo ok'` prints `ok`, so monitoring's scripts, which source `.env`, still read the account's ID.
 
-### Step 1 — `<Title>`
+### Step 1 — Vitest projects and aws4fetch
 
 - **Status:** 💤 todo
-- **Who:** Owner
-- **Commit:** following the Git conventions in CLAUDE.md, with the design and step ID first in the description: `<type>: dNNN.sN <description>`.
-- **R:** R1, R3 (or —)
-- **Model:** `<model · effort>` (or —)
-- **Review:** `<code | security | code and security | no>`
-- **Records:** `<what the step writes in 4.1 Implemented>` (optional)
+- **Who:** Claude
+- **Commit:** `build: d013.s1 split capture's tests into worker and scripts projects and add aws4fetch`
+- **R:** —
+- **Model:** sonnet · medium
+- **Review:** no
 
 #### Scope
 
 <!-- The result of the step. List the components, the files created or changed (code, tests, docs), and the tests from the Test plan that cover it. A reviewer should know what the diff will contain from this section alone. -->
 
+The scripts' tests get a Vitest project of their own in Node, and the smoke test's S3 signing library is locked.
+
+- `capture/vitest.config.js` (modified): `test.projects` with two inline projects. `worker` holds the existing `cloudflareTest(...)` plugin, unchanged, and includes `test/unit/`, `test/integration/` and `test/contract/`; `scripts` runs in Node and includes `test/scripts/**/*.test.js`. The plugin no longer sits at the top level, so it does not reach the `scripts` project.
+- `capture/package.json`, `capture/package-lock.json` (modified): `aws4fetch` as a devDependency.
+- Tests: none new; the existing ones run unchanged in `worker`.
+
 #### Reads
 
 <!-- List of reads containing what to read (be specific with paragraph or line), what contains the read, and why it is interesting here.  -->
+
+- [Smoke test](#smoke-test) and [Tests](#tests), in this design: why `aws4fetch` and the two projects.
+- `capture/vitest.config.js`, the `defineConfig` call at its end: what moves into `worker`.
+- `.claude/rules/code/dependencies.md` › Dependencies: how a devDependency is added.
 
 #### Do
 
 <!-- Numbered actions in execution order, one verb each (write, implement, update, run). Every file named here must appear in Scope; add nothing Scope does not list. -->
 
+1. Run `npm install --save-dev aws4fetch --prefix capture`, which writes its range to `package.json` and locks it.
+2. Update `capture/vitest.config.js`: move the plugin into the `worker` project, add the `scripts` project, and extend the module's top comment to name both.
+3. Run `npm test --prefix capture`.
+
 #### Check
 
 <!-- command/s or verification with a yes/no result. -->
+
+- `npm test --prefix capture` passes, with the same number of tests as before this step, all under `worker`: yes/no.
+- `npm ls aws4fetch --prefix capture` shows it as a devDependency, and it declares no install script: yes/no.
+
+### Step 2 — Smoke test: pure functions
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d013.s2 add the smoke test's pure functions`
+- **R:** R7, R8, R9, R10
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+The smoke test's functional core, each function tested on values, with no I/O.
+
+- `capture/scripts/smoke-test.js` (new): the module's top comment, the typedefs, `LIMITS`, `startAfter`, `logPrefixes`, `deadline`, `listedKeys`, `parseLog`, `isPassOf`, `checkLog` and `isGzip`, as [`smoke-test.js`](#smoke-testjs) sets. It imports `SOURCES` from `src/sources.js` and `runIdOf`, `logKey` from `src/storage.js`.
+- `capture/test/scripts/unit/smoke-test.test.js` (new): the unit rows of R7, R8, R9 and R10 of the [Test plan](#25-test-plan).
+
+#### Reads
+
+- [`smoke-test.js`](#smoke-testjs), in this design: the contract to implement.
+- [Finding the pass](#finding-the-pass), in this design: the start key, the prefixes across midnight, the deadline and its worked example.
+- `capture/src/storage.js`, `runIdOf` and `logKey`: the key format the listing compares against.
+- `contracts/log-events.registry.json`, the `feed_captured` and `feed_failed` entries: the fields `checkLog` reads.
+
+#### Do
+
+1. Write the unit tests first, each tagged `// Verifies d013 R<n>`:
+   - `startAfter` returns the log key of the second before `t0`, across a minute and a day boundary;
+   - `logPrefixes` returns one day before midnight UTC and two after it;
+   - `deadline` for a `t1` on a minute boundary (10:17:00 → 10:19:00 plus `graceMs`) and off it (10:17:20 → the same);
+   - `listedKeys` on a ListObjectsV2 body with keys and with none;
+   - `isPassOf` true for a log of `version` and false for another version's;
+   - `checkLog`: every dynamic feed captured; one with `feed_failed`; one with no event; a captured feed with `recompressed: true`;
+   - `isGzip` on a complete stream, a truncated one and plain bytes.
+2. Implement the functions until they pass: `deadline` is the start of `t1`'s minute plus 2 min plus `graceMs`; `isPassOf` requires every event to carry `version`; `checkLog` walks the `dynamic` feeds of each source in `SOURCES`; `isGzip` runs `gunzipSync` from `node:zlib` and returns false when it throws.
+3. Run the unit tests.
+
+#### Check
+
+- `npm test --prefix capture -- test/scripts/unit/smoke-test.test.js` passes: yes/no.
+- `npm test --prefix capture` passes: yes/no.
+
+### Step 3 — Record R2's responses
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **Commit:** `test: d013.s3 record R2 responses for the smoke test`
+- **R:** —
+- **Model:** sonnet · low
+- **Review:** no
+
+#### Scope
+
+The recorded R2 responses the smoke test's integration tests answer with (ADR-0037, fixtures recorded from the real service), taken with the bronze read token, from the same requests the smoke test sends. The raw objects are not recorded: the tests build them in memory by gzipping the feed fixtures of `capture/test/fixtures/`.
+
+- `capture/test/fixtures/r2/list-logs.xml` (new): a ListObjectsV2 response for the last minutes of 2026-12-08.
+- `capture/test/fixtures/r2/pass-log.jsonl` (new): the log of the first pass in that listing.
+- `capture/test/fixtures/r2/not-found.xml` (new): R2's answer to a GET of a key that does not exist.
+
+#### Reads
+
+- [Prerequisites](#31-prerequisites), in this design: the bronze read token and `.env`.
+- [Smoke test](#smoke-test), in this design: the listing request recorded.
+
+#### Do
+
+1. From the project root, in a shell with `.env` loaded (`set -a; source .env; set +a`), record the listing. `=` and `/` in the query are percent-encoded, so the signed query is the one sent:
+
+   ```bash
+   curl -sS --fail --aws-sigv4 "aws:amz:auto:s3" --user "$CAPTURE_SMOKE_R2_ACCESS_KEY_ID:$CAPTURE_SMOKE_R2_SECRET_ACCESS_KEY" "https://$CLOUDFLARE_ACCOUNT_ID.r2.cloudflarestorage.com/bikesharing-bronze?list-type=2&prefix=logs%2Fdate%3D2026-12-08%2F&start-after=logs%2Fdate%3D2026-12-08%2F20261208T235659Z.jsonl" -o capture/test/fixtures/r2/list-logs.xml
+   ```
+
+2. Record the log of the first `<Key>` in `list-logs.xml`, with `=` encoded as `%3D` in the path:
+
+   ```bash
+   curl -sS --fail --aws-sigv4 "aws:amz:auto:s3" --user "$CAPTURE_SMOKE_R2_ACCESS_KEY_ID:$CAPTURE_SMOKE_R2_SECRET_ACCESS_KEY" "https://$CLOUDFLARE_ACCOUNT_ID.r2.cloudflarestorage.com/bikesharing-bronze/logs/date%3D2026-12-08/<run_id>.jsonl" -o capture/test/fixtures/r2/pass-log.jsonl
+   ```
+
+3. Record the answer to a missing key, without `--fail`, so the error body is kept:
+
+   ```bash
+   curl -sS --aws-sigv4 "aws:amz:auto:s3" --user "$CAPTURE_SMOKE_R2_ACCESS_KEY_ID:$CAPTURE_SMOKE_R2_SECRET_ACCESS_KEY" "https://$CLOUDFLARE_ACCOUNT_ID.r2.cloudflarestorage.com/bikesharing-bronze/logs/date%3D2026-12-08/missing.jsonl" -o capture/test/fixtures/r2/not-found.xml
+   ```
+
+4. If R2 answers `SignatureDoesNotMatch`, repeat that command with `=` unencoded in the path.
+
+#### Check
+
+- `list-logs.xml` is a `ListBucketResult` with 1 to 3 `<Key>` elements, all under `logs/date=2026-12-08/` and after the `start-after` key: yes/no.
+- `pass-log.jsonl` holds one JSON event per line, all with the same `version`, and at least one `feed_captured`: yes/no.
+- `not-found.xml` is an `Error` with `<Code>NoSuchKey</Code>`: yes/no.
+- None of the three files holds the account's ID, an access key or a signature: yes/no.
+
+### Step 4 — Smoke test: `runSmokeTest` and its command line
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d013.s4 check the first pass of a version in bronze`
+- **R:** R8, R10, R11, R15, R24
+- **Model:** sonnet · high
+- **Review:** code
+
+#### Scope
+
+The smoke test's I/O and its command line, run against the recorded responses with no network. It completes the smoke test, so its code review goes here.
+
+- `capture/scripts/smoke-test.js` (modified): `runSmokeTest` and `main`, as [`smoke-test.js`](#smoke-testjs) sets, and the call to `main` with the process's values when the module runs directly.
+- `capture/test/scripts/integration/smoke-test.test.js` (new): the integration rows of R7, R8, R10, R11, R15 and R24 of the [Test plan](#25-test-plan), through a `fetch` stand-in that answers each request from `test/fixtures/r2/`, and raw objects gzipped in memory from the feed fixtures.
+
+#### Reads
+
+- [`smoke-test.js`](#smoke-testjs), in this design: `runSmokeTest`, `main`, the result table and the failed checks.
+- [Smoke test](#smoke-test) and [Finding the pass](#finding-the-pass), in this design: the requests, the polling and the read timeout.
+- `capture/src/storage.js`, `rawKey`: the key of each feed's object.
+- `capture/src/heartbeat.js`: how capture applies `AbortSignal.timeout`, to follow the same form.
+- `capture/test/fixtures/r2/`: the recorded responses.
+
+#### Do
+
+1. Write the integration tests first, each tagged `// Verifies d013 R<n>`; the `fetch` stand-in answers the listing with `list-logs.xml`, the log with `pass-log.jsonl`, each checked raw key with the feed fixture gzipped, any other key with `not-found.xml` and status 404, and records every request. Cases:
+   - every dynamic feed captured and its object sound: `ok`, no unchecked feed (R24);
+   - a log with one dynamic feed failed, derived from `pass-log.jsonl`: `ok` with that feed unchecked; through `main`, the warning on standard error and status 0 (R10);
+   - no log of the version until the fake clock passes the deadline (R7, R11);
+   - a log with no feed captured; one with `recompressed: true`; a missing object; an object with plain bytes (R8, R9, R11);
+   - a `fetch` that throws, and one that never answers until `readTimeoutMs` aborts it, each naming the key (R11);
+   - every recorded request is a `GET` (R15);
+   - `main` with an argument or a variable missing returns 2 and names it.
+2. Implement `runSmokeTest`: an `AwsClient` from `aws4fetch` with `service: "s3"` and `region: "auto"` signs each request, which `deps.fetch` sends with `AbortSignal.timeout(limits.readTimeoutMs)`; the polling of [Finding the pass](#finding-the-pass), listing each prefix of `logPrefixes` after the last key seen; then `checkLog` and one GET per checked feed's `rawKey`.
+3. Implement `main` with `parseArgs` from `node:util`, and run it from the module only when `process.argv[1]` is this file.
+4. Run the tests.
+
+#### Check
+
+- `npm test --prefix capture -- test/scripts/integration/smoke-test.test.js` passes: yes/no.
+- `npm test --prefix capture` passes: yes/no.
+
+### Step 5 — `deploy.sh`: guards
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d013.s5 add capture's deploy script with its guards`
+- **R:** R1, R2, R3, R4, R5, R20, R21, R23
+- **Model:** sonnet · high
+- **Review:** no
+
+#### Scope
+
+Everything the script does before deploying: it refuses whatever the guards stop, installs the locked dependencies, and keeps the version to roll back to. The script ends after guard 5 until Step 6.
+
+- `capture/scripts/deploy.sh` (new): the top comment; the move to the project root, the `jq` check and the loading of `.env` ([Guards](#guards)); guards 1 to 4, `npm ci --prefix capture` and guard 5, keeping `$previous` ([Deployment](#deployment), [Active version](#active-version)). Bash 3.2 compatible ([Prerequisites](#31-prerequisites)), never with `xtrace`.
+- `capture/test/scripts/integration/deploy.test.js` (new): the harness of [Tests](#tests), a temporary repository with a bare `origin` holding a copy of the script at `capture/scripts/deploy.sh`, and stand-ins for `npm`, `npx` and `node` first on the `PATH`; the rows of R2, R3, R4, R5, R21, R23, and R20 for refusals.
+- `.env.example` (modified): `CLOUDFLARE_ACCOUNT_ID`, then `TF_VAR_cloudflare_account_id=${CLOUDFLARE_ACCOUNT_ID}`, and `CAPTURE_SMOKE_R2_ACCESS_KEY_ID`, `CAPTURE_SMOKE_R2_SECRET_ACCESS_KEY`, each with a comment saying what it reaches ([Credentials](#credentials)).
+
+#### Reads
+
+- [Guards](#guards), [Deployment](#deployment) and [Active version](#active-version), in this design: the order, the messages and the fail-closed cases.
+- [`deploy.sh`](#deploysh), in this design: the contract and its exits.
+- `pipeline/scripts/deploy.sh`: the guards to mirror, in the same order and wording.
+- `pipeline/tests/integration/test_deploy_script.py`: the harness to mirror, a temporary repository with a bare `origin`.
+- `.env.example`: where the new variables go, next to `CLOUDFLARE_API_TOKEN`.
+
+#### Do
+
+1. Write the harness: each test creates and removes its repository, its bare `origin` and a `bin/` of stand-ins. Each stand-in appends its arguments and working directory to a log file; `npx` answers `deployments status` with the JSON the test queues, one per call, and exits with the status the test sets. The `jq` test runs with a `PATH` of symlinks to the tools the script uses, without `jq`.
+2. Write the tests of R2, R3, R4, R5, R21 and R23, tagged `// Verifies d013 R<n>`, and one per refusal that checks no credential value set in the test's environment appears in the output (R20).
+3. Write `deploy.sh` up to guard 5, until the tests pass: `set -euo pipefail`; `.env` loaded with `set -a` when it exists; every refusal through one function that prints `error: refusing to deploy: <guard>` to standard error and exits 1.
+4. Update `.env.example`.
+5. Run the tests.
+
+#### Check
+
+- `npm test --prefix capture -- test/scripts/integration/deploy.test.js` passes: yes/no.
+- `npm test --prefix capture` passes: yes/no.
+- `grep -n -E "set -x|xtrace|declare -A|mapfile|readarray" capture/scripts/deploy.sh` finds nothing: yes/no.
+
+### Step 6 — `deploy.sh`: deployment, smoke test and rollback
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d013.s6 deploy capture tagged with its commit and roll back on a failed smoke test`
+- **R:** R1, R6, R12, R13, R14, R20, R22, R25
+- **Model:** opus · high
+- **Review:** code and security
+
+#### Scope
+
+What the script does once the guards pass: it deploys tagged with the commit, runs the smoke test on the new version and rolls back when it fails. It completes the script, so the code and security review of the whole deployment goes here: two credentials, the guards and the rollback.
+
+- `capture/scripts/deploy.sh` (modified): `T0`, `wrangler deploy` with the tag and `WRANGLER_OUTPUT_FILE_PATH`, `T1`, the deployed version's ID, the smoke test, and the rollback with its three outcomes ([Deployment](#deployment), [Active version](#active-version), [Rollback](#rollback)).
+- `capture/test/scripts/integration/deploy.test.js` (modified): the rows of R1, R6, R12, R13, R14, R22, R25, and R20 on success and rollback; the `npx` stand-in writes the queued `deploy` entry to `WRANGLER_OUTPUT_FILE_PATH`, and the `node` stand-in exits with the status the test sets.
+
+#### Reads
+
+- [Deployment](#deployment), [Active version](#active-version) and [Rollback](#rollback), in this design: the commands, their flags and each outcome's message.
+- [`deploy.sh`](#deploysh), in this design: the steps and the exit table.
+- [D1](#d1-deploy-script-verified-by-the-first-pass) item 4, in this design: what the owner must never read, a rollback that did not happen.
+
+#### Do
+
+1. Write the tests first, tagged `// Verifies d013 R<n>`:
+   - success: the `deploy` call with `--tag <full SHA> --message capture/scripts/deploy.sh` and nothing else, from `capture/`, with the script started from another directory; `node` called with the deployed version, `T0` and `T1`; exit 0; no `rollback` and no `secret` call (R6, R14);
+   - smoke test failed with the deployed version alone: `rollback <previous> --yes`, then `<previous>` at 100%, the rolled-back message and exit 1 (R12);
+   - another version active, and the deployed version sharing traffic: no `rollback`, the versions named, exit 1 (R13);
+   - `rollback` exiting non-zero, and exiting 0 with the next status not `<previous>` at 100%: capture still runs the deployed version, `<previous>` and the command printed, exit 1 (R22);
+   - the status before rolling back exiting non-zero, and returning no version: no `rollback`, could not check, `<previous>` and the command printed, exit 1 (R25);
+   - every run with standard input closed (R1), and no credential value in the output (R20).
+2. Implement the rest of `deploy.sh` until they pass: the output file from `mktemp`, removed by a `trap` on `EXIT`; the ID read with `jq` from the `deploy` entry's `version_id`; a missing ID ends with failure as a failed `wrangler deploy` does.
+3. Run the tests.
+
+#### Check
+
+- `npm test --prefix capture -- test/scripts/integration/deploy.test.js` passes: yes/no.
+- `npm test --prefix capture` passes: yes/no.
+- `git diff main --stat -- capture/src capture/wrangler.jsonc` is empty (R16): yes/no.
+
+### Step 7 — Documents that describe the system
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `docs: d013.s7 describe capture's deploy script and its smoke test`
+- **R:** —
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+The documents that describe the system as it is, updated to the deploy script.
+
+- `docs/architecture.md` (modified): §8 Deployments, capture's script: the guards, the tag, the check of the first pass of the new version and the rollback when it fails.
+- `docs/testing-strategy.md` (modified): Cloudflare Worker, the smoke test run by `deploy.sh` (Type, Runs), and `test/scripts/` with the `scripts` project (Where).
+- `docs/designs/d004-bronze-data-capture.md` (modified): Deployment ends with a link to D1, which refines it, as `.claude/rules/docs/decision-log.md` › Change links across documents sets for d004's State.
+
+#### Reads
+
+- `docs/architecture.md` §8, found with `grep -n`: the pipeline's deploy script, as the model.
+- `docs/testing-strategy.md`, the Cloudflare Worker section, found with `grep -n`.
+- [d004 › Deployment](d004-bronze-data-capture.md#deployment) and d004's Status: the section refined and whether d004 is open or closed.
+
+#### Do
+
+1. Update `docs/architecture.md`.
+2. Update `docs/testing-strategy.md`.
+3. Update d004's Deployment.
+
+#### Check
+
+- The lint hook reports nothing on the three files: yes/no.
+- `grep -rn "wrangler deploy" docs/architecture.md docs/testing-strategy.md` shows no instruction to deploy capture by hand: yes/no.
+
+### Step 8 — First deployment and demonstrations
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **Commit:** `docs: d013.s8 record capture's first deployment through its script`
+- **R:** R6, R8, R9, R12, R16, R17, R18, R19
+- **Model:** sonnet · medium
+- **Review:** no
+- **Records:** in 4.1 Implemented: the script's output on each run (SHA, deployed version, `run_id` checked, feeds left unchecked); the deployment history's tag; the logs read for R17 and their versions; the manual rollback's output and the active deployment after it; the date and UTC times of each run.
+
+#### Scope
+
+Capture deployed to production through the script, from the merged `main`, and what only production shows: the tag in the history, each token's access, a pass checked for real, and the rollback. Runs after the PR of Steps 1–7 is merged, which carries `Refs #61`; this step's record goes in the PR that carries `Closes #61`, from the branch recreated from `main`.
+
+- `docs/designs/d013-capture-deploy-script.md` (modified): 4.1 Implemented, with the records above.
+
+#### Reads
+
+- [Tests](#tests) › Demonstration on the first deployment, in this design: what is demonstrated and why the rollback is safe.
+- [Rollback](#rollback), in this design: the command run by hand.
+- [Done when](#14-done-when), in this design.
+
+#### Do
+
+1. From an up-to-date `main`, run `bash capture/scripts/deploy.sh`; keep its output.
+2. Read the deployment history, from `capture/`: `npx --no wrangler deployments list --json`. Its latest deployment's version carries the commit's full SHA as its tag.
+3. With the commands of Step 3, list the logs after `T0` up to the end of the smoke test and read each: every event of a log carries one `version`, and each dynamic feed has a `feed_captured` or `feed_failed` event (R17).
+4. From `capture/`, roll back by hand to the version active before the deployment, with the command of [Rollback](#rollback) and that version's ID: it asks for nothing. Then `npx --no wrangler deployments status --json` shows that version at 100%.
+5. Run `bash capture/scripts/deploy.sh` again, which redeploys the commit; keep its output.
+6. Check that issue #61 no longer includes moving capture to an EU location.
+
+#### Check
+
+- Both runs of the script end with exit 0, the second with the commit's SHA as its tag: yes/no.
+- The deployment history shows the tag (R6): yes/no.
+- Every log read in Do 3 meets R17: yes/no.
+- The manual rollback asked for nothing and left the previous version at 100% (R12): yes/no.
+- Issue #61 meets Done when: yes/no.
 
 ## 4. Close
 
