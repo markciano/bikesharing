@@ -20,7 +20,18 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan › list of concerns.
+- Current: Plan › concerns, list approved by the owner, in order (✅ settled, ❓ asked):
+  - P1 ✅ structure: `capture/scripts/deploy.sh` (bash: guards, deploy, rollback) plus a separate smoke test script, as the pipeline's `deploy.sh` and `smoke_test.py`.
+  - P2 ❓ smoke test language and client to read R2 with the read-only credential.
+  - P3 ✅ credentials: environment variable names, exact permissions of each token (D4), `.env.example`.
+  - P4 ✅ guards: `git fetch` and comparison with `FETCH_HEAD`, as the pipeline's script.
+  - P5 ✅ deploy with the SHA as tag (ADR-0044).
+  - P6 ✅ read the active version before deploying and before rolling back.
+  - P7 ✅ find the first pass of the deployed version, and the wait of two cron invocations in seconds (d004 pass log, a pass's maximum duration).
+  - P8 ✅ non-interactive rollback.
+  - P9 ❓ tests: what is tested with fixtures and what is demonstrated on production, per `docs/testing-strategy.md`.
+  - P10 ✅ affected documents: capture's deployment instructions (d004 › Deployment), `docs/architecture.md`.
+  - Start with one `web-researcher` query verifying, for the wrangler version capture pins: the deploy tag flag (P5), reading the active version in machine-readable form (P6), rolling back without a prompt (P8), and the permission names of a Workers deploy token and an R2 read-only token scoped to one bucket (P3).
 
 ## 1. Spec — what and why
 
