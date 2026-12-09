@@ -701,7 +701,7 @@ The smoke test's I/O and its command line, run against the recorded responses wi
    - a `fetch` that throws, and one that never answers until `readTimeoutMs` aborts it, each naming the key (R11);
    - every recorded request is a `GET` (R15);
    - `main` with an argument or a variable missing returns 2 and names it.
-2. Implement `runSmokeTest`: an `AwsClient` from `aws4fetch` with `service: "s3"` and `region: "auto"` signs each request, which `deps.fetch` sends with `AbortSignal.timeout(limits.readTimeoutMs)`; the polling of [Finding the pass](#finding-the-pass), listing each prefix of `logPrefixes` after the last key seen; then `checkLog` and one GET per checked feed's `rawKey`.
+2. Implement `runSmokeTest`: an `AwsClient` from `aws4fetch` with `service: "s3"` and `region: "auto"` signs each request, which `deps.fetch` sends with `AbortSignal.timeout(limits.readTimeoutMs)`; the polling of [Finding the pass](#finding-the-pass), listing each prefix of `logPrefixes` after `startAfter(t0)` on every poll and skipping the keys already read, since a log's key is its pass's start and a slow pass may write its log after a later one; then `checkLog` and one GET per checked feed's `rawKey`.
 3. Implement `main` with `parseArgs` from `node:util`, and run it from the module only when `process.argv[1]` is this file.
 4. Run the tests.
 
