@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 3 (Owner). Prerequisites of 3.1 confirmed by the owner, `.env` included; `.env.example` was updated in Step 1, so Step 5 only has to check it.
+- Current: Step 4 (Claude). `.env.example` was updated in Step 1, so Step 5 only has to check it.
 
 ## 1. Spec — what and why
 
@@ -619,7 +619,7 @@ The smoke test's functional core, each function tested on values, with no I/O.
 
 ### Step 3 — Record R2's responses
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Owner
 - **Commit:** `test: d013.s3 record R2 responses for the smoke test`
 - **R:** —
