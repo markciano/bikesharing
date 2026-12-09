@@ -848,7 +848,7 @@ Capture deployed to production through the script, from the merged `main`, and w
 #### Do
 
 1. From an up-to-date `main`, run `bash capture/scripts/deploy.sh`; keep its output.
-2. Read the deployment history, from `capture/`: `npx --no wrangler deployments list --json`. Its latest deployment's version carries the commit's full SHA as its tag.
+2. Read the versions, from `capture/`: `npx --no wrangler versions list --json`. The deployed version, named in the script's output, carries the commit's full SHA in `annotations["workers/tag"]`.
 3. With the commands of Step 3, list the logs after `T0` up to the end of the smoke test and read each: every event of a log carries one `version`, and each dynamic feed has a `feed_captured` or `feed_failed` event (R17).
 4. From `capture/`, roll back by hand to the version active before the deployment, with the command of [Rollback](#rollback) and that version's ID: it asks for nothing. Then `npx --no wrangler deployments status --json` shows that version at 100%.
 5. Run `bash capture/scripts/deploy.sh` again, which redeploys the commit; keep its output.
