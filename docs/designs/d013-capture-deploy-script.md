@@ -94,12 +94,12 @@ Deploying through the script changes which code runs and nothing else, as a rele
 
 #### D4. Deployment security
 
-The script's two credentials are the only way into production it adds, and its guards are what keep unreviewed code out of it. Each credential is scoped to what the script needs, so a leaked one reaches no further, and the guards check against GitHub, not against the local copy, which may be out of date.
+The script's two credentials are the only way into production it adds, and its guards are what keep unreviewed code out of it. Each credential reaches only the product the script needs it for, Workers or the bronze bucket, so a leaked one reaches no further, and the guards check against GitHub, not against the local copy, which may be out of date.
 
 | # | Threat (STRIDE) | Impact | Control | Requirement |
 |---|---|---|---|---|
 | `TH1` | Tampering: the guard compares the commit with an out-of-date local copy of `main` and lets an older commit through | Production goes back to older code without anyone noticing, undoing fixes | The commit is compared with `main` as it stands on GitHub when the script runs; if GitHub cannot be read, the script refuses | R3, R23 |
-| `TH2` | Elevation of privilege: a leaked deployment token reaches more than capture's Worker (other Workers, DNS, R2) | An attacker changes or deletes other parts of the account | The deployment token can only deploy and roll back Workers in the project's account | R18 |
+| `TH2` | Elevation of privilege: a leaked deployment token reaches beyond Workers (R2, DNS, other products) | An attacker changes or deletes other parts of the account | The deployment token holds only the Workers Editor role on the project account's Workers: it reaches every Worker of the account, as [ADR-0038](../decisions/0038-account-wide-workers-editor-deploy-token.md) accepts, and no R2 bucket, DNS zone or other product | R18 |
 | `TH3` | Elevation of privilege: a leaked bronze credential can write or reach other buckets | An attacker alters or deletes bronze, which cannot be captured again | The bronze credential reads objects of the bronze bucket only | R19 |
 | `TH4` | Information disclosure: the script prints a credential in its output, which in CI is a public log | A credential is exposed to anyone who reads the log | The script never prints a credential's value, not even on failure | R20 |
 | `TH5` | Repudiation: no record ties a production version to its commit | A faulty deployment cannot be traced to the change that caused it | Each deployment is tagged with its commit's SHA (D1) | R6 |
@@ -132,7 +132,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 - **R15** The deploy script shall not write to the bronze bucket or to any other production resource, except to deploy and to roll back. (D3)
 - **R16** The deploy script shall leave capture's output unchanged: bronze keys, pass log objects, log events and their copy to Grafana Cloud keep their form, and `version` stays Cloudflare's version ID. (D3)
 - **R17** While a pass is in progress during a deployment, capture shall finish it on the version it started with, and start the next pass on the new version. (D3)
-- **R18** The deployment token shall grant only deploying and rolling back Workers in the project's account. (D4)
+- **R18** The deployment token shall grant only the Workers Editor role on the Workers of the project's account, and no access to R2, DNS or any other Cloudflare product. (D4)
 - **R19** The bronze read credential shall grant only reading objects of the bronze bucket. (D4)
 - **R20** The deploy script shall not print the value of any credential, on success or on failure. (D4)
 - **R21** If capture's active deployment is not a single version at 100% of traffic, then the deploy script shall refuse to deploy and name the active versions with their percentages. (D1, #2)
@@ -480,7 +480,7 @@ bash capture/scripts/deploy.sh
 | R15 | Test | Every request `runSmokeTest` sends is a `GET` | integration |
 | R16 | Inspection | The task's diff changes no file under `capture/src/` nor `capture/wrangler.jsonc` | — |
 | R17 | Demonstration | On the first deployment, every pass log around `T1` is complete and carries a single version | — |
-| R18 | Inspection, Demonstration | The token's role in the dashboard is Workers Editor on the account; on the first deployment, it deploys, reads deployments and versions, and rolls back | — |
+| R18 | Inspection, Demonstration | The token's only permission in the dashboard is the Workers Editor role on the account's Workers, with no other product; on the first deployment, it deploys, reads deployments and versions, and rolls back | — |
 | R19 | Inspection, Demonstration | The R2 token in the dashboard is Object Read on `bikesharing-bronze` only; on the first deployment, the smoke test lists and reads with it | — |
 | R20 | Test | No credential value set in the test's environment appears in the output, on success, refusal or rollback | integration |
 | R21 | Test | A `deployments status` with two versions is refused, naming each with its percentage | integration |
