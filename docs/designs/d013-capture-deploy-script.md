@@ -288,8 +288,29 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 <!-- Every file and folder the task creates or modifies, documents included, as a tree: (new) or (modified), and its purpose or change in one line. A task that adds a component also lists its CI job in `.github/workflows/ci.yml` (recipe in `.claude/rules/code/ci.md`), and its version files, manifest and lockfile (`.claude/rules/code/dependencies.md`). -->
 
 ```text
-<path>/
-└── <file>      (new)        <purpose>
+.
+├── .env.example                          (modified) CLOUDFLARE_ACCOUNT_ID, CAPTURE_SMOKE_R2_ACCESS_KEY_ID and CAPTURE_SMOKE_R2_SECRET_ACCESS_KEY, each with what it reaches; TF_VAR_cloudflare_account_id takes its value from CLOUDFLARE_ACCOUNT_ID (Credentials)
+├── .claude/rules/code/
+│   └── cloudflare-worker.md              (modified) the scripts' tests: the `scripts` Vitest project in Node, their folders, and the smoke test run by deploy.sh
+├── capture/
+│   ├── package.json                      (modified) aws4fetch as a devDependency
+│   ├── package-lock.json                 (modified) aws4fetch locked
+│   ├── vitest.config.js                  (modified) two projects: `worker`, the existing tests in workerd; `scripts`, test/scripts/ in Node
+│   ├── scripts/
+│   │   ├── deploy.sh                     (new) guards, deployment tagged with the commit, wait for the first pass, smoke test, rollback
+│   │   └── smoke-test.js                 (new) checks one pass of a given version in bronze through R2's S3 API and reports the result
+│   └── test/
+│       ├── fixtures/r2/                  (new) R2 S3 API responses the smoke test's integration tests answer with
+│       └── scripts/
+│           ├── unit/smoke-test.test.js         (new) start key, deadline, pass chosen, checks per log and objects
+│           └── integration/
+│               ├── smoke-test.test.js          (new) the smoke test against recorded R2 responses through an injected fetch
+│               └── deploy.test.js              (new) deploy.sh in a temporary Git repository, with stand-ins for npx and node
+└── docs/
+    ├── architecture.md                   (modified) §8 Deployments: capture's script checks the first pass of the new version and rolls back when it fails
+    ├── testing-strategy.md               (modified) Cloudflare Worker: the smoke test run by deploy.sh (Type, Runs); test/scripts/ and the `scripts` project (Where)
+    └── designs/
+        └── d004-bronze-data-capture.md   (modified) Deployment ends with a link to D1, which refines it
 ```
 
 ### 2.4 Components
