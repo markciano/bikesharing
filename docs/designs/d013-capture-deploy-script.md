@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 2. Prerequisites of 3.1 confirmed by the owner, `.env` included; `.env.example` was updated in Step 1, so Step 5 only has to check it.
+- Current: Step 3 (Owner). Prerequisites of 3.1 confirmed by the owner, `.env` included; `.env.example` was updated in Step 1, so Step 5 only has to check it.
 
 ## 1. Spec — what and why
 
@@ -577,7 +577,7 @@ The scripts' tests get a Vitest project of their own in Node, and the smoke test
 
 ### Step 2 — Smoke test: pure functions
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d013.s2 add the smoke test's pure functions`
 - **R:** R7, R8, R9, R10
