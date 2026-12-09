@@ -469,6 +469,8 @@ Options considered for the deployment credential:
 - **Token with the Workers Editor role on the account's Workers (chosen).** A leak reaches every Worker of the account, and stops at expiry.
 - **`wrangler login` for every deploy.** Simplest, but keeps an account-wide permission on the local machine.
 
+**→ [d013 › D1](d013-capture-deploy-script.md#d1-deploy-script-verified-by-the-first-pass)**
+
 #### Switch tooling
 
 The owner runs the switch of D11 from the local machine with rclone, as in [s006](../spikes/s006-cloudflare-capture.md), and one throwaway script next to the spike's analysis, `spikes/cloudflare-capture-spike/analysis/spike_raw_switch.py` (Python standard library only), with two commands.
