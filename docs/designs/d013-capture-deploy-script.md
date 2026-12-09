@@ -5,7 +5,7 @@ Sections marked Optional are kept only when they apply.
 Kind: a build task builds code or configuration and has every block. A document-only task delivers documents only, written during the Spec and the Plan, and has no Steps block. A parent is a document-only task with children (`TNNN.M`): it holds what its children share, and its Children section.
 -->
 
-# Design: Capture deploy script and EU placement
+# Design: Capture deploy script
 
 - **Task:** T065
 - **Kind:** build
@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan › list of concerns. Before it: propose to the owner the new text of issue #61 (title and Done when, without the EU move, D2).
+- Current: Plan › list of concerns.
 
 ## 1. Spec — what and why
 
