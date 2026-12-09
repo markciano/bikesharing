@@ -883,6 +883,13 @@ Capture deployed to production through the script, from the merged `main`, and w
 
 <!-- Component — what was delivered; tests passing. In a document-only task: Deliverable — what it holds. A parent also names the children's issues created at its close; this block is not updated as they progress, since their state lives in their issues and their own working documents. The results of steps with Records are written here by those steps, when they run. -->
 
+- **Capture — deploy script** (`capture/scripts/deploy.sh`): refuses to deploy unless the working tree is clean, the commit is the latest of `main` on GitHub, the credentials and the account's ID are set and a single version serves all traffic; deploys tagged with the commit's full SHA, runs the smoke test on the first pass of the deployed version and rolls back to the previous version when it fails, printing the manual rollback whenever the outcome cannot be checked.
+- **Capture — smoke test** (`capture/scripts/smoke-test.js`): finds the first pass of a version in bronze through R2's S3 API with the read-only credential, and checks its log and the objects of the dynamic feeds it records as captured.
+- **Tests:** the `scripts` Vitest project in Node, with unit and integration tests of the smoke test against recorded R2 responses, and integration tests of `deploy.sh` in a temporary repository with stand-ins; `npm test --prefix capture`: 18 files, 292 tests passing.
+- **Documents:** `docs/architecture.md` §8, `docs/testing-strategy.md`, the Cloudflare Worker rules and `.env.example` describe the script, its smoke test and its credentials.
+- **Inspection (R16):** `git diff --stat ff48909~1 HEAD -- capture/src capture/wrangler.jsonc` is empty.
+- **Inspection (R18, R19):** in the dashboard, the deployment token `bikesharing-capture-deploy` holds only the Workers Editor role on the account's Workers, and the bronze read token `bikesharing-capture-smoke-test` is Object Read on `bikesharing-bronze` only.
+
 #### First deployment (Step 8)
 
 Run on 2026-12-09 from `main` at `e63082b3394232134393b67889b98898f960bba0`; times in UTC. Before it, version `839e1410-81e0-47c1-acfc-2adce45a5f74` was active.
@@ -890,7 +897,7 @@ Run on 2026-12-09 from `main` at `e63082b3394232134393b67889b98898f960bba0`; tim
 | Time | Action | Result |
 |---|---|---|
 | 22:15:46–22:16:42 | `deploy.sh` | Exit 0: `e63082b3…` deployed as version `6b56a2c5-be52-4414-82a6-e8ca088be9fa`; pass `20261209T221638Z` checked, no feed left unchecked |
-| 22:20:31–22:20:34 | Manual rollback to `839e1410…` | Exit 0: both prompts took their default; `deployments status` showed `839e1410…` at 100% |
+| 22:20:31–22:20:34 | Manual rollback to `839e1410…` | Exit 0: waited for no answer, `--yes` taking each prompt's default; `deployments status` showed `839e1410…` at 100% |
 | 22:22:18–22:22:42 | `deploy.sh` | Exit 0: `e63082b3…` deployed as version `48cd42c4-e05c-46bc-9089-a198302b1d26`; pass `20261209T222238Z` checked, no feed left unchecked |
 
 - **Tag (R6):** both deployed versions carry the commit's full SHA in `annotations["workers/tag"]`.
