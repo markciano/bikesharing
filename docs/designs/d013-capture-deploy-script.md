@@ -20,16 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan › concerns, list approved by the owner, in order (✅ settled, ❓ asked); P1–P3 are written in Approach:
-  - P4 ✅ guards: `git fetch` and comparison with `FETCH_HEAD`, as the pipeline's script.
-  - P5 ✅ deploy with the SHA as tag (ADR-0044).
-  - P6 ✅ read the active version before deploying and before rolling back.
-  - P7 ✅ find the first pass of the deployed version, and the wait of two cron invocations in seconds (d004 pass log, a pass's maximum duration).
-  - P8 ✅ non-interactive rollback.
-  - P9 ❓ tests: what is tested with fixtures and what is demonstrated on production, per `docs/testing-strategy.md`.
-  - P10 ✅ affected documents: capture's deployment instructions (d004 › Deployment), `docs/architecture.md`.
-  - P7 also sets the timeout of each smoke test read of bronze (D1 item 4, R11), next to the wait.
-  - Research on wrangler (docs and workers-sdk `main`, not checked against the pinned 4.158.0, so P9 demonstrates what comes only from source): `deploy --tag <sha> --message <text>` puts the tag in the version's annotations (`workers/tag`), not the deployment's; `deployments status --json` gives the active version IDs and percentages, and `versions list --json` (last 10 versions) carries the tag; `rollback <version-id> --message <text>` auto-accepts its confirmation in a non-interactive run per source (the docs say `--message` skips it), `--yes` is not read, and a secrets change between versions raises a second, force confirmation whose non-interactive behaviour is unverified; rollback reaches only the last 100 versions.
+- Current: Plan › P10 ✅ affected documents, the last concern; P1–P9 are written in Approach. P10 covers capture's deployment instructions (d004 › Deployment), `docs/architecture.md`, and capture's Where in `docs/testing-strategy.md`, which gains the `scripts` Vitest project (Approach › Tests). Then Plan step 4 (File layout, Components, Test plan).
 
 ## 1. Spec — what and why
 
@@ -249,6 +240,34 @@ An example where `wrangler deploy` takes 80 s:
 Counting the deadline from `T0` would end it at 10:18:30, before the 10:19:00 pass starts, and roll back a sound version. Starting the listings at `T0` lets the script end earlier when the new version is already active before `wrangler deploy` returns.
 
 The poll interval, the deadline's 90 s and the read timeout are parameters, so tests pass small values.
+
+#### Rollback
+
+When the smoke test fails and the active deployment is still the deployed version alone ([Active version](#active-version)), the script rolls back with:
+
+```bash
+npx --no wrangler rollback "$previous" --message "capture/scripts/deploy.sh: smoke test failed for $sha" </dev/null
+```
+
+- `$previous` is the version active before the deployment, kept by guard 5.
+- In a non-interactive run, `wrangler rollback` accepts its own confirmation; it has no `--yes` flag. Standard input from `/dev/null` makes every run non-interactive, so the owner's machine behaves as CI does and the script never waits for an answer.
+- The script then reads the active deployment again. If it is `$previous` at 100%, the script says it rolled back to that version and ends with failure. Otherwise, or if the command failed, it says capture still runs the deployed version, prints `$previous` and the command that rolls back to it by hand, and ends with failure.
+
+Two limits of `wrangler rollback` do not arise here:
+
+- **It reaches only the last 100 versions:** `$previous` was active minutes earlier.
+- **A secrets change between the two versions asks for a second confirmation:** `wrangler deploy` carries the Worker's secrets over unchanged, so both versions hold the same ones. A secret changed during the wait would create and activate a version of its own, and the script would then leave it in place instead of rolling back.
+
+#### Tests
+
+The scripts are tested at the lowest level that can verify each requirement, as the [testing strategy](../testing-strategy.md) sets, and with no network:
+
+- **Unit:** the smoke test's decisions are pure functions, tested on values: the listing's start key, the deadline from `T1`, the pass checked among the logs found, and the checks that pass or fail for a log and its objects.
+- **Integration, smoke test:** the smoke test receives `fetch` as a parameter; the test passes one that answers with recorded R2 responses, listings as XML and objects as bytes, so the S3 client, the gzip check and the read timeout run as in production.
+- **Integration, `deploy.sh`:** the script runs for real in a temporary Git repository with a bare repository as its `origin`, both created and removed by the test, as the pipeline's [`test_deploy_script.py`](../../pipeline/tests/integration/test_deploy_script.py) does. Stand-ins for `npx` and `node` come first on the `PATH`: each records how it was called, returns the JSON a test sets for `deployments status` and for wrangler's output file, and exits as the test says. The tests check every refusal, the calls made and their arguments, the rollback and when it is not made, and that no credential value appears in the output.
+- **Demonstration on the first deployment:** what comes only from wrangler's source, not checked against the pinned version: the shape of its JSON output, the tag in the deployment history, and each token's access. The rollback is demonstrated right after it, without a broken deployment: the owner runs the script's rollback command by hand to the previous version, checks that it asks for nothing and that the active deployment is that version at 100%, then runs the script again to deploy the commit back. Rolling back to a sound version loses no data (D1).
+
+These tests need Node, not the Workers runtime: `vitest.config.js` declares two Vitest projects, `worker`, the existing tests in `workerd`, and `scripts`, the tests under `test/scripts/` in Node, so `npm test --prefix capture` still runs every test.
 
 ### 2.2 Decision summary
 
