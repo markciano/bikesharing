@@ -510,6 +510,13 @@ Each step is one reviewable result and one commit, touching at most 2–3 files.
 
 <!-- Owner actions outside the repo, each with its exact version or value and how to verify it. Write "None" when empty. -->
 
+- **Node 26.12.1**, the pin of `capture/.nvmrc`, installed through fnm. Verify: `node --version` inside `capture/` prints `v26.12.1`.
+- **jq 1.7.1**, as macOS ships it; no install. Verify: `jq --version` prints `jq-1.7.1` or a later 1.7 release.
+- **bash 3.2.57**, macOS's `/bin/bash`; no install. `deploy.sh` runs on it as well as on CI's bash 5, so it uses no feature newer than bash 3.2 (no associative arrays, `mapfile` or `${var,,}`). Verify: `bash --version`.
+- **Deployment token** `bikesharing-capture-deploy`, already used to deploy by hand ([Credentials](#credentials)): its only permission is the Workers Editor role on the account's Workers, and it has not expired. Verify in the dashboard under Manage account › Account API tokens (R18).
+- **Bronze read token** `bikesharing-capture-smoke-test`, new: account-owned R2 token, Object Read only, scoped to `bikesharing-bronze` ([Credentials](#credentials)). Verify in the dashboard under R2 › Manage API tokens that it lists that bucket only, with Object Read (R19).
+- **`.env`** at the project root sets `CLOUDFLARE_API_TOKEN` (the deployment token), `CLOUDFLARE_ACCOUNT_ID`, `CAPTURE_SMOKE_R2_ACCESS_KEY_ID` and `CAPTURE_SMOKE_R2_SECRET_ACCESS_KEY` (the bronze read token's S3 key pair), and `TF_VAR_cloudflare_account_id=${CLOUDFLARE_ACCOUNT_ID}` after it. Verify, from the project root: `bash -c 'set -a; source .env; test -n "$CLOUDFLARE_ACCOUNT_ID" && test "$TF_VAR_cloudflare_account_id" = "$CLOUDFLARE_ACCOUNT_ID" && echo ok'` prints `ok`, so monitoring's scripts, which source `.env`, still read the account's ID.
+
 ### Step 1 — `<Title>`
 
 - **Status:** 💤 todo
