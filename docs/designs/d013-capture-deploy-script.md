@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 7 (Claude).
+- Current: Step 8 (Owner).
 
 ## 1. Spec — what and why
 
@@ -802,7 +802,7 @@ What the script does once the guards pass: it deploys tagged with the commit, ru
 
 ### Step 7 — Documents that describe the system
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `docs: d013.s7 describe capture's deploy script and its smoke test`
 - **R:** —
