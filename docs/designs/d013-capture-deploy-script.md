@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 4 (Claude). `.env.example` was updated in Step 1, so Step 5 only has to check it.
+- Current: Step 5 (Claude). `.env.example` was updated in Step 1, so Step 5 only has to check it.
 
 ## 1. Spec — what and why
 
@@ -671,7 +671,7 @@ The recorded R2 responses the smoke test's integration tests answer with (ADR-00
 
 ### Step 4 — Smoke test: `runSmokeTest` and its command line
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d013.s4 check the first pass of a version in bronze`
 - **R:** R7, R8, R10, R11, R15, R24
