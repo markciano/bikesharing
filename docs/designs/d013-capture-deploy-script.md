@@ -693,7 +693,12 @@ The smoke test's I/O and its command line, run against the recorded responses wi
 
 #### Do
 
-1. Write the integration tests first, each tagged `// Verifies d013 R<n>`; the `fetch` stand-in answers the listing with `list-logs.xml`, the log with `pass-log.jsonl`, each checked raw key with the feed fixture gzipped, any other key with `not-found.xml` and status 404, and records every request. Cases:
+1. Write the integration tests first, each tagged `// Verifies d013 R<n>`; the `fetch` stand-in records every request and answers:
+   - a listing with a ListObjectsV2 body holding the keys of `list-logs.xml` under the request's `prefix` and after its `start-after`, none for the next day's prefix, since the wait crosses midnight;
+   - the first listed key with `pass-log.jsonl`, and every other listed key with the same events with `version` set to another ID, a pass of the previous version; in the deadline case, every listed key with that other version;
+   - each checked raw key with its feed fixture gzipped, and any other key with `not-found.xml` and status 404.
+
+   The tests use the `version` of `pass-log.jsonl` as the deployed version and a `t0` one second after the `start-after` key of Step 3. Cases:
    - every dynamic feed captured and its object sound: `ok`, no unchecked feed (R24);
    - a log with one dynamic feed failed, derived from `pass-log.jsonl`: `ok` with that feed unchecked; through `main`, the warning on standard error and status 0 (R10);
    - no log of the version until the fake clock passes the deadline (R7, R11);
