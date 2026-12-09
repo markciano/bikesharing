@@ -361,7 +361,7 @@ ALR6 follows the SRE Workbook's multiwindow, multi-burn-rate alert, written as L
 | Page | 6 | 6 h | 30 min | 5% |
 | Ticket | 1 | 3 d | 6 h | 10% |
 
-A Terraform module builds the three levels from each system's target, so a new system or target is one variable; every window fits Grafana's 14 days. The budget left in the month is queried with SQL over R2, as DQM11's month is (#6). **#7** **#13** **#17**
+A Terraform module builds the three levels from each system's target, so a new system or target is one variable; every window fits Grafana's 14 days. The budget left in the month is queried with SQL over R2, as DQM11's month is (#6). **#7** **#13** **#17** **→ [d012 › DI33](d012-metrics-based-monitoring.md#43-decisions-taken-during-implementation)**
 
 - **What would change it:** a longer retention, from a paid plan, or many more SLOs: Grafana's SLO app then gives its budget view, with the same queries kept as Loki recording rules; the alert, its ID and its requirements are unchanged.
 
