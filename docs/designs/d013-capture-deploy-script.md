@@ -20,7 +20,13 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [x] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan review.
+- Current: before Plan review, apply the fixes the owner accepted from a review of the requirements, each with everything that depends on it (Test plan rows, threat table, Approach, Components); one commit per important fix, the minor ones together. Important:
+  1. R8, R10, R11 name the checked feed three ways (fetched, failed as the log records, arrived): use one term, a dynamic feed the pass's log records as captured; R10 covers any other feed, R11 fails when none is.
+  2. R12 says it rolled back without confirming it; a requirement for a rollback that fails or does not leave the previous version at 100% (Approach › Rollback); R13's trigger becomes "not the deployed version alone".
+  3. A guard that cannot be evaluated (`git fetch` fails, `jq` missing, `deployments status` unreadable) must refuse: a stale `FETCH_HEAD` reopens TH1.
+  4. R18 and TH2's control claim the token can only deploy and roll back; ADR-0038's Workers Editor role reaches every Worker of the account: state what it grants (Workers only, no R2, DNS or other products).
+
+  Minor: R4 "unset or empty"; R9 the ID of the version the deployment created; R6 the commit's full SHA; a requirement for success with no warning (D1 item 3). Then `/design d013 review-plan` in a new session.
 
 ## 1. Spec — what and why
 
