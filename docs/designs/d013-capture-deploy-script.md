@@ -64,7 +64,7 @@ A security decision lists its threats in this table, with IDs `TH1`, `TH2`… pe
 
 Capture deploys only through its own script, which takes no arguments and asks for nothing, so the owner's machine and CI (T066) run it the same way. It applies [ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md) as the pipeline's script does, then checks the deployment on production itself. Capture has no URL and runs only on its cron, so unlike the pipeline's script it cannot start a run: it waits for the first pass of the new version.
 
-1. It refuses to deploy unless the working tree is clean, untracked files included, its commit is the latest of `main`, and both credentials it needs, the deployment token and the read-only bronze credential, are set in the environment: only reviewed code that passed CI reaches production, and no deployment goes out that the script cannot then check.
+1. It refuses to deploy unless the working tree is clean, untracked files included, its commit is the latest of `main`, and what it needs to deploy and check is set in the environment: the deployment token, the read-only bronze credential and the account's ID. Only reviewed code that passed CI reaches production, and no deployment goes out that the script cannot then check. **#1**
 2. It deploys with the commit's SHA as the deployment's tag, so the platform's history names the commit.
 3. It waits for the first pass run by the deployed version and runs on it the smoke test of [d004 › Deployment](d004-bronze-data-capture.md#deployment): each dynamic feed has a new object under `raw/` that passes `gunzip -t`, and the pass's log object has `recompressed: false` and the deployed version in `version`. It ends with success only if every check passes, and otherwise names the check that failed. It waits for that pass at most over two cron invocations, since the deployment may land in the minute of the first one; with no pass of the new version by then, it fails, since a deployment that runs no pass is as broken as one whose passes fail. A deployment that loads but cannot run a pass is thus caught when it happens, with or without someone watching. A feed whose fetch failed in that pass, as its log records, does not fail the deployment: the source is outside it, and one feed that arrived already covers what only production shows. The script then ends with success and a warning naming the feeds left unchecked, which the owner may check on a later pass. If no feed arrived, the smoke test fails: nothing was checked, and a version whose fetches all fail looks the same as every source being down, which is far less likely.
 4. If the smoke test fails, it rolls capture back to the version that was active before the deployment, says so, and ends with failure; the fix then reaches production through a PR like any other. Capture's feeds are real-time, so every minute a broken version runs loses data that cannot be captured again, unlike the pipeline, whose missed runs are caught up later ([ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md)). From the script's second deployment on, the previous version was deployed by the script too, so its tag still names its commit. It rolls back only while the active version is still the one it deployed: if another deployment has replaced it in the meantime, it leaves that one in place, names it and ends with failure, so one deployment never undoes another.
@@ -123,7 +123,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 - **R1** The deploy script shall run with no arguments and without asking for input. (D1)
 - **R2** If the working tree has uncommitted changes or untracked files, then the deploy script shall refuse to deploy. (D1)
 - **R3** If the checked-out commit is not the latest commit of `main` on GitHub when the script runs, then the deploy script shall refuse to deploy. (D1, D4)
-- **R4** If the deployment token or the bronze read credential is not set in the environment, then the deploy script shall refuse to deploy. (D1)
+- **R4** If the deployment token, the bronze read credential or the account's ID is not set in the environment, then the deploy script shall refuse to deploy. (D1, #1)
 - **R5** When the deploy script refuses to deploy, it shall name the guard that failed and end with failure before deploying anything. (D1, D3)
 - **R6** When every guard passes, the deploy script shall deploy capture with the commit's SHA as the deployment's tag. (D1, D4)
 - **R7** When the deployment is done, the deploy script shall wait for the first pass run by the deployed version, for at most two cron invocations. (D1)
@@ -159,6 +159,39 @@ Block `3. Steps` is written using this plan. In a document-only task, Approach l
 A block may end with `Options considered`, with pros and cons, only for a decision asked of the owner, and listing only the alternatives that Decided at framing's item 3 keeps; a decision with none such has no Options considered.
 -->
 
+#### Structure
+
+Capture's deployment is two scripts, as the pipeline's ([`deploy.sh`](../../pipeline/scripts/deploy.sh) and [`smoke_test.py`](../../pipeline/scripts/smoke_test.py)):
+
+- `capture/scripts/deploy.sh`, in bash, orchestrates: it runs the guards, deploys, waits for the first pass of the new version, calls the smoke test and rolls back when it fails.
+- `capture/scripts/smoke-test.js`, the smoke test, checks one pass of a given version in bronze and reports the result; it deploys and rolls back nothing, so it also runs on its own against any pass.
+
+#### Smoke test
+
+The smoke test is JavaScript, capture's language, and runs with the Node version capture pins in `.nvmrc`. It reads bronze through R2's S3-compatible API with the read-only credential, signing each request with `aws4fetch`, a devDependency locked in `capture/package-lock.json`; the Worker does not import it, so it is not deployed.
+
+It needs only a few reads, so its S3 client stays minimal:
+
+- **Listing:** ListObjectsV2 with a prefix and `start-after` set to the deployment's time, so each listing returns the first keys written after it with no pagination: one listing under `logs/date=<day>/` finds the pass's log, and one per dynamic feed under its `raw/` prefix finds its new object. The keys are taken from the response's `<Key>` elements; bronze keys hold no character that XML escapes ([`bronze-keys.json`](../../contracts/bronze-keys.json)).
+- **Reading:** a GET per object; the gzip check, equivalent to `gunzip -t`, decompresses the body with `node:zlib`.
+
+Options considered:
+
+- **`@aws-sdk/client-s3`.** The provider's official SDK parses listings and pages through them, with no S3 code of the project's own; but it adds dozens of transitive packages to every `npm ci` of capture, each CI run of a capture PR included, and their updates to review, for a script that runs only when deploying.
+
+#### Credentials
+
+The script reads two credentials from the environment, each declared in `.env.example` with what it reaches:
+
+| Credential | Variables | Token and scope |
+|---|---|---|
+| Deployment token | `CLOUDFLARE_API_TOKEN`, already used to deploy by hand | `bikesharing-capture-deploy`: account-owned, Workers Editor role on the account's Workers, one-year expiry ([ADR-0038](../decisions/0038-account-wide-workers-editor-deploy-token.md)). Cloudflare documents Editor as enough to deploy and roll back, a Worker with an R2 binding included, with no access to any bucket; its reading of deployments and versions is demonstrated on the first deployment |
+| Bronze read credential | `CAPTURE_SMOKE_R2_ACCESS_KEY_ID`, `CAPTURE_SMOKE_R2_SECRET_ACCESS_KEY`: the access key pair of R2's S3 API | `bikesharing-capture-smoke-test` (named per [ADR-0035](../decisions/0035-cloud-resource-naming.md)): account-owned R2 token, Object Read only, scoped to `bikesharing-bronze`, so it lists and reads that bucket's objects and nothing else |
+
+The bronze read credential is new, not the owner's `bikesharing-owner-bronze-read`: each component holds its own token with only the access it needs ([ADR-0023](../decisions/0023-storage-security-baseline.md)), and the one CI will hold (T066) is revoked without touching the owner's local reads.
+
+Both also need the account's ID, which is not secret: wrangler reads it from `CLOUDFLARE_ACCOUNT_ID`, its documented variable, and the smoke test builds the R2 endpoint from it (`https://<account_id>.r2.cloudflarestorage.com`). Monitoring already reads the same ID from `TF_VAR_cloudflare_account_id`, which Terraform requires by name; in `.env` and `.env.example` it becomes `TF_VAR_cloudflare_account_id=${CLOUDFLARE_ACCOUNT_ID}`, declared after it, so the value is written once and bash expands it when monitoring's scripts source `.env`. **#1**
+
 ### 2.2 Decision summary
 
 <!-- It logs decisions about the plan, including changes. Oldest first.
@@ -170,13 +203,9 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 
 | # | Applies to | Decision | Reason | R | Decided at |
 |---|---|---|---|---|---|
-| | | | | | |
+| 1 | [Credentials](#credentials), [D1](#d1-deploy-script-verified-by-the-first-pass), R4 | The script also refuses to deploy without the account's ID in `CLOUDFLARE_ACCOUNT_ID`, wrangler's documented variable, which monitoring's `TF_VAR_cloudflare_account_id` takes its value from. **refines D1** | The smoke test builds the R2 endpoint from it, so without it a deployment would go out unchecked; one variable keeps a single value for wrangler, the smoke test and monitoring | R4 | Plan |
 
-### 2.3 Architecture
-
-<!-- Optional. One diagram and 2–3 sentences. -->
-
-### 2.4 File layout
+### 2.3 File layout
 
 <!-- Every file and folder the task creates or modifies, documents included, as a tree: (new) or (modified), and its purpose or change in one line. A task that adds a component also lists its CI job in `.github/workflows/ci.yml` (recipe in `.claude/rules/code/ci.md`), and its version files, manifest and lockfile (`.claude/rules/code/dependencies.md`). -->
 
@@ -185,7 +214,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 └── <file>      (new)        <purpose>
 ```
 
-### 2.5 Components
+### 2.4 Components
 
 <!-- Optional. One subsection per component. The contract is exact, in the component's own language, never pseudocode. -->
 
@@ -198,7 +227,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 ```python
 ```
 
-### 2.6 Test plan
+### 2.5 Test plan
 
 <!-- Optional. Every requirement has at least one verification method (IADT: Inspection, Analysis, Demonstration, Test). Test is the default, at the lowest level that can verify the requirement. Another method only when no test can: Inspection for configuration or documents, Analysis for production data or measurements, Demonstration for behaviour observed end to end, such as a third-party service. -->
 
@@ -206,15 +235,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 |---|---|---|---|
 | R1 | Test / Inspection / Analysis / Demonstration | | unit / integration / e2e; — for other methods |
 
-### 2.7 Breaking changes
-
-<!-- Optional. Shared models or interfaces this design changes, and how their dependants are handled. -->
-
-| File | Why it breaks | Strategy |
-|---|---|---|
-| | | |
-
-### 2.8 What does not change
+### 2.6 What does not change
 
 <!-- Optional. Code or documents that must not be modified. Out of scope limits the what; this section limits the how. -->
 
