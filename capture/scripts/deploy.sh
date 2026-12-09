@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Deploy script of capture, the Worker `bikesharing-capture`. It takes no arguments and
-# asks nothing, so the owner's machine and CI run it the same way (d013 D1, Deploy script
-# verified by the first pass). Runs from any folder. So far it only runs the guards: it
-# deploys nothing.
+# Deploy script of capture, the Worker `bikesharing-capture`. It deploys the committed tip
+# of main tagged with its commit, checks the first pass of the new version with the smoke
+# test and rolls back when the check fails. It takes no arguments and asks nothing, so the
+# owner's machine and CI run it the same way (d013 D1, Deploy script verified by the first
+# pass). Runs from any folder.
 #
 # Configuration comes from the environment, after .env at the project root when it exists.
 #
@@ -16,7 +17,12 @@
 #      wrangler.
 # A guard that cannot be evaluated refuses too.
 #
-# Exit 1: refused.
+# When the smoke test fails, it rolls back only while the deployed version alone is
+# active, and says it rolled back only once the previous version serves all traffic;
+# otherwise it names what is active or prints how to roll back by hand.
+#
+# Exit 0: deployed, and the smoke test passed.
+# Exit 1: refused; npm ci or wrangler deploy failed; or the smoke test failed.
 #
 # Never turn on bash's command tracing: it would print the credentials loaded from .env
 # (d013 D4, Deployment security).
@@ -50,6 +56,14 @@ active_deployment() {
   ' <<<"$json") || return 1
   [[ -n $lines ]] || return 1
   echo "$lines"
+}
+
+# Prints, after a failed smoke test, how to return capture to the version active before
+# this deployment, and leaves.
+fail_with_manual_rollback() {
+  echo "To roll back to version $previous, the one active before this deployment, run from capture/:" >&2
+  echo "  npx --no wrangler rollback $previous --yes" >&2
+  exit 1
 }
 
 command -v jq >/dev/null || refuse "jq is not installed."
@@ -97,3 +111,62 @@ if [[ $deployment != "$previous at 100%" ]]; then
   refuse "capture's active deployment is not a single version at 100%:" "$deployment"
 fi
 echo "== active version: $previous"
+
+output=$(mktemp)
+trap 'rm -f "$output"' EXIT
+
+echo "== deploying $sha"
+t0=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+# No flag but the tag and the message: every other setting comes from wrangler.jsonc, and
+# the Worker's secrets stay as they are (d013 D3, A deployment changes only the code
+# version).
+if ! (cd capture && WRANGLER_OUTPUT_FILE_PATH="$output" \
+  npx --no wrangler deploy --tag "$sha" --message "capture/scripts/deploy.sh"); then
+  echo "error: wrangler deploy failed." >&2
+  exit 1
+fi
+t1=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+# Read from wrangler's JSON output, since its human-readable output is not a stable
+# interface.
+version=$(jq -r -s 'map(select(.type == "deploy"))[0].version_id // empty' "$output") || version=
+if [[ -z $version ]]; then
+  echo "error: could not read the deployed version's ID from wrangler's output." >&2
+  exit 1
+fi
+echo "== deployed version: $version"
+
+echo "== smoke test"
+if node capture/scripts/smoke-test.js --version "$version" --t0 "$t0" --t1 "$t1"; then
+  echo "== deployed $sha as version $version"
+  exit 0
+fi
+
+echo "error: the smoke test failed for version $version." >&2
+
+# Rolls back only while the deployed version alone is active: another deployment made
+# meanwhile is left in place, so one deployment never undoes another, and an active
+# deployment that cannot be read is not rolled back blind (d013 D1, Deploy script
+# verified by the first pass).
+if ! deployment=$(active_deployment); then
+  echo "error: could not check which version is active, so capture was not rolled back." >&2
+  fail_with_manual_rollback
+fi
+if [[ $deployment != "$version at 100%" ]]; then
+  echo "error: capture's active deployment is no longer version $version alone, so it was left in place:" >&2
+  echo "$deployment" >&2
+  exit 1
+fi
+
+echo "== rolling back to version $previous"
+# Standard input from /dev/null, so no prompt can wait for an answer.
+if (cd capture && npx --no wrangler rollback "$previous" --yes \
+  --message "capture/scripts/deploy.sh: smoke test failed for $sha" </dev/null) &&
+  deployment=$(active_deployment) && [[ $deployment == "$previous at 100%" ]]; then
+  echo "error: rolled capture back to version $previous, which serves 100% of traffic." >&2
+  exit 1
+fi
+# Said only once the previous version is seen serving all traffic, so the output never
+# reports a rollback that did not happen.
+echo "error: the rollback was not confirmed: capture still runs version $version." >&2
+fail_with_manual_rollback

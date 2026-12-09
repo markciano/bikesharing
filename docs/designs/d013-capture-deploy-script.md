@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 6 (Claude).
+- Current: Step 7 (Claude).
 
 ## 1. Spec — what and why
 
@@ -758,7 +758,7 @@ Everything the script does before deploying: it refuses whatever the guards stop
 
 ### Step 6 — `deploy.sh`: deployment, smoke test and rollback
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d013.s6 deploy capture tagged with its commit and roll back on a failed smoke test`
 - **R:** R1, R6, R12, R13, R14, R20, R22, R25
