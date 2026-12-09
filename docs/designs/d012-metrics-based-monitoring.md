@@ -10,6 +10,8 @@
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
 - Current: Step 47
+  - PR 7 merged and applied on 2026-12-07 at 12:38 UTC: plan 6 to add, 7 to change, 0 to destroy, the extra changes explained (DSH8 reuses DSH4's run time panel, which shows ALR19's threshold; ALR18's models drop the `refId` Grafana stores). In their first hour, ALR6, ALR15, ALR16, ALR19 and ALR20 are Normal, none paused.
+  - Next: Do 4 and 5 over 2026-12-08 UTC, readable from 2026-12-09 00:00 UTC; the step's commit fixes its Scope to `Refs #106`, since the PR that records the day carries `Closes #106`.
 
 ## 1. Spec — what and why
 
