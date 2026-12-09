@@ -428,6 +428,7 @@ ALR17 and ALR18 read Cloudflare's API through Infinity, not metrics. ALR12 reads
 | Date | Rules deployed | Model, MQU a month | Measured, MQU a month |
 |---|---|---|---|
 | 2026-12-07 | All but REC17, ALR6, ALR15, ALR16, ALR19 and ALR20 | ≈ 90 M | ≈ 29 M, from the rise over 1 h |
+| 2026-12-08 | All, REC17's windows still filling | ≈ 456 M | ≈ 190 M over the UTC day, of which ≈ 150 M the rules and one hour of dashboard views the rest |
 
 ### Measuring it again
 

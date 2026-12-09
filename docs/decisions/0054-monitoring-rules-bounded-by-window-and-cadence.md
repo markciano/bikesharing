@@ -11,7 +11,7 @@ Alerts, panels and annotations read series that recording rules write from the l
 
 The monthly metrics query allowance is proportional to the stack's billable series. The recording rules write few series, aggregated by design, so the allowance is small, and cutting series reduces it further. The Free tier's handling of usage above the allowance is not documented. Error budget alerts need windows of days, and evaluated every minute over per-minute series they read several times the allowance.
 
-An alert on a monthly budget, or on any target measured over days, keeps its use when it fires tens of minutes later.
+An alert on a monthly budget, or on any target measured over days, keeps its use when it fires tens of minutes later. No alert is acted on within minutes: a page reaches the owner, who responds within 30 min to 1 h, so an evaluation more often than that detects nothing sooner that can be acted on.
 
 ## Considered Options
 
@@ -48,12 +48,12 @@ A rule's window sets the resolution it reads and how often it runs; long windows
 
 **Chosen option:** 3. Structural limits on window and cadence
 
-Rationale: the cost grows with window × cadence, so bounding both bounds every rule whatever its author, and the slower response only touches alerts on targets measured over days, which keep their use. A numeric budget bounds the same thing, but each change must be recomputed; free rules leave the cost unbounded.
+Rationale: the cost grows with window × cadence, so bounding both bounds every rule whatever its author, and the slower response only touches alerts on targets measured over days, which keep their use, or detection faster than the owner can respond. A numeric budget bounds the same thing, but each change must be recomputed; free rules leave the cost unbounded.
 Why not the others: free rules already read several times the allowance; a numeric budget gives no bound a reviewer can check without recomputing it.
 
 - **Resolution by window:** a rule whose window is 1 h or shorter may read the per-minute series; a longer window is read from a coarse aggregate of them, never from the per-minute series.
 - **Cadence by step:** a rule is evaluated no more often than the step of the series it reads.
-- **Long windows hourly:** a rule whose shortest window exceeds 1 h is evaluated every hour.
+- **Cadence by response:** a rule need not be evaluated more often than its alert can be acted on, 30 min for a page; a rule whose shortest window exceeds 1 h is evaluated at most every hour, and as rarely as still leaves time to act before its target is lost, e.g. once a day for a ticket on a 7-day target.
 - **Watch:** an alert warns when the month's metrics query use reaches 80% of the allowance.
 
 **Scope:** every alert and recording rule in Grafana Cloud that reads series. It does not cover dashboards, whose views read each sample once and are bounded by their time range, nor Explore.
