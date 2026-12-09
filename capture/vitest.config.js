@@ -1,4 +1,6 @@
-// Tests run inside workerd, the Workers runtime, through @cloudflare/vitest-plugin.
+// Two Vitest projects: `worker` runs the Worker's tests inside workerd, the Workers
+// runtime, through @cloudflare/vitest-plugin; `scripts` runs the tests of capture/scripts/
+// in Node. The rest of this file configures `worker`.
 // Every request the Worker sends is answered here by Miniflare's outboundService:
 // the fixtures at their real URLs, and the fixed routes on https://sim.test/ below,
 // the catalogue of simulated responses. Any other URL fails (d004, Tests and contracts).
@@ -232,17 +234,37 @@ const FIXTURES = Object.fromEntries(
 );
 
 export default defineConfig({
-  plugins: [
-    cloudflareTest({
-      wrangler: { configPath: "./wrangler.jsonc" },
-      miniflare: {
-        bindings: {
-          FIXTURES,
-          TEST_LIMITS,
-          HEARTBEAT_URL: `${SIM_ORIGIN}/heartbeat/default`,
+  test: {
+    projects: [
+      {
+        // The Worker's tests, in workerd. The plugin is set here, not at the top level,
+        // so it does not reach the `scripts` project.
+        plugins: [
+          cloudflareTest({
+            wrangler: { configPath: "./wrangler.jsonc" },
+            miniflare: {
+              bindings: {
+                FIXTURES,
+                TEST_LIMITS,
+                HEARTBEAT_URL: `${SIM_ORIGIN}/heartbeat/default`,
+              },
+              outboundService: { node: outboundService },
+            },
+          }),
+        ],
+        test: {
+          name: "worker",
+          include: ["test/unit/**/*.test.js", "test/integration/**/*.test.js", "test/contract/**/*.test.js"],
         },
-        outboundService: { node: outboundService },
       },
-    }),
-  ],
+      {
+        // The tests of capture/scripts/, in Node, which runs those scripts.
+        test: {
+          name: "scripts",
+          environment: "node",
+          include: ["test/scripts/**/*.test.js"],
+        },
+      },
+    ],
+  },
 });
