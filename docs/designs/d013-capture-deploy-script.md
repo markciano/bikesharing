@@ -18,9 +18,9 @@ Kind: a build task builds code or configuration and has every block. A document-
 Phase: the blocks and reviews completed. A document-only task shows only Spec · Plan · Plan review.
 Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
 
-- State: Ready for implementation 🎬
+- State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 1. The owner's `.env` needs the variables of [Credentials](#credentials) before Step 3.
+- Current: Step 2. Prerequisites of 3.1 confirmed by the owner, `.env` included; `.env.example` was updated in Step 1, so Step 5 only has to check it.
 
 ## 1. Spec — what and why
 
@@ -535,7 +535,7 @@ Each step is one reviewable result and one commit, touching at most 2–3 files.
 
 ### Step 1 — Vitest projects and aws4fetch
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `build: d013.s1 split capture's tests into worker and scripts projects and add aws4fetch`
 - **R:** —

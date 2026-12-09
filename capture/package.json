@@ -9,6 +9,7 @@
   "devDependencies": {
     "@cfworker/json-schema": "^4.1.6",
     "@cloudflare/vitest-plugin": "^1.6.0",
+    "aws4fetch": "^1.0.20",
     "vitest": "^5.1.0",
     "wrangler": "^4.158.0"
   }
