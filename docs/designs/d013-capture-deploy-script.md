@@ -62,7 +62,7 @@ A security decision lists its threats in this table, with IDs `TH1`, `TH2`… pe
 
 Capture deploys only through its own script, which takes no arguments and asks for nothing, so the owner's machine and CI (T066) run it the same way. It applies [ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md) as the pipeline's script does, then checks the deployment on production itself. Capture has no URL and runs only on its cron, so unlike the pipeline's script it cannot start a run: it waits for the first pass of the new version.
 
-1. It refuses to deploy unless the working tree is clean, untracked files included, its commit is the latest of `main`, and what it needs to deploy and check is set in the environment: the deployment token, the read-only bronze credential and the account's ID. Only reviewed code that passed CI reaches production, and no deployment goes out that the script cannot then check. **#1**
+1. It refuses to deploy unless the working tree is clean, untracked files included, its commit is the latest of `main`, and what it needs to deploy and check is set in the environment: the deployment token, the read-only bronze credential and the account's ID. It also refuses unless capture's active deployment is a single version serving all traffic, which it can roll back to. Only reviewed code that passed CI reaches production, and no deployment goes out that the script cannot then check or undo. **#1** **#2**
 2. It deploys with the commit's SHA as the deployment's tag, so the platform's history names the commit.
 3. It waits for the first pass run by the deployed version and runs on it the smoke test of [d004 › Deployment](d004-bronze-data-capture.md#deployment): each dynamic feed has a new object under `raw/` that passes `gunzip -t`, and the pass's log object has `recompressed: false` and the deployed version in `version`. It ends with success only if every check passes, and otherwise names the check that failed. It waits for that pass at most over two cron invocations, since the deployment may land in the minute of the first one; with no pass of the new version by then, it fails, since a deployment that runs no pass is as broken as one whose passes fail. A deployment that loads but cannot run a pass is thus caught when it happens, with or without someone watching. A feed whose fetch failed in that pass, as its log records, does not fail the deployment: the source is outside it, and one feed that arrived already covers what only production shows. The script then ends with success and a warning naming the feeds left unchecked, which the owner may check on a later pass. If no feed arrived, the smoke test fails: nothing was checked, and a version whose fetches all fail looks the same as every source being down, which is far less likely.
 4. If the smoke test fails, or cannot read bronze because a read fails or exceeds its timeout, it rolls capture back to the version that was active before the deployment, says so, and ends with failure. A deployment that cannot be checked is treated as broken: rolling back a sound version loses no data, since both capture, while leaving a broken one running does. The fix then reaches production through a PR like any other. Capture's feeds are real-time, so every minute a broken version runs loses data that cannot be captured again, unlike the pipeline, whose missed runs are caught up later ([ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md)). From the script's second deployment on, the previous version was deployed by the script too, so its tag still names its commit. It rolls back only while the active version is still the one it deployed: if another deployment has replaced it in the meantime, it leaves that one in place, names it and ends with failure, so one deployment never undoes another.
@@ -138,6 +138,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 - **R18** The deployment token shall grant only deploying and rolling back Workers in the project's account. (D4)
 - **R19** The bronze read credential shall grant only reading objects of the bronze bucket. (D4)
 - **R20** The deploy script shall not print the value of any credential, on success or on failure. (D4)
+- **R21** If capture's active deployment is not a single version at 100% of traffic, then the deploy script shall refuse to deploy and name the active versions with their percentages. (D1, #2)
 
 ### 1.4 Done when
 
@@ -190,6 +191,40 @@ The bronze read credential is new, not the owner's `bikesharing-owner-bronze-rea
 
 Both also need the account's ID, which is not secret: wrangler reads it from `CLOUDFLARE_ACCOUNT_ID`, its documented variable, and the smoke test builds the R2 endpoint from it (`https://<account_id>.r2.cloudflarestorage.com`). Monitoring already reads the same ID from `TF_VAR_cloudflare_account_id`, which Terraform requires by name; in `.env` and `.env.example` it becomes `TF_VAR_cloudflare_account_id=${CLOUDFLARE_ACCOUNT_ID}`, declared after it, so the value is written once and bash expands it when monitoring's scripts source `.env`. **#1**
 
+#### Guards
+
+The script reads its configuration from the environment (Twelve-Factor, Config). When `.env` exists at the project root, it loads it first, as monitoring's scripts do; unlike them, a missing `.env` does not stop it, since in CI (T066) the variables come from the runner's secrets. It never turns on command tracing (bash's `xtrace`), which would print the credentials loaded.
+
+It then runs the guards in this order, as the pipeline's [`deploy.sh`](../../pipeline/scripts/deploy.sh) does, before anything is deployed:
+
+1. `git fetch --quiet origin main`, so the next comparison is against `main` as it stands on GitHub.
+2. The working tree is clean: `git status --porcelain --untracked-files=all` is empty. Uncommitted changes and untracked files are refused separately, each listing its files.
+3. `HEAD` is `FETCH_HEAD`, the tip just fetched. The `origin/main` ref is not used: in a clone whose fetch refspec does not cover `main`, such as a single-branch checkout, it would be stale.
+4. `CLOUDFLARE_API_TOKEN`, `CAPTURE_SMOKE_R2_ACCESS_KEY_ID`, `CAPTURE_SMOKE_R2_SECRET_ACCESS_KEY` and `CLOUDFLARE_ACCOUNT_ID` are set and not empty. A missing one is named by its variable, never by its value.
+5. Capture's active deployment is a single version at 100% of traffic, as [Active version](#active-version) reads it. It runs after `npm ci` (see [Deployment](#deployment)), since it needs wrangler.
+
+Before the guards, the script checks that `jq` is installed, as monitoring's scripts do; it parses wrangler's JSON output. Each refusal prints `error: refusing to deploy:` followed by the guard that failed, to standard error, and exits with status 1.
+
+#### Deployment
+
+Once guards 1 to 4 pass, the script installs capture's locked dependencies with `npm ci --prefix capture`, as the pipeline's script runs only its locked versions through `uv run --locked`. It then runs guard 5 and deploys from `capture/` with:
+
+```bash
+npx --no wrangler deploy --tag "$sha" --message "capture/scripts/deploy.sh"
+```
+
+- `$sha` is the full SHA of the commit ([ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md)); `--no` keeps npx from fetching any version other than the installed one.
+- No other flag is passed: every setting comes from `wrangler.jsonc`, and `wrangler deploy` leaves the Worker's secrets as they are.
+- Cloudflare stores the tag and the message on the version the deployment creates, as its `workers/tag` and `workers/message` annotations. The deployment points to that version, so its history shows the tag, and `wrangler versions list --json` returns it.
+
+#### Active version
+
+The script reads capture's active deployment with `npx --no wrangler deployments status --json`, which lists its versions with the percentage of traffic each serves, and parses it with `jq`:
+
+- **Before deploying**, as guard 5: the active deployment must be a single version at 100%; otherwise the script refuses, naming each version and its percentage. That version's ID is kept as the previous version, the rollback's target. **#2**
+- **The deployed version's ID** comes from the deployment itself: `wrangler deploy` runs with `WRANGLER_OUTPUT_FILE_PATH` set to a temporary file, removed when the script exits, where wrangler writes its output as JSON lines; the ID is the `version_id` of the `deploy` entry. The human-readable output is not parsed, since its form is not a stable interface.
+- **Before rolling back:** the script reads the active deployment again and rolls back only if it is still the deployed version alone; otherwise it leaves it in place and names it.
+
 ### 2.2 Decision summary
 
 <!-- It logs decisions about the plan, including changes. Oldest first.
@@ -202,6 +237,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 | # | Applies to | Decision | Reason | R | Decided at |
 |---|---|---|---|---|---|
 | 1 | [Credentials](#credentials), [D1](#d1-deploy-script-verified-by-the-first-pass), R4 | The script also refuses to deploy without the account's ID in `CLOUDFLARE_ACCOUNT_ID`, wrangler's documented variable, which monitoring's `TF_VAR_cloudflare_account_id` takes its value from. **refines D1** | The smoke test builds the R2 endpoint from it, so without it a deployment would go out unchecked; one variable keeps a single value for wrangler, the smoke test and monitoring | R4 | Plan |
+| 2 | [Active version](#active-version), [D1](#d1-deploy-script-verified-by-the-first-pass), R21 | The script refuses to deploy unless capture's active deployment is a single version at 100% of traffic (fail fast on a precondition). **refines D1** | A gradual deployment left by hand leaves no single version to roll back to; the check costs one read of the active deployment, which the rollback needs anyway | R21 | Plan |
 
 ### 2.3 File layout
 
