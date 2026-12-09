@@ -573,7 +573,7 @@ The scripts' tests get a Vitest project of their own in Node, and the smoke test
 <!-- command/s or verification with a yes/no result. -->
 
 - `npm test --prefix capture` passes, with the same number of tests as before this step, all under `worker`: yes/no.
-- `npm ls aws4fetch --prefix capture` shows it as a devDependency, and it declares no install script: yes/no.
+- `npm ls aws4fetch --prefix capture` shows it as a devDependency, and its entry in `capture/package-lock.json` has no `hasInstallScript`: yes/no.
 
 ### Step 2 — Smoke test: pure functions
 
@@ -596,11 +596,12 @@ The smoke test's functional core, each function tested on values, with no I/O.
 - [`smoke-test.js`](#smoke-testjs), in this design: the contract to implement.
 - [Finding the pass](#finding-the-pass), in this design: the start key, the prefixes across midnight, the deadline and its worked example.
 - `capture/src/storage.js`, `runIdOf` and `logKey`: the key format the listing compares against.
+- `capture/src/sources.js`, `SOURCES` and its `dynamic` lists: the feeds `checkLog` walks.
 - `contracts/log-events.registry.json`, the `feed_captured` and `feed_failed` entries: the fields `checkLog` reads.
 
 #### Do
 
-1. Write the unit tests first, each tagged `// Verifies d013 R<n>`:
+1. Write the unit tests first, each tagged `// Verifies d013 R<n>`; those of `startAfter`, `logPrefixes` and `listedKeys`, which find the pass waited for, with R7:
    - `startAfter` returns the log key of the second before `t0`, across a minute and a day boundary;
    - `logPrefixes` returns one day before midnight UTC and two after it;
    - `deadline` for a `t1` on a minute boundary (10:17:00 → 10:19:00 plus `graceMs`) and off it (10:17:20 → the same);
@@ -673,7 +674,7 @@ The recorded R2 responses the smoke test's integration tests answer with (ADR-00
 - **Status:** 💤 todo
 - **Who:** Claude
 - **Commit:** `feat: d013.s4 check the first pass of a version in bronze`
-- **R:** R8, R10, R11, R15, R24
+- **R:** R7, R8, R10, R11, R15, R24
 - **Model:** sonnet · high
 - **Review:** code
 
@@ -703,7 +704,7 @@ The smoke test's I/O and its command line, run against the recorded responses wi
    - every dynamic feed captured and its object sound: `ok`, no unchecked feed (R24);
    - a log with one dynamic feed failed, derived from `pass-log.jsonl`: `ok` with that feed unchecked; through `main`, the warning on standard error and status 0 (R10);
    - no log of the version until the fake clock passes the deadline (R7, R11);
-   - a log with no feed captured; one with `recompressed: true`; a missing object; an object with plain bytes (R8, R9, R11);
+   - a log with no feed captured; one with `recompressed: true`; a missing object; an object with plain bytes (R8, R11);
    - a `fetch` that throws, and one that never answers until `readTimeoutMs` aborts it, each naming the key (R11);
    - every recorded request is a `GET` (R15);
    - `main` with an argument or a variable missing returns 2 and names it.
@@ -721,7 +722,7 @@ The smoke test's I/O and its command line, run against the recorded responses wi
 - **Status:** 💤 todo
 - **Who:** Claude
 - **Commit:** `feat: d013.s5 add capture's deploy script with its guards`
-- **R:** R1, R2, R3, R4, R5, R20, R21, R23
+- **R:** R2, R3, R4, R5, R20, R21, R23
 - **Model:** sonnet · high
 - **Review:** no
 
@@ -834,7 +835,7 @@ The documents that describe the system as it is, updated to the deploy script.
 - **Status:** 💤 todo
 - **Who:** Owner
 - **Commit:** `docs: d013.s8 record capture's first deployment through its script`
-- **R:** R6, R8, R9, R12, R16, R17, R18, R19
+- **R:** R6, R8, R9, R12, R17, R18, R19
 - **Model:** sonnet · medium
 - **Review:** no
 - **Records:** in 4.1 Implemented: the script's output on each run (SHA, deployed version, `run_id` checked, feeds left unchecked); the deployment history's tag; the logs read for R17 and their versions; the manual rollback's output and the active deployment after it; the date and UTC times of each run.
@@ -855,7 +856,7 @@ Capture deployed to production through the script, from the merged `main`, and w
 
 1. From an up-to-date `main`, run `bash capture/scripts/deploy.sh`; keep its output.
 2. Read the versions, from `capture/`: `npx --no wrangler versions list --json`. The deployed version, named in the script's output, carries the commit's full SHA in `annotations["workers/tag"]`.
-3. With the commands of Step 3, list the logs after `T0` up to the end of the smoke test and read each: every event of a log carries one `version`, and each dynamic feed has a `feed_captured` or `feed_failed` event (R17).
+3. With the commands of Step 3, their date and `start-after` key replaced by `T0`'s day and the log key of the second before `T0`, list the logs after `T0` up to the end of the smoke test and read each: every event of a log carries one `version`, and each dynamic feed has a `feed_captured` or `feed_failed` event (R17).
 4. From `capture/`, roll back by hand to the version active before the deployment, with the command of [Rollback](#rollback) and that version's ID: it asks for nothing. Then `npx --no wrangler deployments status --json` shows that version at 100%.
 5. Run `bash capture/scripts/deploy.sh` again, which redeploys the commit; keep its output.
 6. Check that issue #61 no longer includes moving capture to an EU location.
@@ -866,6 +867,8 @@ Capture deployed to production through the script, from the merged `main`, and w
 - The deployment history shows the tag (R6): yes/no.
 - Every log read in Do 3 meets R17: yes/no.
 - The manual rollback asked for nothing and left the previous version at 100% (R12): yes/no.
+- The first run's smoke test passed on a real pass, which it listed and read with the bronze read token (R8, R9, R19): yes/no.
+- The deployment token deployed, read the active deployment and the versions, and rolled back (R18): yes/no.
 - Issue #61 meets Done when: yes/no.
 
 ## 4. Close
