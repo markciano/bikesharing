@@ -659,11 +659,12 @@ The recorded R2 responses the smoke test's integration tests answer with (ADR-00
    ```
 
 4. If R2 answers `SignatureDoesNotMatch`, repeat that command with `=` unencoded in the path.
+5. If the recorded log lacks a `feed_captured` for a dynamic feed, record Do 1 and 2 again with the `start-after` key a few minutes earlier, until one does.
 
 #### Check
 
-- `list-logs.xml` is a `ListBucketResult` with 1 to 3 `<Key>` elements, all under `logs/date=2026-12-08/` and after the `start-after` key: yes/no.
-- `pass-log.jsonl` holds one JSON event per line, all with the same `version`, and at least one `feed_captured`: yes/no.
+- `list-logs.xml` is a `ListBucketResult` with at least one `<Key>` element, all under `logs/date=2026-12-08/` and after the `start-after` key: yes/no.
+- `pass-log.jsonl` holds one JSON event per line, all with the same `version`, and a `feed_captured` for each dynamic feed: AMBici's `station_status` and `free_bike_status`, Bicing's `station_status`: yes/no.
 - `not-found.xml` is an `Error` with `<Code>NoSuchKey</Code>`: yes/no.
 - None of the three files holds the account's ID, an access key or a signature: yes/no.
 
