@@ -118,12 +118,12 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 - **R1** The deploy script shall run with no arguments and without asking for input. (D1)
 - **R2** If the working tree has uncommitted changes or untracked files, then the deploy script shall refuse to deploy. (D1)
 - **R3** If the checked-out commit is not the latest commit of `main` on GitHub when the script runs, then the deploy script shall refuse to deploy. (D1, D4)
-- **R4** If the deployment token, the bronze read credential or the account's ID is not set in the environment, then the deploy script shall refuse to deploy. (D1, #1)
+- **R4** If the deployment token, the bronze read credential or the account's ID is unset or empty in the environment, then the deploy script shall refuse to deploy. (D1, #1)
 - **R5** When the deploy script refuses to deploy, it shall name the guard that failed and end with failure before deploying anything. (D1, D3)
-- **R6** When every guard passes, the deploy script shall deploy capture with the commit's SHA as the deployment's tag. (D1, D4)
+- **R6** When every guard passes, the deploy script shall deploy capture with the commit's full SHA as the deployment's tag. (D1, D4)
 - **R7** When the deployment is done, the deploy script shall wait for the first pass run by the deployed version, for at most two cron invocations. (D1)
 - **R8** When the first pass of the deployed version has run, the deploy script shall check that each dynamic feed the pass's log records as captured has a new object under `raw/` that passes `gunzip -t`. (D1)
-- **R9** When the first pass of the deployed version has run, the deploy script shall check that the pass's log object has `recompressed: false` and the deployed version in `version`. (D1)
+- **R9** When the first pass of the deployed version has run, the deploy script shall check that the pass's log object has `recompressed: false` and, in `version`, the ID of the version the deployment created. (D1)
 - **R10** If the checked pass's log does not record a dynamic feed as captured, then the deploy script shall leave that feed out of R8 and, when every other check passes, end with success and a warning naming the feeds left unchecked. (D1)
 - **R11** If no pass of the deployed version runs within the wait of R7, or the checked pass's log records no dynamic feed as captured, or a check of R8 or R9 fails, or a read of bronze fails or exceeds its timeout, then the deploy script shall treat the smoke test as failed and name the check that failed. (D1)
 - **R12** When the smoke test fails while the active deployment is the deployed version alone, the deploy script shall roll capture back to the version active before the deployment and, once the active deployment is that version at 100% of traffic, say it rolled back and end with failure. (D1)
@@ -138,6 +138,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 - **R21** If capture's active deployment is not a single version at 100% of traffic, then the deploy script shall refuse to deploy and name the active versions with their percentages. (D1, #2)
 - **R22** If the rollback fails, or does not leave the version active before the deployment at 100% of traffic, then the deploy script shall say capture still runs the deployed version, print that previous version's ID and the command that rolls back to it by hand, and end with failure. (D1)
 - **R23** If the deploy script cannot evaluate a guard, because a read of GitHub or Cloudflare fails or a tool it needs is missing, then it shall refuse to deploy as R5 sets, naming that guard. (D1, D4)
+- **R24** When every check of R8 and R9 passes and the pass's log records every dynamic feed as captured, the deploy script shall end with success and print no warning. (D1)
 
 ### 1.4 Done when
 
@@ -486,6 +487,7 @@ bash capture/scripts/deploy.sh
 | R21 | Test | A `deployments status` with two versions is refused, naming each with its percentage | integration |
 | R22 | Test | With `rollback` exiting non-zero, and with it exiting 0 but the next `deployments status` not `<previous>` at 100%, the script says capture still runs the deployed version, prints `<previous>` and the rollback command, and exits with 1 | integration |
 | R23 | Test | A `git fetch` that fails against an unreachable `origin`, `jq` missing from the `PATH`, and a `deployments status` that exits non-zero or returns JSON with no version are each refused naming their guard, and the `npx` stand-in records no `deploy` | integration |
+| R24 | Test | With every dynamic feed captured and every check passing, `runSmokeTest` returns no unchecked feed, nothing is written to standard error, and `deploy.sh` exits with 0 | integration |
 
 ### 2.6 What does not change
 
