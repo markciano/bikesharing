@@ -2,7 +2,7 @@
 // script runs for real in a temporary Git repository, with a bare repository as its
 // `origin`; stand-ins for `npm`, `npx` and `node` come first on the PATH and record how
 // they were called, so no test installs packages or reaches the network (d013, Tests).
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   copyFileSync,
@@ -36,7 +36,8 @@ const VARIABLES = { ...CREDENTIALS, CLOUDFLARE_ACCOUNT_ID: "test-account-id" };
 // `STATUS_QUEUE` names: its output and its exit status. `wrangler deploy` writes
 // `DEPLOY_OUTPUT` to the file `WRANGLER_OUTPUT_FILE_PATH` names, records that path and
 // exits with `DEPLOY_EXIT`; `wrangler rollback` exits with `ROLLBACK_EXIT`. `node`, the
-// smoke test, prints a line and exits with `NODE_EXIT`.
+// smoke test, prints a line and exits with `NODE_EXIT`, or, with `NODE_HANG` set, waits
+// until a signal ends it.
 const STAND_IN = `
 const { appendFileSync, readFileSync, writeFileSync } = require("node:fs");
 const [tool, ...argv] = process.argv.slice(2);
@@ -59,6 +60,7 @@ if (tool === "npx" && argv.includes("rollback")) process.exitCode = Number(proce
 if (tool === "node") {
   process.stdout.write("smoke test output\\n");
   process.exitCode = Number(process.env.NODE_EXIT ?? 0);
+  if (process.env.NODE_HANG) setInterval(() => {}, 1000);
 }
 `;
 
@@ -169,6 +171,24 @@ function createRepo() {
         encoding: "utf8",
         input: "",
       }),
+    /**
+     * Starts the script in a process group of its own, so a test can signal the script
+     * and the command it waits for together, as Ctrl-C or a cancelled CI job does.
+     * @param {Record<string, string | undefined>} [extraEnv]
+     */
+    start: (extraEnv = {}) => {
+      const child = spawn("/bin/bash", [join(root, "capture", "scripts", "deploy.sh")], {
+        cwd: root,
+        env: { ...env, ...extraEnv },
+        stdio: ["ignore", "pipe", "pipe"],
+        detached: true,
+      });
+      const output = { stdout: "", stderr: "" };
+      child.stdout.on("data", (chunk) => (output.stdout += chunk));
+      child.stderr.on("data", (chunk) => (output.stderr += chunk));
+      const ended = new Promise((resolve) => child.on("close", (status) => resolve({ status, ...output })));
+      return { pid: child.pid, ended };
+    },
     /** @returns {{ tool: string, argv: string[], cwd: string }[]} */
     calls: () =>
       existsSync(callsFile) ? readFileSync(callsFile, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : [],
@@ -467,24 +487,54 @@ describe("the deployment", () => {
     expect(existsSync(deploy.output)).toBe(false);
   });
 
-  test("a failed wrangler deploy ends with failure, with no smoke test and no rollback", () => {
+  // Verifies d013 R26
+  test("a failed wrangler deploy ends with failure, with no smoke test, no rollback and how to roll back by hand", () => {
     const result = repo.deploy({ DEPLOY_EXIT: "1" });
 
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain("error: wrangler deploy failed.");
+    expect(result.stderr).toContain("error: wrangler deploy failed");
+    expect(result.stderr).toContain(MANUAL_ROLLBACK);
     expect(repo.calls().filter((call) => call.tool === "node")).toEqual([]);
     expect(wranglerCalls("rollback")).toEqual([]);
   });
 
-  test("a wrangler output with no deployed version ID ends with failure, with no smoke test and no rollback", () => {
+  // Verifies d013 R26
+  test("a wrangler output with no deployed version ID ends with failure, with no smoke test, no rollback and how to roll back by hand", () => {
     const result = repo.deploy({ DEPLOY_OUTPUT: wranglerOutput(null) });
 
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain("error: could not read the deployed version's ID from wrangler's output.");
+    expect(result.stderr).toContain("error: could not read the deployed version's ID from wrangler's output");
+    expect(result.stderr).toContain(MANUAL_ROLLBACK);
     expect(repo.calls().filter((call) => call.tool === "node")).toEqual([]);
     expect(wranglerCalls("rollback")).toEqual([]);
   });
+
+  // Verifies d013 R26
+  test.each(["SIGINT", "SIGTERM"])(
+    "a %s during the smoke test ends with failure and how to roll back by hand",
+    async (signal) => {
+      const run = repo.start({ NODE_HANG: "1" });
+      await waitFor(() => repo.calls().some((call) => call.tool === "node"));
+
+      process.kill(-run.pid, signal);
+      const result = await run.ended;
+
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("error: interrupted");
+      expect(result.stderr).toContain(MANUAL_ROLLBACK);
+      expectNoCredential(result);
+    },
+  );
 });
+
+/** Resolves once `condition` holds, checking every 50 ms; fails after 10 s. */
+async function waitFor(condition) {
+  for (let waited = 0; waited < 10_000; waited += 50) {
+    if (condition()) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error("condition not met within 10 s");
+}
 
 describe("a failed smoke test", () => {
   // Verifies d013 R1 (the harness runs every script with standard input closed)

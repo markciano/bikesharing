@@ -19,7 +19,9 @@
 #
 # When the smoke test fails, it rolls back only while the deployed version alone is
 # active, and says it rolled back only once the previous version serves all traffic;
-# otherwise it names what is active or prints how to roll back by hand.
+# otherwise it names what is active or prints how to roll back by hand. It prints how to
+# roll back by hand too when wrangler deploy fails, its output holds no version ID, or the
+# script is interrupted before the smoke test ends.
 #
 # Exit 0: deployed, and the smoke test passed.
 # Exit 1: refused; npm ci or wrangler deploy failed; or the smoke test failed.
@@ -58,8 +60,7 @@ active_deployment() {
   echo "$lines"
 }
 
-# Prints, after a failed smoke test, how to return capture to the version active before
-# this deployment, and leaves.
+# Prints how to return capture to the version active before this deployment, and leaves.
 fail_with_manual_rollback() {
   echo "To roll back to version $previous, the one active before this deployment, run from capture/:" >&2
   echo "  npx --no wrangler rollback $previous --yes" >&2
@@ -116,14 +117,21 @@ output=$(mktemp)
 trap 'rm -f "$output"' EXIT
 
 echo "== deploying $sha"
+# From here on, a version this script has not checked may be active: whatever stops the
+# script before the smoke test settles it says how to return to the previous version
+# (d013 D1, Deploy script verified by the first pass).
+trap 'echo "error: interrupted before the smoke test confirmed the deployment; capture may run a version this script did not check." >&2
+  fail_with_manual_rollback' INT TERM
 t0=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 # No flag but the tag and the message: every other setting comes from wrangler.jsonc, and
 # the Worker's secrets stay as they are (d013 D3, A deployment changes only the code
 # version).
+# wrangler deploy may fail after the new version is already active, such as while it
+# updates the cron triggers.
 if ! (cd capture && WRANGLER_OUTPUT_FILE_PATH="$output" \
   npx --no wrangler deploy --tag "$sha" --message "capture/scripts/deploy.sh"); then
-  echo "error: wrangler deploy failed." >&2
-  exit 1
+  echo "error: wrangler deploy failed; it may have deployed a version before failing." >&2
+  fail_with_manual_rollback
 fi
 t1=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
@@ -131,8 +139,8 @@ t1=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 # interface.
 version=$(jq -r -s 'map(select(.type == "deploy"))[0].version_id // empty' "$output") || version=
 if [[ -z $version ]]; then
-  echo "error: could not read the deployed version's ID from wrangler's output." >&2
-  exit 1
+  echo "error: could not read the deployed version's ID from wrangler's output; capture may run a version this script did not check." >&2
+  fail_with_manual_rollback
 fi
 echo "== deployed version: $version"
 
