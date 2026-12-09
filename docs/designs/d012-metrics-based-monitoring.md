@@ -9,9 +9,9 @@
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 47
-  - PR 7 merged and applied on 2026-12-07 at 12:38 UTC: plan 6 to add, 7 to change, 0 to destroy, the extra changes explained (DSH8 reuses DSH4's run time panel, which shows ALR19's threshold; ALR18's models drop the `refId` Grafana stores). In their first hour, ALR6, ALR15, ALR16, ALR19 and ALR20 are Normal, none paused.
-  - Next: Do 4 and 5 over 2026-12-08 UTC, readable from 2026-12-09 00:00 UTC; the step's commit fixes its Scope to `Refs #106`, since the PR that records the day carries `Closes #106`.
+- Current: Step 48
+  - Step 47 done: the day measured was a warm-up, so DI32 lowers the cadence of the costliest rules and Step 49 checks R60 over a day from 2026-12-15.
+  - Next: Step 48, in this branch, whose PR is PR 8.
 
 ## 1. Spec — what and why
 
@@ -132,7 +132,7 @@ Each alert takes the action that [s020 › D5](../spikes/s020-grafana-monitoring
 | ALR21 | New, ticket | REC6, REC16 | a run's `peak_memory_mb` or a deployment's `deploy_peak_memory_mb` above 1,718 MB, 80% of the memory request (D7) |
 | ALR22 | New, ticket | `grafanacloud-usage`: failed rule evaluations | evaluations keep failing for 30 min (D22) |
 
-Each alert evaluates as [ADR-0054](../decisions/0054-monitoring-rules-bounded-by-window-and-cadence.md) sets: ALR6's page levels every 5 min; its ticket level, ALR15, ALR16, ALR19 and ALR20, whose shortest windows exceed 1 h, every hour. **DI28**
+Each alert evaluates as [ADR-0054](../decisions/0054-monitoring-rules-bounded-by-window-and-cadence.md) sets: ALR6's page levels and ALR8's pipeline rule every 30 min; ALR6's ticket level and ALR16 every 6 h; ALR19 and ALR20 every hour; ALR15 once a day. **DI32**
 
 The thresholds that are not today's:
 
@@ -494,7 +494,7 @@ Alerts:
 - **R28** If an alert's query fails, then Grafana shall notify `DatasourceError` with the alert's urgency. (D21)
 - **R29** ALR22 shall raise a ticket when rule evaluations keep failing for 30 min. (D22)
 - **R30** If the metric of failed rule evaluations does not count recording rules, then ALR22 shall be one absence alert per recording rule that always writes a series. (D22)
-- **R60** ALR6's page levels shall evaluate every 5 min, and ALR6's ticket level, ALR15, ALR16, ALR19 and ALR20 every hour, each over a series with a step of 5 min or more. (D4, D5) **DI28**
+- **R60** ALR6's page levels and ALR8's pipeline rule shall evaluate every 30 min, ALR6's ticket level and ALR16 every 6 h, ALR19 and ALR20 every hour, and ALR15 once a day, each over a series with a step of 5 min or more. (D4, D5) **DI32**
 
 Deployment:
 
@@ -679,7 +679,7 @@ REC17 reads REC1, not Loki: every 300 s it sums `capture:events:count1m` over `[
 ALR6 keeps its module, `modules/error_budget_alert/`, one instance per system, with its levels, its error rate (one minus the clean minutes over the passes), the `or 0 * …` that gives a rate of 1 when a window has passes and no clean minute, its guard, and its labels and annotations (D5, R32). Only its source and its cadence change, in the apply that creates REC17 (D9):
 
 - **Queries:** PromQL over REC17 in the metrics data source: a window's count is `sum_over_time(capture:events:count5m{…}[<window>] offset 1m)`, 1 min behind as REC17 reads REC1, so the 5 min window always holds REC17's latest sample. **DI29**
-- **Cadence:** the page levels in one rule group every 300 s, the ticket level in another every 3,600 s (R60). **DI28**
+- **Cadence:** the page levels in one rule group every 1,800 s, the ticket level in another every 21,600 s (R60). **DI32**
 - **Clean minute:** the events of the registry that list ALR6 and have level info, selected by `event`, since REC17 has no level label (D4); each event has one level in the registry, so the meaning holds.
 - **Guard:** any series of REC1 over `alr8_capture_silent_s`, so a silent capture is ALR8's, as today.
 
@@ -2551,9 +2551,9 @@ REC17 and the two alerts over it, as [Recording rule windows](#recording-rule-wi
 
 ### Step 47 — PR 7 merged, applied and checked
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Owner
-- **Commit:** —
+- **Commit:** `docs: d012.s47 record PR 7's check and the measured day, and set cadences by response time`
 - **R:** R31, R33, R60
 - **Model:** sonnet · low
 - **Review:** no
@@ -2561,7 +2561,7 @@ REC17 and the two alerts over it, as [Recording rule windows](#recording-rule-wi
 
 #### Scope
 
-Slice 7 in production, more than 3 days after Step 21's apply, the latest of the series ALR16, ALR19 and ALR20 read, and ALR6 with REC17 (D9). Expected summary: to add, REC17's rule group, ALR6's ticket rule groups and those of ALR16, ALR19 and ALR20; to change, ALR6's page and ALR15's rule groups, over REC17 and not paused; nothing to destroy. The PR carries `Closes #N`.
+Slice 7 in production, more than 3 days after Step 21's apply, the latest of the series ALR16, ALR19 and ALR20 read, and ALR6 with REC17 (D9). Expected summary: to add, REC17's rule group, ALR6's ticket rule groups and those of ALR16, ALR19 and ALR20; to change, ALR6's page and ALR15's rule groups, over REC17 and not paused; nothing to destroy. The PR carries `Refs #106`, since Step 49's PR records the measured day and carries `Closes #106`.
 
 #### Reads
 
@@ -2573,12 +2573,75 @@ Slice 7 in production, more than 3 days after Step 21's apply, the latest of the
 2. Apply with `bash monitoring/scripts/deploy.sh`.
 3. Open the alert rules of Capture, Storage and Pipeline.
 4. The next UTC day, read the rise of the metrics query use over the first full day, and add it to `docs/observability.md` › Query costs, Model against measured use.
-5. With that day, settle the allowance R60 compares against and decide DI31's reductions.
+5. With that day, decide DI31's reductions. **DI32**
 
 #### Check
 
 - ALR6, ALR15, ALR16, ALR19 and ALR20 evaluate without Error, and none is paused (R31, R33).
 - None fires on the warm-up but ALR6's ticket level, which reads a short window for 3 days; one that fires matches the events that raised it (R31).
+- A full day's metrics query use is recorded against the model, and DI31's reductions are decided; R60's threshold is checked in Step 49. **DI32**
+
+### Step 48 — Cadences by response time
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d012.s48 evaluate the costliest alerts no faster than they can be acted on`
+- **R:** R60
+- **Model:** sonnet · medium
+- **Review:** code
+
+#### Scope
+
+- `monitoring/locals.tf`: one named local per cadence, each with ADR-0054's reason in a comment: 1,800 s for pages and ALR8's pipeline rule, 21,600 s for ALR6's ticket level and ALR16, 86,400 s for ALR15; ALR19 and ALR20 keep 3,600 s. **DI32**
+- `monitoring/capture.tf`: ALR6's `group_intervals_s` and ALR15's group over them. `monitoring/pipeline.tf`: ALR16's group. `monitoring/monitoring.tf`: ALR8's pipeline group; its silence window, two runs' cadence, stays no shorter than its interval.
+- `monitoring/tests/alerting_capture.tftest.hcl`, `alerting_pipeline.tftest.hcl` and `alerting_monitoring.tftest.hcl`: each changed group's interval, and ALR8's pipeline silence no shorter than its interval.
+- `docs/observability.md`: Alerts' cadences, the latency each changed runbook states, and Query costs' rows for the changed rules with their total.
+
+#### Reads
+
+- [ADR-0054](../decisions/0054-monitoring-rules-bounded-by-window-and-cadence.md), Cadence by response.
+- `docs/observability.md` › Alerts, Query costs, and the runbooks of ALR6, ALR8, ALR15 and ALR16.
+
+#### Do
+
+1. Write the new intervals in the tests (red).
+2. Write the locals and point the four rule groups at them (green).
+3. Update `docs/observability.md`.
+4. Run every check.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh`, `npm test --prefix capture` and `bash pipeline/scripts/check-pipeline.sh` pass.
+
+### Step 49 — PR 8 merged, applied and measured
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **Commit:** —
+- **R:** R31, R33, R60
+- **Model:** sonnet · low
+- **Review:** no
+- **Records:** the rise of `grafanacloud_instance_metrics_query_unadjusted_usage` over the first full UTC day after the apply, from 2026-12-15, when REC17 fills ALR15's 7-day window; threshold 30 times it below 10% of the allowance (R60); source: `grafanacloud-usage`, with its hourly rise to tell the rules from dashboard views.
+
+#### Scope
+
+Step 48 in production. Expected summary: to change, the rule groups of ALR6, ALR8's pipeline rule, ALR15 and ALR16; nothing to add or destroy. PR 8 carries `Refs #106`; the PR that records the measured day, from its branch recreated from `main`, carries `Closes #106`.
+
+#### Reads
+
+- `docs/observability.md` › Query costs, Measuring it again.
+
+#### Do
+
+1. Push Step 48, mark PR 8 ready, wait for its checks, and rebase merge it.
+2. Apply with `bash monitoring/scripts/deploy.sh`.
+3. Open the alert rules of Capture, Pipeline and Monitoring.
+4. The first full UTC day after the apply, from 2026-12-15, read the day's rise and its hourly rise, and add them to `docs/observability.md` › Query costs, Model against measured use.
+5. Settle the allowance R60 compares against.
+
+#### Check
+
+- ALR6, ALR8, ALR15 and ALR16 evaluate without Error at their new intervals, and none is paused (R31, R33).
 - A full day's metrics query use, times 30, is below 10% of the allowance (R60).
 
 ## 4. Close
@@ -2648,6 +2711,10 @@ Slice 7 in production, more than 3 days after Step 21's apply, the latest of the
   - The playlist showed DSH1 to DSH6 in turn.
   - DSH8's status dots, 2 high, read too small, and the Stat values of DSH7 and DSH8 too large (DI26).
 
+- **Slice 7 in production (Step 47):** PR 7 merged and applied on 2026-12-07 at 12:38 UTC. Its summary added 6, changed 7 and destroyed 0; the extra changes follow DSH8 reusing DSH4's Run time panel, which shows ALR19's threshold, and ALR18's models dropping the `refId` Grafana stores. Checks (R31, R33):
+  - In their first hour, ALR6, ALR15, ALR16, ALR19 and ALR20 were Normal, none paused, none in Error.
+  - The metrics query use of the UTC day 2026-12-08, `delta(grafanacloud_instance_metrics_query_unadjusted_usage[24h])` at 2026-12-09T00:00:00Z: 0.00632 billion MQU, about 190 million a month. The hourly rise grew steadily from about 175k to 240k MQU, as REC17 filled ALR15's and ALR6's ticket windows, with one hour of 1.59 million from dashboard views. The rules alone spent about 5 million that day, about 150 million a month while their windows were still filling; the model's bound for all rules is about 456 million (DI32).
+
 ### 4.2 Known gaps at close
 
 <!-- What the task leaves undone or imperfect, each with its `TODO(TNNN)` marker, which names the task that covers it (CLAUDE.md › Pending items): requirements not fully met, File layout items not delivered, TODOs citing this task. "None" is valid. -->
@@ -2695,4 +2762,5 @@ Slice 7 in production, more than 3 days after Step 21's apply, the latest of the
 | DI28 | [D4](#d4-one-event-counter-per-component-and-one-rule-per-measure), [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), [D9](#d9-each-alert-is-rebuilt-in-place-and-checked-after-its-deployment), [D12](#d12-dsh2-capture-shows-its-passes-limits-and-completeness), [R33, R59, R60](#13-requirements), [Recording rule windows](#recording-rule-windows), [ALR6 over series](#alr6-over-series) | ALR6 and ALR15 read REC17, REC1 summed over 5 min; ALR6's page levels evaluate every 5 min, its ticket level, ALR15, ALR16, ALR19 and ALR20 every hour; ALR6 changes with REC17 in one apply, its ticket level reading a short window for 3 days; DSH2's Burn rate and 7-day panels read REC17 too. Grafana's guidance on metrics query cost, as [ADR-0054](../decisions/0054-monitoring-rules-bounded-by-window-and-cadence.md) sets **replaces DI27** **→ DI29** | Each evaluation reads its whole window again: at these cadences monitoring reads about 4% of the 5.2 billion MQU a month that the stack's 258 billable series give, against about 6 times that before; an alert on a monthly budget keeps its use up to 30 min late, and one apply closes the fix without a second deployment | Step 44 |
 | DI29 | [Recording rule windows](#recording-rule-windows), [ALR6 over series](#alr6-over-series) | REC17 reads REC1, and ALR6's windows read REC17, 1 min behind (`offset 1m`), as REC1 reads Loki behind its events: no window is read while its last sample may still be arriving **refines DI28** | Rule groups evaluate at seconds of their own; with no margin, a sample written just before a read is lost to REC17 for good, and ALR6's 5 min window can find no sample at every evaluation and never page; the cost is 1 min more of lag per read | Step 44 |
 | DI30 | [File layout](#23-file-layout), [Step 47](#step-47--pr-7-merged-applied-and-checked), `docs/observability.md` | The catalog gets a Query costs section: each metrics rule's series read, MQU per series and MQU a month, their total as an upper bound, the model against measured use, and the queries to measure them again (FinOps cost allocation per workload) | An audit of the Free tier's metrics query use started from scratch each time; with one row per rule, a new rule adds a row and an audit takes two queries. The upper bound, about 456 million MQU a month, is above DI28's 4%, mostly from ALR15 and ALR8's pipeline rule; Step 47's measured day settles it | Step 47 |
-| DI31 | [Step 47](#step-47--pr-7-merged-applied-and-checked), `docs/observability.md` | Step 47 applies the rules as built; with its measured day, the owner decides how to reduce the rules that spend most MQU: ALR15 evaluated once a day, ALR8's pipeline rule over one event every 5 min, ALR16 every 6 h or once a day, ALR6's ticket level over a series with a 1 h step; within this design if the day times 30 nears R60's threshold, in a new task otherwise (measure, then optimize, as FinOps sets) | Query costs' figures are an upper bound, about 3 times the measured use of the rules already deployed, and changing the rules now would reopen Steps 44 to 46 before the apply. The Free tier states no MQU allowance (`docs/sources/grafana-cloud.md`), so the allowance R60 compares against is settled then too, aiming at a use that is not abusive | Step 47 |
+| DI31 | [Step 47](#step-47--pr-7-merged-applied-and-checked), `docs/observability.md` | Step 47 applies the rules as built; with its measured day, the owner decides how to reduce the rules that spend most MQU: ALR15 evaluated once a day, ALR8's pipeline rule over one event every 5 min, ALR16 every 6 h or once a day, ALR6's ticket level over a series with a 1 h step; within this design if the day times 30 nears R60's threshold, in a new task otherwise (measure, then optimize, as FinOps sets) **→ DI32** | Query costs' figures are an upper bound, about 3 times the measured use of the rules already deployed, and changing the rules now would reopen Steps 44 to 46 before the apply. The Free tier states no MQU allowance (`docs/sources/grafana-cloud.md`), so the allowance R60 compares against is settled then too, aiming at a use that is not abusive | Step 47 |
+| DI32 | [R60](#13-requirements), [D5](#d5-each-alert-reads-a-series-with-its-threshold-of-today), [ALR6 over series](#alr6-over-series), [Step 47](#step-47--pr-7-merged-applied-and-checked), [Step 48](#step-48--cadences-by-response-time), [Step 49](#step-49--pr-8-merged-applied-and-measured), [ADR-0054](../decisions/0054-monitoring-rules-bounded-by-window-and-cadence.md) | Within this design, only the cadence of the costliest rules changes, set by how fast the owner can act: ALR6's page levels and ALR8's pipeline rule every 30 min, ALR6's ticket level and ALR16 every 6 h, ALR15 once a day; no rule paused, no window or series changed. ADR-0054's long windows hourly becomes cadence by response; R60's threshold is checked in Step 49, over a day with ALR15's window full (SRE Workbook: detection time set by response time) **refines DI31** | The day measured is a warm-up: the rules' use grows with REC17's windows until 2026-12-14, and one hour of dashboard views spent about a fifth of the day. No alert is acted on within minutes, so faster evaluations spend MQU for nothing; the model's bound for these rules drops from about 415 to 36 million MQU a month, leaving the dashboards free to use, with the simplest change: one interval per rule group | Step 47 |
