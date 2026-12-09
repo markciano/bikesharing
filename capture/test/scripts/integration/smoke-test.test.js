@@ -283,9 +283,19 @@ describe("main", () => {
     expect(await runMain({ env })).toEqual({ status: 2, out: [], err: [`error: missing ${name}`] });
   });
 
-  it.each(["--t0", "--t1"])("exits with 2 naming the argument when %s is not a date", async (name) => {
-    const argv = ARGV.with(ARGV.indexOf(name) + 1, "yesterday");
+  // A time with no zone would be read as local time, shifting the listings and the deadline.
+  it.each([
+    ["--t0", "yesterday"],
+    ["--t1", "yesterday"],
+    ["--t0", "2026-12-08T23:57:00"],
+    ["--t1", "2026-12-08T23:58:20"],
+  ])("exits with 2 naming the argument when %s is %s, not a UTC time", async (name, value) => {
+    const argv = ARGV.with(ARGV.indexOf(name) + 1, value);
 
-    expect(await runMain({ argv })).toEqual({ status: 2, out: [], err: [`error: ${name} is not a date`] });
+    expect(await runMain({ argv })).toEqual({
+      status: 2,
+      out: [],
+      err: [`error: ${name} is not an ISO 8601 UTC time`],
+    });
   });
 });

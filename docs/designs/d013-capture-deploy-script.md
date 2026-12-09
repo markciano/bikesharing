@@ -444,7 +444,7 @@ node capture/scripts/smoke-test.js --version <version_id> --t0 <ISO 8601 UTC> --
 | Every check passes | `ok: pass <run_id> of version <version_id> checked` | 0 |
 | Some feeds unchecked | the line above, and `warning: feeds not checked: <system>/<feed>, …` on standard error | 0 |
 | A check fails or bronze cannot be read | `error: smoke test failed: <check>` on standard error | 1 |
-| A missing argument or variable | `error: <what is missing>` on standard error | 2 |
+| A missing argument or variable, or a `--t0` or `--t1` that is not an ISO 8601 UTC time ending in `Z` | `error: <what is wrong>` on standard error | 2 |
 
 The failed `<check>` names one of: no pass of the version by the deadline, no feed captured, `recompressed` not `false` on a feed, an object missing, an object that fails the gzip check, a read that failed or timed out with its key.
 
