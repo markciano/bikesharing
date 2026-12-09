@@ -171,8 +171,8 @@ The smoke test is JavaScript, capture's language, and runs with the Node version
 
 It needs only a few reads, so its S3 client stays minimal:
 
-- **Listing:** ListObjectsV2 with a prefix and `start-after` set to the deployment's time, so each listing returns the first keys written after it with no pagination: one listing under `logs/date=<day>/` finds the pass's log, and one per dynamic feed under its `raw/` prefix finds its new object. The keys are taken from the response's `<Key>` elements; bronze keys hold no character that XML escapes ([`bronze-keys.json`](../../contracts/bronze-keys.json)).
-- **Reading:** a GET per object; the gzip check, equivalent to `gunzip -t`, decompresses the body with `node:zlib`.
+- **Listing:** ListObjectsV2 under `logs/date=<day>/` with `start-after` set to the key of a pass started at the deployment's time, so each listing returns only the few logs written after it, with no pagination ([Finding the pass](#finding-the-pass)). The keys are taken from the response's `<Key>` elements; bronze keys hold no character that XML escapes ([`bronze-keys.json`](../../contracts/bronze-keys.json)).
+- **Reading:** a GET per object: the pass's log, and each feed's object under `raw/`, whose key is built from the pass's `run_id` by `rawKey` from `capture/src/storage.js`, the function capture writes it with. The gzip check, equivalent to `gunzip -t`, decompresses the body with `node:zlib`.
 
 Options considered:
 
@@ -224,6 +224,31 @@ The script reads capture's active deployment with `npx --no wrangler deployments
 - **Before deploying**, as guard 5: the active deployment must be a single version at 100%; otherwise the script refuses, naming each version and its percentage. That version's ID is kept as the previous version, the rollback's target. **#2**
 - **The deployed version's ID** comes from the deployment itself: `wrangler deploy` runs with `WRANGLER_OUTPUT_FILE_PATH` set to a temporary file, removed when the script exits, where wrangler writes its output as JSON lines; the ID is the `version_id` of the `deploy` entry. The human-readable output is not parsed, since its form is not a stable interface.
 - **Before rolling back:** the script reads the active deployment again and rolls back only if it is still the deployed version alone; otherwise it leaves it in place and names it.
+
+#### Finding the pass
+
+Capture cannot be made to run a pass, so the smoke test waits for one. A pass writes its log at its end, in a `finally` block, under `logs/date=<YYYY-MM-DD>/<run_id>.jsonl`, where `run_id` is the pass's start to the second ([d004 › Pass logs](d004-bronze-data-capture.md#pass-logs)). A log found is therefore a pass finished, and its `run_id` gives the keys of everything the pass wrote.
+
+- **Start:** `T0` is the UTC time taken just before `wrangler deploy` runs; no pass started earlier can run the new version. Listings start after the key of a pass started one second before `T0`, so a pass started in `T0`'s own second is included.
+- **Polling:** every 10 s, the script lists the logs written after that key, under the day of `T0` and, if the wait crosses midnight UTC, the next day too. It reads each new log once, in key order, and the first whose `version` is the deployed version's ID is the pass checked. Logs of passes the previous version ran after `T0` are skipped.
+- **Raw objects:** for each dynamic feed, the pass's log holds a `feed_captured` or a `feed_failed` event. A captured feed's object is read directly at `rawKey(system, feed, run_id)`; a failed one is left out, as D1 sets.
+- **Deadline:** the second cron minute after `T1`, the time `wrangler deploy` returns, plus 90 s. The new version may still be reaching Cloudflare's network during the first cron invocation, which may then run the previous version, so the second is the first certain to run the new one. Its log is written when it ends: its fetches run in parallel within 60 s, the 403 retry included ([d004 › D8](d004-bronze-data-capture.md#d8-capture-failure-behaviour)); the heartbeat follows within 10 s; the remaining 20 s cover writes with their retries and the seconds the cron starts late. The wait thus lasts at most about 210 s after `wrangler deploy` returns, and ends as soon as the log is found.
+- **Read timeout:** each request to R2 is aborted after 10 s with `AbortSignal.timeout`, as capture's heartbeat request is; a read that exceeds it fails the smoke test (R11).
+
+An example where `wrangler deploy` takes 80 s:
+
+```text
+10:15:40  T0        wrangler deploy starts; listings start after this second
+10:16:00  cron      pass on the previous version: its log is skipped
+10:17:00  cron, T1  wrangler deploy returns; this pass may run either version
+10:18:00  cron      1st invocation after T1: may still run the previous version
+10:19:00  cron      2nd invocation after T1: runs the new version
+10:20:30  deadline  10:19:00 + 90 s; no log of the new version by now fails the smoke test
+```
+
+Counting the deadline from `T0` would end it at 10:18:30, before the 10:19:00 pass starts, and roll back a sound version. Starting the listings at `T0` lets the script end earlier when the new version is already active before `wrangler deploy` returns.
+
+The poll interval, the deadline's 90 s and the read timeout are parameters, so tests pass small values.
 
 ### 2.2 Decision summary
 
