@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: —
+- Current: Spec › Security threats (STRIDE over D1–D3), then Requirements. At Spec approval, propose to the owner the new text of issue #61 (title and Done when, without the EU move, D2) and the two Out of scope items as new tasks.
 
 ## 1. Spec — what and why
 
