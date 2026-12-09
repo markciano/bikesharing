@@ -19,8 +19,8 @@ Phase: the blocks and reviews completed. A document-only task shows only Spec ·
 Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
 
 - State: Draft 📝
-- Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Spec › Security threats (STRIDE over D1–D3), then Requirements. At Spec approval, propose to the owner the new text of issue #61 (title and Done when, without the EU move, D2) and the two Out of scope items as new tasks.
+- Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
+- Current: Plan › list of concerns. Before it: propose to the owner the new text of issue #61 (title and Done when, without the EU move, D2).
 
 ## 1. Spec — what and why
 
@@ -55,7 +55,7 @@ Capture deploys only through its own script, which takes no arguments and asks f
 
 1. It refuses to deploy unless the working tree is clean, untracked files included, its commit is the latest of `main`, and both credentials it needs, the deployment token and the read-only bronze credential, are set in the environment: only reviewed code that passed CI reaches production, and no deployment goes out that the script cannot then check.
 2. It deploys with the commit's SHA as the deployment's tag, so the platform's history names the commit.
-3. It waits for the first pass run by the deployed version and runs on it the smoke test of [d004 › Deployment](d004-bronze-data-capture.md#deployment): each dynamic feed has a new object under `raw/` that passes `gunzip -t`, and the pass's log object has `recompressed: false` and the deployed version in `version`. It ends with success only if every check passes, and otherwise names the check that failed. It waits for that pass at most over two cron invocations, since the deployment may land in the minute of the first one; with no pass of the new version by then, it fails, since a deployment that runs no pass is as broken as one whose passes fail. A deployment that loads but cannot run a pass is thus caught when it happens, with or without someone watching. A feed whose fetch failed in that pass, as its log records, does not fail the deployment: the source is outside it, and one feed that arrived already covers what only production shows. The script then ends with success and a warning naming the feeds left unchecked, which the owner may check on a later pass.
+3. It waits for the first pass run by the deployed version and runs on it the smoke test of [d004 › Deployment](d004-bronze-data-capture.md#deployment): each dynamic feed has a new object under `raw/` that passes `gunzip -t`, and the pass's log object has `recompressed: false` and the deployed version in `version`. It ends with success only if every check passes, and otherwise names the check that failed. It waits for that pass at most over two cron invocations, since the deployment may land in the minute of the first one; with no pass of the new version by then, it fails, since a deployment that runs no pass is as broken as one whose passes fail. A deployment that loads but cannot run a pass is thus caught when it happens, with or without someone watching. A feed whose fetch failed in that pass, as its log records, does not fail the deployment: the source is outside it, and one feed that arrived already covers what only production shows. The script then ends with success and a warning naming the feeds left unchecked, which the owner may check on a later pass. If no feed arrived, the smoke test fails: nothing was checked, and a version whose fetches all fail looks the same as every source being down, which is far less likely.
 4. If the smoke test fails, it rolls capture back to the version that was active before the deployment, says so, and ends with failure; the fix then reaches production through a PR like any other. Capture's feeds are real-time, so every minute a broken version runs loses data that cannot be captured again, unlike the pipeline, whose missed runs are caught up later ([ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md)). From the script's second deployment on, the previous version was deployed by the script too, so its tag still names its commit. It rolls back only while the active version is still the one it deployed: if another deployment has replaced it in the meantime, it leaves that one in place, names it and ends with failure, so one deployment never undoes another.
 
 The check reads the pass's objects in the bronze bucket with a read-only credential of its own, since the deployment token reaches Workers only.
@@ -92,11 +92,11 @@ The script's two credentials are the only way into production it adds, and its g
 
 | # | Threat (STRIDE) | Impact | Control | Requirement |
 |---|---|---|---|---|
-| `TH1` | Tampering: the guard compares the commit with an out-of-date local copy of `main` and lets an older commit through | Production goes back to older code without anyone noticing, undoing fixes | The commit is compared with `main` as it stands on GitHub when the script runs | |
-| `TH2` | Elevation of privilege: a leaked deployment token reaches more than capture's Worker (other Workers, DNS, R2) | An attacker changes or deletes other parts of the account | The deployment token can only deploy and roll back Workers in the project's account | |
-| `TH3` | Elevation of privilege: a leaked bronze credential can write or reach other buckets | An attacker alters or deletes bronze, which cannot be captured again | The bronze credential reads objects of the bronze bucket only | |
-| `TH4` | Information disclosure: the script prints a credential in its output, which in CI is a public log | A credential is exposed to anyone who reads the log | The script never prints a credential's value, not even on failure | |
-| `TH5` | Repudiation: no record ties a production version to its commit | A faulty deployment cannot be traced to the change that caused it | Each deployment is tagged with its commit's SHA (D1) | |
+| `TH1` | Tampering: the guard compares the commit with an out-of-date local copy of `main` and lets an older commit through | Production goes back to older code without anyone noticing, undoing fixes | The commit is compared with `main` as it stands on GitHub when the script runs | R3 |
+| `TH2` | Elevation of privilege: a leaked deployment token reaches more than capture's Worker (other Workers, DNS, R2) | An attacker changes or deletes other parts of the account | The deployment token can only deploy and roll back Workers in the project's account | R18 |
+| `TH3` | Elevation of privilege: a leaked bronze credential can write or reach other buckets | An attacker alters or deletes bronze, which cannot be captured again | The bronze credential reads objects of the bronze bucket only | R19 |
+| `TH4` | Information disclosure: the script prints a credential in its output, which in CI is a public log | A credential is exposed to anyone who reads the log | The script never prints a credential's value, not even on failure | R20 |
+| `TH5` | Repudiation: no record ties a production version to its commit | A faulty deployment cannot be traced to the change that caused it | Each deployment is tagged with its commit's SHA (D1) | R6 |
 
 ### 1.3 Requirements
 
@@ -109,35 +109,33 @@ One behaviour per requirement, verifiable, with a measurable threshold where one
 - Optional: Where <feature is included>, the <system> shall <response>.
 Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) are not repeated. -->
 
-- **R1** `<EARS statement>` (D`<N>`)
+- **R1** The deploy script shall run with no arguments and without asking for input. (D1)
+- **R2** If the working tree has uncommitted changes or untracked files, then the deploy script shall refuse to deploy. (D1)
+- **R3** If the checked-out commit is not the latest commit of `main` on GitHub when the script runs, then the deploy script shall refuse to deploy. (D1, D4)
+- **R4** If the deployment token or the bronze read credential is not set in the environment, then the deploy script shall refuse to deploy. (D1)
+- **R5** When the deploy script refuses to deploy, it shall name the guard that failed and end with failure before deploying anything. (D1, D3)
+- **R6** When every guard passes, the deploy script shall deploy capture with the commit's SHA as the deployment's tag. (D1, D4)
+- **R7** When the deployment is done, the deploy script shall wait for the first pass run by the deployed version, for at most two cron invocations. (D1)
+- **R8** When the first pass of the deployed version has run, the deploy script shall check that each dynamic feed fetched in that pass has a new object under `raw/` that passes `gunzip -t`. (D1)
+- **R9** When the first pass of the deployed version has run, the deploy script shall check that the pass's log object has `recompressed: false` and the deployed version in `version`. (D1)
+- **R10** If a feed's fetch failed in the checked pass, as the pass's log records, then the deploy script shall leave that feed out of R8 and, when every other check passes, end with success and a warning naming the feeds left unchecked. (D1)
+- **R11** If no pass of the deployed version runs within the wait of R7, or no dynamic feed arrived in the checked pass, or a check of R8 or R9 fails, then the deploy script shall treat the smoke test as failed and name the check that failed. (D1)
+- **R12** When the smoke test fails while the active version is still the one the script deployed, the deploy script shall roll capture back to the version active before the deployment, say so, and end with failure. (D1)
+- **R13** If the smoke test fails and another deployment has replaced the deployed version, then the deploy script shall leave the active version in place, name it, and end with failure. (D1)
+- **R14** The deploy script shall not change the Worker's secrets, and shall take every other Worker setting from `wrangler.jsonc`. (D3)
+- **R15** The deploy script shall not write to the bronze bucket or to any other production resource, except to deploy and to roll back. (D3)
+- **R16** The deploy script shall leave capture's output unchanged: bronze keys, pass log objects, log events and their copy to Grafana Cloud keep their form, and `version` stays Cloudflare's version ID. (D3)
+- **R17** While a pass is in progress during a deployment, capture shall finish it on the version it started with, and start the next pass on the new version. (D3)
+- **R18** The deployment token shall grant only deploying and rolling back Workers in the project's account. (D4)
+- **R19** The bronze read credential shall grant only reading objects of the bronze bucket. (D4)
+- **R20** The deploy script shall not print the value of any credential, on success or on failure. (D4)
 
 ### 1.4 Done when
 
 <!-- Optional. Only what closes this task and Requirements cannot express: operational actions, checks on real data, understanding. The general closing rule is checked in `.claude/skills/implement/review.md`. -->
 
-- `<extra condition>`
-
-### 1.5 Out of scope
-
-<!-- Optional. What someone could expect and will not be done, each item pointing to the task that covers it. -->
-
-- Moving capture's execution to an EU location, with the location of each pass logged and `latency_ms` and `fetch_retried` compared before and after (D2) — `TODO(T065)`: new task to propose
-- Turning off Workers Logs for capture, the fallback for a failed log write in [d004 › D8](d004-bronze-data-capture.md) — `TODO(T065)`: new task to propose
-
-### 1.6 Children
-
-<!-- Parent only. The child map, in build order: each child's scope (e.g. the business process it builds), the questions or requirements it closes, the children it depends on, and the condition that closes it. Each child has its own working document, which cites the parent's decisions instead of repeating them. Every open question and requirement of the parent is closed by the parent or by one child. The parent's Done when: its Open questions closed and its children created. -->
-
-| Child | Scope | Closes | Depends on | Done when |
-|---|---|---|---|---|
-| `TNNN.1` | | | — | |
-
-### 1.7 Open questions
-
-<!-- Optional. The decisions still to take about the what, in dependency order. Each one closes as a decision in Decided at framing and leaves the table, so it is empty at Spec approval. Questions about the how are Plan decisions. -->
-
-| OQ | Question | Depends on | Notes |
-|---|---|---|---|
+- Capture is deployed to production through the script from the merged `main`, the script ends with success, and the deployment shows in Cloudflare's deployment history tagged with its commit's SHA.
+- Issue #61 no longer includes moving capture to an EU location (D2).
 
 ## 2. Plan — how
 
