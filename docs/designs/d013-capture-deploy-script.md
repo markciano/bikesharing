@@ -1,10 +1,3 @@
-<!--
-Design doc template. A design doc is the working document of one task: Spec (what and why), Plan (how), Steps (implementation), Close (what was delivered).
-It is detailed enough that Code can implement it without making design decisions.
-Sections marked Optional are kept only when they apply.
-Kind: a build task builds code or configuration and has every block. A document-only task delivers documents only, written during the Spec and the Plan, and has no Steps block. A parent is a document-only task with children (`TNNN.M`): it holds what its children share, and its Children section.
--->
-
 # Design: Capture deploy script
 
 - **Task:** T065
@@ -14,40 +7,19 @@ Kind: a build task builds code or configuration and has every block. A document-
 
 ## Status
 
-<!-- State: Draft 📝 · Ready for implementation 🎬 · In progress 🔄 · Complete ✅. A document-only task goes from Draft to Complete.
-Phase: the blocks and reviews completed. A document-only task shows only Spec · Plan · Plan review.
-Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
-
-- State: In progress 🔄
+- State: Complete ✅
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Review.
+- Current: —
 
 ## 1. Spec — what and why
 
-<!-- What the result does seen from outside, not how it is built. The test: if whoever uses the result would notice a change, it belongs here; if not, it belongs to the Plan. External systems and their data (feeds, fields) may be named. -->
-
 ### 1.1 Context
-
-<!-- 2–4 sentences for a reader with no prior context: the problem or need and why it matters now; who or what uses the result; where things stand today, including any design or spike this builds on. No solution here: it starts in Decided at framing. For a correction: current vs expected behaviour and how to reproduce it. -->
 
 Capture is deployed by hand with `npx wrangler deploy` from a local copy, so nothing ties a deployment to its commit or keeps uncommitted code out of production. [ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md) requires every component to deploy through a script of its own that tags each deployment with its commit; the pipeline already has one (T060.1), capture does not.
 
 Capture's passes run from whichever Cloudflare location takes each cron invocation, spread worldwide and mostly outside the EU, while AMBici and Bicing serve from Barcelona. Passes from some of those locations, such as Hong Kong (HKG), named in the headers of `fetch_retried` events, are suspected to cause Bicing's 403s ([s014](../spikes/s014-bicing-403.md), T059), and distant locations add latency to every fetch. The task set out to give capture its deploy script and to move its execution to an EU location; D2 records why the location stays as it is.
 
 ### 1.2 Decided at framing
-
-<!-- Optional. One heading per decision about what the result does. In this order, so the reader finds what matters first:
-1. The decision and why, in one short paragraph. A decision with several parts (rules, cases, steps) follows it with them as a list, or a numbered list for steps in order, each with its reason.
-2. What would change it, and what would not, each with the action to take. Only when a later event could reopen it.
-3. The options rejected that a later reader could propose again, each with why it lost: it meets the requirements and the ADRs in force, and lost on a trade-off this project weighed. An option that breaks an ADR or a requirement, only varies a parameter of the chosen one, or merely shapes the choice is left out; with none such, this item is omitted.
-4. The artefact that fixes it, in whatever form the decision needs (e.g. a mapping table, a page map, a weighted matrix). An artefact that does not fit here or must outlive the design goes in its own file: the Plan decides where it lives and its format, File layout lists it, and this decision links to it.
-
-A security decision lists its threats in this table, with IDs `TH1`, `TH2`… per document:
-
-| # | Threat (STRIDE) | Impact | Control | Requirement |
-|---|---|---|---|---|
-| `TH1` | | | | |
--->
 
 #### D1. Deploy script verified by the first pass
 
@@ -100,15 +72,6 @@ The script's two credentials are the only way into production it adds, and its g
 
 ### 1.3 Requirements
 
-<!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
-One behaviour per requirement, verifiable, with a measurable threshold where one applies. Written in EARS:
-- Ubiquitous: The <system> shall <response>.
-- Event: When <trigger>, the <system> shall <response>.
-- State: While <state>, the <system> shall <response>.
-- Unwanted: If <condition>, then the <system> shall <response>.
-- Optional: Where <feature is included>, the <system> shall <response>.
-Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) are not repeated. -->
-
 - **R1** The deploy script shall run with no arguments and without asking for input. (D1)
 - **R2** If the working tree has uncommitted changes or untracked files, then the deploy script shall refuse to deploy. (D1)
 - **R3** If the checked-out commit is not the latest commit of `main` on GitHub when the script runs, then the deploy script shall refuse to deploy. (D1, D4)
@@ -138,21 +101,12 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 ### 1.4 Done when
 
-<!-- Optional. Only what closes this task and Requirements cannot express: operational actions, checks on real data, understanding. The general closing rule is checked in `.claude/skills/implement/review.md`. -->
-
 - Capture is deployed to production through the script from the merged `main`, the script ends with success, and the deployment shows in Cloudflare's deployment history tagged with its commit's SHA.
 - Issue #61 no longer includes moving capture to an EU location (D2).
 
 ## 2. Plan — how
 
-<!-- 2-3 sentences -->
-
 ### 2.1 Approach
-
-<!-- Detailed plan organized by #### blocks.
-Block `3. Steps` is written using this plan. In a document-only task, Approach lists the main and supporting deliverables instead, each already written.
-A block may end with `Options considered`, with pros and cons, only for a decision asked of the owner, and listing only the alternatives that Decided at framing's item 3 keeps; a decision with none such has no Options considered.
--->
 
 #### Structure
 
@@ -285,13 +239,6 @@ These tests need Node, not the Workers runtime: `vitest.config.js` declares two 
 
 ### 2.2 Decision summary
 
-<!-- It logs decisions about the plan, including changes. Oldest first.
-Entries follow .claude/rules/docs/decision-log.md (log only, change links).
-- Applies to: anchor link(s) to the section where the decision is applied, named in one or two words.
-- Decided at: the Status phase where it was decided (Plan, Steps), or `<phase> review` when decided while reviewing that phase.
-- R: Requirement affected.
--->
-
 | # | Applies to | Decision | Reason | R | Decided at |
 |---|---|---|---|---|---|
 | 1 | [Credentials](#credentials), [D1](#d1-deploy-script-verified-by-the-first-pass), R4 | The script also refuses to deploy without the account's ID in `CLOUDFLARE_ACCOUNT_ID`, wrangler's documented variable, which monitoring's `TF_VAR_cloudflare_account_id` takes its value from. **refines D1** | The smoke test builds the R2 endpoint from it, so without it a deployment would go out unchecked; one variable keeps a single value for wrangler, the smoke test and monitoring | R4 | Plan |
@@ -299,8 +246,6 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 | 3 | [Active version](#active-version), [D1](#d1-deploy-script-verified-by-the-first-pass), R25 | If the active deployment cannot be read before rolling back, the script does not roll back: it ends with failure and prints the previous version and the command to roll back by hand (fail closed). **refines D1** | Rolling back without that read could undo another deployment, which D1 forbids; the owner rolls back by hand with one command | R25 | Plan |
 
 ### 2.3 File layout
-
-<!-- Every file and folder the task creates or modifies, documents included, as a tree: (new) or (modified), and its purpose or change in one line. A task that adds a component also lists its CI job in `.github/workflows/ci.yml` (recipe in `.claude/rules/code/ci.md`), and its version files, manifest and lockfile (`.claude/rules/code/dependencies.md`). -->
 
 ```text
 .
@@ -329,8 +274,6 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 ```
 
 ### 2.4 Components
-
-<!-- Optional. One subsection per component. The contract is exact, in the component's own language, never pseudocode. -->
 
 #### `smoke-test.js`
 
@@ -474,8 +417,6 @@ bash capture/scripts/deploy.sh
 
 ### 2.5 Test plan
 
-<!-- Optional. Every requirement has at least one verification method (IADT: Inspection, Analysis, Demonstration, Test). Test is the default, at the lowest level that can verify the requirement. Another method only when no test can: Inspection for configuration or documents, Analysis for production data or measurements, Demonstration for behaviour observed end to end, such as a third-party service. -->
-
 | R | Method | What is verified | Level |
 |---|---|---|---|
 | R1 | Test | `deploy.sh` runs to its end with no arguments and standard input closed, on success and on rollback | integration |
@@ -507,27 +448,13 @@ bash capture/scripts/deploy.sh
 
 ### 2.6 What does not change
 
-<!-- Optional. Code or documents that must not be modified. Out of scope limits the what; this section limits the how. -->
-
 - `capture/src/` and `capture/wrangler.jsonc`: the scripts import from `src/` what it already exports, and the Worker deploys as it is (R16).
 - `.github/workflows/ci.yml`: `npx vitest run` already runs both Vitest projects.
 - `monitoring/`: its scripts keep reading `TF_VAR_cloudflare_account_id` from `.env`.
 
 ## 3. Steps
 
-<!-- Build tasks only; a document-only task removes this block.
-Each step is one reviewable result and one commit, touching at most 2–3 files.
-- Status: where the step is: 💤 todo · 🎬 ready · 🔄 in progress · ⛔ blocked · ✅ done
-- Who: Owner (manual actions: dashboards, accounts, deploys, runs, checks) or Claude (code and documents).
-- R: the requirements the step implements or tests, or —.
-- Commit: the proposed message, following the Git conventions in CLAUDE.md.
-- Model: the model and effort the step's session runs with, fitted to the step: the lightest that does it well, never more than it needs nor less (e.g. sonnet · medium). For an Owner step, those of the session that guides the owner, or — when the owner works alone.
-- Review: `code`, `security`, `code and security`, or `no`. A review goes on the step that completes a reviewable unit (a flow or action, usually built over several steps); the last code step has at least `code`.
-- Records: only for a step whose result cannot be obtained again later, such as a measure on production over its window, the output of an owner's run, or logs that expire: what it writes in 4.1 Implemented (each measure with its result, threshold, window and source). Omitted otherwise; a test run is not recorded, since it can run again. -->
-
 ### 3.1 Prerequisites
-
-<!-- Owner actions outside the repo, each with its exact version or value and how to verify it. Write "None" when empty. -->
 
 - **Node 26.12.1**, the pin of `capture/.nvmrc`, installed through fnm. Verify: `node --version` inside `capture/` prints `v26.12.1`.
 - **jq 1.7.1**, as macOS ships it; no install. Verify: `jq --version` prints `jq-1.7.1` or a later 1.7 release.
@@ -548,8 +475,6 @@ Each step is one reviewable result and one commit, touching at most 2–3 files.
 
 #### Scope
 
-<!-- The result of the step. List the components, the files created or changed (code, tests, docs), and the tests from the Test plan that cover it. A reviewer should know what the diff will contain from this section alone. -->
-
 The scripts' tests get a Vitest project of their own in Node, and the smoke test's S3 signing library is locked.
 
 - `capture/vitest.config.js` (modified): `test.projects` with two inline projects. `worker` holds the existing `cloudflareTest(...)` plugin, unchanged, and includes `test/unit/`, `test/integration/` and `test/contract/`; `scripts` runs in Node and includes `test/scripts/**/*.test.js`. The plugin no longer sits at the top level, so it does not reach the `scripts` project.
@@ -558,23 +483,17 @@ The scripts' tests get a Vitest project of their own in Node, and the smoke test
 
 #### Reads
 
-<!-- List of reads containing what to read (be specific with paragraph or line), what contains the read, and why it is interesting here.  -->
-
 - [Smoke test](#smoke-test) and [Tests](#tests), in this design: why `aws4fetch` and the two projects.
 - `capture/vitest.config.js`, the `defineConfig` call at its end: what moves into `worker`.
 - `.claude/rules/code/dependencies.md` › Dependencies: how a devDependency is added.
 
 #### Do
 
-<!-- Numbered actions in execution order, one verb each (write, implement, update, run). Every file named here must appear in Scope; add nothing Scope does not list. -->
-
 1. Run `npm install --save-dev aws4fetch --prefix capture`, which writes its range to `package.json` and locks it.
 2. Update `capture/vitest.config.js`: move the plugin into the `worker` project, add the `scripts` project, and extend the module's top comment to name both.
 3. Run `npm test --prefix capture`.
 
 #### Check
-
-<!-- command/s or verification with a yes/no result. -->
 
 - `npm test --prefix capture` passes, with the same number of tests as before this step, all under `worker`: yes/no.
 - `npm ls aws4fetch --prefix capture` shows it as a devDependency, and its entry in `capture/package-lock.json` has no `hasInstallScript`: yes/no.
@@ -877,11 +796,7 @@ Capture deployed to production through the script, from the merged `main`, and w
 
 ## 4. Close
 
-<!-- The record of what the task delivered, for whoever opens this design later. -->
-
 ### 4.1 Implemented
-
-<!-- Component — what was delivered; tests passing. In a document-only task: Deliverable — what it holds. A parent also names the children's issues created at its close; this block is not updated as they progress, since their state lives in their issues and their own working documents. The results of steps with Records are written here by those steps, when they run. -->
 
 - **Capture — deploy script** (`capture/scripts/deploy.sh`): refuses to deploy unless the working tree is clean, the commit is the latest of `main` on GitHub, the credentials and the account's ID are set and a single version serves all traffic; deploys tagged with the commit's full SHA, runs the smoke test on the first pass of the deployed version and rolls back to the previous version when it fails, printing the manual rollback whenever the outcome cannot be checked.
 - **Capture — smoke test** (`capture/scripts/smoke-test.js`): finds the first pass of a version in bronze through R2's S3 API with the read-only credential, and checks its log and the objects of the dynamic feeds it records as captured.
@@ -915,18 +830,9 @@ Run on 2026-12-09 from `main` at `e63082b3394232134393b67889b98898f960bba0`; tim
 
 ### 4.2 Known gaps at close
 
-<!-- What the task leaves undone or imperfect, each with its `TODO(TNNN)` marker, which names the task that covers it (CLAUDE.md › Pending items): requirements not fully met, File layout items not delivered, TODOs citing this task. "None" is valid. -->
-
-- `<gap>` — TNNN
+None.
 
 ### 4.3 Decisions taken during implementation
-
-<!-- Decisions made after the Plan was approved, including deviations from Scope approved by the owner. Oldest first; "None" is valid.
-- #: `DI1`, `DI2`… (decision during implementation).
-- Applies to: anchor link(s) to the design section the decision changes, or the path of a file outside the design.
-- Decision and Reason: one line each; the content goes where it applies.
-- Decided at: the step where it was decided (`Step N`).
--->
 
 | # | Applies to | Decision | Reason | Decided at |
 |---|---|---|---|---|
