@@ -447,13 +447,35 @@ bash capture/scripts/deploy.sh
 
 | R | Method | What is verified | Level |
 |---|---|---|---|
-| R1 | Test / Inspection / Analysis / Demonstration | | unit / integration / e2e; — for other methods |
+| R1 | Test | `deploy.sh` runs to its end with no arguments and standard input closed, on success and on rollback | integration |
+| R2 | Test | Uncommitted changes and untracked files are each refused, listing their files | integration |
+| R3 | Test | A `HEAD` behind the `main` of the bare `origin` is refused | integration |
+| R4 | Test | Each of the four variables, missing or empty, is refused by its name | integration |
+| R5 | Test | Each refusal prints `error: refusing to deploy:` with its guard, exits with 1, and the `npx` stand-in records no `deploy` | integration |
+| R6 | Test, Demonstration | The `npx` stand-in records `wrangler deploy --tag <full SHA> --message capture/scripts/deploy.sh`; on the first deployment, the deployment history shows the tag | integration; — |
+| R7 | Test | `deadline` for `T1` on and off a minute boundary; with no log of the version, `runSmokeTest` fails at the deadline on a fake clock | unit, integration |
+| R8 | Test, Demonstration | `isGzip` on complete, truncated and plain bytes; `runSmokeTest` fails on a missing object and on one that fails the gzip check; on the first deployment, the real pass passes | unit, integration; — |
+| R9 | Test, Demonstration | `isPassOf` and `checkLog` on a log of another version and with `recompressed: true`; on the first deployment, the real pass passes | unit; — |
+| R10 | Test | `checkLog` leaves out a `feed_failed` feed and a feed with no event; `runSmokeTest` then succeeds and the CLI warns naming them, exiting with 0 | unit, integration |
+| R11 | Test | `runSmokeTest` names each failed check: no pass by the deadline, no feed captured, R8 and R9 failures, a failed read and a read that exceeds `readTimeoutMs` | integration |
+| R12 | Test, Demonstration | On a failing smoke test with the deployed version still active, the stand-in records `wrangler rollback <previous>`, and the script says so and exits with 1; on the first deployment, the owner's manual rollback asks for nothing and leaves `<previous>` at 100% | integration; — |
+| R13 | Test | On a failing smoke test with another version active, no `rollback` is recorded, the active version is named, and the script exits with 1 | integration |
+| R14 | Test | The `npx` stand-in records no `secret` command, and `deploy` with no flag but `--tag` and `--message` | integration |
+| R15 | Test | Every request `runSmokeTest` sends is a `GET` | integration |
+| R16 | Inspection | The task's diff changes no file under `capture/src/` nor `capture/wrangler.jsonc` | — |
+| R17 | Demonstration | On the first deployment, every pass log around `T1` is complete and carries a single version | — |
+| R18 | Inspection, Demonstration | The token's role in the dashboard is Workers Editor on the account; on the first deployment, it deploys, reads deployments and versions, and rolls back | — |
+| R19 | Inspection, Demonstration | The R2 token in the dashboard is Object Read on `bikesharing-bronze` only; on the first deployment, the smoke test lists and reads with it | — |
+| R20 | Test | No credential value set in the test's environment appears in the output, on success, refusal or rollback | integration |
+| R21 | Test | A `deployments status` with two versions is refused, naming each with its percentage | integration |
 
 ### 2.6 What does not change
 
 <!-- Optional. Code or documents that must not be modified. Out of scope limits the what; this section limits the how. -->
 
--
+- `capture/src/` and `capture/wrangler.jsonc`: the scripts import from `src/` what it already exports, and the Worker deploys as it is (R16).
+- `.github/workflows/ci.yml`: `npx vitest run` already runs both Vitest projects.
+- `monitoring/`: its scripts keep reading `TF_VAR_cloudflare_account_id` from `.env`.
 
 ## 3. Steps
 
