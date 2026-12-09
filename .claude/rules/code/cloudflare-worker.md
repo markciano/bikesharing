@@ -41,7 +41,7 @@ General comment rules are in `general.md`.
 ## Script tests
 
 - The smoke test receives `fetch`, the clock and the wait as parameters; its integration tests pass a `fetch` that answers with recorded R2 responses from `test/fixtures/r2/`, so its S3 client runs as in production with no network.
-- `deploy.sh` runs for real in a temporary Git repository with a bare repository as its `origin`, created and removed by each test; stand-ins for `npx` and `node` come first on the `PATH`, record how they were called and answer as the test sets.
+- `deploy.sh` runs for real in a temporary Git repository with a bare repository as its `origin`, created and removed by each test; stand-ins for `npm`, `npx` and `node` come first on the `PATH`, record how they were called and answer as the test sets, so no test installs packages or reaches the network.
 
 ## Not covered by local tests
 
