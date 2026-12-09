@@ -71,8 +71,8 @@ run "alr15_adds_rec17s_passes_with_no_event_to_the_failures_given_to_capture_ove
   }
 }
 
-# ALR15's 7-day window reads REC17, whose step is 5 min, and evaluates every hour, since
-# its shortest window exceeds 1 h (ADR-0054).
+# ALR15's 7-day window reads REC17, whose step is 5 min, and evaluates once a day, since
+# its shortest window exceeds 1 h and a day leaves time to act (ADR-0054, d012 DI32).
 # Verifies d012 R60
 run "alr15_reads_rec17_once_a_day_and_is_not_paused" {
   command = plan
