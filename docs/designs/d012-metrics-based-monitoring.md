@@ -10,8 +10,7 @@
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
 - Current: Step 49
-  - Step 48 done: the costliest rules are evaluated by response time (Query costs' model, about 78 million MQU a month); its Review is `code`, run once the owner has committed it.
-  - Next: Step 49, which pushes PR 8, whose apply the owner runs, and checks R60 over a day from 2026-12-15.
+  - Pending in Step 49: read a full UTC day's rise of the metrics query use and its hourly rise, settle the allowance R60 compares against, and record them in Query costs and in 4.1 Implemented; that PR carries `Closes #106`.
 
 ## 1. Spec — what and why
 
@@ -2616,7 +2615,7 @@ Slice 7 in production, more than 3 days after Step 21's apply, the latest of the
 
 ### Step 49 — PR 8 merged, applied and measured
 
-- **Status:** 💤 todo
+- **Status:** 🔄 in progress
 - **Who:** Owner
 - **Commit:** —
 - **R:** R31, R33, R60
@@ -2715,6 +2714,8 @@ Step 48 in production. Expected summary: to change, the rule groups of ALR6, ALR
 - **Slice 7 in production (Step 47):** PR 7 merged and applied on 2026-12-07 at 12:38 UTC. Its summary added 6, changed 7 and destroyed 0; the extra changes follow DSH8 reusing DSH4's Run time panel, which shows ALR19's threshold, and ALR18's models dropping the `refId` Grafana stores. Checks (R31, R33):
   - In their first hour, ALR6, ALR15, ALR16, ALR19 and ALR20 were Normal, none paused, none in Error.
   - The metrics query use of the UTC day 2026-12-08, `delta(grafanacloud_instance_metrics_query_unadjusted_usage[24h])` at 2026-12-09T00:00:00Z: 0.00632 billion MQU, about 190 million a month. The hourly rise grew steadily from about 175k to 240k MQU, as REC17 filled ALR15's and ALR6's ticket windows, with one hour of 1.59 million from dashboard views. The rules alone spent about 5 million that day, about 150 million a month while their windows were still filling; the model's bound for all rules is about 456 million (DI32).
+
+- **PR 8 in production (Step 49):** PR 8 merged and applied on 2026-12-09. Its summary changed 9, added 0 and destroyed 0: the rule groups of ALR6 (two systems, page and ticket), ALR8's pipeline rule, ALR15 and ALR16, and ALR18 and ALR20, which changed only by dropping the `refId` Grafana stores, as in Step 47; the owner accepted it. Checks (R31, R33): ALR6, ALR8's pipeline rule, ALR15 and ALR16 are Normal, none paused, with their new intervals.
 
 ### 4.2 Known gaps at close
 
