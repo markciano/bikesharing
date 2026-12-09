@@ -21,7 +21,7 @@ variable "folder_uid" {
 }
 
 variable "group_intervals_s" {
-  description = "Each rule group's interval in seconds (ADR-0054): `page`, the page levels', the step of `series`, which their windows over 1 h require to be 5 min or more; `ticket`, the ticket level's, an hour or more, since its shortest window exceeds 1 h."
+  description = "Each rule group's interval in seconds (ADR-0054): `page`, the page levels', no shorter than the step of `series`, 5 min; `ticket`, the ticket level's, an hour or more, since its shortest window exceeds 1 h. No window of a level is shorter than its group's interval, which the root's test checks."
   type        = object({ page = number, ticket = number })
 
   validation {

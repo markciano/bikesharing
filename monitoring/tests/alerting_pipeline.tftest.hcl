@@ -151,9 +151,10 @@ run "alr21_alerts_on_rec6s_and_rec16s_peak_memory_near_the_request_as_tickets" {
 
 # ALR16 reads the absence of a vacuum: the tables with the vacuum task's outcome over 7 d,
 # unless one was vacuumed over 50 h, so a new table is watched with no list to keep. Its
-# windows exceed 1 h and a day leaves time to act, so it is evaluated every 6 h (ADR-0054, d012 DI32). table_vacuumed carries no
-# task, which the matcher reads as "". The task is maintenance_failed's MaintenanceTask
-# Literal in pipeline/src/bikesharing/core/events.py, which holds vacuum.
+# windows exceed 1 h and a day leaves time to act, so it is evaluated every 6 h (ADR-0054,
+# d012 DI32). table_vacuumed carries no task, which the matcher reads as "". The task is
+# maintenance_failed's MaintenanceTask Literal in pipeline/src/bikesharing/core/events.py,
+# which holds vacuum.
 # Verifies d012 R15, R24, R60
 run "alr16_pages_a_table_with_a_vacuum_outcome_over_7d_and_no_vacuum_over_50h" {
   command = plan

@@ -18,9 +18,10 @@ locals {
     ticket_3d = { urgency = "ticket", burn_rate = 1, long = "3d", short = "6h" }
   }
 
-  # One rule group per urgency, each at its own cadence (ADR-0054): the page levels, whose
-  # shortest windows are 1 h or less, at the step of the series they read; the ticket
-  # level, whose shortest window exceeds 1 h, every hour. The page group keeps the folder
+  # One rule group per urgency, each at its own cadence, which the root sets by how fast
+  # the alert can be acted on (ADR-0054, Cadence by response), and no window is shorter
+  # than it: the page levels' shortest window is 30 min, the ticket level's 6 h. The page
+  # group keeps the folder
   # and name of the single group it replaced, and its address through the moved block
   # below, so an apply changes it in place; the ticket group is new.
   groups = {
