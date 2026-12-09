@@ -62,7 +62,7 @@ Capture deploys only through its own script, which takes no arguments and asks f
 1. It refuses to deploy unless the working tree is clean, untracked files included, its commit is the latest of `main`, and what it needs to deploy and check is set in the environment: the deployment token, the read-only bronze credential and the account's ID. It also refuses unless capture's active deployment is a single version serving all traffic, which it can roll back to. Only reviewed code that passed CI reaches production, and no deployment goes out that the script cannot then check or undo. **#1** **#2**
 2. It deploys with the commit's SHA as the deployment's tag, so the platform's history names the commit.
 3. It waits for the first pass run by the deployed version and runs on it the smoke test of [d004 › Deployment](d004-bronze-data-capture.md#deployment): each dynamic feed the pass's log records as captured has a new object under `raw/` that passes `gunzip -t`, and the pass's log object has `recompressed: false` and the deployed version in `version`. It ends with success only if every check passes, and otherwise names the check that failed. It waits for that pass at most over two cron invocations, since the deployment may land in the minute of the first one; with no pass of the new version by then, it fails, since a deployment that runs no pass is as broken as one whose passes fail. A deployment that loads but cannot run a pass is thus caught when it happens, with or without someone watching. A dynamic feed the log does not record as captured, because its fetch failed or its source fetched none, does not fail the deployment: the source is outside it, and one captured feed already covers what only production shows. The script then ends with success and a warning naming the feeds left unchecked, which the owner may check on a later pass. If the log records no feed as captured, the smoke test fails: nothing was checked, and a version whose fetches all fail looks the same as every source being down, which is far less likely.
-4. If the smoke test fails, or cannot read bronze because a read fails or exceeds its timeout, it rolls capture back to the version that was active before the deployment, says so, and ends with failure. A deployment that cannot be checked is treated as broken: rolling back a sound version loses no data, since both capture, while leaving a broken one running does. The fix then reaches production through a PR like any other. Capture's feeds are real-time, so every minute a broken version runs loses data that cannot be captured again, unlike the pipeline, whose missed runs are caught up later ([ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md)). From the script's second deployment on, the previous version was deployed by the script too, so its tag still names its commit. It rolls back only while the active version is still the one it deployed: if another deployment has replaced it in the meantime, it leaves that one in place, names it and ends with failure, so one deployment never undoes another.
+4. If the smoke test fails, or cannot read bronze because a read fails or exceeds its timeout, it rolls capture back to the version that was active before the deployment and ends with failure, saying it rolled back only once that version serves all traffic again. If the rollback fails or leaves anything else active, it says capture still runs the deployed version and how to roll back by hand, so the owner never reads a rollback that did not happen. A deployment that cannot be checked is treated as broken: rolling back a sound version loses no data, since both capture, while leaving a broken one running does. The fix then reaches production through a PR like any other. Capture's feeds are real-time, so every minute a broken version runs loses data that cannot be captured again, unlike the pipeline, whose missed runs are caught up later ([ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md)). From the script's second deployment on, the previous version was deployed by the script too, so its tag still names its commit. It rolls back only while the active deployment is still the deployed version alone: if another deployment has changed it in the meantime, it leaves that in place, names its versions and ends with failure, so one deployment never undoes another.
 
 The check reads the pass's objects in the bronze bucket with a read-only credential of its own, since the deployment token reaches Workers only. **refines [d004 › Deployment](d004-bronze-data-capture.md#deployment)**
 
@@ -126,8 +126,8 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 - **R9** When the first pass of the deployed version has run, the deploy script shall check that the pass's log object has `recompressed: false` and the deployed version in `version`. (D1)
 - **R10** If the checked pass's log does not record a dynamic feed as captured, then the deploy script shall leave that feed out of R8 and, when every other check passes, end with success and a warning naming the feeds left unchecked. (D1)
 - **R11** If no pass of the deployed version runs within the wait of R7, or the checked pass's log records no dynamic feed as captured, or a check of R8 or R9 fails, or a read of bronze fails or exceeds its timeout, then the deploy script shall treat the smoke test as failed and name the check that failed. (D1)
-- **R12** When the smoke test fails while the active version is still the one the script deployed, the deploy script shall roll capture back to the version active before the deployment, say so, and end with failure. (D1)
-- **R13** If the smoke test fails and another deployment has replaced the deployed version, then the deploy script shall leave the active version in place, name it, and end with failure. (D1)
+- **R12** When the smoke test fails while the active deployment is the deployed version alone, the deploy script shall roll capture back to the version active before the deployment and, once the active deployment is that version at 100% of traffic, say it rolled back and end with failure. (D1)
+- **R13** If the smoke test fails and the active deployment is not the deployed version alone, then the deploy script shall leave the active deployment in place, name its versions, and end with failure. (D1)
 - **R14** The deploy script shall not change the Worker's secrets, and shall take every other Worker setting from `wrangler.jsonc`. (D3)
 - **R15** The deploy script shall not write to the bronze bucket or to any other production resource, except to deploy and to roll back. (D3)
 - **R16** The deploy script shall leave capture's output unchanged: bronze keys, pass log objects, log events and their copy to Grafana Cloud keep their form, and `version` stays Cloudflare's version ID. (D3)
@@ -136,6 +136,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 - **R19** The bronze read credential shall grant only reading objects of the bronze bucket. (D4)
 - **R20** The deploy script shall not print the value of any credential, on success or on failure. (D4)
 - **R21** If capture's active deployment is not a single version at 100% of traffic, then the deploy script shall refuse to deploy and name the active versions with their percentages. (D1, #2)
+- **R22** If the rollback fails, or does not leave the version active before the deployment at 100% of traffic, then the deploy script shall say capture still runs the deployed version, print that previous version's ID and the command that rolls back to it by hand, and end with failure. (D1)
 
 ### 1.4 Done when
 
@@ -445,7 +446,7 @@ bash capture/scripts/deploy.sh
 |---|---|
 | Deployed, and the smoke test passed, with or without unchecked feeds | 0 |
 | Refused by a guard, or `npm ci` or `wrangler deploy` failed | 1 |
-| Smoke test failed: rolled back, or left in place and named | 1 |
+| Smoke test failed: rolled back, left in place and named, or the rollback failed and its manual command printed | 1 |
 
 ### 2.5 Test plan
 
@@ -464,8 +465,8 @@ bash capture/scripts/deploy.sh
 | R9 | Test, Demonstration | `isPassOf` and `checkLog` on a log of another version and with `recompressed: true`; on the first deployment, the real pass passes | unit; — |
 | R10 | Test | `checkLog` leaves out a `feed_failed` feed and a feed with no event; `runSmokeTest` then succeeds and the CLI warns naming them, exiting with 0 | unit, integration |
 | R11 | Test | `runSmokeTest` names each failed check: no pass by the deadline, no feed captured, R8 and R9 failures, a failed read and a read that exceeds `readTimeoutMs` | integration |
-| R12 | Test, Demonstration | On a failing smoke test with the deployed version still active, the stand-in records `wrangler rollback <previous>`, and the script says so and exits with 1; on the first deployment, the owner's manual rollback asks for nothing and leaves `<previous>` at 100% | integration; — |
-| R13 | Test | On a failing smoke test with another version active, no `rollback` is recorded, the active version is named, and the script exits with 1 | integration |
+| R12 | Test, Demonstration | On a failing smoke test with the deployed version still active, the stand-in records `wrangler rollback <previous>`, its next `deployments status` returns `<previous>` at 100%, and only then the script says it rolled back and exits with 1; on the first deployment, the owner's manual rollback asks for nothing and leaves `<previous>` at 100% | integration; — |
+| R13 | Test | On a failing smoke test with another version active, and with the deployed version sharing traffic with another, no `rollback` is recorded, the active versions are named, and the script exits with 1 | integration |
 | R14 | Test | The `npx` stand-in records no `secret` command, and `deploy` with no flag but `--tag` and `--message` | integration |
 | R15 | Test | Every request `runSmokeTest` sends is a `GET` | integration |
 | R16 | Inspection | The task's diff changes no file under `capture/src/` nor `capture/wrangler.jsonc` | — |
@@ -474,6 +475,7 @@ bash capture/scripts/deploy.sh
 | R19 | Inspection, Demonstration | The R2 token in the dashboard is Object Read on `bikesharing-bronze` only; on the first deployment, the smoke test lists and reads with it | — |
 | R20 | Test | No credential value set in the test's environment appears in the output, on success, refusal or rollback | integration |
 | R21 | Test | A `deployments status` with two versions is refused, naming each with its percentage | integration |
+| R22 | Test | With `rollback` exiting non-zero, and with it exiting 0 but the next `deployments status` not `<previous>` at 100%, the script says capture still runs the deployed version, prints `<previous>` and the rollback command, and exits with 1 | integration |
 
 ### 2.6 What does not change
 
