@@ -258,17 +258,17 @@ The poll interval, the deadline's 90 s and the read timeout are parameters, so t
 When the smoke test fails and the active deployment is still the deployed version alone ([Active version](#active-version)), the script rolls back with:
 
 ```bash
-npx --no wrangler rollback "$previous" --message "capture/scripts/deploy.sh: smoke test failed for $sha" </dev/null
+npx --no wrangler rollback "$previous" --yes --message "capture/scripts/deploy.sh: smoke test failed for $sha" </dev/null
 ```
 
 - `$previous` is the version active before the deployment, kept by guard 5.
-- In a non-interactive run, `wrangler rollback` accepts its own confirmation; it has no `--yes` flag. Standard input from `/dev/null` makes every run non-interactive, so the owner's machine behaves as CI does and the script never waits for an answer.
+- `--yes` accepts the defaults of every prompt, the confirmation included. Standard input from `/dev/null` adds that no prompt can wait for an answer, so the owner's machine behaves as CI does.
 - The script then reads the active deployment again. If it is `$previous` at 100%, the script says it rolled back to that version and ends with failure. Otherwise, or if the command failed, it says capture still runs the deployed version, prints `$previous` and the command that rolls back to it by hand, and ends with failure.
 
 Two limits of `wrangler rollback` do not arise here:
 
 - **It reaches only the last 100 versions:** `$previous` was active minutes earlier.
-- **A secrets change between the two versions asks for a second confirmation:** `wrangler deploy` carries the Worker's secrets over unchanged, so both versions hold the same ones. A secret changed during the wait would create and activate a version of its own, and the script would then leave it in place instead of rolling back.
+- **A secrets change between the two versions asks for a second confirmation,** which `--yes` would accept without warning: `wrangler deploy` carries the Worker's secrets over unchanged, so both versions hold the same ones. A secret changed during the wait would create and activate a version of its own, and the script would then leave it in place instead of rolling back.
 
 #### Tests
 
@@ -471,7 +471,7 @@ bash capture/scripts/deploy.sh
 | R9 | Test, Demonstration | `isPassOf` and `checkLog` on a log of another version and with `recompressed: true`; on the first deployment, the real pass passes | unit; — |
 | R10 | Test | `checkLog` leaves out a `feed_failed` feed and a feed with no event; `runSmokeTest` then succeeds and the CLI warns naming them, exiting with 0 | unit, integration |
 | R11 | Test | `runSmokeTest` names each failed check: no pass by the deadline, no feed captured, R8 and R9 failures, a failed read and a read that exceeds `readTimeoutMs` | integration |
-| R12 | Test, Demonstration | On a failing smoke test with the deployed version still active, the stand-in records `wrangler rollback <previous>`, its next `deployments status` returns `<previous>` at 100%, and only then the script says it rolled back and exits with 1; on the first deployment, the owner's manual rollback asks for nothing and leaves `<previous>` at 100% | integration; — |
+| R12 | Test, Demonstration | On a failing smoke test with the deployed version still active, the stand-in records `wrangler rollback <previous> --yes`, its next `deployments status` returns `<previous>` at 100%, and only then the script says it rolled back and exits with 1; on the first deployment, the owner's manual rollback asks for nothing and leaves `<previous>` at 100% | integration; — |
 | R13 | Test | On a failing smoke test with another version active, and with the deployed version sharing traffic with another, no `rollback` is recorded, the active versions are named, and the script exits with 1 | integration |
 | R14 | Test | The `npx` stand-in records no `secret` command, and `deploy` with no flag but `--tag` and `--message` | integration |
 | R15 | Test | Every request `runSmokeTest` sends is a `GET` | integration |
