@@ -188,7 +188,7 @@ Both also need the account's ID, which is not secret: wrangler reads it from `CL
 
 #### Guards
 
-The script reads its configuration from the environment (Twelve-Factor, Config). When `.env` exists at the project root, it loads it first, as monitoring's scripts do; unlike them, a missing `.env` does not stop it, since in CI (T066) the variables come from the runner's secrets. It never turns on command tracing (bash's `xtrace`), which would print the credentials loaded.
+The script first moves to the project root, found with `git rev-parse --show-toplevel` from its own folder, so it runs the same from any working directory. It reads its configuration from the environment (Twelve-Factor, Config). When `.env` exists at the project root, it loads it first, as monitoring's scripts do; unlike them, a missing `.env` does not stop it, since in CI (T066) the variables come from the runner's secrets. It never turns on command tracing (bash's `xtrace`), which would print the credentials loaded.
 
 It then runs the guards in this order, as the pipeline's [`deploy.sh`](../../pipeline/scripts/deploy.sh) does, before anything is deployed:
 
@@ -210,7 +210,7 @@ Each refusal prints `error: refusing to deploy:` followed by the guard that fail
 
 #### Deployment
 
-Once guards 1 to 4 pass, the script installs capture's locked dependencies with `npm ci --prefix capture`, as the pipeline's script runs only its locked versions through `uv run --locked`. It then runs guard 5 and deploys from `capture/` with:
+Once guards 1 to 4 pass, the script installs capture's locked dependencies with `npm ci --prefix capture`, as the pipeline's script runs only its locked versions through `uv run --locked`. It then runs guard 5 and deploys. Every wrangler command, `deployments status` and `rollback` included, runs from `capture/`: wrangler takes the Worker's name from `wrangler.jsonc` in the working directory, and without it each command fails. It deploys with:
 
 ```bash
 npx --no wrangler deploy --tag "$sha" --message "capture/scripts/deploy.sh"
@@ -263,7 +263,7 @@ npx --no wrangler rollback "$previous" --yes --message "capture/scripts/deploy.s
 
 - `$previous` is the version active before the deployment, kept by guard 5.
 - `--yes` accepts the defaults of every prompt, the confirmation included. Standard input from `/dev/null` adds that no prompt can wait for an answer, so the owner's machine behaves as CI does.
-- The script then reads the active deployment again. If it is `$previous` at 100%, the script says it rolled back to that version and ends with failure. Otherwise, or if the command failed, it says capture still runs the deployed version, prints `$previous` and the command that rolls back to it by hand, and ends with failure.
+- The script then reads the active deployment again. If it is `$previous` at 100%, the script says it rolled back to that version and ends with failure. Otherwise, or if the command failed, it says capture still runs the deployed version, prints `$previous` and the command that rolls back to it by hand, to run from `capture/`, and ends with failure.
 
 Two limits of `wrangler rollback` do not arise here:
 
@@ -443,7 +443,7 @@ The failed `<check>` names one of: no pass of the version by the deadline, no fe
 bash capture/scripts/deploy.sh
 ```
 
-1. Checks `jq`; loads `.env`; runs guards 1 to 4; `npm ci --prefix capture`; guard 5, keeping `$previous` ([Guards](#guards), [Active version](#active-version)).
+1. Moves to the project root; checks `jq`; loads `.env`; runs guards 1 to 4; `npm ci --prefix capture`; guard 5, keeping `$previous` ([Guards](#guards), [Active version](#active-version)).
 2. Takes `T0` with `date -u +%Y-%m-%dT%H:%M:%SZ`, deploys with the tag ([Deployment](#deployment)), takes `T1` the same way, and reads the deployed version's ID from wrangler's output file.
 3. Runs `node capture/scripts/smoke-test.js --version "$version" --t0 "$t0" --t1 "$t1"`, passing its output through.
 4. On a non-zero exit of the smoke test, rolls back as [Rollback](#rollback) sets.
@@ -465,7 +465,7 @@ bash capture/scripts/deploy.sh
 | R3 | Test | A `HEAD` behind the `main` of the bare `origin` is refused | integration |
 | R4 | Test | Each of the four variables, missing or empty, is refused by its name | integration |
 | R5 | Test | Each refusal prints `error: refusing to deploy:` with its guard, exits with 1, and the `npx` stand-in records no `deploy`; a refusal by guards 1 to 4 also leaves the `npm` stand-in uncalled, and once they pass it records `ci --prefix capture` | integration |
-| R6 | Test, Demonstration | The `npx` stand-in records `wrangler deploy --tag <full SHA> --message capture/scripts/deploy.sh`; on the first deployment, the deployment history shows the tag | integration; — |
+| R6 | Test, Demonstration | The `npx` stand-in records `wrangler deploy --tag <full SHA> --message capture/scripts/deploy.sh`, and `capture/` as the working directory of every wrangler call, with the script started from another directory; on the first deployment, the deployment history shows the tag | integration; — |
 | R7 | Test | `deadline` for `T1` on and off a minute boundary; with no log of the version, `runSmokeTest` fails at the deadline on a fake clock | unit, integration |
 | R8 | Test, Demonstration | `isGzip` on complete, truncated and plain bytes; `runSmokeTest` fails on a missing object and on one that fails the gzip check; on the first deployment, the real pass passes | unit, integration; — |
 | R9 | Test, Demonstration | `isPassOf` and `checkLog` on a log of another version and with `recompressed: true`; on the first deployment, the real pass passes | unit; — |
