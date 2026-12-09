@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 8 (Owner).
+- Current: Review.
 
 ## 1. Spec — what and why
 
@@ -836,7 +836,7 @@ The documents that describe the system as it is, updated to the deploy script.
 
 ### Step 8 — First deployment and demonstrations
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Owner
 - **Commit:** `docs: d013.s8 record capture's first deployment through its script`
 - **R:** R6, R8, R9, R12, R17, R18, R19
@@ -882,6 +882,29 @@ Capture deployed to production through the script, from the merged `main`, and w
 ### 4.1 Implemented
 
 <!-- Component — what was delivered; tests passing. In a document-only task: Deliverable — what it holds. A parent also names the children's issues created at its close; this block is not updated as they progress, since their state lives in their issues and their own working documents. The results of steps with Records are written here by those steps, when they run. -->
+
+#### First deployment (Step 8)
+
+Run on 2026-12-09 from `main` at `e63082b3394232134393b67889b98898f960bba0`; times in UTC. Before it, version `839e1410-81e0-47c1-acfc-2adce45a5f74` was active.
+
+| Time | Action | Result |
+|---|---|---|
+| 22:15:46–22:16:42 | `deploy.sh` | Exit 0: `e63082b3…` deployed as version `6b56a2c5-be52-4414-82a6-e8ca088be9fa`; pass `20261209T221638Z` checked, no feed left unchecked |
+| 22:20:31–22:20:34 | Manual rollback to `839e1410…` | Exit 0: both prompts took their default; `deployments status` showed `839e1410…` at 100% |
+| 22:22:18–22:22:42 | `deploy.sh` | Exit 0: `e63082b3…` deployed as version `48cd42c4-e05c-46bc-9089-a198302b1d26`; pass `20261209T222238Z` checked, no feed left unchecked |
+
+- **Tag (R6):** both deployed versions carry the commit's full SHA in `annotations["workers/tag"]`.
+- **Passes around the first deployment (R17):** each log carries a single version and a `feed_captured` for each dynamic feed:
+
+  | Pass log | Version |
+  |---|---|
+  | `20261209T221539Z` | `839e1410…` (previous) |
+  | `20261209T221638Z` | `6b56a2c5…` |
+  | `20261209T221738Z` | `6b56a2c5…` |
+  | `20261209T221839Z` | `6b56a2c5…` |
+
+- **Tokens (R18, R19):** the deployment token deployed, read the active deployment and the versions, and rolled back; the bronze read token listed and read the pass logs and the smoke test's objects.
+- **Issue #61:** no longer includes moving capture to an EU location (D2).
 
 ### 4.2 Known gaps at close
 
