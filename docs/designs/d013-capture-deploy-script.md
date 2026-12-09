@@ -222,10 +222,10 @@ npx --no wrangler deploy --tag "$sha" --message "capture/scripts/deploy.sh"
 
 #### Active version
 
-The script reads capture's active deployment with `npx --no wrangler deployments status --json`, which lists its versions with the percentage of traffic each serves, and parses it with `jq`:
+The script reads capture's active deployment with `npx --no wrangler deployments status --json`, which prints the deployment as Cloudflare's API returns it, its versions as `versions: [{ "version_id": …, "percentage": … }]`, and parses it with `jq` (wrangler 4.158.0, `wrangler-dist/cli.js`, the `deployments status` handler):
 
 - **Before deploying**, as guard 5: the active deployment must be a single version at 100%; otherwise the script refuses, naming each version and its percentage. That version's ID is kept as the previous version, the rollback's target. **#2**
-- **The deployed version's ID** comes from the deployment itself: `wrangler deploy` runs with `WRANGLER_OUTPUT_FILE_PATH` set to a temporary file, removed when the script exits, where wrangler writes its output as JSON lines; the ID is the `version_id` of the `deploy` entry. The human-readable output is not parsed, since its form is not a stable interface.
+- **The deployed version's ID** comes from the deployment itself: `wrangler deploy` runs with `WRANGLER_OUTPUT_FILE_PATH` set to a temporary file, removed when the script exits, where wrangler writes its output as JSON lines; the ID is the `version_id` of the entry whose `type` is `deploy` (wrangler 4.158.0, `wrangler-dist/cli.js`, its `deploy` function). That entry's `worker_tag` is the Worker's internal ID, not the commit's tag. The human-readable output is not parsed, since its form is not a stable interface.
 - **Before rolling back:** the script reads the active deployment again and rolls back only if it is still the deployed version alone; otherwise it leaves it in place and names it. If that read exits non-zero, or `jq` cannot parse it into at least one version ID with its percentage, it does not roll back: it says it could not check which version is active and prints `$previous` and the command of [Rollback](#rollback) to run by hand. **#3**
 
 #### Finding the pass
