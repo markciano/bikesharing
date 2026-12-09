@@ -222,7 +222,7 @@ Capture cannot be made to run a pass, so the smoke test waits for one. A pass wr
 
 - **Start:** `T0` is the UTC time taken just before `wrangler deploy` runs; no pass started earlier can run the new version. Listings start after the key of a pass started one second before `T0`, so a pass started in `T0`'s own second is included.
 - **Polling:** every 10 s, the script lists the logs written after that key, under the day of `T0` and, if the wait crosses midnight UTC, the next day too. It reads each new log once, in key order, and the first whose `version` is the deployed version's ID is the pass checked. Logs of passes the previous version ran after `T0` are skipped.
-- **Raw objects:** for each dynamic feed, the pass's log holds a `feed_captured` or a `feed_failed` event. A captured feed's object is read directly at `rawKey(system, feed, run_id)`; a failed one is left out, as D1 sets.
+- **Raw objects:** a dynamic feed is checked when the pass's log holds a `feed_captured` event for it; its object is read directly at `rawKey(system, feed, run_id)`. Any other feed is left out, as D1 sets for a failed one: its fetch failed, or its source had no valid index and fetched none ([d004 › D8](d004-bronze-data-capture.md#d8-capture-failure-behaviour)).
 - **Deadline:** the second cron minute after `T1`, the time `wrangler deploy` returns, plus 90 s. The new version may still be reaching Cloudflare's network during the first cron invocation, which may then run the previous version, so the second is the first certain to run the new one. Its log is written when it ends: its fetches run in parallel within 60 s, the 403 retry included ([d004 › D8](d004-bronze-data-capture.md#d8-capture-failure-behaviour)); the heartbeat follows within 10 s; the remaining 20 s cover writes with their retries and the seconds the cron starts late. The wait thus lasts at most about 210 s after `wrangler deploy` returns, and ends as soon as the log is found.
 - **Read timeout:** each request to R2 is aborted after 10 s with `AbortSignal.timeout`, as capture's heartbeat request is; a read that exceeds it fails the smoke test (R11).
 
@@ -317,14 +317,129 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 
 <!-- Optional. One subsection per component. The contract is exact, in the component's own language, never pseudocode. -->
 
-#### `<ComponentName>`
+#### `smoke-test.js`
 
-- **Responsibility:** `<one sentence>`
-- **Location:** `path/to/file`
-- **Contract:**
+- **Responsibility:** finds the first pass of a given version in bronze and checks it, reporting the result; it deploys and rolls back nothing.
+- **Location:** `capture/scripts/smoke-test.js`
+- **Contract:** the pure functions are exported for the unit tests; `runSmokeTest` holds the I/O and receives `fetch`, the clock and the wait, so the integration tests run it with no network. It imports `SOURCES` from `src/sources.js` and `runIdOf`, `rawKey` and `logKey` from `src/storage.js`, the functions capture writes with.
 
-```python
+```js
+/** @typedef {{ system: string, feed: string }} FeedRef */
+/** @typedef {{ pollMs: number, graceMs: number, readTimeoutMs: number }} Limits */
+/** @typedef {{ ok: true, runId: string, unchecked: FeedRef[] } | { ok: false, check: string }} SmokeResult */
+
+/** Production limits: poll every 10 s, deadline 90 s after the second cron minute, 10 s per read. */
+export const LIMITS = Object.freeze({ pollMs: 10_000, graceMs: 90_000, readTimeoutMs: 10_000 });
+
+/**
+ * Key the listings start after: the log key of a pass started one second before `t0`.
+ * @param {Date} t0 UTC time taken just before `wrangler deploy` ran
+ * @returns {string}
+ */
+export function startAfter(t0) {}
+
+/**
+ * Prefixes to list: the day of `t0`, and the next day once `now` has crossed midnight UTC.
+ * @param {Date} t0
+ * @param {Date} now
+ * @returns {string[]} e.g. `["logs/date=2026-12-09/"]`
+ */
+export function logPrefixes(t0, now) {}
+
+/**
+ * End of the wait: the second cron minute after `t1`, plus `graceMs`.
+ * @param {Date} t1 UTC time `wrangler deploy` returned
+ * @param {number} graceMs
+ * @returns {Date}
+ */
+export function deadline(t1, graceMs) {}
+
+/**
+ * Keys from a ListObjectsV2 response body, in the order listed.
+ * @param {string} xml
+ * @returns {string[]}
+ */
+export function listedKeys(xml) {}
+
+/**
+ * Events of a pass log, one per JSON line.
+ * @param {string} text
+ * @returns {object[]}
+ */
+export function parseLog(text) {}
+
+/**
+ * Whether a log's events were written by `version`.
+ * @param {object[]} events
+ * @param {string} version
+ * @returns {boolean}
+ */
+export function isPassOf(events, version) {}
+
+/**
+ * Splits the dynamic feeds of `SOURCES` by the pass's events: a feed with a `feed_captured`
+ * event is checked; any other is unchecked. A checked feed with `recompressed` not `false`
+ * fails the log's check.
+ * @param {object[]} events
+ * @returns {{ checked: FeedRef[], unchecked: FeedRef[], failed: string | null }}
+ */
+export function checkLog(events) {}
+
+/**
+ * Whether the bytes are a complete gzip stream, as `gunzip -t` checks.
+ * @param {Uint8Array} bytes
+ * @returns {boolean}
+ */
+export function isGzip(bytes) {}
+
+/**
+ * Waits for the first pass of `version` started after `t0` and checks it: every checked feed's
+ * object exists under `raw/` and passes `isGzip`, and at least one feed is checked.
+ * A read that fails or exceeds `readTimeoutMs` fails the result, naming the key.
+ * @param {{ version: string, t0: Date, t1: Date, accountId: string,
+ *           accessKeyId: string, secretAccessKey: string }} input
+ * @param {{ fetch: typeof fetch, now: () => Date, sleep: (ms: number) => Promise<void>,
+ *           limits: Limits }} deps
+ * @returns {Promise<SmokeResult>}
+ */
+export async function runSmokeTest(input, deps) {}
 ```
+
+Run on its own, the module reads the credentials and the account's ID from the environment, as [Credentials](#credentials) sets, and runs with production `LIMITS`:
+
+```bash
+node capture/scripts/smoke-test.js --version <version_id> --t0 <ISO 8601 UTC> --t1 <ISO 8601 UTC>
+```
+
+| Result | Standard output / error | Exit |
+|---|---|---|
+| Every check passes | `ok: pass <run_id> of version <version_id> checked` | 0 |
+| Some feeds unchecked | the line above, and `warning: feeds not checked: <system>/<feed>, …` on standard error | 0 |
+| A check fails or bronze cannot be read | `error: smoke test failed: <check>` on standard error | 1 |
+| A missing argument or variable | `error: <what is missing>` on standard error | 2 |
+
+The failed `<check>` names one of: no pass of the version by the deadline, no feed captured, `recompressed` not `false` on a feed, an object missing, an object that fails the gzip check, a read that failed or timed out with its key.
+
+#### `deploy.sh`
+
+- **Responsibility:** deploys capture's committed `main` tagged with its commit, checks the first pass of the new version and rolls back when the check fails.
+- **Location:** `capture/scripts/deploy.sh`
+- **Contract:** no arguments and no prompts; configuration from the environment, after `.env` when it exists ([Guards](#guards)).
+
+```bash
+bash capture/scripts/deploy.sh
+```
+
+1. Checks `jq`; loads `.env`; runs guards 1 to 4; `npm ci --prefix capture`; guard 5, keeping `$previous` ([Guards](#guards), [Active version](#active-version)).
+2. Takes `T0` with `date -u +%Y-%m-%dT%H:%M:%SZ`, deploys with the tag ([Deployment](#deployment)), takes `T1` the same way, and reads the deployed version's ID from wrangler's output file.
+3. Runs `node capture/scripts/smoke-test.js --version "$version" --t0 "$t0" --t1 "$t1"`, passing its output through.
+4. On a non-zero exit of the smoke test, rolls back as [Rollback](#rollback) sets.
+
+| Result | Exit |
+|---|---|
+| Deployed, and the smoke test passed, with or without unchecked feeds | 0 |
+| Refused by a guard, or `npm ci` or `wrangler deploy` failed | 1 |
+| Smoke test failed: rolled back, or left in place and named | 1 |
 
 ### 2.5 Test plan
 
