@@ -90,8 +90,9 @@ locals {
 
   # Cadence by response (ADR-0054, Cadence by response; d012 DI32): a rule is evaluated no
   # faster than its alert can be acted on, so a faster evaluation spends query use for nothing.
-  # A page is acted on within 30 min, so the page levels of ALR6 and ALR8's pipeline rule
-  # are evaluated every 30 min.
+  # A page is acted on within 30 min, so ALR6's page levels are evaluated every 30 min.
+  # ALR8's pipeline rule, a ticket, is evaluated as often: its silence threshold is two runs'
+  # cadences, 30 min, and a rule evaluated less often would add more than that to its delay.
   page_rules_interval_s = 1800
 
   # A ticket is read within hours, and ALR16's second day without a vacuum leaves a day to
