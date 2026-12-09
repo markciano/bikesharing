@@ -56,7 +56,7 @@ Capture deploys only through its own script, which takes no arguments and asks f
 1. It refuses to deploy unless the working tree is clean, untracked files included, its commit is the latest of `main`, and both credentials it needs, the deployment token and the read-only bronze credential, are set in the environment: only reviewed code that passed CI reaches production, and no deployment goes out that the script cannot then check.
 2. It deploys with the commit's SHA as the deployment's tag, so the platform's history names the commit.
 3. It waits for the first pass run by the deployed version and runs on it the smoke test of [d004 › Deployment](d004-bronze-data-capture.md#deployment): each dynamic feed has a new object under `raw/` that passes `gunzip -t`, and the pass's log object has `recompressed: false` and the deployed version in `version`. It ends with success only if every check passes, and otherwise names the check that failed. It waits for that pass at most over two cron invocations, since the deployment may land in the minute of the first one; with no pass of the new version by then, it fails, since a deployment that runs no pass is as broken as one whose passes fail. A deployment that loads but cannot run a pass is thus caught when it happens, with or without someone watching. A feed whose fetch failed in that pass, as its log records, does not fail the deployment: the source is outside it, and one feed that arrived already covers what only production shows. The script then ends with success and a warning naming the feeds left unchecked, which the owner may check on a later pass.
-4. If the smoke test fails, it rolls capture back to the version that was active before the deployment, says so, and ends with failure; the fix then reaches production through a PR like any other. Capture's feeds are real-time, so every minute a broken version runs loses data that cannot be captured again, unlike the pipeline, whose missed runs are caught up later ([ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md)). From the script's second deployment on, the previous version was deployed by the script too, so its tag still names its commit.
+4. If the smoke test fails, it rolls capture back to the version that was active before the deployment, says so, and ends with failure; the fix then reaches production through a PR like any other. Capture's feeds are real-time, so every minute a broken version runs loses data that cannot be captured again, unlike the pipeline, whose missed runs are caught up later ([ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md)). From the script's second deployment on, the previous version was deployed by the script too, so its tag still names its commit. It rolls back only while the active version is still the one it deployed: if another deployment has replaced it in the meantime, it leaves that one in place, names it and ends with failure, so one deployment never undoes another.
 
 The check reads the pass's objects in the bronze bucket with a read-only credential of its own, since the deployment token reaches Workers only.
 
@@ -85,6 +85,18 @@ Deploying through the script changes which code runs and nothing else, as a rele
 - **The Worker's configuration is kept:** its secrets are not touched, and every other setting still comes from `wrangler.jsonc`, so a deployment cannot drop the heartbeat or the copy to Grafana Cloud.
 - **The smoke test only reads:** it writes nothing to bronze or anywhere else in production, so checking a deployment cannot alter the data it checks.
 - **A refused deployment leaves production as it was:** every guard runs before anything is deployed.
+
+#### D4. Deployment security
+
+The script's two credentials are the only way into production it adds, and its guards are what keep unreviewed code out of it. Each credential is scoped to what the script needs, so a leaked one reaches no further, and the guards check against GitHub, not against the local copy, which may be out of date.
+
+| # | Threat (STRIDE) | Impact | Control | Requirement |
+|---|---|---|---|---|
+| `TH1` | Tampering: the guard compares the commit with an out-of-date local copy of `main` and lets an older commit through | Production goes back to older code without anyone noticing, undoing fixes | The commit is compared with `main` as it stands on GitHub when the script runs | |
+| `TH2` | Elevation of privilege: a leaked deployment token reaches more than capture's Worker (other Workers, DNS, R2) | An attacker changes or deletes other parts of the account | The deployment token can only deploy and roll back Workers in the project's account | |
+| `TH3` | Elevation of privilege: a leaked bronze credential can write or reach other buckets | An attacker alters or deletes bronze, which cannot be captured again | The bronze credential reads objects of the bronze bucket only | |
+| `TH4` | Information disclosure: the script prints a credential in its output, which in CI is a public log | A credential is exposed to anyone who reads the log | The script never prints a credential's value, not even on failure | |
+| `TH5` | Repudiation: no record ties a production version to its commit | A faulty deployment cannot be traced to the change that caused it | Each deployment is tagged with its commit's SHA (D1) | |
 
 ### 1.3 Requirements
 
