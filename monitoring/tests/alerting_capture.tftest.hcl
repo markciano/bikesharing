@@ -297,10 +297,10 @@ run "alr6_has_three_levels_per_system_with_their_burn_rates_windows_and_threshol
   assert {
     condition = (
       strcontains(jsondecode(one([for r in flatten([for g in grafana_rule_group.this : g.rule]) : r if endswith(r.name, "page_1h")]).data[0].model).expr, "[1h]") &&
-      strcontains(jsondecode(one([for r in flatten([for g in grafana_rule_group.this : g.rule]) : r if endswith(r.name, "page_1h")]).data[1].model).expr, "[5m]") &&
+      strcontains(jsondecode(one([for r in flatten([for g in grafana_rule_group.this : g.rule]) : r if endswith(r.name, "page_1h")]).data[1].model).expr, "[30m]") &&
       jsondecode(one([for r in flatten([for g in grafana_rule_group.this : g.rule]) : r if endswith(r.name, "page_1h")]).data[3].model).expression == "($A > ${14.4 * (1 - 0.995)}) && ($B > ${14.4 * (1 - 0.995)}) && $C"
     )
-    error_message = "The 1 h level must compare 1 h and 5 min with 14.4 times the budget."
+    error_message = "The 1 h level must compare 1 h and 30 min with 14.4 times the budget."
   }
 
   assert {
@@ -494,6 +494,27 @@ run "alr6_reads_rec17_at_adr_0054s_cadences_in_every_system" {
       ]
     ]))
     error_message = "Every ALR6 instance must read REC17 in its windows and REC1 in its guard, its page group every 1,800 s and its ticket group every 21,600 s."
+  }
+}
+
+# No window of any level is shorter than its rule group's interval (ADR-0054, Cadence by
+# response): a shorter window would leave evaluations with a burst between them unseen.
+# A window is a number and a unit, s, m, h or d.
+# Verifies d012 R60
+run "alr6_has_no_window_shorter_than_its_evaluation_interval_in_any_level" {
+  command = plan
+
+  assert {
+    condition = alltrue(flatten([
+      for system, m in module.error_budget_alert : [
+        for level, v in m.levels : [
+          for window in [v.long, v.short] :
+          tonumber(substr(window, 0, length(window) - 1)) * lookup({ s = 1, m = 60, h = 3600, d = 86400 }, substr(window, length(window) - 1, 1), 0) >=
+          one([for name, r in m.reads : r.interval_seconds if endswith(name, level)])
+        ]
+      ]
+    ]))
+    error_message = "Every window of every ALR6 level must be at least as long as its rule group's interval."
   }
 }
 

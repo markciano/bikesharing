@@ -53,7 +53,7 @@ Why not the others: free rules already read several times the allowance; a numer
 
 - **Resolution by window:** a rule whose window is 1 h or shorter may read the per-minute series; a longer window is read from a coarse aggregate of them, never from the per-minute series.
 - **Cadence by step:** a rule is evaluated no more often than the step of the series it reads.
-- **Cadence by response:** a rule need not be evaluated more often than its alert can be acted on, 30 min for a page; a rule whose shortest window exceeds 1 h is evaluated at most every hour, and as rarely as still leaves time to act before its target is lost, e.g. once a day for a ticket on a 7-day target.
+- **Cadence by response:** a rule need not be evaluated more often than its alert can be acted on. 30 min is the shortest cadence worth giving a page, not the one every page gets: a rule whose target is lost in days is evaluated as rarely as still leaves time to act before it is lost, e.g. once a day for a ticket on a 7-day target. A rule whose shortest window exceeds 1 h is evaluated at most every hour. No window is shorter than its evaluation interval, since a burst that starts and ends between two evaluations would never be read.
 - **Watch:** an alert warns when the month's metrics query use reaches 80% of the allowance.
 
 **Scope:** every alert and recording rule in Grafana Cloud that reads series. It does not cover dashboards, whose views read each sample once and are bounded by their time range, nor Explore.

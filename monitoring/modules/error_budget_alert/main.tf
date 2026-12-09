@@ -13,7 +13,7 @@ terraform {
 
 locals {
   levels = {
-    page_1h   = { urgency = "page", burn_rate = 14.4, long = "1h", short = "5m" }
+    page_1h   = { urgency = "page", burn_rate = 14.4, long = "1h", short = "30m" }
     page_6h   = { urgency = "page", burn_rate = 6, long = "6h", short = "30m" }
     ticket_3d = { urgency = "ticket", burn_rate = 1, long = "3d", short = "6h" }
   }

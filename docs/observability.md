@@ -402,7 +402,7 @@ Series counted on 2026-12-07, in millions of MQU, most costly first. ALR6, ALR8'
 | Rule | Reads | Series read | MQU per series a month | MQU a month |
 |---|---|---|---|---|
 | ALR8, capture | REC1 | 8 | 2.2 | 17 |
-| ALR6, page levels | REC17 | 8 | 1.3 | 10.5 |
+| ALR6, page levels | REC17 | 8 | 1.4 | 11.1 |
 | ALR6, ticket level | REC17 | 8 | 1.1 | 8.9 |
 | ALR15 | REC17 | ~14 | 0.6 | ~8.5 |
 | ALR16 | REC4 | 2 | 3.1 | 6.3 |
@@ -419,7 +419,7 @@ Series counted on 2026-12-07, in millions of MQU, most costly first. ALR6, ALR8'
 | ALR3 | REC4 | 1 | 0.4 | 0.4 |
 | ALR21 | REC6 | 1 | 0.4 | 0.4 |
 | ALR22 | Grafana's rule evaluation failures | 1 | 0.4 | 0.4 |
-| **Total** | | | | **≈ 77** |
+| **Total** | | | | **≈ 78** |
 
 ALR17 and ALR18 read Cloudflare's API through Infinity, not metrics. ALR12 reads no series, and ALR13 reads `grafanacloud-usage`, whose cost in MQU is not documented. Dashboards also spend MQU each time a panel loads, which this table does not count.
 
