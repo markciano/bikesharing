@@ -19,8 +19,8 @@ Phase: the blocks and reviews completed. A document-only task shows only Spec ·
 Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
 
 - State: Draft 📝
-- Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan › P10 ✅ affected documents, the last concern; P1–P9 are written in Approach. P10 covers capture's deployment instructions (d004 › Deployment), `docs/architecture.md`, and capture's Where in `docs/testing-strategy.md`, which gains the `scripts` Vitest project (Approach › Tests). Then Plan step 4 (File layout, Components, Test plan).
+- Phase: [x] Spec · [x] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
+- Current: Plan review.
 
 ## 1. Spec — what and why
 
