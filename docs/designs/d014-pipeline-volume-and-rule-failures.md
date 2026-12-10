@@ -119,7 +119,7 @@ The changes to `rule_checked`, `node_finished`, REC7, REC9 and the Data row leav
 3. **The run's verdict and DQR13:** `run_finished.rows_inserted` stays when REC7 is retired (D2).
 4. **The notifications' links to their panels:** they cite a panel's fixed ID; Failing rules and batches keeps its ID, and Failing rows per rule keeps Failing rows per test's.
 5. **REC9's series name:** only its label changes, from `node` to `rule`; its history by `node` expires with the metrics' 14 days, as [s021 › D4](../spikes/s021-dbt-model-rows.md#d4-node_finished-records-a-nodes-run-and-rule_checked-its-failing-rows) accepted.
-6. **Queries over logs written before the change:** logs are not rewritten, so `docs/observability.md` records the version and date from which `node_finished` and `rule_checked` change their fields, and the fields before it.
+6. **Queries over logs written before the change:** logs are not rewritten, so `docs/observability.md` records the version and date from which `node_finished`, `rule_checked` and `file_built` change their fields, and the fields before it. **#1**
 
 #### D9. Each run reports its volume once, at its end
 
@@ -190,7 +190,7 @@ What must not break:
 - **R25** ALR1 and ALR2 shall fire on the same `rule_checked` statuses as before the change, reading neither `failures` nor the cause. (D8)
 - **R26** REC5 shall keep reading `node_finished`'s `node` and `duration_s`. (D8)
 - **R27** `run_finished` shall keep carrying `rows_inserted`. (D8)
-- **R28** `docs/observability.md` shall record the version and date from which `node_finished` and `rule_checked` change their fields, and their fields before it. (D8)
+- **R28** `docs/observability.md` shall record the version and date from which `node_finished`, `rule_checked` and `file_built` change their fields, and their fields before it. (D8) **#1**
 
 ### 1.4 Done when
 
@@ -202,7 +202,7 @@ What must not break:
 
 <!-- Optional. What someone could expect and will not be done, each item pointing to the task that covers it. -->
 
-- The quarantine's own monitoring: batches set aside and awaiting redrive, the age of the oldest, and an alert when a batch is set aside while the pipeline goes on with the next ones. The quarantine table's rows reach Rows added per run with no further work. TODO(T060.5): monitor the quarantined batches and alert when one is set aside — T060.5
+- The quarantine's own monitoring: batches set aside and awaiting redrive, the age of the oldest, and an alert when a batch is set aside while the pipeline goes on with the next ones. The quarantine table's rows reach Rows added per run with no further work; T060.5 places its series on the panel's secondary axis, since its few rows per run would lie flat beside `station_stock`'s thousands. TODO(T060.5): monitor the quarantined batches and alert when one is set aside, and show the quarantine table on Rows added per run's secondary axis — T060.5 **#2**
 
 ## 2. Plan — how
 
@@ -255,6 +255,25 @@ Options considered:
 - **Redact, then cut:** the cause is cut when the event is serialized, after its secrets are redacted. Cut first, a secret split by the cut would no longer match the redaction, and its first part would reach the log (TH1).
 - **The count dbt reports:** the node's result keeps its failing rows for the shell to build `rule_checked`, though `node_finished` no longer logs them.
 
+#### Event registry and field history
+
+- **Registry:** `contracts/log-events.registry.json` adds `table_merged` and changes the fields of `file_built`, `rule_checked` and `node_finished` as above; the pipeline's existing check that every event it writes is registered covers them.
+- **Field history (R28):** `docs/observability.md` › Level and field names records, for each of the three changed events, the version and date of the deploy from which its fields change and its fields before it, as it already does for `rule_severity`. The version and date are known only once the change is deployed, so the step that follows the deploy writes them.
+
+#### Recording rules
+
+Each rule is an entry of the `recording_rules` local, whose expression is derived from its attributes, as `.claude/rules/code/terraform.md` sets; the pipeline's interval and offset stay those of its other rules.
+
+| Rule | Change | Metric | Attributes |
+|---|---|---|---|
+| REC18 Rows added (new) | Rows added per run, by table (R2) | `pipeline:table_rows_added:max5m` | `kind` `measure`, `events` `["table_merged"]`, `field` `rows`, `labels` `["table"]` |
+| REC19 Rows published (new) | Rows published, by table (R2) | `pipeline:table_rows_published:max5m` | `kind` `measure`, `events` `["file_built"]`, `field` `rows`, `labels` `["table"]` |
+| REC7 Rows inserted | Retired: removed from the local, as REC8 was, and kept in the catalog marked retired (R3, R4) | — | — |
+| REC9 Failing rows | Reads `rule_checked` by rule (R16) | `pipeline:test_failing_rows:max5m`, unchanged (D8) | `events` `["rule_checked"]`, `field` `failures`, `labels` `["rule"]`, `filters` `["status!=\"error\""]` |
+
+- **`filters` (new attribute):** a list of LogQL label filters the expression applies after `| json`, empty for every other rule. REC9's leaves out every `rule_checked` in `error` (R20): those logged before the change with `failures` 0, and those logged after it with `failures` null, which `unwrap` could not convert.
+- **Catalog:** `docs/observability.md` › Recording rules adds REC18 and REC19, marks REC7 retired and updates REC9; Query costs › Cost per rule adds the two rules and removes REC7.
+
 ### 2.2 Decision summary
 
 <!-- It logs decisions about the plan, including changes. Oldest first.
@@ -266,7 +285,8 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 
 | # | Applies to | Decision | Reason | R | Decided at |
 |---|---|---|---|---|---|
-| | | | | | |
+| #1 | [Volume events](#volume-events), [D8](#d8-what-must-not-break), R28 | Rows published is logged by `file_built`, which gains `table` and renames `stations` to `rows`, instead of a new event; its field change is recorded with the others | One fact in one event, as s021 › D4 kept failing rows in `rule_checked` only | R7, R28 | Plan |
+| #2 | [Out of scope](#15-out-of-scope) | The quarantine table's series on Rows added per run's secondary axis is set by T060.5, not prepared here | YAGNI: the override needs the table's name, which T060.5 sets, and can be tested only once the table logs | R21 | Plan |
 
 ### 2.3 Architecture
 
