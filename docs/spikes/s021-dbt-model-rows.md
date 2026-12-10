@@ -41,7 +41,7 @@ A table's volume is followed by one of two measures, chosen by what its row coun
 | Rows added per run | Grows with each run, written by a MERGE into Delta | How much new data arrived | `station_stock` |
 | Rows published | Replaced whole on each run, written as a published file | How large the published snapshot is | `latest_station_count` |
 
-Each measure has one event that carries the table as a label and its row count, one recording rule that writes one series per table, and one panel in DSH4 Pipeline's Data row with one line per table, one point per run. A table a later slice adds emits the event of its kind and shows on its panel with no new rule or panel, so monitoring stays at two rules and two panels however many tables the pipeline writes. Today the counts exist in other shapes: `batch_committed` carries `rows_inserted` with no table, and `file_built` carries `stations`; the design that builds this names the events, their fields and the label, and how each write emits the event of its kind, on [ADR-0052](../decisions/0052-delta-maintenance-and-access-pattern.md)'s single module for Delta and the event registry's checks.
+Each measure has one event that carries the table as a label and its row count, one recording rule that writes one series per table, and one panel in DSH4 Pipeline's Data row with one line per table, one point per run. A table a later slice adds emits the event of its kind and shows on its panel with no new rule or panel, so monitoring stays at two rules and two panels however many tables the pipeline writes; e.g. the quarantine table T060.5 plans grows with each run and joins rows added per run. Today the counts exist in other shapes: `batch_committed` carries `rows_inserted` with no table, and `file_built` carries `stations`; the design that builds this names the events, their fields and the label, and how each write emits the event of its kind, on [ADR-0052](../decisions/0052-delta-maintenance-and-access-pattern.md)'s single module for Delta and the event registry's checks.
 
 Rejected:
 
@@ -70,6 +70,12 @@ Rejected: keeping `num_failures` on `node_finished`. It leaves REC9 unchanged, b
 
 ### 1.3 Questions
 
-Main question: how does the pipeline's monitoring follow the volume of its tables, and which fields does `node_finished` keep?
+Main question: how does the pipeline's monitoring cover its data, today and as later slices add to it?
 
-No question needs a run: each decision rests on the events the pipeline already writes, the monitoring ADRs and arithmetic (D1 to D4).
+It breaks into three parts, each answered at framing:
+
+- How is the volume of each table followed? (D1, D2, D3)
+- Where do the failing rows of every data quality rule come from? (D4)
+- How do the tables and rules a later slice adds reach the monitoring with no new rule or panel? (D2, D4)
+
+No part needs a run: each decision rests on the events the pipeline already writes, the monitoring ADRs and arithmetic.
