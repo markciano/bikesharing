@@ -274,6 +274,33 @@ Each rule is an entry of the `recording_rules` local, whose expression is derive
 - **`filters` (new attribute):** a list of LogQL label filters the expression applies after `| json`, empty for every other rule. REC9's leaves out every `rule_checked` in `error` (R20): those logged before the change with `failures` 0, and those logged after it with `failures` null, which `unwrap` could not convert.
 - **Catalog:** `docs/observability.md` › Recording rules adds REC18 and REC19, marks REC7 retired and updates REC9; Query costs › Cost per rule adds the two rules and removes REC7.
 
+#### DSH4's Data row
+
+The Data row (row ID 15) holds two lines, `[Failing rules and batches, Failing rows per rule]` and `[Rows added per run, Rows published]` (R17). Each panel is a local of `monitoring/pipeline.tf`, shaped as the row's panels are today:
+
+| Panel | ID | Query | Form |
+|---|---|---|---|
+| Failing rules and batches (ALR1, ALR2) | 16 | Unchanged (R22) | Unchanged |
+| Failing rows per rule | 17, Failing rows per test's (R22) | `max by (rule) (max_over_time(<REC9>[$__interval]))`, legend `{{rule}}`; REC9 already leaves out the rules in `error` (R20) | Bars per hour (`dsh4_count_interval`), colour by label (R19) |
+| Rows added per run | 18, Rows per run's, which it replaces and no alert links | `max by (table) (max_over_time(<REC18>[$__interval]))`, legend `{{table}}` | Points per rule interval (`dsh4_measure_interval`), colour by label (R21) |
+| Rows published | 19, the next free | `max by (table) (max_over_time(<REC19>[$__interval]))`, legend `{{table}}` | As Rows added per run (R21) |
+
+Rows per run's local is removed (R18). A failing rule reports its rows in every run until it is fixed, so Failing rows per rule shows each hour's largest count, not the sum of its runs, as Failing rows per test does.
+
+#### Whole numbers on count axes
+
+A count panel is a time series whose values count things: events, runs, objects, files, partitions, rows, passes, operations, minutes. Rates (Burn rate, Rule evaluation failures), averages (Subrequests, per invocation), durations, sizes and shares are not, and stat panels have no axis. A shared local in `monitoring/dashboards.tf` sets Grafana's `decimals` to 0, and each count panel's field defaults merge it (R23):
+
+| Dashboard | Count panels |
+|---|---|
+| DSH2 Capture | Passes, New causes of a missed minute, Cut-off invocations, Captured and missed minutes, Capture's minutes over 7 days |
+| DSH3 Storage | Operations per run, Operations by action type, Operations by response status, Object count, Write retries |
+| DSH4 Pipeline | Runs by outcome, Discovery backlog, Stage drained, Compaction, Vacuum, Retention, Maintenance failures, Failing rules and batches, Failing rows per rule, Rows added per run, Rows published |
+| DSH5 Web | Deployments |
+| DSH6 Monitoring | Events reaching Grafana |
+
+DSH8's trends merge DSH2's Captured and missed minutes and DSH4's Runs by outcome from their locals, so they inherit the setting.
+
 ### 2.2 Decision summary
 
 <!-- It logs decisions about the plan, including changes. Oldest first.
