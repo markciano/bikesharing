@@ -19,8 +19,8 @@ Phase: the blocks and reviews completed. A document-only task shows only Spec ·
 Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
 
 - State: Draft 📝
-- Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Spec › Done when (R1–R28 written and reviewed; Open questions empty). Parked for the Plan: the quarantine table on a secondary axis of Rows added per run, as the owner prefers.
+- Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
+- Current: Plan › list of concerns. Parked for the Plan: the quarantine table on a secondary axis of Rows added per run, as the owner prefers. Parked for the Plan: the quarantine table on a secondary axis of Rows added per run, as the owner prefers.
 
 ## 1. Spec — what and why
 
@@ -196,20 +196,13 @@ What must not break:
 
 <!-- Optional. Only what closes this task and Requirements cannot express: operational actions, checks on real data, understanding. The general closing rule is checked in `.claude/skills/implement/review.md`. -->
 
-- `<extra condition>`
+- After the change is deployed, the owner checks DSH4's Data row over at least 1 h of production runs (4 runs): Rows added per run shows one point per run for `station_stock`, Rows published one point per run for the published file, and Failing rows per rule labels its series by rule ID (`DQR…`).
 
 ### 1.5 Out of scope
 
 <!-- Optional. What someone could expect and will not be done, each item pointing to the task that covers it. -->
 
 - The quarantine's own monitoring: batches set aside and awaiting redrive, the age of the oldest, and an alert when a batch is set aside while the pipeline goes on with the next ones. The quarantine table's rows reach Rows added per run with no further work. TODO(T060.5): monitor the quarantined batches and alert when one is set aside — T060.5
-
-### 1.6 Open questions
-
-<!-- Optional. The decisions still to take about the what, in dependency order. Each one closes as a decision in Decided at framing and leaves the table, so it is empty at Spec approval. Questions about the how are Plan decisions. -->
-
-| OQ | Question | Depends on | Notes |
-|---|---|---|---|
 
 ## 2. Plan — how
 
