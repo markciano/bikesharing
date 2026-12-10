@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Spec › Requirements (security in D10, its Requirement column empty; Open questions empty). Parked for the Plan: the quarantine table on a secondary axis of Rows added per run, as the owner prefers.
+- Current: Spec › Done when (R1–R28 written and reviewed; Open questions empty). Parked for the Plan: the quarantine table on a secondary axis of Rows added per run, as the owner prefers.
 
 ## 1. Spec — what and why
 
@@ -138,8 +138,8 @@ The design adds no endpoint, credential or permission: it changes the fields of 
 
 | # | Threat (STRIDE) | Impact | Control | Requirement |
 |---|---|---|---|---|
-| `TH1` | Information disclosure: the cause of a rule in `error` (D4) copies dbt's message, which can hold SQL, paths or row values; a secret in it would reach Loki and R2 | A secret exposed in the logs | The cause passes through the secret redaction every event gets when it is written ([d008 › `bikesharing.core.events`](d008-pipeline-platform-and-walking-skeleton.md#bikesharingcoreevents)), and DuckDB holds no R2 credential; row values are the stations' public data, with no personal data | |
-| `TH2` | Denial of service: an unbounded cause, or labels whose values come from input, inflate log lines or the number of series beyond the Free tier's limits | Log lines rejected, or billable series beyond the limit | The cause is truncated to a fixed bound (D4); the `table` and `rule` labels take their values from the code and the quality catalog, never from input data, so their values are bounded | |
+| `TH1` | Information disclosure: the cause of a rule in `error` (D4) copies dbt's message, which can hold SQL, paths or row values; a secret in it would reach Loki and R2 | A secret exposed in the logs | The cause passes through the secret redaction every event gets when it is written ([d008 › `bikesharing.core.events`](d008-pipeline-platform-and-walking-skeleton.md#bikesharingcoreevents)), and DuckDB holds no R2 credential; row values are the stations' public data, with no personal data | R13; [d008 › R28, R29](d008-pipeline-platform-and-walking-skeleton.md#13-requirements) |
+| `TH2` | Denial of service: an unbounded cause, or labels whose values come from input, inflate log lines or the number of series beyond the Free tier's limits | Log lines rejected, or billable series beyond the limit | The cause is truncated to a fixed bound (D4); the `table` and `rule` labels take their values from the code and the quality catalog, never from input data, so their values are bounded | R12, R14 |
 
 ### 1.3 Requirements
 
@@ -152,7 +152,45 @@ One behaviour per requirement, verifiable, with a measurable threshold where one
 - Optional: Where <feature is included>, the <system> shall <response>.
 Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) are not repeated. -->
 
-- **R1** `<EARS statement>` (D`<N>`)
+Volume:
+
+- **R1** The pipeline shall label each count of rows added and of rows published with its table as its only label. (D1)
+- **R2** The monitoring shall write rows added per run and rows published each from one recording rule. (D1, [s021 › D2](../spikes/s021-dbt-model-rows.md#d2-two-shared-volume-measures-one-per-kind-of-table))
+- **R3** The monitoring shall not evaluate REC7. (D2)
+- **R4** The observability catalog shall keep REC7's row, marked retired, and shall not reuse its ID. (D2)
+- **R5** When a run ends without failing, the pipeline shall log once, for each table that grows with each run, the rows the run added to it, 0 included. (D9)
+- **R6** If a run fails, then the pipeline shall log once, for each table that grows with each run, the rows its committed batches added, 0 included. (D9)
+- **R7** When a run builds a valid published file, the pipeline shall log the file's rows once, with its table. (D1, D9)
+- **R8** If a run builds no valid published file, then the pipeline shall log no rows published. (D9)
+
+Rule outcomes:
+
+- **R9** If a rule's status is `error`, then the pipeline shall log its `rule_checked` with `failures` empty (null). (D3)
+- **R10** If a rule's status is `error`, then the pipeline shall log in its `rule_checked` the cause of the error, which for a rule checked as a dbt test is the message dbt reports for its node. (D4)
+- **R11** The pipeline shall log no cause in a `rule_checked` whose status is not `error`. (D4)
+- **R12** If a cause is longer than its fixed bound, then the pipeline shall truncate it to the bound and mark it as truncated. (D4, D10)
+- **R13** The pipeline shall redact secrets from the cause as it does from every string value of an event. (D10)
+- **R14** The pipeline shall take the values of the `table` and `rule` labels from its code and the quality catalog only, never from input data. (D10)
+- **R15** The pipeline shall log `node_finished` with `node`, `status` and `duration_s`, and without `rows` or `num_failures`. ([s021 › D4](../spikes/s021-dbt-model-rows.md#d4-node_finished-records-a-nodes-run-and-rule_checked-its-failing-rows), D8)
+- **R16** The monitoring shall compute REC9 from `rule_checked.failures`, labelled by `rule`, under its current series name. ([s021 › D4](../spikes/s021-dbt-model-rows.md#d4-node_finished-records-a-nodes-run-and-rule_checked-its-failing-rows), D8)
+
+Dashboards:
+
+- **R17** DSH4's Data row shall show a first line with Failing rules and batches and Failing rows per rule, and a second line with Rows added per run and Rows published. (D5)
+- **R18** DSH4 shall show no Rows per run panel. (D2, D5)
+- **R19** Failing rows per rule shall show, per hour, the failing rows of each data quality rule, by its ID, as bars. (D5)
+- **R20** Failing rows per rule shall leave out every `rule_checked` in `error`, whatever its `failures`. (D3)
+- **R21** Rows added per run shall show one point per run and one series per table that grows with each run, and Rows published one point per run and one series per published file, each series with its own colour and legend entry. (D5, D9)
+- **R22** Failing rules and batches shall keep its query and its panel ID, and Failing rows per rule shall take Failing rows per test's panel ID. (D5, D8)
+- **R23** Every count panel of the dashboards shall show only whole numbers on its axis. (D6)
+- **R24** The monitoring shall add no alert rule on the Data row's series. (D7)
+
+What must not break:
+
+- **R25** ALR1 and ALR2 shall fire on the same `rule_checked` statuses as before the change, reading neither `failures` nor the cause. (D8)
+- **R26** REC5 shall keep reading `node_finished`'s `node` and `duration_s`. (D8)
+- **R27** `run_finished` shall keep carrying `rows_inserted`. (D8)
+- **R28** `docs/observability.md` shall record the version and date from which `node_finished` and `rule_checked` change their fields, and their fields before it. (D8)
 
 ### 1.4 Done when
 
