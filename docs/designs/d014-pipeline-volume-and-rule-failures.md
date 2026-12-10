@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Spec › Failure cases (decisions D1–D8 taken; Open questions empty). Parked for the Plan: the quarantine table on a secondary axis of Rows added per run, as the owner prefers.
+- Current: Spec › Security threats (failure cases closed in D4 and D9; Open questions empty). Parked for the Plan: the quarantine table on a secondary axis of Rows added per run, as the owner prefers.
 
 ## 1. Spec — what and why
 
@@ -78,7 +78,7 @@ Rejected: writing 0 and leaving out the events in `error` only on the panel. The
 
 #### D4. A rule that could not be checked logs its cause
 
-A `rule_checked` in `status` `error` carries the cause of the error, as `batch_failed`, `maintenance_failed` and `run_finished` already do; for a rule checked as a dbt test, the cause is the message dbt reports for the node, which the pipeline drops today. The owner then finds why a rule could not be checked in the event that ALR1's notification links, as [ALR1's Check](../observability.md#alerts) states, instead of in Modal's logs. Events of the other statuses carry no cause.
+A `rule_checked` in `status` `error` carries the cause of the error, as `batch_failed`, `maintenance_failed` and `run_finished` already do; for a rule checked as a dbt test, the cause is the message dbt reports for the node, which the pipeline drops today. The owner then finds why a rule could not be checked in the event that ALR1's notification links, as [ALR1's Check](../observability.md#alerts) states, instead of in Modal's logs. Events of the other statuses carry no cause. A cause longer than a fixed bound is truncated and marked as truncated, so that one event stays within the log line's size.
 
 #### D5. DSH4's Data row: quality, then volume
 
@@ -120,6 +120,17 @@ The changes to `rule_checked`, `node_finished`, REC7, REC9 and the Data row leav
 4. **The notifications' links to their panels:** they cite a panel's fixed ID; Failing rules and batches keeps its ID, and Failing rows per rule keeps Failing rows per test's.
 5. **REC9's series name:** only its label changes, from `node` to `rule`; its history by `node` expires with the metrics' 14 days, as [s021 › D4](../spikes/s021-dbt-model-rows.md#d4-node_finished-records-a-nodes-run-and-rule_checked-its-failing-rows) accepted.
 6. **Queries over logs written before the change:** logs are not rewritten, so `docs/observability.md` records the version and date from which `node_finished` and `rule_checked` change their fields, and the fields before it.
+
+#### D9. Each run reports its volume once, at its end
+
+Each run reports its volume once, when it ends, as `run_finished` and `file_built` report theirs today, so that one run is one point on each volume panel. A count reported per batch would split a run across two of the recording rule's 5-minute windows whenever it crosses one, which a catch-up run of several minutes always does.
+
+- **Rows added per run:** the rows the run added to each table that grows with each run, 0 included, since a run that added nothing was measured; a 0 on `station_stock` tells a run with no new captures from a run that did not happen.
+- **A run that fails:** reports the rows its committed batches added, since each batch commits on its own and those rows stay in the table.
+- **A run that ends abruptly** (timeout, out of memory): reports nothing, as `run_finished` does not reach the log either; the pipeline's heartbeat alerts on it, and the rows its batches committed are in the table.
+- **Rows published:** only a run that built a valid file reports it; a run that publishes no file reports no rows published, since 0 would read as an empty file, and ALR1 and ALR4 already cover a file not built.
+
+Rejected: reporting the rows per batch, as `batch_committed` does. It keeps the rows of a run that ends abruptly on the panel, but splits a run into two points whenever it crosses a window of the recording rule.
 
 ### 1.3 Requirements
 
