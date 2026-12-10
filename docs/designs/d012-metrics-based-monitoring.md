@@ -2721,7 +2721,7 @@ Step 48 in production. Expected summary: to change, the rule groups of ALR6, ALR
 
 <!-- What the task leaves undone or imperfect, each with its `TODO(TNNN)` marker, which names the task that covers it (CLAUDE.md › Pending items): requirements not fully met, File layout items not delivered, TODOs citing this task. "None" is valid. -->
 
-- TODO(T084): rows per dbt model, s020's need "Rows per table follow their trend", has no rule or panel, since `node_finished` carries no rows (DI13) — T084
+- Rows per dbt model, s020's need "Rows per table follow their trend", has no rule or panel, since `node_finished` carries no rows (DI13) — T084, [s021](../spikes/s021-dbt-model-rows.md)
 
 ### 4.3 Decisions taken during implementation
 
