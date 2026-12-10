@@ -215,6 +215,46 @@ Block `3. Steps` is written using this plan. In a document-only task, Approach l
 A block may end with `Options considered`, with pros and cons, only for a decision asked of the owner, and listing only the alternatives that Decided at framing's item 3 keeps; a decision with none such has no Options considered.
 -->
 
+#### Volume events
+
+Each volume measure reads one event, logged once per table and run, with the table in `table` and its row count in `rows`: a recording rule takes one numeric field as its value and the other fields as labels, so one line per table gives one series per table under one rule ([s021 › D2](../spikes/s021-dbt-model-rows.md#d2-two-shared-volume-measures-one-per-kind-of-table)). Each event is named after how its kind of table is written, as the registry names its events, subject then past verb.
+
+| Measure | Event | Fields | Logged |
+|---|---|---|---|
+| Rows added per run | `table_merged` (new), at `info` | `table`, `rows` | At the run's end, before `run_finished`, once per table that grows with each run, whatever the run's outcome; `rows` is the sum of the rows its committed batches inserted into the table, 0 included (D9) |
+| Rows published | `file_built` (changed), at `info` | `table`, `rows`, `data_instant` | As today, once per valid published file; it gains `table`, and `stations` becomes `rows` |
+
+- **Tables today:** `station_stock` for `table_merged`, `latest_station_count` for `file_built`. The values come from constants in the code, never from input data (R14).
+- **No other fields:** each field holds a fact no other event holds. The run's batches and outcome are in `run_finished`; the MERGE's updated and deleted rows, which must be 0, in DQR13's `rule_checked`.
+- **Why a new event for rows added:** `batch_committed` is logged per batch, which D9 rejects, and `run_finished` once per run, so it could hold one table's rows per field only, each needing its own rule.
+
+Options considered:
+
+- **Two new events, `table_merged` and `rows_published`, with `file_built` unchanged.** Pro: the two measures stay apart from the event that marks the file as built. Con: the published file's size is logged twice, in `file_built.stations` and `rows_published.rows`, one fact in two events, which s021 › D4 rejected for `num_failures`.
+
+#### Counting and logging rows added
+
+- **The tables that grow with each run** are a constant of the code, not the tables the run's batches touched, so a run with no batches still logs `table_merged` with `rows` 0 for each (R5, R6).
+- **Counting:** the run's state sums, per table, the rows each committed batch's MERGE inserted, as reported by `shell.delta`'s merge metrics, the package's only way to Delta ([ADR-0052](../decisions/0052-delta-maintenance-and-access-pattern.md)). `run_finished.rows_inserted` becomes the sum of these per-table counts (R27).
+- **Logging:** the run's closing step, which logs `run_finished` whatever the run's outcome, logs one `table_merged` per table first. A run that ends abruptly reaches no closing step and logs neither (D9).
+
+#### Rule outcomes and dbt nodes
+
+`rule_checked` changes two fields, and `node_finished` drops two:
+
+| Event | Field | Change |
+|---|---|---|
+| `rule_checked` | `failures` | `int` or null: null when `status` is `error` (D3); the shell stops writing 0 for a missing count |
+| `rule_checked` | `error` (new) | The cause, a string when `status` is `error` and null otherwise (D4), named as the message field of `batch_failed`, `maintenance_failed` and `run_finished`; redacted on writing, as every string value is (R13) |
+| `node_finished` | `rows`, `num_failures` | Removed ([s021 › D4](../spikes/s021-dbt-model-rows.md#d4-node_finished-records-a-nodes-run-and-rule_checked-its-failing-rows)); `node`, `status` and `duration_s` stay |
+
+- **Where `error` comes from:** only the rules checked as dbt tests reach `status` `error`. The rules checked in Python, DQR2 and DQR14, end in `pass` or `fail`, and an exception in them fails the batch or the run, which `batch_failed` or `run_finished` logs. The cause is therefore the message dbt reports for the test's node, which the dbt runner keeps in the node's result instead of dropping it. dbt reports no exception type, so `rule_checked` carries no `error_type`.
+- **Bound of the cause:** 500 characters, a named constant passed to the code as a parameter, as OpenTelemetry bounds attribute values with a fixed length limit. It is a starting value, set without real dbt error messages at hand: a cut is marked (R12), so the owner sees when causes reach it and raises it in a later change.
+- **Mark of a cut:** a cause longer than the bound is cut and ends with the suffix `… [truncated]`, the whole within the bound, so it reads as cut and a line filter on the suffix finds every cut cause in Loki. No field is added for it.
+- **No terminal colours:** the dbt runner invokes dbt with `--no-use-colors`, so its messages carry no ANSI escape codes, which dbt adds by default and which would count against the bound and clutter the cause in Loki.
+- **Redact, then cut:** the cause is cut when the event is serialized, after its secrets are redacted. Cut first, a secret split by the cut would no longer match the redaction, and its first part would reach the log (TH1).
+- **The count dbt reports:** the node's result keeps its failing rows for the shell to build `rule_checked`, though `node_finished` no longer logs them.
+
 ### 2.2 Decision summary
 
 <!-- It logs decisions about the plan, including changes. Oldest first.
