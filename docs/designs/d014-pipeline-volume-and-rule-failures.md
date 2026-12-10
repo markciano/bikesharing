@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Spec › Security threats (failure cases closed in D4 and D9; Open questions empty). Parked for the Plan: the quarantine table on a secondary axis of Rows added per run, as the owner prefers.
+- Current: Spec › Requirements (security in D10, its Requirement column empty; Open questions empty). Parked for the Plan: the quarantine table on a secondary axis of Rows added per run, as the owner prefers.
 
 ## 1. Spec — what and why
 
@@ -131,6 +131,15 @@ Each run reports its volume once, when it ends, as `run_finished` and `file_buil
 - **Rows published:** only a run that built a valid file reports it; a run that publishes no file reports no rows published, since 0 would read as an empty file, and ALR1 and ALR4 already cover a file not built.
 
 Rejected: reporting the rows per batch, as `batch_committed` does. It keeps the rows of a run that ends abruptly on the panel, but splits a run into two points whenever it crosses a window of the recording rule.
+
+#### D10. Security: what the new fields and labels carry
+
+The design adds no endpoint, credential or permission: it changes the fields of existing events, adds two volume events, and changes recording rules and panels. Spoofing, repudiation and elevation of privilege therefore gain no new path; the threats left concern what reaches the logs, in Loki and in the archive on R2.
+
+| # | Threat (STRIDE) | Impact | Control | Requirement |
+|---|---|---|---|---|
+| `TH1` | Information disclosure: the cause of a rule in `error` (D4) copies dbt's message, which can hold SQL, paths or row values; a secret in it would reach Loki and R2 | A secret exposed in the logs | The cause passes through the secret redaction every event gets when it is written ([d008 › `bikesharing.core.events`](d008-pipeline-platform-and-walking-skeleton.md#bikesharingcoreevents)), and DuckDB holds no R2 credential; row values are the stations' public data, with no personal data | |
+| `TH2` | Denial of service: an unbounded cause, or labels whose values come from input, inflate log lines or the number of series beyond the Free tier's limits | Log lines rejected, or billable series beyond the limit | The cause is truncated to a fixed bound (D4); the `table` and `rule` labels take their values from the code and the quality catalog, never from input data, so their values are bounded | |
 
 ### 1.3 Requirements
 
