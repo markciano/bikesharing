@@ -7,9 +7,9 @@
 ## Status
 
 - State: Draft 📝
-- Phase: [ ] Questions · [ ] Conclusion
+- Phase: [x] Questions · [ ] Conclusion
 - Started: — · Finished: —
-- Current: Questions, framing; D1 to D4 written, the spike to close by analysis with no run.
+- Current: 2.3 Records, delivering each row in order; the spike concludes when every row is Done.
 
 ## 1. Questions — what we need to know
 
@@ -79,3 +79,24 @@ It breaks into three parts, each answered at framing:
 - How do the tables and rules a later slice adds reach the monitoring with no new rule or panel? (D2, D4)
 
 No part needs a run: each decision rests on the events the pipeline already writes, the monitoring ADRs and arithmetic.
+
+## 2. Conclusion
+
+Observed window: none; the spike ran nothing. Its facts come from the pipeline's code and event registry, d012's backtest of 2026-12-02 and the Grafana Cloud source card.
+
+### 2.1 Verdict
+
+The monitoring covers the pipeline's data from the events it already writes, with no count added to the run and no load added to the alerts. Volume is followed by two measures shared by kind of table, rows added per run and rows published, each with one event labelled by table, one recording rule and one panel in DSH4's Data row, with no alert, while REC7 keeps the run's total (D1 to D3); the failing rows of every data quality rule come from `rule_checked`, by rule, and `node_finished` records only each node's run (D4). The tables and rules later slices add, such as T060.5's quarantine table, reach the monitoring with no new rule or panel.
+
+### 2.2 Not verified
+
+- **Failing rows of a rule in `error`** — the shell writes `failures` 0 for a rule it could not evaluate, so Failing rows per rule would show 0 where the count is unknown — the panel is read together with Failing rules and batches, which shows the `error` status; the design decides whether REC9 leaves those events out.
+
+### 2.3 Records
+
+| Output | From | Destination | Commit |
+|---|---|---|---|
+| Change link: the shell no longer counts each model's rows | D1 | [s017 › P4](s017-dbt-in-the-pipeline.md#55-production-inputs), ending with `**→ …**` to this spike | Pending |
+| Change links: the need "Rows per table follow their trend" is met per table by two shared measures, and failing rows come from `rule_checked` | D1, D2, D4 | [s020 › D1](s020-grafana-monitoring-approach.md#d1-monitoring-needs-by-component-and-signal) and [D4](s020-grafana-monitoring-approach.md#d4-a-technique-per-need), each ending with `**→ …**` to this spike | Pending |
+| Change links: REC8 is not restored and two shared rules take its place, REC9 reads `rule_checked` by `rule`, and DSH4's Data row gains the two volume panels and Failing rows per rule | D2, D4 | [d012 › D4](../designs/d012-metrics-based-monitoring.md#d4-one-event-counter-per-component-and-one-rule-per-measure), [D14](../designs/d012-metrics-based-monitoring.md#d14-dsh4-pipeline-shows-its-runs-its-maintenance-and-its-data) and DI13 in [4.3 Decisions taken during implementation](../designs/d012-metrics-based-monitoring.md#43-decisions-taken-during-implementation), each ending with `**→ …**` to this spike | Pending |
+| T084's issue: its body restated to this spike's decisions, and the `spike` label | D1 to D4 | GitHub issue #129 | Pending |
