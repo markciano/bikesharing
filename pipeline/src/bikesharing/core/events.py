@@ -233,8 +233,6 @@ def node_finished(ts: datetime, *, result: NodeResult) -> Event:
             "node": result.unique_id,
             "status": result.status,
             "duration_s": result.duration_s,
-            "rows": result.rows,
-            "num_failures": result.failures,
         },
     )
 

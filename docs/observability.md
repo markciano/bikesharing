@@ -88,7 +88,7 @@ Every event of every component, as the registry holds it.
 | pipeline | `log_cleaned` | `info` | `table`, `duration_s` | no | — | A table's expired log files were removed. |
 | pipeline | `log_upload_failed` | `warn` | `error_type` | no | — | The run's log object could not be written to R2. |
 | pipeline | `maintenance_failed` | `warn` | `table`, `task`, `error_type`, `error` | no | ALR16 | A maintenance task failed on one table, and the run went on. |
-| pipeline | `node_finished` | `info` | `node`, `status`, `duration_s`, `rows`, `num_failures` | no | — | One node of dbt's build finished, with its outcome. |
+| pipeline | `node_finished` | `info` | `node`, `status`, `duration_s` | no | — | One node of dbt's build finished, with its outcome. |
 | pipeline | `objects_discovered` | `info` | `ambici`, `bicing` | no | — | Discovery listed bronze, with one field per system holding its listed and pending objects and whether it swept in full. |
 | pipeline | `otlp_send_failed` | `warn` | `error_type` | no | — | The run's copy of its events to Grafana failed; written to stdout only. |
 | pipeline | `page_deploy_failed` | `error` | `exit_code`, `output` | yes | ALR3 | The page's deployment failed. |
@@ -139,6 +139,8 @@ Logs are append-only, so capture's logs in R2 written before the change keep `wa
 Capture writes `write_attempts`, the writes of an object to R2, in `feed_captured`, `feed_failed`, `index_refreshed` and `index_rejected`, from its Worker version `af31c3c4-82ba-4686-bf78-d8c091639b5f`, deployed on 2026-12-01. Its logs written before the change keep the name `attempts`, and a query over both periods accepts `write_attempts` or `attempts`.
 
 The pipeline's `rule_checked` writes the rule's configured severity as `rule_severity`, since Loki reads an attribute named `severity` as the log level ([d009 › DI10](designs/d009-monitoring.md#43-decisions-taken-during-implementation)). The pipeline writes `rule_severity` from version `8b20ef7ca29e0cebdacf07fcb59b0fa598c01874`, deployed on 2026-11-23. Its logs written before that keep `severity`, and a query over both periods accepts `rule_severity` or `severity`.
+
+The pipeline's `node_finished` writes `node`, `status` and `duration_s`; the failing rows of a rule are in its `rule_checked` ([s021 › D4](spikes/s021-dbt-model-rows.md#d4-node_finished-records-a-nodes-run-and-rule_checked-its-failing-rows)). TODO(T084): version and date of the deploy. Its logs written before the change also carry `rows`, always null, and `num_failures`, the failing rows of a test, null for a model.
 
 ## Recording rules
 

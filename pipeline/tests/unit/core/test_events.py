@@ -107,7 +107,8 @@ def test_batch_started_holds_its_size_and_capture_range() -> None:
     assert record["last_capture"] == "2026-11-19T08:00:09.000Z"
 
 
-def test_node_finished_holds_dbts_node_fields() -> None:
+# Verifies d014 R15
+def test_node_finished_holds_the_nodes_run_without_row_counts() -> None:
     result = NodeResult(
         unique_id="test.bikesharing.DQR3",
         name="DQR3",
@@ -115,19 +116,17 @@ def test_node_finished_holds_dbts_node_fields() -> None:
         status="warn",
         severity="warn",
         failures=7,
-        rows=None,
+        message=None,
         duration_s=0.42,
     )
 
     record = _line(events.node_finished(TS, result=result))
 
     assert record["level"] == "info"
-    assert list(record)[6:] == ["node", "status", "duration_s", "rows", "num_failures"]
+    assert list(record)[6:] == ["node", "status", "duration_s"]
     assert record["node"] == "test.bikesharing.DQR3"
     assert record["status"] == "warn"
     assert record["duration_s"] == 0.42
-    assert record["rows"] is None
-    assert record["num_failures"] == 7
 
 
 @pytest.mark.parametrize(

@@ -37,9 +37,11 @@ class NodeResult:
     severity : {"error", "warn"} or None
         The severity configured on a data test; None for other nodes.
     failures : int or None
-        The number of failing rows a data test reports, if any.
-    rows : int or None
-        The number of rows a model affected, if reported.
+        The number of failing rows of a test, 0 included; None for a model and
+        for a node in ``error``, which counted nothing.
+    message : str or None
+        dbt's message for a node in ``error``, which states its cause; None for
+        other nodes.
     duration_s : float
         How long the node ran, in seconds.
     """
@@ -50,7 +52,7 @@ class NodeResult:
     status: NodeStatus
     severity: Severity | None
     failures: int | None
-    rows: int | None
+    message: str | None
     duration_s: float
 
 
