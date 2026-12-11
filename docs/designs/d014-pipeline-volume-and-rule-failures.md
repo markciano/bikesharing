@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 4.1's code review, then Step 5.
+- Current: Step 5.
 
 ## 1. Spec — what and why
 
@@ -267,7 +267,7 @@ Options considered:
 - **Mark of a cut:** an `error` longer than the bound is cut and ends with the suffix `… [truncated]`, the whole within the bound, so it reads as cut and a line filter on the suffix finds every cut cause in Loki. No field is added for it.
 - **Redact, then cut:** an `error` is cut when the event is serialized, after its secrets are redacted. Cut first, a secret split by the cut would no longer match the redaction, and its first part would reach the log (TH1).
 - **The count dbt reports:** the node's result keeps its failing rows for the shell to build `rule_checked`, though `node_finished` no longer logs them.
-- **Cause of a failed build (D11):** one pure function of the core writes the nodes it is given as `<unique_id>: <message>`, or the `unique_id` alone for a node with no message, joined by a semicolon and a space, in dbt's order; the `unique_id` is what `node_finished` logs as `node`. A failed silver batch passes it its blocking nodes in `error`, and its `batch_failed` with `reason` `nodes_failed` takes the result as `error`, null when none is in `error`; its `error_type` stays null, since dbt reports no exception type. The gold build passes it every blocking node, and `GoldBuildFailed`'s message, which `run_finished` logs as `error`, ends with the result. The verdict's blocking nodes are those in `fail` or `error`, so skipped nodes never reach it.
+- **Cause of a failed build (D11):** one pure function of the core writes the nodes it is given, by `unique_id` and dbt's message, in dbt's order; the `unique_id` is what `node_finished` logs as `node`. With several nodes it names all of them before any message, so that the cut of a long `error` drops messages, never a node. A failed silver batch passes it its blocking nodes in `error`, and its `batch_failed` with `reason` `nodes_failed` takes the result as `error`, null when none is in `error`; its `error_type` stays null, since dbt reports no exception type. The gold build passes it every blocking node, and `GoldBuildFailed`'s message, which `run_finished` logs as `error`, ends with the result. The verdict's blocking nodes are those in `fail` or `error`, so skipped nodes never reach it. **DI1**
 
 #### Event registry and field history
 
@@ -393,7 +393,9 @@ class NodeResult:
 
 - **Responsibility:** the text that names the nodes that failed a build, with dbt's message for each.
 - **Location:** `pipeline/src/bikesharing/core/verdict.py`
-- **Contract:** one entry per node, in the order given: `<unique_id>: <message>`, or the `unique_id` alone when `message` is None; entries joined by a semicolon and a space; None when no node is given.
+- **Contract:** nodes keep the order given; None when no node is given. **DI1**
+  - One node: `<unique_id>: <message>`, or the `unique_id` alone when `message` is None.
+  - Several nodes: `<ids> | <messages>`, where `<ids>` is every `unique_id`, joined by a comma and a space, and `<messages>` is `<unique_id>: <message>` for each node with a message, joined by a semicolon and a space; `<ids>` alone when no node has one.
 
 ```python
 def failure_cause(nodes: Iterable[NodeResult]) -> str | None: ...
@@ -508,7 +510,7 @@ rows_added: dict[TableName, int]
 | R28 | Inspection | `observability.md` records the version and date of the change and the fields of `node_finished`, `rule_checked` and `file_built` before it | — |
 | R29 | Test | `node_finished` writes the node's `message` as `error` (`test_events.py`); a model in `error` logs dbt's message in its `node_finished` (`test_run.py`) | unit; integration |
 | R30 | Test | `node_finished` of a node not in `error` has `error` null (`test_events.py`) | unit |
-| R31 | Test | `failure_cause` writes each node with its message, a node with no message by its ID alone, joined by a semicolon and a space, and None for no node (`test_verdict.py`); a silver model in `error` fails its batch with `batch_failed.error` naming it with dbt's message, and not the nodes skipped after it (`test_run.py`) | unit; integration |
+| R31 | Test | `failure_cause` writes a single node once, with its message if it has one; several nodes with every ID before any message; and None for no node (`test_verdict.py`); a silver model in `error` fails its batch with `batch_failed.error` naming it with dbt's message, and not the nodes skipped after it (`test_run.py`) | unit; integration |
 | R32 | Test | A silver batch failed only by a rule with failing rows logs `batch_failed` with `error` null (`test_run.py`) | integration |
 | R33 | Test | A gold model in `error` fails the run with `run_finished.error` naming it with dbt's message, and a gold rule with failing rows by its ID alone (`test_run.py`) | integration |
 | R34 | Inspection | No DSH4 panel's query in `pipeline.tf` reads an `error` field | — |
@@ -878,4 +880,4 @@ None.
 
 | # | Applies to | Decision | Reason | Decided at |
 |---|---|---|---|---|
-| | | | | |
+| DI1 | [Cause of a failed build](#cause-of-a-failed-build) | The cause of several failed nodes names all of them before any of dbt's messages. | The first message alone could fill the bound of `error`, and the cut would leave the other failed nodes unnamed. | Step 4.1 |

@@ -124,15 +124,24 @@ def failure_cause(nodes: Iterable[NodeResult]) -> str | None:
     Returns
     -------
     str or None
-        One entry per node, in the order given, joined by a semicolon and a
-        space: its unique ID and its message, or the unique ID alone when it has
-        no message. None when no node is given.
+        For one node, its unique ID, followed by its message if it has one. For
+        several, every unique ID first, in the order given, joined by a comma and
+        a space; then, after a vertical bar, the unique ID and message of each
+        node that has one, joined by a semicolon and a space. None when no node
+        is given.
     """
-    entries = (
-        node.unique_id if node.message is None else f"{node.unique_id}: {node.message}"
+    nodes = tuple(nodes)
+    messages = "; ".join(
+        f"{node.unique_id}: {node.message}"
         for node in nodes
+        if node.message is not None
     )
-    return "; ".join(entries) or None
+    if len(nodes) == 1 and messages:
+        return messages
+    # Every node is named before any message: an event cuts a long error, and
+    # the cut must drop detail, never a node that failed.
+    names = ", ".join(node.unique_id for node in nodes)
+    return " | ".join(part for part in (names, messages) if part) or None
 
 
 def rule_id(result: NodeResult) -> str | None:

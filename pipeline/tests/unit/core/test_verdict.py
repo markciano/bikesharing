@@ -87,7 +87,7 @@ def test_judge_batch_commits_without_nodes() -> None:
 
 
 # Verifies d014 R31
-def test_failure_cause_names_each_node_with_its_message_in_the_order_given() -> None:
+def test_failure_cause_names_every_node_before_any_message() -> None:
     nodes = [
         _node("station_stock", "error", "model"),
         _node("DQR1", "fail"),
@@ -95,10 +95,34 @@ def test_failure_cause_names_each_node_with_its_message_in_the_order_given() -> 
     ]
 
     assert failure_cause(nodes) == (
+        "model.bikesharing.station_stock, test.bikesharing.DQR1, "
+        "test.bikesharing.DQR13 | "
         "model.bikesharing.station_stock: Binder Error: column not found; "
-        "test.bikesharing.DQR1; "
         "test.bikesharing.DQR13: Binder Error: column not found"
     )
+
+
+# Verifies d014 R31
+@pytest.mark.parametrize(
+    ("node", "cause"),
+    [
+        (
+            _node("station_stock", "error", "model"),
+            "model.bikesharing.station_stock: Binder Error: column not found",
+        ),
+        (_node("DQR1", "fail"), "test.bikesharing.DQR1"),
+    ],
+    ids=["with a message", "without a message"],
+)
+def test_failure_cause_names_a_single_node_once(node: NodeResult, cause: str) -> None:
+    assert failure_cause([node]) == cause
+
+
+# Verifies d014 R31
+def test_failure_cause_lists_only_the_nodes_when_none_has_a_message() -> None:
+    nodes = [_node("DQR1", "fail"), _node("DQR13", "fail")]
+
+    assert failure_cause(nodes) == "test.bikesharing.DQR1, test.bikesharing.DQR13"
 
 
 # Verifies d014 R31
