@@ -467,9 +467,51 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 
 <!-- Every file and folder the task creates or modifies, documents included, as a tree: (new) or (modified), and its purpose or change in one line. A task that adds a component also lists its CI job in `.github/workflows/ci.yml` (recipe in `.claude/rules/code/ci.md`), and its version files, manifest and lockfile (`.claude/rules/code/dependencies.md`). -->
 
+Each file states where it is delivered ([Delivery in two PRs](#delivery-in-two-prs)): `[1]` the PR of the names, `[2]` the PR of the site, `[P]` written during this Plan.
+
 ```text
-<path>/
-└── <file>      (new)        <purpose>
+.
+├── .claude/rules/code/
+│   └── sql.md                              (modified) [P]    Project rules for dbt; its paths also cover the Markdown of pipeline/dbt/, for the front page
+├── .github/workflows/
+│   └── dbt-docs.yml                        (new)      [2]    Generates and publishes the site on every push to main and by hand
+├── docs/
+│   ├── architecture.md                     (modified) [2]    Deployment view: the site on GitHub Pages; Cross-cutting concepts: its lineage and its security
+│   ├── lakehouse.md                        (modified) [1]    The two reads under their new names
+│   └── testing-strategy.md                 (modified) [2]    The completeness test, and the YAML of the quality models
+└── pipeline/
+    ├── pyproject.toml                      (modified) [1]    SQLFluff's dbt variables under their new names
+    ├── dbt/
+    │   ├── dbt_project.yml                 (modified) [1][2] [1] schema per folder; [2] colours and tags per folder, the variable unit_tests_enabled, the comment on telemetry
+    │   ├── macros/
+    │   │   └── generate_schema_name.sql    (new)      [1]    Uses each schema as the project states it, with no prefix
+    │   └── models/
+    │       ├── overview.md                 (new)      [2]    The front page
+    │       ├── sources.yml                 (modified) [1][2] [1] source names; [2] descriptions, tags and loaders
+    │       ├── exposures.yml               (modified) [2]    Description and tag of the published file
+    │       ├── silver/
+    │       │   ├── silver.yml              (modified) [1][2] [1] source names, and the quality models and their unit tests move out; [2] descriptions
+    │       │   ├── stg_ambici__station_status.sql   (modified) [1] Source name
+    │       │   ├── stg_bicing__station_status.sql   (modified) [1] Source name
+    │       │   └── quality/
+    │       │       ├── quality.yml         (new)      [1][2] [1] the quality models and their unit tests, from silver.yml, with the source names; [2] descriptions
+    │       │       ├── capture_volume.sql  (moved)    [1]    From silver/; source names and CTE
+    │       │       └── schema_drift.sql    (moved)    [1]    From silver/; source names
+    │       └── gold/
+    │           ├── gold.yml                (modified) [1][2] [1] source name, and station_stock as an input of the unit tests; [2] descriptions
+    │           └── latest_station_count.sql (modified) [1]   Source name, CTE and the dependency on station_stock
+    ├── scripts/
+    │   ├── dbt_check_vars.py               (modified) [1]    Constants, variables and files of the two extracts
+    │   └── generate_docs_site.py           (new)      [2]    Generates the whole site into a folder
+    ├── src/bikesharing/shell/
+    │   ├── delta.py                        (modified) [1]    The two functions that read the extracts, and their constants
+    │   ├── duckdb_session.py               (modified) [1]    The reads of dbt's tables name their schema
+    │   └── run.py                          (modified) [1]    Fields of the run's inputs, temporary files and dbt variables
+    └── tests/integration/
+        ├── test_dbt_docs_site.py           (new)      [2]    The completeness test
+        ├── test_dbt_runner.py              (modified) [1]    Constants, variables and files of the two extracts
+        ├── test_delta.py                   (modified) [1]    Functions, files and test names of the two extracts
+        └── test_duckdb_session.py          (modified) [1]    Tables created in their schema; file of the extract
 ```
 
 ### 2.5 Components
