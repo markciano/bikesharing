@@ -332,8 +332,9 @@ pipeline/
     ├── unit/core/
     │   ├── test_events.py            (modified)  New and changed event fields; cut and its mark, redaction before the cut
     │   └── test_verdict.py           (modified)  Its NodeResult values without rows and with message
+    ├── unit/shell/
+    │   └── test_dbt_runner.py        (new)       _node_result from dbt's values: a node in error keeps its message and has no failures count
     └── integration/
-        ├── test_dbt_runner.py        (modified)  The node's message is kept
         └── test_run.py               (modified)  table_merged per table, 0 included and on failed runs; rows_inserted as the sum; file_built fields
 monitoring/
 ├── locals.tf                         (modified)  REC18 and REC19 added, REC7 removed, REC9 reads rule_checked; filters attribute in the derived expression
@@ -459,9 +460,9 @@ rows_added: dict[TableName, int]
 | R6 | Test | A run that fails after committing batches logs one `table_merged` per table with the rows of its committed batches, 0 included (`test_run.py`) | integration |
 | R7 | Test | A run that builds a valid published file logs one `file_built` with `table` and the file's `rows` (`test_run.py`) | integration |
 | R8 | Test | A run that builds no valid published file logs no `file_built` (`test_run.py`) | integration |
-| R9 | Test | A test node in `error` gives `failures` None (`test_dbt_runner.py`), and its `rule_checked` has `failures` null (`test_run.py`) | integration |
-| R10 | Test | A test node in `error` keeps dbt's message (`test_dbt_runner.py`), and its `rule_checked` carries it in `error` (`test_run.py`) | integration |
-| R11 | Test | A node not in `error` gives `message` None (`test_dbt_runner.py`), and its `rule_checked` has `error` null (`test_run.py`) | integration |
+| R9 | Test | `_node_result`, given dbt's values for a test node in `error` (`num_failures` 0), gives `failures` None (`unit/shell/test_dbt_runner.py`), and its `rule_checked` has `failures` null (`test_run.py`) | unit; integration |
+| R10 | Test | `_node_result`, given dbt's values for a test node in `error`, keeps dbt's message (`unit/shell/test_dbt_runner.py`), and its `rule_checked` carries it in `error` (`test_run.py`) | unit; integration |
+| R11 | Test | `_node_result`, given dbt's values for a node not in `error`, gives `message` None (`unit/shell/test_dbt_runner.py`), and its `rule_checked` has `error` null (`test_run.py`) | unit; integration |
 | R12 | Test | An `error` longer than `max_error_chars` is cut to the bound and ends with `… [truncated]`; one at the bound is left whole (`test_events.py`) | unit |
 | R13 | Test | A secret in `error` is redacted before the cut, so a secret across the bound leaves no fragment (`test_events.py`) | unit |
 | R14 | Inspection | `table` comes only from `MERGED_TABLES` and `PUBLISHED_TABLE`, and `rule` only from the quality catalog, in `run.py` | — |
@@ -527,14 +528,15 @@ None.
 - `NodeResult` drops `rows` and gains `message`; the dbt runner sets `failures` and `message` as its contract states; `node_finished` writes `node`, `status` and `duration_s` only.
 - Code: `pipeline/src/bikesharing/core/verdict.py`, `pipeline/src/bikesharing/shell/dbt_runner.py`, `pipeline/src/bikesharing/core/events.py` (`node_finished` only).
 - Contract and docs: `contracts/log-events.registry.json` (`node_finished`'s fields); `docs/observability.md` (the Events table, regenerated from the registry; Level and field names records its fields before the change, with `TODO(T084): version and date of the deploy`, resolved in Step 7).
-- Tests: `pipeline/tests/unit/core/test_verdict.py` (its `NodeResult` values), `pipeline/tests/integration/test_dbt_runner.py` (Test plan R9, R10, R11, runner part), `pipeline/tests/unit/core/test_events.py` (Test plan R15, and the `NodeResult` it builds).
+- Tests: `pipeline/tests/unit/core/test_verdict.py` (its `NodeResult` values), `pipeline/tests/unit/shell/test_dbt_runner.py` (new; Test plan R9, R10, R11, runner part), `pipeline/tests/unit/core/test_events.py` (Test plan R15, and the `NodeResult` it builds). The integration `test_dbt_runner.py` stays as it is: the real dbt project gives no test node in `error`, since a broken input fails a model and dbt skips the tests on it.
 
 #### Reads
 
 - d014 [2.5 Components](#25-components) › `NodeResult` and dbt runner: the exact contract to build.
 - d014 [1.3 Requirements](#13-requirements) R9–R11, R15: what the tests assert.
 - `verdict.py` from `class NodeResult` (line 24) to its end: the fields to change.
-- `dbt_runner.py` `_node_result` (line 108) and its caller (around line 194): where `rows=None` is set and where dbt's `num_failures` and `message` are read.
+- `dbt_runner.py` `_node_result` (line 108) and its caller (around line 194): where `rows=None` is set and where dbt's `num_failures` is read, beside which `message` is read.
+- dbt-core's report of a node: `NodeFinished.run_result` carries `status`, `message` and `num_failures`; for a node in `error`, `message` is the exception's text and `num_failures` is 0, not None, and `message` is `""` when unset ([`BaseResult.to_msg_dict`](https://github.com/dbt-labs/dbt-core/blob/1.10.latest/core/dbt/artifacts/schemas/results.py), [`BaseRunner.error_result`](https://github.com/dbt-labs/dbt-core/blob/1.10.latest/core/dbt/task/base.py)). The status, never the count or the message, tells a node in `error`.
 - `events.py` `node_finished` (lines 213–240): the fields it writes today.
 - `test_events.py` lines 105–131: the `node_finished` test to update.
 - `observability.md` Level and field names (line 141): the pattern of a dated field history.
@@ -547,7 +549,7 @@ None.
 3. Update `node_finished` in `events.py` to write `node`, `status` and `duration_s` only.
 4. Update `node_finished`'s fields in `contracts/log-events.registry.json`.
 5. Regenerate the Events table of `docs/observability.md` with `bash monitoring/scripts/render-events.sh`, and add a paragraph in Level and field names with `node_finished`'s fields before the change and the `TODO(T084)` marker for the version and date.
-6. Update `test_verdict.py`, `test_dbt_runner.py` and `test_events.py` to the new values and to Test plan R9–R11 (runner part) and R15.
+6. Update `test_verdict.py` and `test_events.py` to the new values and to Test plan R15; write `unit/shell/test_dbt_runner.py` to Test plan R9–R11 (runner part), calling `_node_result` with dbt's values for a test node in `error` (`status` `"error"`, a message, `failures` 0) and for one in `pass`.
 
 #### Check
 
