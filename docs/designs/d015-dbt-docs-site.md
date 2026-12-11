@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, list of concerns. The owner is new to dbt docs and wants to understand each decision before taking it: explain first, and offer options only when real alternatives remain.
+- Current: Plan, File layout; every concern is decided in Approach. The owner is new to dbt docs and wants to understand each decision before taking it: explain first, in plain words, what is being done and why, also before running a prototype, and offer options only when real alternatives remain.
 
 ## 1. Spec — what and why
 
@@ -321,7 +321,6 @@ From [s022 › P2](../spikes/s022-dbt-docs.md#55-production-inputs):
 
 From the Spec:
 
-- **Project rules for dbt:** the conventions that D1, D2, D5, D6, D7, D8 and D9 set for later slices are written in `.claude/rules/code/sql.md`.
 - **Node names in the log events (D10):** the events carry dbt's `unique_id`, such as `model.bikesharing.station_stock`, which holds the project and the model but not the schema, so D7 does not change that of a model. That of a data test ends in a hash of its name and arguments, and `DQR13` takes the bronze sources as arguments, so its hash changes. Read in dbt's code (`schema_generic_tests.py`), not tried.
 
 From a prototype on a copy of the dbt project, with dbt-core 1.12.7 and dbt-duckdb 1.11.1, run during the Spec:
@@ -429,6 +428,22 @@ The publishing workflow stays out of the filter, since the job does not read it:
   - Settings › Environments › `github-pages` › Deployment branches: only `main`. It is set by hand and checked, since GitHub's documentation is not consistent on whether it is the default.
 
 GitHub does not document that the previous site stays online when a publication fails (R19); users report that it does.
+
+#### Delivery in two PRs
+
+The change that production runs and the site are delivered apart, so that a failure in production points to the names alone and is reverted alone:
+
+1. **Names:** the names, the schemas, the folder of the quality models and the dependency of gold on silver. After the merge, the owner deploys the pipeline and checks the first scheduled run (D10).
+2. **Site:** the descriptions, colours, tags and loaders, the front page, the script, the completeness test and the publishing workflow, with the record of the check of the first PR. Before the merge, the owner reads the site generated locally and sets the repository's settings; the merge publishes it. It needs no deployment of the pipeline: what it changes in the dbt project only documents it.
+
+#### Project rules for dbt
+
+`.claude/rules/code/sql.md` gains the conventions that the Spec sets for later slices, so that a new table is documented like those of today:
+
+- **Names:** an extract is named after its table and what part of it it holds, in `lakehouse_extracts` (D2); a bronze source is `bronze_<system>`, and its reading with no schema ends in `_schemaless` (D5, D7).
+- **Structure:** each model goes to the schema of its layer, and a quality model to `quality`, in `models/silver/quality/` (D7); a model that reads an extract of a table dbt builds declares that table's model with `depends_on` (D1).
+- **Documentation:** the four answers of a description, what it leaves out, and the description of each data test (D6); the tag of its role (D4) and, for a source, its loader (D8).
+- **Front page:** updated in the same commit that adds or changes a layer, a colour or a schema, or moves a linked document (D9).
 
 ### 2.2 Decision summary
 
