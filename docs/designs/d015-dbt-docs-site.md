@@ -438,6 +438,8 @@ The change that production runs and the site are delivered apart, so that a fail
 1. **Names:** the names, the schemas, the folder of the quality models and the dependency of gold on silver. After the merge, the owner deploys the pipeline and checks the first scheduled run (D10).
 2. **Site:** the descriptions, colours, tags and loaders, the front page, the script, the completeness test and the publishing workflow, with the record of the check of the first PR. Before the merge, the owner reads the site generated locally and sets the repository's settings; the merge publishes it. It needs no deployment of the pipeline: what it changes in the dbt project only documents it.
 
+Both carry `Refs #N`, since part of R18, R19, R23 and R24 can be checked only on the published site. A last PR, of documents only, records those checks, fills Close and carries `Closes #N`. **#3**
+
 #### Project rules for dbt
 
 `.claude/rules/code/sql.md` gains the conventions that the Spec sets for later slices, so that a new table is documented like those of today:
@@ -460,6 +462,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 |---|---|---|---|---|---|
 | 1 | [D12](#d12-a-pr-that-leaves-the-site-incomplete-fails), [Completeness test](#completeness-test) | The completeness test also fails on an internal code in a description, following the practice of automating every check that can be mechanical | A code has a fixed format, and one that slips past a review is published | R11, R20 | Plan |
 | 2 | [Out of scope](#15-out-of-scope) | The site is linked from the README, written in T010, as [ADR-0007](../decisions/0007-repository-presentation-to-externals.md) sets for what a visitor sees first | The README is the landing page of the repository; until it exists, nothing links to the site | — | Plan |
+| 3 | [Delivery](#delivery-in-two-prs) | A last PR of documents only records the checks on the published site and closes the task, as CLAUDE.md › Git sets for checks in production | Those checks are possible only after the PR of the site is merged, which would otherwise close the task without them | R18, R19, R23, R24 | Plan review |
 
 ### 2.3 File layout
 
