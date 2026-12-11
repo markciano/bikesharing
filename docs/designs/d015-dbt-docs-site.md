@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Spec, Open questions, from OQ7. The owner is new to dbt docs and wants to understand each decision before taking it: explain first, and offer options only when real alternatives remain.
+- Current: Spec, failure cases of D1–D10, then the security threats. The owner is new to dbt docs and wants to understand each decision before taking it: explain first, and offer options only when real alternatives remain.
 
 ## 1. Spec — what and why
 
@@ -196,6 +196,19 @@ The front page presents the content of D3 in the order a newcomer needs it, so t
 - **The links,** each with the question it answers: the repository, [architecture](../architecture.md), [data model](../data-model.md), [lakehouse](../lakehouse.md) and [data quality](../data-quality.md). The documents on how the project is operated, tested or decided are reached from the repository.
 - **Rejected:** a diagram of the flow, which repeats the graph and has to be maintained next to it; D1, D4 and D7 make the graph clear on its own.
 
+#### D10. What the pipeline does stays the same, shown by its tests and by one production run
+
+D2 and D7 change code that runs in production, but only the names it uses inside: it is a refactoring, and whoever uses the pipeline's results notices nothing.
+
+- **What must not change:**
+  - the rows and columns of `station_stock` and `processed_objects` in the lakehouse;
+  - the published file;
+  - the quality rules: the same ones, with the same severity and the same effect when they fail;
+  - the log events, with their names, fields and values, on which the alerts and dashboards depend. Only the free text of an error message that cites a table may change.
+- **How it is known before the deployment:** the existing tests pass with only names changed in them, never an expected result. The integration tests already run whole batches, with their commits, rules, events and file. The unit tests of `latest_station_count` also declare the input that D1 adds, with no rows.
+- **How it is known after it:** the first scheduled run in production with the change succeeds, evaluates the same rules as before and publishes the file.
+- **Rejected:** also running the old and the new version on the same data and comparing their results, which would catch a silent change that no test looks at, at the cost of a single-use script. A wrong name fails loudly, since the table is not found and the run stops.
+
 ### 1.3 Requirements
 
 <!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
@@ -214,6 +227,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 <!-- Optional. Only what closes this task and Requirements cannot express: operational actions, checks on real data, understanding. The general closing rule is checked in `.claude/skills/implement/review.md`. -->
 
 - Before the first publication, the owner reads the site generated locally and confirms that the front page is enough to follow the graph and the menus (D3).
+- The first scheduled run in production with the change succeeds, evaluates the same quality rules as the runs before it and publishes the file (D10).
 
 ### 1.5 Out of scope
 
@@ -228,7 +242,6 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| `OQ7` | What must not change in the pipeline, and how is it known? | D1, D2, D5, D7 | D2 and D7 touch production code; D5 only dbt |
 
 ## 2. Plan — how
 
@@ -251,6 +264,7 @@ From the Spec:
 
 - **Project rules for dbt:** the conventions that D1, D2, D5, D6, D7 and D8 set for later slices are written in `.claude/rules/code/sql.md`.
 - **Schemas (D7):** dbt prefixes a custom schema with the default one (`main_silver`) unless the project overrides the macro `generate_schema_name`. The Python code reads dbt's tables by name with no schema, in six places, all in `pipeline/src/bikesharing/shell/duckdb_session.py`.
+- **Node names in the log events (D10):** the events carry dbt's `unique_id`, such as `model.bikesharing.station_stock`, which holds the project and the model but not the schema, so D7 does not change it.
 - **Not tried yet:** the schemas of D7 in a run that builds layer by layer, inside the sandbox of the scratch database.
 
 From a prototype on a copy of the dbt project, with dbt-core 1.12.7 and dbt-duckdb 1.11.1, run during the Spec:
