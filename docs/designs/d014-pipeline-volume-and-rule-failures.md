@@ -465,7 +465,7 @@ rows_added: dict[TableName, int]
 | R11 | Test | `_node_result`, given dbt's values for a node not in `error`, gives `message` None (`unit/shell/test_dbt_runner.py`), and its `rule_checked` has `error` null (`test_run.py`) | unit; integration |
 | R12 | Test | An `error` longer than `max_error_chars` is cut to the bound and ends with `… [truncated]`; one at the bound is left whole (`test_events.py`) | unit |
 | R13 | Test | A secret in `error` is redacted before the cut, so a secret across the bound leaves no fragment (`test_events.py`) | unit |
-| R14 | Inspection | `table` comes only from `MERGED_TABLES` and `PUBLISHED_TABLE`, and `rule` only from the quality catalog, in `run.py` | — |
+| R14 | Inspection | In `run.py`, the `table` of `file_built` and `table_merged` comes only from `MERGED_TABLES` and `PUBLISHED_TABLE`, and `rule` only from the quality catalog | — |
 | R15 | Test | `node_finished` writes `node`, `status` and `duration_s`, without `rows` or `num_failures` (`test_events.py`) | unit |
 | R16 | Test | REC9 reads `rule_checked`, unwraps `failures`, aggregates by `rule`, under `pipeline:test_failing_rows:max5m` (`recording_rules.tftest.hcl`) | unit |
 | R17 | Test | The Data row's two lines and their panels, in order (`dsh4_pipeline.tftest.hcl`) | unit |
@@ -593,7 +593,7 @@ None.
 
 - `bash pipeline/scripts/check-pipeline.sh` exits 0.
 - `bash monitoring/scripts/check-monitoring.sh` exits 0.
-- R14 (Inspection): in `run.py`, every `table=` argument is `settings.PUBLISHED_TABLE` or an entry of `settings.MERGED_TABLES`, and every `rule=` argument comes from the quality catalog.
+- R14 (Inspection): in `run.py`, the `table=` argument of every volume event (`file_built`, `table_merged`) is `settings.PUBLISHED_TABLE` or an entry of `settings.MERGED_TABLES`, and every `rule=` argument comes from the quality catalog.
 
 ### Step 3 — Rows added per table
 
