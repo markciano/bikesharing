@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Spec, before Step 5. The owner added to the scope that a dbt model that fails logs its cause, as D4 does for rules, with its own step: today its `batch_failed` has `error` null and its `node_finished` no message. Open: which event carries the cause, and whether DSH4 shows it.
+- Current: Step 4.1, added with D11 after the Steps review; the owner chose to implement it without a review of its own, relying on the step's code review.
 
 ## 1. Spec — what and why
 
@@ -253,19 +253,21 @@ Options considered:
 
 #### Rule outcomes and dbt nodes
 
-`rule_checked` changes two fields, and `node_finished` drops two:
+`rule_checked` changes two fields, and `node_finished` drops two and gains one:
 
 | Event | Field | Change |
 |---|---|---|
 | `rule_checked` | `failures` | `int` or null: null when `status` is `error` (D3); the shell stops writing 0 for a missing count |
 | `rule_checked` | `error` (new) | The cause, a string when `status` is `error` and null otherwise (D4), named as the message field of `batch_failed`, `maintenance_failed` and `run_finished`; redacted on writing, as every string value is (R13) |
 | `node_finished` | `rows`, `num_failures` | Removed ([s021 › D4](../spikes/s021-dbt-model-rows.md#d4-node_finished-records-a-nodes-run-and-rule_checked-its-failing-rows)); `node`, `status` and `duration_s` stay |
+| `node_finished` | `error` (new) | dbt's message, a string when `status` is `error` and null otherwise (D11), named and redacted as `rule_checked`'s |
 
 - **Where `error` comes from:** only the rules checked as dbt tests reach `status` `error`. The rules checked in Python, DQR2 and DQR14, end in `pass` or `fail`, and an exception in them fails the batch or the run, which `batch_failed` or `run_finished` logs. The cause is therefore the message dbt reports for the test's node, which the dbt runner keeps in the node's result instead of dropping it. dbt reports no exception type, so `rule_checked` carries no `error_type`.
 - **Bound of `error`:** 1,000 characters, one named constant passed to the code as a parameter and applied to the `error` field of every event, as OpenTelemetry applies one attribute length limit to every attribute. A cut is marked (R12), so the owner sees when a cause reaches the bound. **#4**
 - **Mark of a cut:** an `error` longer than the bound is cut and ends with the suffix `… [truncated]`, the whole within the bound, so it reads as cut and a line filter on the suffix finds every cut cause in Loki. No field is added for it.
 - **Redact, then cut:** an `error` is cut when the event is serialized, after its secrets are redacted. Cut first, a secret split by the cut would no longer match the redaction, and its first part would reach the log (TH1).
 - **The count dbt reports:** the node's result keeps its failing rows for the shell to build `rule_checked`, though `node_finished` no longer logs them.
+- **Cause of a failed build (D11):** one pure function of the core writes the nodes it is given as `<unique_id>: <message>`, or the `unique_id` alone for a node with no message, joined by a semicolon and a space, in dbt's order; the `unique_id` is what `node_finished` logs as `node`. A failed silver batch passes it its blocking nodes in `error`, and its `batch_failed` with `reason` `nodes_failed` takes the result as `error`, null when none is in `error`; its `error_type` stays null, since dbt reports no exception type. The gold build passes it every blocking node, and `GoldBuildFailed`'s message, which `run_finished` logs as `error`, ends with the result. The verdict's blocking nodes are those in `fail` or `error`, so skipped nodes never reach it.
 
 #### Event registry and field history
 
@@ -335,21 +337,21 @@ contracts/
 pipeline/
 ├── src/bikesharing/
 │   ├── core/
-│   │   ├── events.py                 (modified)  table_merged builder; file_built takes table and rows; rule_checked takes nullable failures and error; node_finished drops rows and num_failures; to_json_line cuts every error after redacting
+│   │   ├── events.py                 (modified)  table_merged builder; file_built takes table and rows; rule_checked takes nullable failures and error; node_finished drops rows and num_failures and gains error; to_json_line cuts every error after redacting
 │   │   ├── settings.py               (modified)  The data tables that grow with each run, the published table and the bound of error, as named constants
-│   │   └── verdict.py                (modified)  NodeResult drops rows and gains message
+│   │   └── verdict.py                (modified)  NodeResult drops rows and gains message; failure_cause writes the cause of a failed build
 │   └── shell/
 │       ├── dbt_runner.py             (modified)  Keeps a node in error's message, and no longer turns its missing count into 0
 │       ├── event_log.py              (modified)  Passes the bound of error to to_json_line
-│       └── run.py                    (modified)  Sums rows inserted per table; logs one table_merged per growing table before run_finished; file_built with table
+│       └── run.py                    (modified)  Sums rows inserted per table; logs one table_merged per growing table before run_finished; file_built with table; batch_failed and the gold build's error carry the failing nodes' causes
 └── tests/
     ├── unit/core/
     │   ├── test_events.py            (modified)  New and changed event fields; cut and its mark, redaction before the cut
-    │   └── test_verdict.py           (modified)  Its NodeResult values without rows and with message
+    │   └── test_verdict.py           (modified)  Its NodeResult values without rows and with message; failure_cause's text
     ├── unit/shell/
     │   └── test_dbt_runner.py        (new)       _node_result from dbt's values: a node in error keeps its message and has no failures count
     └── integration/
-        └── test_run.py               (modified)  table_merged per table, 0 included and on failed runs; rows_inserted as the sum; file_built fields
+        └── test_run.py               (modified)  table_merged per table, 0 included and on failed runs; rows_inserted as the sum; file_built fields; the cause in node_finished, batch_failed and run_finished
 monitoring/
 ├── locals.tf                         (modified)  REC18 and REC19 added, REC7 removed, REC9 reads rule_checked; filters attribute in the derived expression
 ├── pipeline.tf                       (modified)  Data row's panels 17–19; Rows per run's local removed; Discovery backlog with decimals 0
@@ -387,6 +389,16 @@ class NodeResult:
     duration_s: float
 ```
 
+#### Cause of a failed build
+
+- **Responsibility:** the text that names the nodes that failed a build, with dbt's message for each.
+- **Location:** `pipeline/src/bikesharing/core/verdict.py`
+- **Contract:** one entry per node, in the order given: `<unique_id>: <message>`, or the `unique_id` alone when `message` is None; entries joined by a semicolon and a space; None when no node is given.
+
+```python
+def failure_cause(nodes: Iterable[NodeResult]) -> str | None: ...
+```
+
 #### dbt runner
 
 - **Responsibility:** builds each `NodeResult` from dbt's report of the node; the only place where dbt's values become the pipeline's.
@@ -411,7 +423,7 @@ def _node_result(
 
 - **Responsibility:** build the changed and new events as values, and bound every `error` field when serializing.
 - **Location:** `pipeline/src/bikesharing/core/events.py`
-- **Contract:** `node_finished` keeps its signature and writes `node`, `status` and `duration_s` only. `to_json_line` redacts every string first, then cuts every top-level `error` field longer than `max_error_chars` to that length, ending with `… [truncated]`.
+- **Contract:** `node_finished` keeps its signature and writes `node`, `status`, `duration_s` and `error`, the node's `message`. `to_json_line` redacts every string first, then cuts every top-level `error` field longer than `max_error_chars` to that length, ending with `… [truncated]`.
 
 ```python
 def table_merged(ts: datetime, *, table: TableName, rows: int) -> Event: ...
@@ -480,7 +492,7 @@ rows_added: dict[TableName, int]
 | R12 | Test | An `error` longer than `max_error_chars` is cut to the bound and ends with `… [truncated]`; one at the bound is left whole (`test_events.py`) | unit |
 | R13 | Test | A secret in `error` is redacted before the cut, so a secret across the bound leaves no fragment (`test_events.py`) | unit |
 | R14 | Inspection | In `run.py`, the `table` of `file_built` and `table_merged` comes only from `MERGED_TABLES` and `PUBLISHED_TABLE`, and `rule` only from the quality catalog | — |
-| R15 | Test | `node_finished` writes `node`, `status` and `duration_s`, without `rows` or `num_failures` (`test_events.py`) | unit |
+| R15 | Test | `node_finished` writes `node`, `status`, `duration_s` and `error`, without `rows` or `num_failures` (`test_events.py`) | unit |
 | R16 | Test | REC9 reads `rule_checked`, unwraps `failures`, aggregates by `rule`, under `pipeline:test_failing_rows:max5m` (`recording_rules.tftest.hcl`) | unit |
 | R17 | Test | The Data row's two lines and their panels, in order (`dsh4_pipeline.tftest.hcl`) | unit |
 | R18 | Test | No Rows per run panel in DSH4 (`dsh4_pipeline.tftest.hcl`) | unit |
@@ -494,6 +506,12 @@ rows_added: dict[TableName, int]
 | R26 | Test | REC5's expression (`recording_rules.tftest.hcl`, unchanged run) | unit |
 | R27 | Test | `run_finished.rows_inserted` is the sum of `rows_added` (`test_run.py`) | integration |
 | R28 | Inspection | `observability.md` records the version and date of the change and the fields of `node_finished`, `rule_checked` and `file_built` before it | — |
+| R29 | Test | `node_finished` writes the node's `message` as `error` (`test_events.py`); a model in `error` logs dbt's message in its `node_finished` (`test_run.py`) | unit; integration |
+| R30 | Test | `node_finished` of a node not in `error` has `error` null (`test_events.py`) | unit |
+| R31 | Test | `failure_cause` writes each node with its message, a node with no message by its ID alone, joined by a semicolon and a space, and None for no node (`test_verdict.py`); a silver model in `error` fails its batch with `batch_failed.error` naming it with dbt's message, and not the nodes skipped after it (`test_run.py`) | unit; integration |
+| R32 | Test | A silver batch failed only by a rule with failing rows logs `batch_failed` with `error` null (`test_run.py`) | integration |
+| R33 | Test | A gold model in `error` fails the run with `run_finished.error` naming it with dbt's message, and a gold rule with failing rows by its ID alone (`test_run.py`) | integration |
+| R34 | Inspection | No DSH4 panel's query in `pipeline.tf` reads an `error` field | — |
 
 ### 2.7 Breaking changes
 
@@ -674,12 +692,48 @@ None.
 
 - `bash pipeline/scripts/check-pipeline.sh` exits 0.
 
+### Step 4.1 — The cause of a dbt node that fails
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d014.s4.1 log the cause of a dbt node that fails`
+- **R:** R15, R29, R30, R31, R32, R33
+- **Model:** sonnet · medium
+- **Review:** code
+
+#### Scope
+
+- `node_finished` writes the node's `message` as `error`; `failure_cause` writes the nodes that failed a build with their messages; a failed silver batch's `batch_failed` and the gold build's `GoldBuildFailed` carry it, as [Rule outcomes and dbt nodes](#rule-outcomes-and-dbt-nodes) › Cause of a failed build states.
+- Code: `pipeline/src/bikesharing/core/events.py` (`node_finished`), `pipeline/src/bikesharing/core/verdict.py` (`failure_cause`), `pipeline/src/bikesharing/shell/run.py` (`_commit_batch`'s `nodes_failed` and the gold build).
+- Contract and docs: `contracts/log-events.registry.json` (`node_finished` gains `error`); `docs/observability.md` (the Events table, regenerated from the registry).
+- Tests: `pipeline/tests/unit/core/test_events.py` (Test plan R15, R29, R30), `pipeline/tests/unit/core/test_verdict.py` (R31, function part), `pipeline/tests/integration/test_run.py` (R29, R31, R32, R33).
+
+#### Reads
+
+- d014 [2.1 Approach](#21-approach) › Rule outcomes and dbt nodes, and [2.5 Components](#25-components) › Cause of a failed build and Event builders and serialization.
+- d014 [1.3 Requirements](#13-requirements) R15, R29–R33.
+- `events.py` `node_finished` (line 214) and its test in `test_events.py`.
+- `run.py` lines 622–633 (the silver `nodes_failed`) and 871–874 (the gold build).
+- `test_run.py` lines 287–365: the tests of a batch failed by a rule (DQR1 in `fail`) and by a broken contract (a model in `error`), and the monkeypatch of `dbt_build` that sets a node's status and message.
+
+#### Do
+
+1. Update `node_finished` in `events.py` to write `error` from the node's `message`.
+2. Add `failure_cause` to `verdict.py`, as its contract states.
+3. In `run.py`, keep the silver build's verdict and pass `failure_cause` of its blocking nodes in `error` as `batch_failed`'s `error`; end `GoldBuildFailed`'s message with `failure_cause` of every blocking node.
+4. Add `error` to `node_finished`'s fields in `contracts/log-events.registry.json`, and regenerate the Events table of `docs/observability.md` with `bash monitoring/scripts/render-events.sh`.
+5. Write the tests of Test plan R15, R29–R31 in `test_events.py` and `test_verdict.py`. In `test_run.py`, extend the broken-contract test to R29 and R31 (the model's `node_finished` and `batch_failed` carry dbt's message, and no skipped node is named) and the DQR1 test to R32 (`error` null), and write R33 with a monkeypatch of the gold build: one gold model in `error` with a message, and one gold rule in `fail`.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` exits 0.
+
 ### Step 5 — Recording rules and DSH4's Data row
 
 - **Status:** 💤 todo
 - **Who:** Claude
 - **Commit:** `feat: d014.s5 chart rows added and published per table and failing rows per rule`
-- **R:** R1 (the rules' part), R2, R3, R4, R16, R17, R18, R19, R20, R21, R22, R24, R25, R26
+- **R:** R1 (the rules' part), R2, R3, R4, R16, R17, R18, R19, R20, R21, R22, R24, R25, R26, R34
 - **Model:** sonnet · high
 - **Review:** no
 
