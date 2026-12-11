@@ -37,6 +37,7 @@ type FieldValue = (
 type MaintenanceTask = Literal["compaction", "retention", "vacuum", "log_cleanup"]
 
 REDACTED = "***"
+TRUNCATED = "… [truncated]"
 _LOG_PREFIX = "logs/pipeline"
 _RULE_LEVELS: Mapping[str, Level] = {
     "pass": "info",
@@ -812,8 +813,14 @@ def run_finished(
     )
 
 
-def to_json_line(event: Event, context: RunContext, secrets: Collection[str]) -> str:
-    """Serialize an event as one JSON line, with every secret redacted.
+def to_json_line(
+    event: Event,
+    context: RunContext,
+    secrets: Collection[str],
+    *,
+    max_error_chars: int,
+) -> str:
+    """Serialize an event as one JSON line, secrets redacted and its error bounded.
 
     Parameters
     ----------
@@ -823,6 +830,9 @@ def to_json_line(event: Event, context: RunContext, secrets: Collection[str]) ->
         The run's common fields.
     secrets : Collection[str]
         The value of every secret the run holds.
+    max_error_chars : int
+        The longest the event's ``error`` field is written, the truncation mark
+        included; at least the mark's length.
 
     Returns
     -------
@@ -832,12 +842,15 @@ def to_json_line(event: Event, context: RunContext, secrets: Collection[str]) ->
         event's own fields in their order. Every instant is written in RFC 3339
         with milliseconds, in UTC with ``Z``, and every occurrence of a secret
         in any string, a mapping's keys included, is replaced with ``***``.
+        An ``error`` field of the event longer than ``max_error_chars`` once
+        redacted is cut to that length, ending with ``… [truncated]``.
 
     Raises
     ------
     ValueError
         If an instant has no time zone.
     """
+    ordered = _ordered_secrets(secrets)
     record: dict[str, FieldValue] = {
         "ts": event.ts,
         "level": event.level,
@@ -847,7 +860,12 @@ def to_json_line(event: Event, context: RunContext, secrets: Collection[str]) ->
         "event": event.event,
         **event.fields,
     }
-    return json.dumps(_encoded(record, _ordered_secrets(secrets)), ensure_ascii=False)
+    error = record.get("error")
+    if isinstance(error, str):
+        # Redacted before the cut: cutting first could split a secret and leave a
+        # fragment that no longer matches it.
+        record["error"] = _truncated(_redacted(error, ordered), max_error_chars)
+    return json.dumps(_encoded(record, ordered), ensure_ascii=False)
 
 
 def redact(text: str, secrets: Collection[str]) -> str:
@@ -919,6 +937,12 @@ def _redacted(text: str, secrets: Sequence[str]) -> str:
     for secret in secrets:
         text = text.replace(secret, REDACTED)
     return text
+
+
+def _truncated(text: str, max_chars: int) -> str:
+    if len(text) <= max_chars:
+        return text
+    return text[: max_chars - len(TRUNCATED)] + TRUNCATED
 
 
 def _encoded(value: FieldValue, secrets: Sequence[str]) -> object:

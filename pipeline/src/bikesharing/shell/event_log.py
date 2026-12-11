@@ -9,6 +9,7 @@ from collections.abc import Collection
 from typing import TextIO
 
 from bikesharing.core.events import Event, RunContext, to_json_line
+from bikesharing.core.settings import MAX_ERROR_CHARS
 
 
 class EventLog:
@@ -46,7 +47,9 @@ class EventLog:
         str
             The event's JSON line, without a trailing newline.
         """
-        line = to_json_line(event, self._context, self._secrets)
+        line = to_json_line(
+            event, self._context, self._secrets, max_error_chars=MAX_ERROR_CHARS
+        )
         self._stream.write(line + "\n")
         self._stream.flush()
         self._lines.append(line)

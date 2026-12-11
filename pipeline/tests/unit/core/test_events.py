@@ -17,10 +17,23 @@ TS = datetime(2026, 11, 19, 8, 30, 15, 123456, tzinfo=UTC)
 CONTEXT = RunContext(run_id="0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", version="abc1234")
 COMMON_FIELDS = ["ts", "level", "component", "version", "run_id", "event"]
 HEARTBEAT_URL = "https://hc-ping.com/5f1c9d1e-2b3a-4c5d-8e7f-001122334455"
+MAX_ERROR_CHARS = 100
+
+
+def _json_line(event: Event, secrets: list[str] | None = None) -> str:
+    return events.to_json_line(
+        event, CONTEXT, secrets or [], max_error_chars=MAX_ERROR_CHARS
+    )
 
 
 def _line(event: Event, secrets: list[str] | None = None) -> dict[str, object]:
-    return json.loads(events.to_json_line(event, CONTEXT, secrets or []))
+    return json.loads(_json_line(event, secrets))
+
+
+def _failed_batch(error: str) -> Event:
+    return events.batch_failed(
+        TS, batch=1, reason="exception", error_type="HTTPError", error=error
+    )
 
 
 def _bronze(second: int) -> BronzeObject:
@@ -69,7 +82,7 @@ def test_to_json_line_rejects_an_instant_without_time_zone() -> None:
     event = events.stage_drained(datetime(2026, 11, 19), end_instant=TS)
 
     with pytest.raises(ValueError, match="time zone"):
-        events.to_json_line(event, CONTEXT, [])
+        _json_line(event)
 
 
 def test_run_started_holds_its_own_fields() -> None:
@@ -469,7 +482,7 @@ def test_to_json_line_redacts_secrets_in_every_string_value() -> None:
         error=f"403 from https://acct.r2.dev?X-Amz-Credential=AKIA1 and {HEARTBEAT_URL}",
     )
 
-    line = events.to_json_line(event, CONTEXT, [HEARTBEAT_URL, "AKIA1"])
+    line = _json_line(event, [HEARTBEAT_URL, "AKIA1"])
 
     assert HEARTBEAT_URL not in line
     assert "AKIA1" not in line
@@ -482,9 +495,7 @@ def test_to_json_line_redacts_secrets_in_every_string_value() -> None:
 def test_to_json_line_redacts_secrets_in_nested_values() -> None:
     violations = [Violation(path="/stations/0", message="leaked s3cr3t here")]
 
-    line = events.to_json_line(
-        events.file_invalid(TS, violations=violations), CONTEXT, ["s3cr3t"]
-    )
+    line = _json_line(events.file_invalid(TS, violations=violations), ["s3cr3t"])
 
     assert "s3cr3t" not in line
     assert json.loads(line)["violations"][0]["message"] == "leaked *** here"
@@ -494,10 +505,37 @@ def test_to_json_line_redacts_secrets_in_nested_values() -> None:
 def test_to_json_line_redacts_secrets_in_mapping_keys() -> None:
     event = Event(TS, "info", "probe", {"by_target": {HEARTBEAT_URL: 1}})
 
-    line = events.to_json_line(event, CONTEXT, [HEARTBEAT_URL])
+    line = _json_line(event, [HEARTBEAT_URL])
 
     assert HEARTBEAT_URL not in line
     assert json.loads(line)["by_target"] == {"***": 1}
+
+
+# Verifies d014 R12
+def test_to_json_line_cuts_an_error_longer_than_the_bound_and_marks_it() -> None:
+    record = _line(_failed_batch("a" * (MAX_ERROR_CHARS + 1)))
+
+    error = record["error"]
+    assert error == "a" * (MAX_ERROR_CHARS - len("… [truncated]")) + "… [truncated]"
+
+
+# Verifies d014 R12
+def test_to_json_line_keeps_an_error_at_the_bound_whole() -> None:
+    record = _line(_failed_batch("a" * MAX_ERROR_CHARS))
+
+    assert record["error"] == "a" * MAX_ERROR_CHARS
+
+
+# Verifies d014 R13
+def test_to_json_line_redacts_a_secret_across_the_bound_before_cutting() -> None:
+    # The secret starts three characters before the cut, so cutting first would
+    # leave those three in the line.
+    before = "a" * (MAX_ERROR_CHARS - len("… [truncated]") - 3)
+    error = before + HEARTBEAT_URL + "b" * MAX_ERROR_CHARS
+
+    record = _line(_failed_batch(error), [HEARTBEAT_URL])
+
+    assert record["error"] == before + "***… [truncated]"
 
 
 def test_peak_memory_mb_converts_kib_to_decimal_mb() -> None:

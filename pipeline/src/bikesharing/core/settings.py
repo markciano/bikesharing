@@ -65,6 +65,11 @@ MAX_OBJECTS_PER_BATCH: Final = 360
 LISTING_LOOKBACK: Final = timedelta(minutes=15)
 DUCKDB_MEMORY_FRACTION: Final = 0.6
 
+# The longest an event's `error` field is written: a cause such as dbt's message
+# has no length of its own, and would inflate its log line without limit
+# (d014 D10, Security: what the new fields and labels carry).
+MAX_ERROR_CHARS: Final = 1000
+
 
 @dataclass(frozen=True)
 class RunSettings:
