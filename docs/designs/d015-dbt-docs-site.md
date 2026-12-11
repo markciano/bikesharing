@@ -138,6 +138,26 @@ The description is the first thing a reader sees on the page of a source, a mode
   - explaining the quality rules in the description of their table, which saves a click but lengthens the text and leaves the test's page undocumented;
   - keeping every code with a link to its document, which loads the pages with references, nine in `station_stock` alone, for rules the text already states in words.
 
+#### D7. Schemas and source names state the layer
+
+The Database view groups tables by schema, and today every model is in `main`, DuckDB's default, which mixes silver, gold and quality checks. Each model goes to the schema of its role, with dbt's custom schemas, and the bronze sources carry their layer in their name, so that the menus tell the same story as the colours of the graph (D4).
+
+| Schema | What it holds | Today |
+|---|---|---|
+| `bronze_ambici`, `bronze_bicing` | The bronze sources of each system | `ambici`, `bicing` |
+| `lakehouse_extracts` | The lakehouse extracts (D2) | `lakehouse` |
+| `silver` | Both staging models and `station_stock` | `main` |
+| `quality` | `capture_volume` and `schema_drift` | `main` |
+| `gold` | `latest_station_count` | `main` |
+
+- **The bronze sources are renamed, not only their schema:** a source's schema takes the source's name by default, so the graph, both menus and the SQL show the same name.
+- **The quality models get their own folder,** so that the Project view, which follows the folders, shows the same division.
+- **What keeps its name:** the systems, `ambici` and `bicing`, in the data, in the Python code and in the staging models, where they name the system and not the layer; the lakehouse tables; and the published file. These schemas exist only in the temporary database of each run.
+- **Later slices:** every new model goes to the schema of its layer or to `quality`, and every bronze source is named `bronze_<system>`. It becomes a project rule for dbt.
+- **Rejected:**
+  - keeping `main` and explaining it on the front page, which describes in text what the structure can show;
+  - naming the extracts by the layer of their table, `silver_extracts` and `control_extracts`, which leaves two groups of one table each and a term, control, that tells the reader nothing.
+
 ### 1.3 Requirements
 
 <!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
@@ -172,7 +192,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 |---|---|---|---|
 | `OQ5` | Which of the fields that show empty or by default are filled in, and which stay as they are? | D4, D6 | Column types, constraints, data tests, contracts, loader and the published file's tag. Only the sources lack column types; the models have them all. The two staging models have no contract |
 | `OQ6` | How does the front page present what D3 sets: its order, its length, whether it has a diagram and whether it mentions the unit tests? | D3, D4, D6, OQ5 | dbt's front page renders Markdown but not Mermaid. [s022 › D4](../spikes/s022-dbt-docs.md#d4-configuration-of-the-generated-site) fixes its minimum content |
-| `OQ7` | What must not change in the pipeline, and how is it known? | D1, D2, D5 | D2 touches production code; D5 only dbt |
+| `OQ7` | What must not change in the pipeline, and how is it known? | D1, D2, D5, D7 | D2 and D7 touch production code; D5 only dbt |
 
 ## 2. Plan — how
 
@@ -193,7 +213,9 @@ From [s022 › P2](../spikes/s022-dbt-docs.md#55-production-inputs):
 
 From the Spec:
 
-- **Project rules for dbt:** the conventions that D1, D2, D5 and D6 set for later slices are written in `.claude/rules/code/sql.md`.
+- **Project rules for dbt:** the conventions that D1, D2, D5, D6 and D7 set for later slices are written in `.claude/rules/code/sql.md`.
+- **Schemas (D7):** dbt prefixes a custom schema with the default one (`main_silver`) unless the project overrides the macro `generate_schema_name`. The Python code reads dbt's tables by name with no schema, in six places, all in `pipeline/src/bikesharing/shell/duckdb_session.py`.
+- **Not tried yet:** the schemas of D7 in a run that builds layer by layer, inside the sandbox of the scratch database; and the description of a data test shown on its page (D6).
 
 From a prototype on a copy of the dbt project, with dbt-core 1.12.7 and dbt-duckdb 1.11.1, run during the Spec:
 
