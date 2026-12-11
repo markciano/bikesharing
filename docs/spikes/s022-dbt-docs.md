@@ -54,9 +54,11 @@ Rejected: local only, which costs nothing to deploy but leaves the documentation
 
 #### D3. Where the site is published and how it is kept current
 
-`TODO(T087): decision and reasoning, once the matrix is scored and validated.`
+The site is published on GitHub Pages by a GitHub Actions workflow that regenerates it on every merge to `main`. It wins the weighted matrix below, 33 to 26 out of 40, on the two criteria that weigh most. Its credential is the workflow's own token, limited to this repository and valid only for the job, so no secret is stored. It also adds the fewest pieces to maintain: no account and no secret, only the workflow and two repository settings, the Pages source and the branch allowed to deploy. Each host brings its own way to regenerate the site, so where and how are decided together.
 
-Options: a path in the public page's own Worker; a Worker of its own on Workers Static Assets; GitHub Pages. Each host brings its own way to regenerate the site, so where and how are decided together.
+A custom domain chosen in T041 does not reopen it: GitHub Pages serves one through a CNAME record. It reopens only if GitHub Pages stops being free for a public repository or restricts this use: the fallback is option B, with a token limited to that Worker.
+
+Rejected: A, a path in the public page's own Worker, fails a hard cut; B, a Worker of its own on Workers Static Assets, keeps a single provider for everything public but stores a long-lived Cloudflare secret in GitHub. The result is robust: B would reach only 32 even with the top score on C1, which it cannot get, since it always stores a long-lived secret.
 
 **Needs.** The site follows the security baseline of the public page ([d002 › R30–R33](../designs/d002-requirements.md#requirements)), since it is another public site of the project.
 
@@ -69,6 +71,44 @@ Options: a path in the public page's own Worker; a Worker of its own on Workers 
 | N5 | Only the files on an explicit list are published | [d002 › R32](../designs/d002-requirements.md#requirements) |
 | N6 | Regenerated automatically when the dbt project changes on `main`, with no access to production | D2; generation needs only the bronze fixtures, as `check-pipeline.sh` runs it |
 | N7 | A stable public URL that admits a custom domain later without rework | D2; the custom domain is decided in T041 |
+
+**Hard cuts.**
+
+| Cut | Need | A. Page's Worker | B. Own Worker | C. GitHub Pages |
+|---|---|---|---|---|
+| No added cost and no billing from abuse | N1 | Pass | Pass: static asset requests are free and unlimited | Pass: free for a public repository |
+| Published only from `main`, with an explicit file list | N4, N5 | Pass | Pass | Pass |
+| Regenerated automatically when the dbt project changes, with no access to production | N6 | Fail: the site would ship in every data refresh, inside an audited deployment unrelated to it | Pass: a CI job | Pass: an Actions workflow |
+
+A is dropped: it couples the documentation of the code to the publication of the data.
+
+**Criteria.**
+
+| C | Criterion | Weight | Need |
+|---|---|---|---|
+| C1 | Reach of the publishing credential: what else it could change if leaked | 3 | N2 |
+| C2 | Pieces to set up and maintain: accounts, secrets, scripts, configuration | 2 | N2, N3, N6 |
+| C3 | Fit with the current stack: same provider and deployment mechanism as a component in production | 2 | — |
+| C4 | Presentation in the portfolio: how the URL reads and how it fits the page's custom domain | 1 | N7 |
+
+**Anchors.** A 2 or a 4 lies between two anchors.
+
+| C | 1 | 3 | 5 |
+|---|---|---|---|
+| C1 | A long-lived secret that can also change other production components (capture, page) | A long-lived secret limited to this site | A short-lived credential issued per deployment and limited to this site; no stored secret |
+| C2 | A new account, secrets and a deploy script of its own | One new secret or configuration file, besides the workflow | No new account or secret; only the workflow |
+| C3 | Provider and deployment mechanism both new to the project | One of the two already in production | Provider and deployment mechanism both already in production |
+| C4 | A URL unrelated to the project, with no custom domain possible | A readable URL, with a custom domain set up apart from the page | A URL that names the project and can share a domain with the page |
+
+**Scores.** Facts gathered on 2026-12-11 from the providers' documentation (Sources).
+
+| C | Weight | B. Own Worker | C. GitHub Pages |
+|---|---|---|---|
+| C1 | 3 | 3 at best: a long-lived token stored as a GitHub secret. Cloudflare can limit a token to one Worker (Editor role, since 2026-09), but its use to deploy static assets is not documented; without it the token reaches every Worker in the account, capture included, which scores 1. Workers Builds does not narrow it: its default token covers the whole account. | 5: the workflow's `GITHUB_TOKEN`, limited to the repository and expiring with the job; no stored secret. The `github-pages` environment restricts deployments to `main`, and a pull request from a fork gets a read-only token. |
+| C2 | 2 | 2: a secret (token and account ID), the Wrangler configuration and the workflow, plus the Worker created beforehand by an Admin, since a token limited to one Worker cannot create it. | 5: no new account or secret; the workflow and two repository settings. |
+| C3 | 2 | 4: the same provider and product as the public page, Workers Static Assets; deploying from CI is new. | 2: GitHub already hosts the repository and CI, but Pages as a host and deploying from Actions are new. |
+| C4 | 1 | 5: `<name>.<account-subdomain>.workers.dev`; a custom domain shares its zone with the page. | 4: `<owner>.github.io/<repo>`, next to the repository; a custom domain is shared through a CNAME record set up in another provider. |
+| **Total** | 40 | **26** (20 if the token reaches the whole account) | **33** |
 
 ### 1.3 Questions
 
@@ -240,4 +280,9 @@ Observed window: `<from–to, UTC; what it does not cover>`
 
 <!-- Optional. Earlier spikes, benchmarks and documentation used. -->
 
--
+Read on 2026-12-11.
+
+- Cloudflare Workers: [limits](https://developers.cloudflare.com/workers/platform/limits/), [static assets billing](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/), [workers.dev](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/), [custom domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/).
+- Cloudflare credentials: [GitHub Actions deployment](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/), [Worker authorization](https://developers.cloudflare.com/workers/authorization/), [granular Worker permissions](https://developers.cloudflare.com/changelog/post/2026-09-15-granular-worker-permissions/), [Workers Builds configuration](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/).
+- GitHub Pages: [limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits), [custom workflows](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages), [`GITHUB_TOKEN`](https://docs.github.com/en/actions/concepts/security/github_token), [deployment environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments), [custom domains](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/about-custom-domains-and-github-pages).
+- dbt: [`dbt docs` command](https://raw.githubusercontent.com/dbt-labs/docs.getdbt.com/current/website/docs/reference/commands/cmd-docs.md) (the `--static` option, since dbt-core 1.7).
