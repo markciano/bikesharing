@@ -7,7 +7,7 @@ Sections marked Optional are kept only when they apply.
 # Spike: dbt docs for the pipeline
 
 - **Task:** T087
-- **ADRs:** `<ADRs this spike must respect, or "none">`
+- **ADRs:** [ADR-0018](../decisions/0018-medallion-architecture.md), [ADR-0033](../decisions/0033-data-published-by-redeploying-static-assets.md), [ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md)
 - **Code:** `spikes/dbt-docs/`
 
 ## Status
@@ -27,6 +27,8 @@ Current: where work resumes, with only the context the next session needs: the s
 ### 1.1 Context
 
 <!-- 2–4 sentences: the decisions this spike takes, which of them depend on evidence and why, and the spikes or designs it builds on. -->
+
+This spike decides whether the pipeline's dbt project adopts dbt docs (D1), whether the generated site is also published for readers outside the repository (D2), where it is published and how it is kept current (D3), and how the site is configured (D4). None of them depends on evidence: the providers' documentation and the files dbt already generates in CI settle every unknown, so the spike closes without a run. It builds on the pipeline's design ([d007](../designs/d007-pipeline-design.md), [d008](../designs/d008-pipeline-platform-and-walking-skeleton.md)) and on the security baseline of the public page ([d002 › R25–R33](../designs/d002-requirements.md#requirements)).
 
 ### 1.2 Decided at framing
 
@@ -284,6 +286,8 @@ Observed window: `<from–to, UTC; what it does not cover>`
 
 <!-- The answer to the main question in 2–3 sentences. -->
 
+The pipeline adopts dbt docs and publishes it as a public site on GitHub Pages (D1, D2, D3). On every merge to `main`, a GitHub Actions workflow regenerates it from the bronze fixtures as one self-contained file with an overview page (D4). It adds no cost, no account and no stored secret. Every decision rests on documented facts, so the spike closed without a run.
+
 ### 5.4 Not verified
 
 <!-- What the evidence does not cover, each with its risk and mitigation. "None" is valid. -->
@@ -296,7 +300,8 @@ Observed window: `<from–to, UTC; what it does not cover>`
 
 | P | Input | Origin | Destination |
 |---|---|---|---|
-| P1 | | `<e.g. D1, #2, F3>` | |
+| P1 | The exposure `latest_station_count_file` gets the public page's URL in its `url` | D4 #4 | `TODO(T041)` in `pipeline/dbt/models/exposures.yml` |
+| P2 | An upgrade to dbt v2 reviews the list of published files and the site's configuration | D3, D4 | `TODO(T086)` in the publishing workflow, added by the task that builds it |
 
 ### 5.6 Records
 
@@ -304,7 +309,8 @@ Observed window: `<from–to, UTC; what it does not cover>`
 
 | Output | From | Destination | Commit |
 |---|---|---|---|
-| `<ADR, requirement, source card or task>` | `<e.g. D1, F3>` | `<document and section>` | `<Done, or Pending>` |
+| ADR: the dbt project's documentation is generated with dbt docs and published as a public site on GitHub Pages by a workflow on `main` | D1, D2, D3 | `docs/decisions/`, next free number | Pending |
+| Task: build the publishing workflow, the overview page and the one-file generation | D3, D4, P2 | GitHub Issues, through `/task` | Pending |
 
 ## 6. Sources
 
