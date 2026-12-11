@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan › File layout. Every concern of the Plan is decided and written in Approach; File layout, Components and Test plan follow. To propose as a task at the Plan's close: bound the `error` field of `batch_failed`, `maintenance_failed` and `run_finished`, which no code truncates today.
+- Current: Plan › File layout. Every concern of the Plan is decided and written in Approach; File layout, Components and Test plan follow.
 
 ## 1. Spec — what and why
 
@@ -78,7 +78,7 @@ Rejected: writing 0 and leaving out the events in `error` only on the panel. The
 
 #### D4. A rule that could not be checked logs its cause
 
-A `rule_checked` in `status` `error` carries the cause of the error, as `batch_failed`, `maintenance_failed` and `run_finished` already do; for a rule checked as a dbt test, the cause is the message dbt reports for the node, which the pipeline drops today. The owner then finds why a rule could not be checked in the event that ALR1's notification links, as [ALR1's Check](../observability.md#alerts) states, instead of in Modal's logs. Events of the other statuses carry no cause. A cause longer than a fixed bound is truncated and marked as truncated, so that one event stays within the log line's size.
+A `rule_checked` in `status` `error` carries the cause of the error, as `batch_failed`, `maintenance_failed` and `run_finished` already do; for a rule checked as a dbt test, the cause is the message dbt reports for the node, which the pipeline drops today. The owner then finds why a rule could not be checked in the event that ALR1's notification links, as [ALR1's Check](../observability.md#alerts) states, instead of in Modal's logs. Events of the other statuses carry no cause. Every `error` field the pipeline logs, this cause and those of `batch_failed`, `maintenance_failed` and `run_finished`, is truncated beyond one fixed bound and marked as truncated, so that one event stays within the log line's size. **#4**
 
 #### D5. DSH4's Data row: quality, then volume
 
@@ -88,7 +88,7 @@ The Data row holds four panels in two lines, each line answering one question. Q
 |---|---|---|
 | Is the data right? | Failing rules and batches (ALR1, ALR2) | Unchanged: per hour, the `rule_checked` in `warn`, `fail` or `error` by rule and rule severity, and the failed batches and invalid files |
 | | Failing rows per rule | Per hour, the failing rows of each data quality rule, by its ID, as bars; no value for a rule in `error` (D3). Replaces Failing rows per test |
-| How much data? | Rows added per run | One point per run, one series per table that grows with each run, each with its own colour and legend entry. Replaces Rows per run (D2) |
+| How much data? | Rows added per run | One point per run, one series per data table that grows with each run, each with its own colour and legend entry. Replaces Rows per run (D2) |
 | | Rows published | One point per run, one series per published file, each with its own colour and legend entry |
 
 The two quality panels are read together, as [s021 › D4](../spikes/s021-dbt-model-rows.md#d4-node_finished-records-a-nodes-run-and-rule_checked-its-failing-rows) set: the first tells which rule failed, the second how many rows its failure held.
@@ -125,7 +125,7 @@ The changes to `rule_checked`, `node_finished`, REC7, REC9 and the Data row leav
 
 Each run reports its volume once, when it ends, as `run_finished` and `file_built` report theirs today, so that one run is one point on each volume panel. A count reported per batch would split a run across two of the recording rule's 5-minute windows whenever it crosses one, which a catch-up run of several minutes always does.
 
-- **Rows added per run:** the rows the run added to each table that grows with each run, 0 included, since a run that added nothing was measured; a 0 on `station_stock` tells a run with no new captures from a run that did not happen.
+- **Rows added per run:** the rows the run added to each data table that grows with each run, 0 included, since a run that added nothing was measured; a 0 on `station_stock` tells a run with no new captures from a run that did not happen.
 - **A run that fails:** reports the rows its committed batches added, since each batch commits on its own and those rows stay in the table.
 - **A run that ends abruptly** (timeout, out of memory): reports nothing, as `run_finished` does not reach the log either; the pipeline's heartbeat alerts on it, and the rows its batches committed are in the table.
 - **Rows published:** only a run that built a valid file reports it; a run that publishes no file reports no rows published, since 0 would read as an empty file, and ALR1 and ALR4 already cover a file not built.
@@ -139,7 +139,7 @@ The design adds no endpoint, credential or permission: it changes the fields of 
 | # | Threat (STRIDE) | Impact | Control | Requirement |
 |---|---|---|---|---|
 | `TH1` | Information disclosure: the cause of a rule in `error` (D4) copies dbt's message, which can hold SQL, paths or row values; a secret in it would reach Loki and R2 | A secret exposed in the logs | The cause passes through the secret redaction every event gets when it is written ([d008 › `bikesharing.core.events`](d008-pipeline-platform-and-walking-skeleton.md#bikesharingcoreevents)), and DuckDB holds no R2 credential; row values are the stations' public data, with no personal data | R13; [d008 › R28, R29](d008-pipeline-platform-and-walking-skeleton.md#13-requirements) |
-| `TH2` | Denial of service: an unbounded cause, or labels whose values come from input, inflate log lines or the number of series beyond the Free tier's limits | Log lines rejected, or billable series beyond the limit | The cause is truncated to a fixed bound (D4); the `table` and `rule` labels take their values from the code and the quality catalog, never from input data, so their values are bounded | R12, R14 |
+| `TH2` | Denial of service: an unbounded cause, or labels whose values come from input, inflate log lines or the number of series beyond the Free tier's limits | Log lines rejected, or billable series beyond the limit | Every `error` field is truncated to a fixed bound (D4); the `table` and `rule` labels take their values from the code and the quality catalog, never from input data, so their values are bounded | R12, R14 |
 
 ### 1.3 Requirements
 
@@ -158,8 +158,8 @@ Volume:
 - **R2** The monitoring shall write rows added per run and rows published each from one recording rule. (D1, [s021 › D2](../spikes/s021-dbt-model-rows.md#d2-two-shared-volume-measures-one-per-kind-of-table))
 - **R3** The monitoring shall not evaluate REC7. (D2)
 - **R4** The observability catalog shall keep REC7's row, marked retired, and shall not reuse its ID. (D2)
-- **R5** When a run ends without failing, the pipeline shall log once, for each table that grows with each run, the rows the run added to it, 0 included. (D9)
-- **R6** If a run fails, then the pipeline shall log once, for each table that grows with each run, the rows its committed batches added, 0 included. (D9)
+- **R5** When a run ends without failing, the pipeline shall log once, for each data table that grows with each run, the rows the run added to it, 0 included. (D9)
+- **R6** If a run fails, then the pipeline shall log once, for each data table that grows with each run, the rows its committed batches added, 0 included. (D9)
 - **R7** When a run builds a valid published file, the pipeline shall log the file's rows once, with its table. (D1, D9)
 - **R8** If a run builds no valid published file, then the pipeline shall log no rows published. (D9)
 
@@ -168,7 +168,7 @@ Rule outcomes:
 - **R9** If a rule's status is `error`, then the pipeline shall log its `rule_checked` with `failures` empty (null). (D3)
 - **R10** If a rule's status is `error`, then the pipeline shall log in its `rule_checked` the cause of the error, which for a rule checked as a dbt test is the message dbt reports for its node. (D4)
 - **R11** The pipeline shall log no cause in a `rule_checked` whose status is not `error`. (D4)
-- **R12** If a cause is longer than its fixed bound, then the pipeline shall truncate it to the bound and mark it as truncated. (D4, D10)
+- **R12** If an event's `error` field is longer than its fixed bound, then the pipeline shall truncate it to the bound and mark it as truncated. (D4, D10, #4)
 - **R13** The pipeline shall redact secrets from the cause as it does from every string value of an event. (D10)
 - **R14** The pipeline shall take the values of the `table` and `rule` labels from its code and the quality catalog only, never from input data. (D10)
 - **R15** The pipeline shall log `node_finished` with `node`, `status` and `duration_s`, and without `rows` or `num_failures`. ([s021 › D4](../spikes/s021-dbt-model-rows.md#d4-node_finished-records-a-nodes-run-and-rule_checked-its-failing-rows), D8)
@@ -180,7 +180,7 @@ Dashboards:
 - **R18** DSH4 shall show no Rows per run panel. (D2, D5)
 - **R19** Failing rows per rule shall show, per hour, the failing rows of each data quality rule, by its ID, as bars. (D5)
 - **R20** Failing rows per rule shall leave out every `rule_checked` in `error`, whatever its `failures`. (D3)
-- **R21** Rows added per run shall show one point per run and one series per table that grows with each run, and Rows published one point per run and one series per published file, each series with its own colour and legend entry. (D5, D9)
+- **R21** Rows added per run shall show one point per run and one series per data table that grows with each run, and Rows published one point per run and one series per published file, each series with its own colour and legend entry. (D5, D9)
 - **R22** Failing rules and batches shall keep its query and its panel ID, and Failing rows per rule shall take Failing rows per test's panel ID. (D5, D8)
 - **R23** DSH2's Passes and DSH4's Discovery backlog shall show only whole numbers on their axis. (D6, #3)
 - **R24** The monitoring shall add no alert rule on the Data row's series. (D7)
@@ -221,7 +221,7 @@ Each volume measure reads one event, logged once per table and run, with the tab
 
 | Measure | Event | Fields | Logged |
 |---|---|---|---|
-| Rows added per run | `table_merged` (new), at `info` | `table`, `rows` | At the run's end, before `run_finished`, once per table that grows with each run, whatever the run's outcome; `rows` is the sum of the rows its committed batches inserted into the table, 0 included (D9) |
+| Rows added per run | `table_merged` (new), at `info` | `table`, `rows` | At the run's end, before `run_finished`, once per data table that grows with each run, whatever the run's outcome; `rows` is the sum of the rows its committed batches inserted into the table, 0 included (D9) |
 | Rows published | `file_built` (changed), at `info` | `table`, `rows`, `data_instant` | As today, once per valid published file; it gains `table`, and `stations` becomes `rows` |
 
 - **Tables today:** `station_stock` for `table_merged`, `latest_station_count` for `file_built`. The values come from constants in the code, never from input data (R14).
@@ -249,10 +249,10 @@ Options considered:
 | `node_finished` | `rows`, `num_failures` | Removed ([s021 › D4](../spikes/s021-dbt-model-rows.md#d4-node_finished-records-a-nodes-run-and-rule_checked-its-failing-rows)); `node`, `status` and `duration_s` stay |
 
 - **Where `error` comes from:** only the rules checked as dbt tests reach `status` `error`. The rules checked in Python, DQR2 and DQR14, end in `pass` or `fail`, and an exception in them fails the batch or the run, which `batch_failed` or `run_finished` logs. The cause is therefore the message dbt reports for the test's node, which the dbt runner keeps in the node's result instead of dropping it. dbt reports no exception type, so `rule_checked` carries no `error_type`.
-- **Bound of the cause:** 500 characters, a named constant passed to the code as a parameter, as OpenTelemetry bounds attribute values with a fixed length limit. It is a starting value, set without real dbt error messages at hand: a cut is marked (R12), so the owner sees when causes reach it and raises it in a later change.
-- **Mark of a cut:** a cause longer than the bound is cut and ends with the suffix `… [truncated]`, the whole within the bound, so it reads as cut and a line filter on the suffix finds every cut cause in Loki. No field is added for it.
+- **Bound of `error`:** 1,000 characters, one named constant passed to the code as a parameter and applied to the `error` field of every event, as OpenTelemetry applies one attribute length limit to every attribute. A dbt error measures about 300 characters, a message and a file path; the bound leaves room for a second path or a SQL fragment, and a cut is marked (R12), so the owner sees when a cause reaches it. **#4**
+- **Mark of a cut:** an `error` longer than the bound is cut and ends with the suffix `… [truncated]`, the whole within the bound, so it reads as cut and a line filter on the suffix finds every cut cause in Loki. No field is added for it.
 - **No terminal colours:** the dbt runner invokes dbt with `--no-use-colors`, so its messages carry no ANSI escape codes, which dbt adds by default and which would count against the bound and clutter the cause in Loki.
-- **Redact, then cut:** the cause is cut when the event is serialized, after its secrets are redacted. Cut first, a secret split by the cut would no longer match the redaction, and its first part would reach the log (TH1).
+- **Redact, then cut:** an `error` is cut when the event is serialized, after its secrets are redacted. Cut first, a secret split by the cut would no longer match the redaction, and its first part would reach the log (TH1).
 - **The count dbt reports:** the node's result keeps its failing rows for the shell to build `rule_checked`, though `node_finished` no longer logs them.
 
 #### Event registry and field history
@@ -305,6 +305,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 | #1 | [Volume events](#volume-events), [D8](#d8-what-must-not-break), R28 | Rows published is logged by `file_built`, which gains `table` and renames `stations` to `rows`, instead of a new event; its field change is recorded with the others | One fact in one event, as s021 › D4 kept failing rows in `rule_checked` only | R7, R28 | Plan |
 | #2 | [Out of scope](#15-out-of-scope) | The quarantine table's series on Rows added per run's secondary axis is set by T060.5, not prepared here | YAGNI: the override needs the table's name, which T060.5 sets, and can be tested only once the table logs | R21 | Plan |
 | #3 | [D6](#d6-count-panels-show-whole-numbers-on-their-axis), [Count axes](#whole-numbers-on-count-axes) | Only DSH2's Passes and DSH4's Discovery backlog set `decimals` to 0, not every count panel **refines D6** | The owner sees decimals only on those two; the other panels read well as they are | R23 | Plan |
+| #4 | [D4](#d4-a-rule-that-could-not-be-checked-logs-its-cause), [Rule outcomes](#rule-outcomes-and-dbt-nodes) | Every event's `error` is cut to one bound of 1,000 characters, not only `rule_checked`'s **refines D4** | One rule in one place, as OpenTelemetry's attribute length limit; a real dbt error measures about 300 characters | R12 | Plan |
 
 ### 2.3 Architecture
 
@@ -320,17 +321,17 @@ contracts/
 pipeline/
 ├── src/bikesharing/
 │   ├── core/
-│   │   ├── events.py                 (modified)  table_merged builder; file_built takes table and rows; rule_checked takes nullable failures and error; node_finished drops rows and num_failures; to_json_line cuts error after redacting
-│   │   ├── settings.py               (modified)  The cause's bound, 500 characters, as a named constant
-│   │   └── verdict.py                (modified)  A rule in error carries a null count and its cause instead of 0
+│   │   ├── events.py                 (modified)  table_merged builder; file_built takes table and rows; rule_checked takes nullable failures and error; node_finished drops rows and num_failures; to_json_line cuts every error after redacting
+│   │   ├── settings.py               (modified)  The data tables that grow with each run, the published table and the bound of error, as named constants
+│   │   └── verdict.py                (modified)  NodeResult drops rows and gains message
 │   └── shell/
-│       ├── dbt_runner.py             (modified)  Invokes dbt with --no-use-colors; keeps each node's message and failing rows in its result
-│       ├── event_log.py              (modified)  Passes the cause's bound to to_json_line
+│       ├── dbt_runner.py             (modified)  Invokes dbt with --no-use-colors; keeps a node in error's message, and no longer turns its missing count into 0
+│       ├── event_log.py              (modified)  Passes the bound of error to to_json_line
 │       └── run.py                    (modified)  Sums rows inserted per table; logs one table_merged per growing table before run_finished; file_built with table
 └── tests/
     ├── unit/core/
     │   ├── test_events.py            (modified)  New and changed event fields; cut and its mark, redaction before the cut
-    │   └── test_verdict.py           (modified)  Null count and cause for a rule in error
+    │   └── test_verdict.py           (modified)  Its NodeResult values without rows and with message
     └── integration/
         ├── test_dbt_runner.py        (modified)  No ANSI codes; the node's message is kept
         └── test_run.py               (modified)  table_merged per table, 0 included and on failed runs; rows_inserted as the sum; file_built fields
@@ -350,13 +351,96 @@ docs/
 
 <!-- Optional. One subsection per component. The contract is exact, in the component's own language, never pseudocode. -->
 
-#### `<ComponentName>`
+#### `NodeResult`
 
-- **Responsibility:** `<one sentence>`
-- **Location:** `path/to/file`
-- **Contract:**
+- **Responsibility:** the pipeline's value for one node of `dbt build`; it drops `rows`, which dbt-duckdb never reports, and carries the cause of a node in error.
+- **Location:** `pipeline/src/bikesharing/core/verdict.py`
+- **Contract:** `failures` is None for a model and for a node in `error`, and the failing rows otherwise, 0 included; `message` is dbt's message for a node in `error`, and None otherwise.
 
 ```python
+@dataclass(frozen=True, slots=True)
+class NodeResult:
+    unique_id: str
+    name: str
+    resource_type: Literal["model", "test", "unit_test"]
+    status: NodeStatus
+    severity: Severity | None
+    failures: int | None
+    message: str | None
+    duration_s: float
+```
+
+#### dbt runner
+
+- **Responsibility:** builds each `NodeResult` from dbt's report of the node; the only place where dbt's values become the pipeline's.
+- **Location:** `pipeline/src/bikesharing/shell/dbt_runner.py`
+- **Contract:** `_node_result` takes dbt's `message` and sets `failures` and `message` as `NodeResult` states; every dbt invocation passes `--no-use-colors`.
+
+```python
+def _node_result(
+    manifest: Any,
+    *,
+    unique_id: str,
+    name: str,
+    resource_type: str,
+    status: str,
+    failures: int | None,
+    message: str | None,
+    duration_s: float,
+) -> NodeResult: ...
+```
+
+#### Event builders and serialization
+
+- **Responsibility:** build the changed and new events as values, and bound every `error` field when serializing.
+- **Location:** `pipeline/src/bikesharing/core/events.py`
+- **Contract:** `node_finished` keeps its signature and writes `node`, `status` and `duration_s` only. `to_json_line` redacts every string first, then cuts every top-level `error` field longer than `max_error_chars` to that length, ending with `… [truncated]`.
+
+```python
+def table_merged(ts: datetime, *, table: TableName, rows: int) -> Event: ...
+
+def file_built(
+    ts: datetime, *, table: str, rows: int, data_instant: datetime
+) -> Event: ...
+
+def rule_checked(
+    ts: datetime,
+    *,
+    rule: str,
+    severity: Severity,
+    status: Literal["pass", "warn", "fail", "error"],
+    failures: int | None,
+    error: str | None,
+) -> Event: ...
+
+def to_json_line(
+    event: Event,
+    context: RunContext,
+    secrets: Collection[str],
+    *,
+    max_error_chars: int,
+) -> str: ...
+```
+
+#### Settings
+
+- **Responsibility:** the tables each volume event names and the bound of `error`, as constants beside the run's other settings.
+- **Location:** `pipeline/src/bikesharing/core/settings.py`
+
+```python
+MERGED_TABLES: Final[tuple[TableName, ...]] = ("station_stock",)
+PUBLISHED_TABLE: Final = "latest_station_count"
+MAX_ERROR_CHARS: Final = 1000
+```
+
+#### Run state
+
+- **Responsibility:** the run's count of rows added, per table.
+- **Location:** `pipeline/src/bikesharing/shell/run.py`
+- **Contract:** the state's `rows_inserted: int` becomes `rows_added`, which starts at 0 for each of `MERGED_TABLES`; each committed batch adds its MERGE's `rows_inserted` to `station_stock`'s count. The closing step emits one `table_merged` per entry, in `MERGED_TABLES`' order, then `run_finished` with `rows_inserted=sum(rows_added.values())`. `rule_checked` takes `failures` and `error` from the node's `failures` and `message`, as they are.
+
+```python
+rows_added: dict[TableName, int]
 ```
 
 ### 2.6 Test plan
