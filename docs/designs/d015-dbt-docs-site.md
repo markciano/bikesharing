@@ -421,7 +421,8 @@ The publishing workflow stays out of the filter, since the job does not read it:
 | `publish` | Runs only `actions/deploy-pages@v5`, in the environment `github-pages` | `pages: write`, `id-token: write` |
 
 - **Permissions:** the workflow's default is `contents: read`, and `publish` replaces it with its own two. No secret is stored or read.
-- **Runs at the same time:** `concurrency` with the group `pages` and `cancel-in-progress: false`, as in GitHub's starter workflow: one publication runs at a time and is never cut short; of those waiting, only the latest runs.
+- **Runs at the same time:** `concurrency` with the group `pages` and `cancel-in-progress: false`, as in GitHub's starter workflow: one publication runs at a time and is never cut short; of those waiting, only the latest runs ([GitHub's documentation](https://docs.github.com/en/actions/using-jobs/using-concurrency)).
+- **Versions of the actions:** `deploy-pages` from v4 on takes the artifacts of `upload-pages-artifact` from v3 on ([deploy-pages](https://github.com/actions/deploy-pages/releases), [upload-pages-artifact](https://github.com/actions/upload-pages-artifact/releases)). GitHub does not name the pair of v5 used here, so the first publication confirms it (R18).
 - **Commit of each publication:** GitHub records it in the repository's deployments, so no tag of its own is needed (ADR-0044).
 - **Repairing a failed publication:** the next merge does it, or a new run started by hand from `main`. Running an old run again is not a way to repair, since it publishes the commit of that run.
 - **Upgrade to dbt v2:** the workflow carries the marker `TODO(T086)` of the carried-over inputs.
@@ -429,7 +430,7 @@ The publishing workflow stays out of the filter, since the job does not read it:
   - Settings › Pages › Source: GitHub Actions;
   - Settings › Environments › `github-pages` › Deployment branches: only `main`. It is set by hand and checked, since GitHub's documentation is not consistent on whether it is the default.
 
-GitHub does not document that the previous site stays online when a publication fails (R19); users report that it does.
+GitHub does not document that the previous site stays online when a publication fails (R19); [one public case](https://github.com/martonpaulo/batuque/issues/70) reports that it does.
 
 #### Delivery in two PRs
 
@@ -480,7 +481,7 @@ Each file states where it is delivered ([Delivery in two PRs](#delivery-in-two-p
 ├── docs/
 │   ├── architecture.md                     (modified) [2]    Deployment view: the site on GitHub Pages; Cross-cutting concepts: its lineage and its security
 │   ├── lakehouse.md                        (modified) [1]    The two reads under their new names
-│   └── testing-strategy.md                 (modified) [2]    The completeness test, the folder unit/scripts/, and the YAML of the quality models
+│   └── testing-strategy.md                 (modified) [1][2] [1] the YAML of the quality models; [2] the completeness test and the folder unit/scripts/
 └── pipeline/
     ├── pyproject.toml                      (modified) [1][2] [1] SQLFluff's dbt variables under their new names; [2] pytest finds the modules of scripts/
     ├── dbt/
@@ -509,7 +510,7 @@ Each file states where it is delivered ([Delivery in two PRs](#delivery-in-two-p
     ├── src/bikesharing/shell/
     │   ├── delta.py                        (modified) [1]    The two functions that read the extracts, and their constants
     │   ├── duckdb_session.py               (modified) [1]    The reads of dbt's tables name their schema
-    │   └── run.py                          (modified) [1]    Fields of the run's inputs, temporary files and dbt variables
+    │   └── run.py                          (modified) [1]    Fields of the run's inputs, temporary files and dbt variables; a comment on _VOLUME_WINDOW: the description of processed_objects_recent states its days, so both change together
     └── tests/
         ├── integration/
         │   ├── test_dbt_docs_site.py       (new)      [2]    The completeness test, and the other checks of the page
@@ -585,7 +586,7 @@ def assemble_page(
 | R3 | Inspection | The six sections of the front page, in order, against D3 and D9; each link opens its document in `main` | — |
 | R4 | Inspection | The word count of the front page, and its text against what D9 leaves out | — |
 | R5 | Test, Demonstration | In the page's data, each node has the colour and the tags of its role; in the site generated locally, the graph shows the colours and its filters select by tag | integration; — |
-| R6 | Test | The page's data holds no unit test | integration |
+| R6 | Test | In the page's data, `unit_tests` is empty; dbt lists the disabled ones under `disabled`, which the page does not read | integration |
 | R7 | Inspection | In the PR's run, `dbt test` reports as many unit tests as the YAML files declare | — |
 | R8 | Test | `colour_bronze` fails with no source tagged `bronze`, and `assemble_page` with a marker missing or repeated | unit |
 | R9 | Inspection | Each description of a source, model and exposure against the four answers of D6 | — |
@@ -606,7 +607,7 @@ def assemble_page(
 | R24 | Test, Demonstration | The telemetry is off in the page's data; the browser's network panel shows no request of the published site to a third party's tracker | integration; — |
 | R25 | Inspection | `dbt-docs.yml` is the only workflow that publishes, uses no secret and generates the site with the script, whose only input is the fixtures | — |
 
-R19 is shown with a publication that GitHub rejects. One that fails inside GitHub cannot be caused on purpose, so that case rests on what users report ([Publishing workflow](#publishing-workflow)).
+R19 is shown with a publication that GitHub rejects. One that fails inside GitHub cannot be caused on purpose, so that case rests on one public report ([Publishing workflow](#publishing-workflow)).
 
 ### 2.6 What does not change
 
