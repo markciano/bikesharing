@@ -20,7 +20,7 @@ Current: where work resumes, with only the context the next session needs: the s
 - State: Draft 📝
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
-- Current: 1. Questions — the owner explains what must be decided.
+- Current: 1. Questions — D1 to D4 decided; triage left no Q, so the spike closes without a run. Next: write Context, then the Conclusion with its Records (an ADR on publishing the documentation; a new task that builds the workflow, the overview page and the `--static` generation), remove Method, Steps and Findings and the template's comments, and set State to Concluded.
 
 ## 1. Questions — what we need to know
 
@@ -138,7 +138,7 @@ The site takes three of dbt's standard documentation features, chosen for a sing
 | 5 | Groups, reusable docs blocks, hidden nodes | Not adopted | Groups govern access between dbt projects; reusable blocks pay off with repeated descriptions; hiding nodes declutters a large graph. None applies to one project of seven models. |
 | 6 | Folders by dbt Labs' structure (`staging/`, `intermediate/`, `marts/`) | Out of scope | It changes the pipeline's design, which follows the medallion layers ([ADR-0018](../decisions/0018-medallion-architecture.md)). |
 
-- **What reopens it:** an upgrade to dbt v2, whose documentation site has a different layout and is generated differently; the upgrade's design reviews D3's file list and this configuration.
+- **What reopens it:** an upgrade to dbt v2, whose documentation site has a different layout and is generated differently; T086, which revisits dbt v2, reviews D3's file list and this configuration.
 
 ### 1.3 Questions
 
@@ -164,7 +164,7 @@ Each criterion is measurable and says whether it is a hard cut or a guide. The t
 
 <!-- Optional. What someone could expect this spike to answer and it will not, each item pointing to the task that covers it. -->
 
-- `<item>` — TNNN
+- A custom domain for the public page and the documentation site — T041
 
 ### 1.6 Open questions
 
