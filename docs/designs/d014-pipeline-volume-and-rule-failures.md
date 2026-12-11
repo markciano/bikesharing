@@ -249,9 +249,8 @@ Options considered:
 | `node_finished` | `rows`, `num_failures` | Removed ([s021 › D4](../spikes/s021-dbt-model-rows.md#d4-node_finished-records-a-nodes-run-and-rule_checked-its-failing-rows)); `node`, `status` and `duration_s` stay |
 
 - **Where `error` comes from:** only the rules checked as dbt tests reach `status` `error`. The rules checked in Python, DQR2 and DQR14, end in `pass` or `fail`, and an exception in them fails the batch or the run, which `batch_failed` or `run_finished` logs. The cause is therefore the message dbt reports for the test's node, which the dbt runner keeps in the node's result instead of dropping it. dbt reports no exception type, so `rule_checked` carries no `error_type`.
-- **Bound of `error`:** 1,000 characters, one named constant passed to the code as a parameter and applied to the `error` field of every event, as OpenTelemetry applies one attribute length limit to every attribute. A dbt error measures about 300 characters, a message and a file path; the bound leaves room for a second path or a SQL fragment, and a cut is marked (R12), so the owner sees when a cause reaches it. **#4**
+- **Bound of `error`:** 1,000 characters, one named constant passed to the code as a parameter and applied to the `error` field of every event, as OpenTelemetry applies one attribute length limit to every attribute. A cut is marked (R12), so the owner sees when a cause reaches the bound. **#4**
 - **Mark of a cut:** an `error` longer than the bound is cut and ends with the suffix `… [truncated]`, the whole within the bound, so it reads as cut and a line filter on the suffix finds every cut cause in Loki. No field is added for it.
-- **No terminal colours:** the dbt runner invokes dbt with `--no-use-colors`, so its messages carry no ANSI escape codes, which dbt adds by default and which would count against the bound and clutter the cause in Loki.
 - **Redact, then cut:** an `error` is cut when the event is serialized, after its secrets are redacted. Cut first, a secret split by the cut would no longer match the redaction, and its first part would reach the log (TH1).
 - **The count dbt reports:** the node's result keeps its failing rows for the shell to build `rule_checked`, though `node_finished` no longer logs them.
 
@@ -305,7 +304,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 | #1 | [Volume events](#volume-events), [D8](#d8-what-must-not-break), R28 | Rows published is logged by `file_built`, which gains `table` and renames `stations` to `rows`, instead of a new event; its field change is recorded with the others | One fact in one event, as s021 › D4 kept failing rows in `rule_checked` only | R7, R28 | Plan |
 | #2 | [Out of scope](#15-out-of-scope) | The quarantine table's series on Rows added per run's secondary axis is set by T060.5, not prepared here | YAGNI: the override needs the table's name, which T060.5 sets, and can be tested only once the table logs | R21 | Plan |
 | #3 | [D6](#d6-count-panels-show-whole-numbers-on-their-axis), [Count axes](#whole-numbers-on-count-axes) | Only DSH2's Passes and DSH4's Discovery backlog set `decimals` to 0, not every count panel **refines D6** | The owner sees decimals only on those two; the other panels read well as they are | R23 | Plan |
-| #4 | [D4](#d4-a-rule-that-could-not-be-checked-logs-its-cause), [Rule outcomes](#rule-outcomes-and-dbt-nodes) | Every event's `error` is cut to one bound of 1,000 characters, not only `rule_checked`'s **refines D4** | One rule in one place, as OpenTelemetry's attribute length limit; a real dbt error measures about 300 characters | R12 | Plan |
+| #4 | [D4](#d4-a-rule-that-could-not-be-checked-logs-its-cause), [Rule outcomes](#rule-outcomes-and-dbt-nodes) | Every event's `error` is cut to one bound of 1,000 characters, not only `rule_checked`'s **refines D4** | One rule in one place, as OpenTelemetry's attribute length limit | R12 | Plan |
 
 ### 2.3 Architecture
 
@@ -325,7 +324,7 @@ pipeline/
 │   │   ├── settings.py               (modified)  The data tables that grow with each run, the published table and the bound of error, as named constants
 │   │   └── verdict.py                (modified)  NodeResult drops rows and gains message
 │   └── shell/
-│       ├── dbt_runner.py             (modified)  Invokes dbt with --no-use-colors; keeps a node in error's message, and no longer turns its missing count into 0
+│       ├── dbt_runner.py             (modified)  Keeps a node in error's message, and no longer turns its missing count into 0
 │       ├── event_log.py              (modified)  Passes the bound of error to to_json_line
 │       └── run.py                    (modified)  Sums rows inserted per table; logs one table_merged per growing table before run_finished; file_built with table
 └── tests/
@@ -333,7 +332,7 @@ pipeline/
     │   ├── test_events.py            (modified)  New and changed event fields; cut and its mark, redaction before the cut
     │   └── test_verdict.py           (modified)  Its NodeResult values without rows and with message
     └── integration/
-        ├── test_dbt_runner.py        (modified)  No ANSI codes; the node's message is kept
+        ├── test_dbt_runner.py        (modified)  The node's message is kept
         └── test_run.py               (modified)  table_merged per table, 0 included and on failed runs; rows_inserted as the sum; file_built fields
 monitoring/
 ├── locals.tf                         (modified)  REC18 and REC19 added, REC7 removed, REC9 reads rule_checked; filters attribute in the derived expression
@@ -374,7 +373,7 @@ class NodeResult:
 
 - **Responsibility:** builds each `NodeResult` from dbt's report of the node; the only place where dbt's values become the pipeline's.
 - **Location:** `pipeline/src/bikesharing/shell/dbt_runner.py`
-- **Contract:** `_node_result` takes dbt's `message` and sets `failures` and `message` as `NodeResult` states; every dbt invocation passes `--no-use-colors`.
+- **Contract:** `_node_result` takes dbt's `message` and sets `failures` and `message` as `NodeResult` states.
 
 ```python
 def _node_result(
@@ -458,7 +457,7 @@ rows_added: dict[TableName, int]
 | R7 | Test | A run that builds a valid published file logs one `file_built` with `table` and the file's `rows` (`test_run.py`) | integration |
 | R8 | Test | A run that builds no valid published file logs no `file_built` (`test_run.py`) | integration |
 | R9 | Test | A test node in `error` gives `failures` None (`test_dbt_runner.py`), and its `rule_checked` has `failures` null (`test_run.py`) | integration |
-| R10 | Test | A test node in `error` keeps dbt's message, with no ANSI codes (`test_dbt_runner.py`), and its `rule_checked` carries it in `error` (`test_run.py`) | integration |
+| R10 | Test | A test node in `error` keeps dbt's message (`test_dbt_runner.py`), and its `rule_checked` carries it in `error` (`test_run.py`) | integration |
 | R11 | Test | A node not in `error` gives `message` None (`test_dbt_runner.py`), and its `rule_checked` has `error` null (`test_run.py`) | integration |
 | R12 | Test | An `error` longer than `max_error_chars` is cut to the bound and ends with `… [truncated]`; one at the bound is left whole (`test_events.py`) | unit |
 | R13 | Test | A secret in `error` is redacted before the cut, so a secret across the bound leaves no fragment (`test_events.py`) | unit |
@@ -468,7 +467,7 @@ rows_added: dict[TableName, int]
 | R17 | Test | The Data row's two lines and their panels, in order (`dsh4_pipeline.tftest.hcl`) | unit |
 | R18 | Test | No Rows per run panel in DSH4 (`dsh4_pipeline.tftest.hcl`) | unit |
 | R19 | Test | Failing rows per rule's query (hourly, by rule ID) and bar form (`dsh4_pipeline.tftest.hcl`) | unit |
-| R20 | Test | REC9's expression applies `status!="error"` (`recording_rules.tftest.hcl`) | unit |
+| R20 | Test | REC9's expression applies `status!="error"`, with a comment citing `events.rule_checked`, whose `status` type holds that value (`recording_rules.tftest.hcl`) | unit |
 | R21 | Test | Rows added per run and Rows published: one point per run, one series per `table`, legend by table (`dsh4_pipeline.tftest.hcl`) | unit |
 | R22 | Test | Failing rules and batches keeps its query and panel ID; Failing rows per rule has Failing rows per test's former ID (`dsh4_pipeline.tftest.hcl`) | unit |
 | R23 | Test | Passes and Discovery backlog with `decimals` 0 (`dsh2_capture.tftest.hcl`, `dsh4_pipeline.tftest.hcl`) | unit |
