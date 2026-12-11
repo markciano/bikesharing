@@ -473,13 +473,14 @@ Each file states where it is delivered ([Delivery in two PRs](#delivery-in-two-p
 ```text
 .
 ├── .claude/rules/code/
+│   ├── python.md                           (modified) [P]    The unit tests of scripts/ go in unit/scripts/
 │   └── sql.md                              (modified) [P]    Project rules for dbt; its paths also cover the Markdown of pipeline/dbt/, for the front page
 ├── .github/workflows/
 │   └── dbt-docs.yml                        (new)      [2]    Generates and publishes the site on every push to main and by hand
 ├── docs/
 │   ├── architecture.md                     (modified) [2]    Deployment view: the site on GitHub Pages; Cross-cutting concepts: its lineage and its security
 │   ├── lakehouse.md                        (modified) [1]    The two reads under their new names
-│   └── testing-strategy.md                 (modified) [2]    The completeness test, and the YAML of the quality models
+│   └── testing-strategy.md                 (modified) [2]    The completeness test, the folder unit/scripts/, and the YAML of the quality models
 └── pipeline/
     ├── pyproject.toml                      (modified) [1][2] [1] SQLFluff's dbt variables under their new names; [2] pytest finds the modules of scripts/
     ├── dbt/
