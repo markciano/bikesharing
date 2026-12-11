@@ -410,8 +410,8 @@ def test_a_failed_gold_build_logs_the_nodes_that_failed_it_with_their_causes(
 
     expected = (
         "the gold build failed on "
-        f"model.bikesharing.latest_station_count: {cause}; "
-        "test.bikesharing.gold_rule"
+        "model.bikesharing.latest_station_count, test.bikesharing.gold_rule | "
+        f"model.bikesharing.latest_station_count: {cause}"
     )
     assert outcome == "failed"
     assert [e["error"] for e in _named(_events(tmp_path), "run_finished")] == [expected]
