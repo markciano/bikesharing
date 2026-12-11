@@ -15,13 +15,10 @@ flowchart LR
   probe["Synthetic check"] --> series
   series --> dsh["Dashboard panel (DSH)"]
   series --> alr["Alert (ALR)"]
-  loki -. "alert not yet over a series" .-> alr
   alr --> irm["Notification (IRM)"]
   alr -- "ALR12, watchdog" --> hc["Heartbeat check"]
   component["Capture, pipeline"] -- "signal" --> hc
 ```
-
-TODO(T078.2): remove the dashed path once every alert reads a series.
 
 | Component | Events | Recording rules | Dashboards | Alerts | Checks |
 |---|---|---|---|---|---|
