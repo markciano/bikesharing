@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 7.
+- Current: Step 8.
 
 ## 1. Spec — what and why
 
@@ -798,7 +798,7 @@ None.
 
 ### Step 7 — Apply and deploy
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Owner
 - **Commit:** `docs: d014.s7 record the deployed version of the event change`
 - **R:** R28
