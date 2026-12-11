@@ -1,10 +1,3 @@
-<!--
-Design doc template. A design doc is the working document of one task: Spec (what and why), Plan (how), Steps (implementation), Close (what was delivered).
-It is detailed enough that Code can implement it without making design decisions.
-Sections marked Optional are kept only when they apply.
-Kind: a build task builds code or configuration and has every block. A document-only task delivers documents only, written during the Spec and the Plan, and has no Steps block. A parent is a document-only task with children (`TNNN.M`): it holds what its children share, and its Children section.
--->
-
 # Design: Pipeline data volume by table and failing rows by rule
 
 - **Task:** T084
@@ -14,38 +7,17 @@ Kind: a build task builds code or configuration and has every block. A document-
 
 ## Status
 
-<!-- State: Draft 📝 · Ready for implementation 🎬 · In progress 🔄 · Complete ✅. A document-only task goes from Draft to Complete.
-Phase: the blocks and reviews completed. A document-only task shows only Spec · Plan · Plan review.
-Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
-
-- State: In progress 🔄
+- State: Complete ✅
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Review.
+- Current: —
 
 ## 1. Spec — what and why
 
-<!-- What the result does seen from outside, not how it is built. The test: if whoever uses the result would notice a change, it belongs here; if not, it belongs to the Plan. External systems and their data (feeds, fields) may be named. -->
-
 ### 1.1 Context
-
-<!-- 2–4 sentences for a reader with no prior context: the problem or need and why it matters now; who or what uses the result; where things stand today, including any design or spike this builds on. No solution here: it starts in Decided at framing. For a correction: current vs expected behaviour and how to reproduce it. -->
 
 The owner reads DSH4 Pipeline's Data row to follow the rows the pipeline writes to its tables and the outcome of its data quality rules. Two of its needs are only partly covered: no panel shows the rows of each table, since `node_finished` always carries `rows` null and its rule and panel were retired ([d012 › DI13](d012-metrics-based-monitoring.md#43-decisions-taken-during-implementation)), and Failing rows per test reads only the rules checked as dbt tests, labelled by dbt's node ID instead of the rule's ID. [s021](../spikes/s021-dbt-model-rows.md#12-decided-at-framing) decided the approach: two volume measures shared by kind of table, rows added per run and rows published, each labelled by table, with no alert; and failing rows read from `rule_checked`, by rule. This design builds it and reviews what each panel of the Data row shows, whether Rows per run still adds to the per-table volume, and whether any of the row's signals needs an alert within the Free tier's limits. It also makes DSH2's Passes, DSH3's Operations by response status and DSH4's Discovery backlog, which count things, show whole numbers on their axis.
 
 ### 1.2 Decided at framing
-
-<!-- Optional. One heading per decision about what the result does. In this order, so the reader finds what matters first:
-1. The decision and why, in one short paragraph. A decision with several parts (rules, cases, steps) follows it with them as a list, or a numbered list for steps in order, each with its reason.
-2. What would change it, and what would not, each with the action to take. Only when a later event could reopen it.
-3. The options rejected that a later reader could propose again, each with why it lost: it meets the requirements and the ADRs in force, and lost on a trade-off this project weighed. An option that breaks an ADR or a requirement, only varies a parameter of the chosen one, or merely shapes the choice is left out; with none such, this item is omitted.
-4. The artefact that fixes it, in whatever form the decision needs (e.g. a mapping table, a page map, a weighted matrix). An artefact that does not fit here or must outlive the design goes in its own file: the Plan decides where it lives and its format, File layout lists it, and this decision links to it.
-
-A security decision lists its threats in this table, with IDs `TH1`, `TH2`… per document:
-
-| # | Threat (STRIDE) | Impact | Control | Requirement |
-|---|---|---|---|---|
-| `TH1` | | | | |
--->
 
 #### D1. Volume is labelled by table, not by system
 
@@ -147,15 +119,6 @@ A `node_finished` in `status` `error` carries the cause of the error, the messag
 
 ### 1.3 Requirements
 
-<!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
-One behaviour per requirement, verifiable, with a measurable threshold where one applies. Written in EARS:
-- Ubiquitous: The <system> shall <response>.
-- Event: When <trigger>, the <system> shall <response>.
-- State: While <state>, the <system> shall <response>.
-- Unwanted: If <condition>, then the <system> shall <response>.
-- Optional: Where <feature is included>, the <system> shall <response>.
-Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) are not repeated. -->
-
 Volume:
 
 - **R1** The pipeline shall label each count of rows added and of rows published with its table as its only label. (D1)
@@ -207,26 +170,15 @@ What must not break:
 
 ### 1.4 Done when
 
-<!-- Optional. Only what closes this task and Requirements cannot express: operational actions, checks on real data, understanding. The general closing rule is checked in `.claude/skills/implement/review.md`. -->
-
 - After the change is deployed, the owner checks DSH4's Data row over at least 1 h of production runs (4 runs): Rows added per run shows one point per run for `station_stock`, Rows published one point per run for the published file, and Failing rows per rule labels its series by rule ID (`DQR…`).
 
 ### 1.5 Out of scope
-
-<!-- Optional. What someone could expect and will not be done, each item pointing to the task that covers it. -->
 
 - The quarantine's own monitoring: batches set aside and awaiting redrive, the age of the oldest, and an alert when a batch is set aside while the pipeline goes on with the next ones. The quarantine table's rows reach Rows added per run with no further work; T060.5 places its series on the panel's secondary axis, since its few rows per run would lie flat beside `station_stock`'s thousands. TODO(T060.5): monitor the quarantined batches and alert when one is set aside, and show the quarantine table on Rows added per run's secondary axis — T060.5 **#2**
 
 ## 2. Plan — how
 
-<!-- 2-3 sentences -->
-
 ### 2.1 Approach
-
-<!-- Detailed plan organized by #### blocks.
-Block `3. Steps` is written using this plan. In a document-only task, Approach lists the main and supporting deliverables instead, each already written.
-A block may end with `Options considered`, with pros and cons, only for a decision asked of the owner, and listing only the alternatives that Decided at framing's item 3 keeps; a decision with none such has no Options considered.
--->
 
 #### Volume events
 
@@ -307,13 +259,6 @@ DSH2's Passes (`monitoring/capture.tf`), DSH3's Operations by response status (`
 
 ### 2.2 Decision summary
 
-<!-- It logs decisions about the plan, including changes. Oldest first.
-Entries follow .claude/rules/docs/decision-log.md (log only, change links).
-- Applies to: anchor link(s) to the section where the decision is applied, named in one or two words.
-- Decided at: the Status phase where it was decided (Plan, Steps), or `<phase> review` when decided while reviewing that phase.
-- R: Requirement affected.
--->
-
 | # | Applies to | Decision | Reason | R | Decided at |
 |---|---|---|---|---|---|
 | #1 | [Volume events](#volume-events), [D8](#d8-what-must-not-break), R28 | Rows published is logged by `file_built`, which gains `table` and renames `stations` to `rows`, instead of a new event; its field change is recorded with the others | One fact in one event, as s021 › D4 kept failing rows in `rule_checked` only | R7, R28 | Plan |
@@ -323,13 +268,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 | #5 | [D6](#d6-count-panels-show-whole-numbers-on-their-axis), [Count axes](#whole-numbers-on-count-axes) | DSH3's Operations by response status also sets `decimals` to 0 **extends #3** | It counts requests and the owner sees decimals on its axis too | R23 | Plan review |
 | #6 | [D11](#d11-a-dbt-model-that-fails-logs-its-cause) | A dbt model in `error` logs dbt's message in `node_finished`, and the `batch_failed` or `run_finished` it fails repeats it per node; added to the scope | Exception chaining: the outer failure carries its cause, so ALR1's link opens it, as D4 set for rules | R15, R29–R34 | Implementation |
 
-### 2.3 Architecture
-
-<!-- Optional. One diagram and 2–3 sentences. -->
-
-### 2.4 File layout
-
-<!-- Every file and folder the task creates or modifies, documents included, as a tree: (new) or (modified), and its purpose or change in one line. A task that adds a component also lists its CI job in `.github/workflows/ci.yml` (recipe in `.claude/rules/code/ci.md`), and its version files, manifest and lockfile (`.claude/rules/code/dependencies.md`). -->
+### 2.3 File layout
 
 ```text
 contracts/
@@ -367,9 +306,7 @@ docs/
 └── observability.md                  (modified)  Recording rules (REC18, REC19 added, REC7 retired, REC9), DSH4's Data row, event fields and their history (R28)
 ```
 
-### 2.5 Components
-
-<!-- Optional. One subsection per component. The contract is exact, in the component's own language, never pseudocode. -->
+### 2.4 Components
 
 #### `NodeResult`
 
@@ -475,9 +412,7 @@ MAX_ERROR_CHARS: Final = 1000
 rows_added: dict[TableName, int]
 ```
 
-### 2.6 Test plan
-
-<!-- Optional. Every requirement has at least one verification method (IADT: Inspection, Analysis, Demonstration, Test). Test is the default, at the lowest level that can verify the requirement. Another method only when no test can: Inspection for configuration or documents, Analysis for production data or measurements, Demonstration for behaviour observed end to end, such as a third-party service. -->
+### 2.5 Test plan
 
 | R | Method | What is verified | Level |
 |---|---|---|---|
@@ -516,36 +451,20 @@ rows_added: dict[TableName, int]
 | R33 | Test | A gold model in `error` fails the run with `run_finished.error` naming it with dbt's message, and a gold rule with failing rows by its ID alone (`test_run.py`) | integration |
 | R34 | Inspection | No DSH4 panel's query in `pipeline.tf` reads an `error` field | — |
 
-### 2.7 Breaking changes
-
-<!-- Optional. Shared models or interfaces this design changes, and how their dependants are handled. -->
+### 2.6 Breaking changes
 
 | File | Why it breaks | Strategy |
 |---|---|---|
 | `contracts/log-events.registry.json` | `node_finished` drops `rows` and `num_failures`, which REC9 reads today; `rule_checked` logs `failures` null for a rule in `error` | REC9 moves to `rule_checked` under its series name (R16) and leaves out `error` (R20); REC5, ALR1 and ALR2 read fields that stay (R25, R26); `observability.md` records the fields before the change (R28) |
 
-### 2.8 What does not change
-
-<!-- Optional. Code or documents that must not be modified. Out of scope limits the what; this section limits the how. -->
+### 2.7 What does not change
 
 - ALR1 and ALR2's definitions in `monitoring/pipeline.tf`.
 - The tests the Test plan relies on unchanged: `monitoring/tests/alerting_pipeline.tftest.hcl`, `monitoring/tests/catalog.tftest.hcl` and `pipeline/tests/integration/test_log_events_registry_contract.py`.
 
 ## 3. Steps
 
-<!-- Build tasks only; a document-only task removes this block.
-Each step is one reviewable result and one commit, touching at most 2–3 files.
-- Status: where the step is: 💤 todo · 🎬 ready · 🔄 in progress · ⛔ blocked · ✅ done
-- Who: Owner (manual actions: dashboards, accounts, deploys, runs, checks) or Claude (code and documents).
-- R: the requirements the step implements or tests, or —.
-- Commit: the proposed message, following the Git conventions in CLAUDE.md.
-- Model: the model and effort the step's session runs with, fitted to the step: the lightest that does it well, never more than it needs nor less (e.g. sonnet · medium). For an Owner step, those of the session that guides the owner, or — when the owner works alone.
-- Review: `code`, `security`, `code and security`, or `no`. A review goes on the step that completes a reviewable unit (a flow or action, usually built over several steps); the last code step has at least `code`.
-- Records: only for a step whose result cannot be obtained again later, such as a measure on production over its window, the output of an owner's run, or logs that expire: what it writes in 4.1 Implemented (each measure with its result, threshold, window and source). Omitted otherwise; a test run is not recorded, since it can run again. -->
-
 ### 3.1 Prerequisites
-
-<!-- Owner actions outside the repo, each with its exact version or value and how to verify it. Write "None" when empty. -->
 
 None.
 
@@ -567,7 +486,7 @@ None.
 
 #### Reads
 
-- d014 [2.5 Components](#25-components) › `NodeResult` and dbt runner: the exact contract to build.
+- d014 [2.4 Components](#24-components) › `NodeResult` and dbt runner: the exact contract to build.
 - d014 [1.3 Requirements](#13-requirements) R9–R11, R15: what the tests assert.
 - `verdict.py` from `class NodeResult` (line 24) to its end: the fields to change.
 - `dbt_runner.py` `_node_result` (line 108) and its caller (around line 194): where `rows=None` is set and where dbt's `num_failures` is read, beside which `message` is read.
@@ -579,7 +498,7 @@ None.
 
 #### Do
 
-1. Update `NodeResult` in `verdict.py` to 2.5 Components' contract, without `rows` and with `message`.
+1. Update `NodeResult` in `verdict.py` to 2.4 Components' contract, without `rows` and with `message`.
 2. Update `_node_result` and its caller in `dbt_runner.py` to take dbt's `message`, keep it only for a node in `error`, and leave `failures` None for that node instead of 0.
 3. Update `node_finished` in `events.py` to write `node`, `status` and `duration_s` only.
 4. Update `node_finished`'s fields in `contracts/log-events.registry.json`.
@@ -602,14 +521,14 @@ None.
 
 #### Scope
 
-- The builders `table_merged` (new), `file_built` and `rule_checked` as 2.5 Components states; the run passes them their values. `table_merged` is not emitted yet (Step 3).
+- The builders `table_merged` (new), `file_built` and `rule_checked` as 2.4 Components states; the run passes them their values. `table_merged` is not emitted yet (Step 3).
 - Code: `pipeline/src/bikesharing/core/settings.py` (`MERGED_TABLES`, `PUBLISHED_TABLE`), `pipeline/src/bikesharing/core/events.py`, `pipeline/src/bikesharing/shell/run.py` (the calls to `file_built` and `rule_checked`).
 - Contract and docs: `contracts/log-events.registry.json` (`table_merged` added; `file_built` and `rule_checked`'s fields); `docs/observability.md` (the Events table, regenerated from the registry; Level and field names adds the fields of `file_built` and `rule_checked` before the change).
 - Tests: `pipeline/tests/unit/core/test_events.py` (Test plan R1, builder part), `pipeline/tests/integration/test_run.py` (Test plan R7, R8, and R9–R11, `rule_checked` part).
 
 #### Reads
 
-- d014 [2.5 Components](#25-components) › Event builders and serialization, Settings, Run state (its last sentence): the signatures and where `failures` and `error` come from.
+- d014 [2.4 Components](#24-components) › Event builders and serialization, Settings, Run state (its last sentence): the signatures and where `failures` and `error` come from.
 - d014 [1.3 Requirements](#13-requirements) R1, R7–R11, R14.
 - `events.py` `rule_checked` (line 242) and `file_built` (line 567): today's signatures and fields.
 - `run.py` the calls to `rule_checked` (lines 664, 877, 967) and `file_built` (line 892): the arguments to change.
@@ -617,8 +536,8 @@ None.
 
 #### Do
 
-1. Add `MERGED_TABLES` and `PUBLISHED_TABLE` to `settings.py`, as 2.5 Components › Settings states.
-2. Implement `table_merged` and update `file_built` and `rule_checked` in `events.py` to 2.5 Components' signatures.
+1. Add `MERGED_TABLES` and `PUBLISHED_TABLE` to `settings.py`, as 2.4 Components › Settings states.
+2. Implement `table_merged` and update `file_built` and `rule_checked` in `events.py` to 2.4 Components' signatures.
 3. Update the calls in `run.py`: `file_built` with `table=settings.PUBLISHED_TABLE` and the file's `rows`; the dbt node's `rule_checked` (line 967) with `failures` and `error` from the node's `failures` and `message`, as they are; the other `rule_checked` calls with `error=None`.
 4. Update `contracts/log-events.registry.json`: add `table_merged`, change the fields of `file_built` and `rule_checked`.
 5. Regenerate the Events table of `docs/observability.md` with `bash monitoring/scripts/render-events.sh`, and extend the Level and field names paragraph with the fields of `file_built` and `rule_checked` before the change.
@@ -647,7 +566,7 @@ None.
 
 #### Reads
 
-- d014 [2.5 Components](#25-components) › Run state: the contract.
+- d014 [2.4 Components](#24-components) › Run state: the contract.
 - d014 [1.3 Requirements](#13-requirements) R5, R6, R27.
 - `run.py` the state field `rows_inserted` (line 428), the batch commit that adds to it (line 703), and the closing step up to `run_finished` (lines 1000–1035): where the count starts, grows and is logged, on both the ending and the failing paths.
 
@@ -679,7 +598,7 @@ None.
 
 #### Reads
 
-- d014 [2.5 Components](#25-components) › Event builders and serialization (`to_json_line`'s contract) and Settings.
+- d014 [2.4 Components](#24-components) › Event builders and serialization (`to_json_line`'s contract) and Settings.
 - d014 [1.3 Requirements](#13-requirements) R12, R13.
 - `events.py` `to_json_line` (line 787) to its end: where redaction happens today.
 - `event_log.py` around line 49: the call to update.
@@ -713,7 +632,7 @@ None.
 
 #### Reads
 
-- d014 [2.1 Approach](#21-approach) › Rule outcomes and dbt nodes, and [2.5 Components](#25-components) › Cause of a failed build and Event builders and serialization.
+- d014 [2.1 Approach](#21-approach) › Rule outcomes and dbt nodes, and [2.4 Components](#24-components) › Cause of a failed build and Event builders and serialization.
 - d014 [1.3 Requirements](#13-requirements) R15, R29–R33.
 - `events.py` `node_finished` (line 214) and its test in `test_events.py`.
 - `run.py` lines 622–633 (the silver `nodes_failed`) and 871–874 (the gold build).
@@ -814,7 +733,7 @@ None.
 #### Reads
 
 - [ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md): a deployment is tagged with its commit, which is the version recorded.
-- d014 [2.7 Breaking changes](#27-breaking-changes): why the apply goes first: REC9 moves to `rule_checked` before `node_finished` drops `num_failures`.
+- d014 [2.6 Breaking changes](#26-breaking-changes): why the apply goes first: REC9 moves to `rule_checked` before `node_finished` drops `num_failures`.
 
 #### Do
 
@@ -858,12 +777,12 @@ None.
 
 ## 4. Close
 
-<!-- The record of what the task delivered, for whoever opens this design later. -->
-
 ### 4.1 Implemented
 
-<!-- Component — what was delivered; tests passing. In a document-only task: Deliverable — what it holds. A parent also names the children's issues created at its close; this block is not updated as they progress, since their state lives in their issues and their own working documents. The results of steps with Records are written here by those steps, when they run. -->
-
+- **Pipeline (Steps 1–4.1)** — `node_finished` logs `error`, dbt's message for a node in `error`, and no longer `rows` or `num_failures`; a rule in `error` logs `rule_checked` with `failures` null and its cause in `error`; `file_built` logs the published file's `table` and `rows`; each run logs one `table_merged` per table in `MERGED_TABLES` before `run_finished`, 0 included and on failed runs, and `rows_inserted` is their sum; `batch_failed` and the gold build's `run_finished` name each failed node, then dbt's messages (DI1); every `error` is redacted, then cut to 1,000 characters. `check-pipeline.sh`: 424 tests pass.
+- **Monitoring (Steps 5–6)** — REC18 Rows added and REC19 Rows published, labelled by `table`; REC9 reads `rule_checked.failures` by `rule`, leaving out `status="error"`; REC7 retired; DSH4's Data row in two lines, Failing rules and batches with Failing rows per rule, then Rows added per run with Rows published, and no Rows per run; `decimals` 0 on Passes, Operations by response status and Discovery backlog. `check-monitoring.sh`: 194 tests pass.
+- **Contract and catalog (Steps 1–7)** — the event registry adds `table_merged` and changes the fields of `node_finished`, `rule_checked` and `file_built`; `observability.md` holds REC18 and REC19, REC7 retired, DSH4's Data row, and the fields before version `f88bc3b31120b34551de2e9a4578453d870ac094`, deployed on 2026-12-11 (R28).
+- **Inspections** — R4: REC7's row is kept in `observability.md`, marked `Retired:`. R14: in `run.py`, `table` comes only from `MERGED_TABLES` and `PUBLISHED_TABLE`, and `rule` from `rule_id`. R24: no alert rule in `monitoring/` and no ALR row in `observability.md` reads REC9, REC18 or REC19. R34: no DSH4 panel's query reads `error`.
 - **DSH4's Data row in production (Step 8)** — checked on 2026-12-11 from 15:30 to 16:30 UTC, with 4 runs; the three results meet [1.4 Done when](#14-done-when):
   - Rows added per run: 4 points for `station_stock`, one per run, of about 12,000 rows each.
   - Rows published: 4 points for the published file, one per run, of about 800 rows each.
@@ -871,18 +790,9 @@ None.
 
 ### 4.2 Known gaps at close
 
-<!-- What the task leaves undone or imperfect, each with its `TODO(TNNN)` marker, which names the task that covers it (CLAUDE.md › Pending items): requirements not fully met, File layout items not delivered, TODOs citing this task. "None" is valid. -->
-
 - Rows added per run misses the rows of a batch whose MERGE commits and whose objects then fail to be recorded as processed: no event counts them, and the retry's MERGE inserts 0 rows. R6 counts committed batches only. Accepted, with no task.
 
 ### 4.3 Decisions taken during implementation
-
-<!-- Decisions made after the Plan was approved, including deviations from Scope approved by the owner. Oldest first; "None" is valid.
-- #: `DI1`, `DI2`… (decision during implementation).
-- Applies to: anchor link(s) to the design section the decision changes, or the path of a file outside the design.
-- Decision and Reason: one line each; the content goes where it applies.
-- Decided at: the step where it was decided (`Step N`).
--->
 
 | # | Applies to | Decision | Reason | Decided at |
 |---|---|---|---|---|
