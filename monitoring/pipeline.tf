@@ -404,43 +404,60 @@ locals {
     options     = local.timeseries_options
   }
 
-  # A failing test reports its rows in every run until it is fixed, so an hour shows the
+  # A failing rule reports its rows in every run until it is fixed, so an hour shows the
   # largest count, not the sum of its runs.
   dsh4_failing_rows = {
     id         = 17
     type       = "timeseries"
-    title      = "Failing rows per test"
+    title      = "Failing rows per rule"
     height     = local.panel_grid.height
     datasource = local.dsh4_datasource
     interval   = local.dsh4_count_interval
     targets = [{
       refId        = "A"
-      expr         = "max by (node) (max_over_time(${local.recording_rules["REC9"].metric}{node=~\"test[.].*\"}[$__interval]))"
-      legendFormat = "{{node}}"
+      expr         = "max by (rule) (max_over_time(${local.recording_rules["REC9"].metric}[$__interval]))"
+      legendFormat = "{{rule}}"
     }]
     fieldConfig = { defaults = { color = local.colour_by_label, custom = local.bars }, overrides = [] }
     options     = local.timeseries_options
   }
 
-  dsh4_rows_per_run = {
+  dsh4_rows_added = {
     id         = 18
     type       = "timeseries"
-    title      = "Rows per run"
+    title      = "Rows added per run"
     height     = local.panel_grid.height
     datasource = local.dsh4_datasource
     interval   = local.dsh4_measure_interval
     targets = [{
       refId        = "A"
-      expr         = "max(max_over_time(${local.recording_rules["REC7"].metric}[$__interval]))"
-      legendFormat = "rows inserted"
+      expr         = "max by (table) (max_over_time(${local.recording_rules["REC18"].metric}[$__interval]))"
+      legendFormat = "{{table}}"
     }]
-    fieldConfig = { defaults = { color = local.dsh4_neutral, unit = "none", custom = local.points }, overrides = [] }
+    fieldConfig = { defaults = { color = local.colour_by_label, unit = "none", custom = local.points }, overrides = [] }
+    options     = local.timeseries_options
+  }
+
+  dsh4_rows_published = {
+    id         = 19
+    type       = "timeseries"
+    title      = "Rows published"
+    height     = local.panel_grid.height
+    datasource = local.dsh4_datasource
+    interval   = local.dsh4_measure_interval
+    targets = [{
+      refId        = "A"
+      expr         = "max by (table) (max_over_time(${local.recording_rules["REC19"].metric}[$__interval]))"
+      legendFormat = "{{table}}"
+    }]
+    fieldConfig = { defaults = { color = local.colour_by_label, unit = "none", custom = local.points }, overrides = [] }
     options     = local.timeseries_options
   }
 
   # D14's rows, Service · Runs, Service · Maintenance and Data, each as lines of panels in
-  # D14's order, placed by the shared grid of dashboards.tf. The playlist shows the Runs
-  # row, which fits one screen. IDs are fixed, since an alert's link to its panel cites one.
+  # order, placed by the shared grid of dashboards.tf. The Data row has a line for the
+  # data's quality and one for its volume. The playlist shows the Runs row, which fits one
+  # screen. IDs are fixed, since an alert's link to its panel cites one.
   dsh4_rows = [
     {
       id    = 1
@@ -462,7 +479,10 @@ locals {
     {
       id    = 15
       title = "Data"
-      lines = [[local.dsh4_failing_rules, local.dsh4_failing_rows, local.dsh4_rows_per_run]]
+      lines = [
+        [local.dsh4_failing_rules, local.dsh4_failing_rows],
+        [local.dsh4_rows_added, local.dsh4_rows_published],
+      ]
     },
   ]
 }

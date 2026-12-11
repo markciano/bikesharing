@@ -217,8 +217,8 @@ locals {
   # Each rule's attributes, by REC ID; recording_rules adds the expression built from
   # them. An empty `events` list reads every event of the stream; `field` is null for a
   # counter; `systems` lists the systems of an event that holds the field once per system,
-  # as <system>_<field>, and is empty otherwise; `scale` converts the field to Prometheus's
-  # base units.
+  # as <system>_<field>, and is empty otherwise; `filters` lists the LogQL label filters
+  # the parsed events must pass; `scale` converts the field to Prometheus's base units.
   recording_rule_specs = {
     REC1 = {
       title      = "REC1 Capture events"
@@ -229,6 +229,7 @@ locals {
       events     = []
       field      = null
       systems    = []
+      filters    = []
       scale      = 1
       labels     = ["event", "system", "feed", "error_type", "write_attempts", "unknown_feeds", "version"]
       interval_s = local.capture_rule_interval_s
@@ -243,6 +244,7 @@ locals {
       events     = ["feed_captured", "feed_failed", "index_refreshed", "index_rejected"]
       field      = "latency_ms"
       systems    = []
+      filters    = []
       scale      = 0.001
       labels     = ["system", "feed"]
       interval_s = local.capture_rule_interval_s
@@ -257,6 +259,7 @@ locals {
       events     = ["feed_captured", "index_refreshed"]
       field      = "bytes"
       systems    = []
+      filters    = []
       scale      = 1
       labels     = ["system", "feed"]
       interval_s = local.capture_rule_interval_s
@@ -271,6 +274,7 @@ locals {
       events     = []
       field      = null
       systems    = []
+      filters    = []
       scale      = 1
       labels     = ["event", "outcome", "rule", "rule_severity", "status", "system", "change", "table", "task", "version"]
       interval_s = local.pipeline_rule_interval_s
@@ -285,6 +289,7 @@ locals {
       events     = ["run_finished", "node_finished", "table_compacted", "table_vacuumed", "retention_applied", "log_cleaned"]
       field      = "duration_s"
       systems    = []
+      filters    = []
       scale      = 1
       labels     = ["event", "node", "table"]
       interval_s = local.pipeline_rule_interval_s
@@ -300,38 +305,31 @@ locals {
       events     = ["run_finished"]
       field      = "peak_memory_mb"
       systems    = []
+      filters    = []
       scale      = 1000000
       labels     = []
       interval_s = local.pipeline_rule_interval_s
       offset_s   = local.pipeline_rule_offset_s
     }
-    REC7 = {
-      title      = "REC7 Rows inserted"
-      component  = "pipeline"
-      metric     = "pipeline:run_rows_inserted:max5m"
-      kind       = "measure"
-      selector   = "{service_name=\"pipeline\"}"
-      events     = ["run_finished"]
-      field      = "rows_inserted"
-      systems    = []
-      scale      = 1
-      labels     = []
-      interval_s = local.pipeline_rule_interval_s
-      offset_s   = local.pipeline_rule_offset_s
-    }
+    # REC7, the rows the run inserted, is retired: REC18 gives them by table (d014 D2, REC7
+    # is retired, replaced by rows added per run).
     # REC8, rows per dbt model, is retired: node_finished carries no rows, which dbt-duckdb
     # does not report (d012 D4, One event counter per component, and one rule per measure).
+    # A rule in error could not be checked, so its failing rows are unknown: its event
+    # holds null, or 0 in older logs, and is left out (d014 D3, A rule that could not be
+    # checked has no failing rows count).
     REC9 = {
       title      = "REC9 Failing rows"
       component  = "pipeline"
       metric     = "pipeline:test_failing_rows:max5m"
       kind       = "measure"
       selector   = "{service_name=\"pipeline\"}"
-      events     = ["node_finished"]
-      field      = "num_failures"
+      events     = ["rule_checked"]
+      field      = "failures"
       systems    = []
+      filters    = ["status!=\"error\""]
       scale      = 1
-      labels     = ["node"]
+      labels     = ["rule"]
       interval_s = local.pipeline_rule_interval_s
       offset_s   = local.pipeline_rule_offset_s
     }
@@ -344,6 +342,7 @@ locals {
       events     = ["objects_discovered"]
       field      = "pending"
       systems    = local.discovered_systems
+      filters    = []
       scale      = 1
       labels     = ["system"]
       interval_s = local.pipeline_rule_interval_s
@@ -358,6 +357,7 @@ locals {
       events     = ["table_compacted"]
       field      = "files_removed"
       systems    = []
+      filters    = []
       scale      = 1
       labels     = ["table"]
       interval_s = local.pipeline_rule_interval_s
@@ -372,6 +372,7 @@ locals {
       events     = ["table_compacted"]
       field      = "files_added"
       systems    = []
+      filters    = []
       scale      = 1
       labels     = ["table"]
       interval_s = local.pipeline_rule_interval_s
@@ -386,6 +387,7 @@ locals {
       events     = ["table_vacuumed"]
       field      = "files_deleted"
       systems    = []
+      filters    = []
       scale      = 1
       labels     = ["table"]
       interval_s = local.pipeline_rule_interval_s
@@ -400,6 +402,7 @@ locals {
       events     = ["retention_applied"]
       field      = "partitions_deleted"
       systems    = []
+      filters    = []
       scale      = 1
       labels     = ["table"]
       interval_s = local.pipeline_rule_interval_s
@@ -414,6 +417,7 @@ locals {
       events     = ["retention_applied"]
       field      = "rows_deleted"
       systems    = []
+      filters    = []
       scale      = 1
       labels     = ["table"]
       interval_s = local.pipeline_rule_interval_s
@@ -428,8 +432,39 @@ locals {
       events     = ["page_deployed"]
       field      = "deploy_peak_memory_mb"
       systems    = []
+      filters    = []
       scale      = 1000000
       labels     = []
+      interval_s = local.pipeline_rule_interval_s
+      offset_s   = local.pipeline_rule_offset_s
+    }
+    REC18 = {
+      title      = "REC18 Rows added"
+      component  = "pipeline"
+      metric     = "pipeline:table_rows_added:max5m"
+      kind       = "measure"
+      selector   = "{service_name=\"pipeline\"}"
+      events     = ["table_merged"]
+      field      = "rows"
+      systems    = []
+      filters    = []
+      scale      = 1
+      labels     = ["table"]
+      interval_s = local.pipeline_rule_interval_s
+      offset_s   = local.pipeline_rule_offset_s
+    }
+    REC19 = {
+      title      = "REC19 Rows published"
+      component  = "pipeline"
+      metric     = "pipeline:table_rows_published:max5m"
+      kind       = "measure"
+      selector   = "{service_name=\"pipeline\"}"
+      events     = ["file_built"]
+      field      = "rows"
+      systems    = []
+      filters    = []
+      scale      = 1
+      labels     = ["table"]
       interval_s = local.pipeline_rule_interval_s
       offset_s   = local.pipeline_rule_offset_s
     }
@@ -448,10 +483,11 @@ locals {
   recording_rule_ranges = {
     for id, r in local.recording_rule_specs : id => [
       for field in local.recording_rule_fields[id] : format(
-        "%s(%s%s | json%s [%ds] offset %ds)",
+        "%s(%s%s | json%s%s [%ds] offset %ds)",
         r.kind == "counter" ? "count_over_time" : "max_over_time",
         r.selector,
         length(r.events) > 0 ? " | event=~\"${join("|", r.events)}\"" : "",
+        join("", [for f in r.filters : " | ${f}"]),
         r.kind == "counter" ? "" : " | unwrap ${field}",
         r.interval_s,
         r.offset_s,

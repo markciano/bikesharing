@@ -213,7 +213,8 @@ run "rec4_sums_every_pipeline_event_by_d4s_labels" {
 }
 
 # Verifies d012 R10, R13
-run "rec5_to_rec16_take_the_largest_value_of_their_field_in_base_units" {
+# Verifies d014 R1, R2, R16, R20, R26
+run "rec5_to_rec19_take_the_largest_value_of_their_field_in_base_units" {
   command = plan
 
   variables {
@@ -245,20 +246,24 @@ run "rec5_to_rec16_take_the_largest_value_of_their_field_in_base_units" {
     error_message = "REC16 must take the page deployment's largest deploy_peak_memory_mb, in bytes."
   }
 
+  # A rule in error could not be checked, so it has no failing rows: "error" is a value of
+  # the status Literal of rule_checked in pipeline/src/bikesharing/core/events.py.
   assert {
     condition = (
-      jsondecode(one(one(grafana_rule_group.pipeline_recording["REC7"].rule).data).model).expr ==
-      "max by () (max_over_time({service_name=\"pipeline\"} | event=~\"run_finished\" | json | unwrap rows_inserted [300s] offset 360s))"
+      jsondecode(one(one(grafana_rule_group.pipeline_recording["REC9"].rule).data).model).expr ==
+      "max by (rule) (max_over_time({service_name=\"pipeline\"} | event=~\"rule_checked\" | json | status!=\"error\" | unwrap failures [300s] offset 360s))"
     )
-    error_message = "REC7 must take the run's largest rows_inserted."
+    error_message = "REC9 must take each rule's largest failures, leaving out the rules in error."
   }
 
   assert {
     condition = (
-      jsondecode(one(one(grafana_rule_group.pipeline_recording["REC9"].rule).data).model).expr ==
-      "max by (node) (max_over_time({service_name=\"pipeline\"} | event=~\"node_finished\" | json | unwrap num_failures [300s] offset 360s))"
+      jsondecode(one(one(grafana_rule_group.pipeline_recording["REC18"].rule).data).model).expr ==
+      "max by (table) (max_over_time({service_name=\"pipeline\"} | event=~\"table_merged\" | json | unwrap rows [300s] offset 360s))" &&
+      jsondecode(one(one(grafana_rule_group.pipeline_recording["REC19"].rule).data).model).expr ==
+      "max by (table) (max_over_time({service_name=\"pipeline\"} | event=~\"file_built\" | json | unwrap rows [300s] offset 360s))"
     )
-    error_message = "REC9 must take each dbt node's largest num_failures."
+    error_message = "REC18 and REC19 must take each table's largest rows added and published."
   }
 
   assert {
@@ -371,6 +376,7 @@ run "pipeline_rule_interval_is_at_most_half_the_cadence_of_run_settings_json" {
 }
 
 # Verifies d012 R14
+# Verifies d014 R1, R16
 run "each_pipeline_rule_groups_by_d4s_labels" {
   command = plan
 
@@ -379,20 +385,22 @@ run "each_pipeline_rule_groups_by_d4s_labels" {
       local.recording_rules["REC4"].labels == ["event", "outcome", "rule", "rule_severity", "status", "system", "change", "table", "task", "version"] &&
       local.recording_rules["REC5"].labels == ["event", "node", "table"] &&
       local.recording_rules["REC6"].labels == [] &&
-      local.recording_rules["REC7"].labels == [] &&
-      local.recording_rules["REC9"].labels == ["node"] &&
+      local.recording_rules["REC9"].labels == ["rule"] &&
       local.recording_rules["REC10"].labels == ["system"] &&
       local.recording_rules["REC11"].labels == ["table"] &&
       local.recording_rules["REC12"].labels == ["table"] &&
       local.recording_rules["REC13"].labels == ["table"] &&
       local.recording_rules["REC14"].labels == ["table"] &&
       local.recording_rules["REC15"].labels == ["table"] &&
-      local.recording_rules["REC16"].labels == []
+      local.recording_rules["REC16"].labels == [] &&
+      local.recording_rules["REC18"].labels == ["table"] &&
+      local.recording_rules["REC19"].labels == ["table"]
     )
     error_message = "The pipeline's rules' labels must be D4's."
   }
 }
 
+# Verifies d014 R3, R16
 run "each_pipeline_rule_writes_its_series_under_its_title_in_its_own_group" {
   command = plan
 
@@ -409,11 +417,13 @@ run "each_pipeline_rule_writes_its_series_under_its_title_in_its_own_group" {
     override_during = plan
   }
 
-  # REC8, rows per dbt model, is retired: node_finished carries no rows (d012 D4, One event
-  # counter per component, and one rule per measure).
+  # REC7, the rows the run inserted, is retired: REC18 gives them by table (d014 D2, REC7 is
+  # retired, replaced by rows added per run). REC8, rows per dbt model, is retired:
+  # node_finished carries no rows (d012 D4, One event counter per component, and one rule
+  # per measure). REC17 is a rule group of capture's.
   assert {
     condition = (
-      toset(keys(grafana_rule_group.pipeline_recording)) == toset([for n in range(4, 17) : "REC${n}" if n != 8]) &&
+      toset(keys(grafana_rule_group.pipeline_recording)) == toset([for n in range(4, 20) : "REC${n}" if !contains([7, 8, 17], n)]) &&
       grafana_folder.pipeline.title == "Pipeline" &&
       grafana_folder.pipeline.parent_folder_uid == "bikesharing-folder"
     )
@@ -426,7 +436,6 @@ run "each_pipeline_rule_writes_its_series_under_its_title_in_its_own_group" {
         REC4  = "pipeline:events:count5m"
         REC5  = "pipeline:duration_seconds:max5m"
         REC6  = "pipeline:run_peak_memory_bytes:max5m"
-        REC7  = "pipeline:run_rows_inserted:max5m"
         REC9  = "pipeline:test_failing_rows:max5m"
         REC10 = "pipeline:objects_pending:max5m"
         REC11 = "pipeline:compaction_files_removed:max5m"
@@ -435,6 +444,8 @@ run "each_pipeline_rule_writes_its_series_under_its_title_in_its_own_group" {
         REC14 = "pipeline:retention_partitions_deleted:max5m"
         REC15 = "pipeline:retention_rows_deleted:max5m"
         REC16 = "pipeline:deploy_peak_memory_bytes:max5m"
+        REC18 = "pipeline:table_rows_added:max5m"
+        REC19 = "pipeline:table_rows_published:max5m"
       }
     )
     error_message = "Each rule must write the series of its REC."
