@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 4.
+- Current: Step 5.
 
 ## 1. Spec — what and why
 
@@ -629,7 +629,7 @@ None.
 
 ### Step 4 — Bound every error field
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d014.s4 cut every error field after redacting it`
 - **R:** R12, R13
