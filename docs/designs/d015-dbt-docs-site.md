@@ -300,6 +300,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 - A custom domain for the site — T041
 - The upgrade to dbt v2, whose documentation site is generated differently — T086
+- The link that leads a visitor of the repository to the site — `TODO(T010)`: the README links to the dbt docs site. **#2**
 
 ## 2. Plan — how
 
@@ -322,7 +323,6 @@ From the Spec:
 
 - **Project rules for dbt:** the conventions that D1, D2, D5, D6, D7, D8 and D9 set for later slices are written in `.claude/rules/code/sql.md`.
 - **Node names in the log events (D10):** the events carry dbt's `unique_id`, such as `model.bikesharing.station_stock`, which holds the project and the model but not the schema, so D7 does not change that of a model. That of a data test ends in a hash of its name and arguments, and `DQR13` takes the bronze sources as arguments, so its hash changes. Read in dbt's code (`schema_generic_tests.py`), not tried.
-- **CI filter (D11):** the `pipeline` filter of `ci.yml` covers `pipeline/**`, but not a new publishing workflow: a PR that changes only that file would not generate the site.
 
 From a prototype on a copy of the dbt project, with dbt-core 1.12.7 and dbt-duckdb 1.11.1, run during the Spec:
 
@@ -404,6 +404,32 @@ A prototype on a copy of the pipeline, run during the Plan, applied these change
 
 A prototype of the script, run during the Plan, wrote a page with the colours, tags, loaders, column types and front page above, and no unit tests. It was checked in the page's data, not in a browser.
 
+#### Generation in a PR
+
+The completeness test is part of the pipeline's suite, so the `pipeline` job of `ci.yml` generates the site in every PR that its filter covers, with the read-only permission of that workflow and the locked dependencies. A site that cannot be generated fails the job, and with it `ci-passed`, the check that blocks the merge. `ci.yml` does not change.
+
+The publishing workflow stays out of the filter, since the job does not read it: an error in that file appears in its first run after the merge, and the previous site stays online.
+
+#### Publishing workflow
+
+`.github/workflows/dbt-docs.yml` runs on every push to `main` and by hand (`workflow_dispatch`). Its two jobs separate what runs the project's code from what can publish (D13):
+
+| Job | What it does | Permissions |
+|---|---|---|
+| `generate` | Installs the locked dependencies with `uv sync --locked`, runs `generate_docs_site.py` and uploads its output folder with `actions/upload-pages-artifact@v5` | `contents: read` |
+| `publish` | Runs only `actions/deploy-pages@v5`, in the environment `github-pages` | `pages: write`, `id-token: write` |
+
+- **Permissions:** the workflow's default is `contents: read`, and `publish` replaces it with its own two. No secret is stored or read.
+- **Runs at the same time:** `concurrency` with the group `pages` and `cancel-in-progress: false`, as in GitHub's starter workflow: one publication runs at a time and is never cut short; of those waiting, only the latest runs.
+- **Commit of each publication:** GitHub records it in the repository's deployments, so no tag of its own is needed (ADR-0044).
+- **Repairing a failed publication:** the next merge does it, or a new run started by hand from `main`. Running an old run again is not a way to repair, since it publishes the commit of that run.
+- **Upgrade to dbt v2:** the workflow carries the marker `TODO(T086)` of the carried-over inputs.
+- **Settings of the repository,** made by the owner before the workflow reaches `main`:
+  - Settings › Pages › Source: GitHub Actions;
+  - Settings › Environments › `github-pages` › Deployment branches: only `main`. It is set by hand and checked, since GitHub's documentation is not consistent on whether it is the default.
+
+GitHub does not document that the previous site stays online when a publication fails (R19); users report that it does.
+
 ### 2.2 Decision summary
 
 <!-- It logs decisions about the plan, including changes. Oldest first.
@@ -416,6 +442,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 | # | Applies to | Decision | Reason | R | Decided at |
 |---|---|---|---|---|---|
 | 1 | [D12](#d12-a-pr-that-leaves-the-site-incomplete-fails), [Completeness test](#completeness-test) | The completeness test also fails on an internal code in a description, following the practice of automating every check that can be mechanical | A code has a fixed format, and one that slips past a review is published | R11, R20 | Plan |
+| 2 | [Out of scope](#15-out-of-scope) | The site is linked from the README, written in T010, as [ADR-0007](../decisions/0007-repository-presentation-to-externals.md) sets for what a visitor sees first | The README is the landing page of the repository; until it exists, nothing links to the site | — | Plan |
 
 ### 2.3 Architecture
 
