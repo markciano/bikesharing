@@ -19,8 +19,8 @@ Phase: the blocks and reviews completed. A document-only task shows only Spec ·
 Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
 
 - State: Draft 📝
-- Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, File layout; every concern is decided in Approach. The owner is new to dbt docs and wants to understand each decision before taking it: explain first, in plain words, what is being done and why, also before running a prototype, and offer options only when real alternatives remain.
+- Phase: [x] Spec · [x] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
+- Current: Plan review. The owner is new to dbt docs and wants to understand each decision before taking it: explain first, in plain words, what is being done and why, also before running a prototype, and offer options only when real alternatives remain.
 
 ## 1. Spec — what and why
 
