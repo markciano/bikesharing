@@ -38,27 +38,42 @@ Current: where work resumes, with only the context the next session needs: the s
 
 #### D1. Adopt dbt docs
 
-The pipeline's dbt project adopts dbt docs, the standard way to document a dbt project and an application of docs as code: the documentation is generated from the project itself and versioned with it. It adds what the project lacks today, a browsable lineage graph: the dependencies between models are only readable in their `ref()` and `source()` calls and in the prose of d008. It also brings together, per model, its description, its columns with their types and descriptions, its tests and its compiled SQL. It costs no new dependency, since it ships with `dbt-core`, already pinned in `pipeline/pyproject.toml`, and no new content: the SQL rules already require a `description` for every model, source and column, written for dbt's generated documentation. Who it is for, where it lives and how it is kept current are D2 to D4.
+The pipeline's dbt project adopts dbt docs, the standard way to document a dbt project. It applies docs as code: the documentation is generated from the project and versioned with it.
 
-Nothing foreseeable reopens it, and it is fully reversible: if it stops being useful, it is no longer generated and nothing else changes.
-
-Rejected: a hand-drawn Mermaid lineage diagram in d008, which goes stale with every new model; and keeping the current state, with no browsable view.
+- **What it adds:**
+  - a browsable lineage graph, which the project lacks: today the dependencies between models are only readable in their `ref()` and `source()` calls and in the prose of d008;
+  - per model, in one place: its description, its columns with their types and descriptions, its tests and its compiled SQL.
+- **What it costs:**
+  - no new dependency: it ships with `dbt-core`, already pinned in `pipeline/pyproject.toml`;
+  - no new content: the SQL rules already require a `description` for every model, source and column.
+- **What it decides:** adoption only. Who the site is for is D2; where it is published and how it is kept current, D3.
+- **What reopens it:** nothing foreseeable. It is fully reversible: if it stops being useful, it is no longer generated and nothing else changes.
+- **Rejected:**
+  - a hand-drawn Mermaid lineage diagram in d008, which goes stale with every new model;
+  - the current state, with no browsable view.
 
 #### D2. Published, as well as local
 
-dbt docs is generated locally by whoever works on the pipeline and also published as a public static site, as teams using dbt usually deploy it for readers without the project's environment. The project is a public portfolio, and its main reader is a reviewer who opens a link and does not clone the repository: a published site lets them browse the lineage and the models in seconds. Publishing opens no new information, since the repository is already public; what the generated files expose beyond it is checked in D3.
+dbt docs is generated locally by whoever works on the pipeline, and also published as a public static site. Teams using dbt usually deploy it this way, for readers without the project's environment.
 
-D3 or D4 reopen it if publishing exposes something sensitive that cannot be removed, or if keeping the site current costs more than it adds: the site is then taken down and dbt docs stays local, with nothing else to undo.
-
-Rejected: local only, which costs nothing to deploy but leaves the documentation out of reach of a reviewer who does not set up the environment.
+- **Why:** the project is a public portfolio. Its main reader is a reviewer who opens a link and does not clone the repository; a published site lets them browse the lineage and the models in seconds.
+- **What it exposes:** no new information, since the repository is already public. The generated files hold no storage location, bucket name, credential or home folder; the compiled SQL of the sources shows only the temporary folder and the names of the bronze fixtures it was generated from.
+- **What reopens it:** something sensitive in a later version of the generated files that cannot be removed, or a site that costs more to keep current than it adds. The site is then taken down and dbt docs stays local, with nothing else to undo.
+- **Rejected:** local only, which costs nothing to deploy but leaves the documentation out of reach of a reviewer who does not set up the environment.
 
 #### D3. Where the site is published and how it is kept current
 
-The site is published on GitHub Pages by a GitHub Actions workflow that regenerates it on every merge to `main`. It wins the weighted matrix below, 33 to 26 out of 40, on the two criteria that weigh most. Its credential is the workflow's own token, limited to this repository and valid only for the job, so no secret is stored. It also adds the fewest pieces to maintain: no account and no secret, only the workflow and two repository settings, the Pages source and the branch allowed to deploy. Each host brings its own way to regenerate the site, so where and how are decided together.
+The site is published on GitHub Pages by a GitHub Actions workflow that regenerates it on every merge to `main`. Each host brings its own way to regenerate the site, so where and how are decided together.
 
-A custom domain chosen in T041 does not reopen it: GitHub Pages serves one through a CNAME record. It reopens only if GitHub Pages stops being free for a public repository or restricts this use: the fallback is option B, with a token limited to that Worker.
-
-Rejected: A, a path in the public page's own Worker, fails a hard cut; B, a Worker of its own on Workers Static Assets, keeps a single provider for everything public but stores a long-lived Cloudflare secret in GitHub. The result is robust: B would reach only 32 even with the top score on C1, which it cannot get, since it always stores a long-lived secret.
+- **Why:** it wins the weighted matrix below, 33 to 26 out of 40, on the two criteria that weigh most:
+  - its credential is the workflow's own token, limited to this repository and valid only for the job, so no secret is stored;
+  - it adds the fewest pieces to maintain: no account and no secret, only the workflow and two repository settings (the Pages source and the branch allowed to deploy).
+- **What does not reopen it:** a custom domain chosen in T041, which GitHub Pages serves through a CNAME record.
+- **What reopens it:** GitHub Pages no longer free for a public repository, or restricting this use. The fallback is B, with a token limited to that Worker.
+- **Rejected:**
+  - A, a path in the public page's own Worker: it fails a hard cut;
+  - B, a Worker of its own on Workers Static Assets: it keeps a single provider for everything public, but stores a long-lived Cloudflare secret in GitHub.
+- **Robustness:** B would reach only 32 even with the top score on C1, which it cannot get, since it always stores a long-lived secret.
 
 **Needs.** The site follows the security baseline of the public page ([d002 › R30–R33](../designs/d002-requirements.md#requirements)), since it is another public site of the project.
 
