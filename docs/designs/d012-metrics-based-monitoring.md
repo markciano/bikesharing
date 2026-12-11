@@ -7,10 +7,9 @@
 
 ## Status
 
-- State: In progress 🔄
+- State: Complete ✅
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Review
-  - Every step is ✅; next, the Review session. The PR of Step 49's record carries `Closes #106`.
+- Current: —
 
 ## 1. Spec — what and why
 
@@ -995,25 +994,11 @@ A Test is a `terraform test` run with the mock provider (Tests), at unit level; 
 
 ## 3. Steps
 
-<!-- Build tasks only; a document-only task removes this block.
-Each step is one reviewable result and one commit, touching at most 2–3 files.
-- Status: where the step is: 💤 todo · 🎬 ready · 🔄 in progress · ⛔ blocked · ✅ done
-- Who: Owner (manual actions: dashboards, accounts, deploys, runs, checks) or Claude (code and documents).
-- R: the requirements the step implements or tests, or —.
-- Commit: the proposed message, following the Git conventions in CLAUDE.md.
-- Model: the model and effort the step's session runs with, fitted to the step: the lightest that does it well, never more than it needs nor less (e.g. sonnet · medium). For an Owner step, those of the session that guides the owner, or — when the owner works alone.
-- Review: `code`, `security`, `code and security`, or `no`. A review goes on the step that completes a reviewable unit (a flow or action, usually built over several steps); the last code step has at least `code`.
-- Records: only for a step whose result cannot be obtained again later, such as a measure on production over its window, the output of an owner's run, or logs that expire: what it writes in 4.1 Implemented (each measure with its result, threshold, window and source). Omitted otherwise; a test run is not recorded, since it can run again. -->
-
 ### 3.1 Prerequisites
-
-<!-- Owner actions outside the repo, each with its exact version or value and how to verify it. Write "None" when empty. -->
 
 - **jq 1.7.1,** the build macOS ships at `/usr/bin/jq`, which `deploy.sh` (slice 1) and `backtest.sh` (slice 3) read JSON with; already in place. Verify: `jq --version` prints `jq-1.7.1-apple`.
 
 The Infinity plugin and the Cloudflare token ([Infinity and the Cloudflare token](#infinity-and-the-cloudflare-token)) are Owner steps at the start of slice 5, not prerequisites: only that slice uses them, and a token created when first used is not exposed before.
-
-<!-- Step format: Status · Who · Commit (`<type>: dNNN.sN <description>`) · R · Model · Review · Records (optional); then Scope (the result, files and tests: a reviewer knows the diff from it), Reads (what, where, why), Do (numbered actions, one verb each, only files in Scope), Check (yes/no). -->
 
 A step that builds an artefact writes its catalog entry in the same commit (R2), so an alert's step touches its component's file, `alerting.tftest.hcl` and the catalog, and, where it applies, `locals.tf` and the registry: up to five files, one reviewable result. Step 8's rename touches every file that names the field.
 
@@ -2646,12 +2631,12 @@ Step 48 in production. Expected summary: to change, the rule groups of ALR6, ALR
 
 ## 4. Close
 
-<!-- The record of what the task delivered, for whoever opens this design later. -->
-
 ### 4.1 Implemented
 
-<!-- Component — what was delivered; tests passing. In a document-only task: Deliverable — what it holds. A parent also names the children's issues created at its close; this block is not updated as they progress, since their state lives in their issues and their own working documents. The results of steps with Records are written here by those steps, when they run. -->
-
+- **Monitoring (`monitoring/`):** one file and Grafana folder per component; recording rules REC1 to REC7 and REC9 to REC17 over capture's and the pipeline's logs; dashboards DSH1 to DSH8 and the playlist; every alert in force reads a series, ALR5, ALR9 and ALR14 retired; the Infinity data source over Cloudflare's GraphQL Analytics API; `deploy.sh`, `backtest.sh` and `render-events.sh`. `bash monitoring/scripts/check-monitoring.sh`: fmt, validate and 194 tests passing.
+- **Catalog (`docs/observability.md`):** D2's sections, the events table rendered from the registry, one entry per artefact, one runbook per alert in force and Query costs; CI checks it against Terraform and the registry both ways.
+- **Capture and contracts:** capture logs `write_attempts` in place of `attempts`; an event that needs action lists its alert, and each alert's events come from the registry. `npm test --prefix capture`: 292 tests passing.
+- **ALR22's form (Step 37, R30):** the failed evaluations metric counts recording rules too, shown on a rule broken on purpose, so ALR22 is one alert over that metric ([`grafana-cloud.md`](../sources/grafana-cloud.md)).
 - **Capture's recording rules, backtested (Step 12):** REC1 to REC3 against capture's logs of the UTC day 2026-12-02, read from Loki through Grafana's data source proxy, whose logs expire. Threshold: the two values of each check equal. Every check passed:
 
   | Rule | Check | Series | Direct | Result |
@@ -2723,18 +2708,9 @@ Step 48 in production. Expected summary: to change, the rule groups of ALR6, ALR
 
 ### 4.2 Known gaps at close
 
-<!-- What the task leaves undone or imperfect, each with its `TODO(TNNN)` marker, which names the task that covers it (CLAUDE.md › Pending items): requirements not fully met, File layout items not delivered, TODOs citing this task. "None" is valid. -->
-
 - Rows per dbt model, s020's need "Rows per table follow their trend", has no rule or panel, since `node_finished` carries no rows (DI13) — T084, [s021](../spikes/s021-dbt-model-rows.md)
 
 ### 4.3 Decisions taken during implementation
-
-<!-- Decisions made after the Plan was approved, including deviations from Scope approved by the owner. Oldest first; "None" is valid.
-- #: `DI1`, `DI2`… (decision during implementation).
-- Applies to: anchor link(s) to the design section the decision changes, or the path of a file outside the design.
-- Decision and Reason: one line each; the content goes where it applies.
-- Decided at: the step where it was decided (`Step N`).
--->
 
 | # | Applies to | Decision | Reason | Decided at |
 |---|---|---|---|---|
