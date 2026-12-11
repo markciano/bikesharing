@@ -19,8 +19,8 @@ Phase: the blocks and reviews completed. A document-only task shows only Spec ·
 Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
 
 - State: Draft 📝
-- Phase: [x] Spec · [x] Plan · [x] Plan review · [ ] Steps · [ ] Steps review
-- Current: Steps — Prerequisites.
+- Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [ ] Steps review
+- Current: Steps review.
 
 ## 1. Spec — what and why
 
@@ -511,31 +511,275 @@ Each step is one reviewable result and one commit, touching at most 2–3 files.
 
 <!-- Owner actions outside the repo, each with its exact version or value and how to verify it. Write "None" when empty. -->
 
-### Step 1 — `<Title>`
+None.
+
+### Step 1 — Node results carry dbt's message
 
 - **Status:** 💤 todo
-- **Who:** Owner
-- **Commit:** following the Git conventions in CLAUDE.md, with the design and step ID first in the description: `<type>: dNNN.sN <description>`.
-- **R:** R1, R3 (or —)
-- **Model:** `<model · effort>` (or —)
-- **Review:** `<code | security | code and security | no>`
-- **Records:** `<what the step writes in 4.1 Implemented>` (optional)
+- **Who:** Claude
+- **Commit:** `feat: d014.s1 keep a failed node's message and drop node_finished's row fields`
+- **R:** R9, R10, R11 (the dbt runner's part), R15
+- **Model:** sonnet · medium
+- **Review:** no
 
 #### Scope
 
-<!-- The result of the step. List the components, the files created or changed (code, tests, docs), and the tests from the Test plan that cover it. A reviewer should know what the diff will contain from this section alone. -->
+- `NodeResult` drops `rows` and gains `message`; the dbt runner sets `failures` and `message` as its contract states; `node_finished` writes `node`, `status` and `duration_s` only.
+- Code: `pipeline/src/bikesharing/core/verdict.py`, `pipeline/src/bikesharing/shell/dbt_runner.py`, `pipeline/src/bikesharing/core/events.py` (`node_finished` only).
+- Contract and docs: `contracts/log-events.registry.json` (`node_finished`'s fields); `docs/observability.md` (`node_finished`'s Events row; Level and field names records its fields before the change, with `TODO(T084): version and date of the deploy`, resolved in Step 7).
+- Tests: `pipeline/tests/unit/core/test_verdict.py` (its `NodeResult` values), `pipeline/tests/integration/test_dbt_runner.py` (Test plan R9, R10, R11, runner part), `pipeline/tests/unit/core/test_events.py` (Test plan R15, and the `NodeResult` it builds).
 
 #### Reads
 
-<!-- List of reads containing what to read (be specific with paragraph or line), what contains the read, and why it is interesting here.  -->
+- d014 [2.5 Components](#25-components) › `NodeResult` and dbt runner: the exact contract to build.
+- d014 [1.3 Requirements](#13-requirements) R9–R11, R15: what the tests assert.
+- `verdict.py` from `class NodeResult` (line 24) to its end: the fields to change.
+- `dbt_runner.py` `_node_result` (line 108) and its caller (around line 194): where `rows=None` is set and where dbt's `num_failures` and `message` are read.
+- `events.py` `node_finished` (lines 213–240): the fields it writes today.
+- `test_events.py` lines 105–131: the `node_finished` test to update.
+- `observability.md` Events (`node_finished` row, line 91) and Level and field names (line 141): the row to change and the pattern of a dated field history.
 
 #### Do
 
-<!-- Numbered actions in execution order, one verb each (write, implement, update, run). Every file named here must appear in Scope; add nothing Scope does not list. -->
+1. Update `NodeResult` in `verdict.py` to 2.5 Components' contract, without `rows` and with `message`.
+2. Update `_node_result` and its caller in `dbt_runner.py` to take dbt's `message`, keep it only for a node in `error`, and leave `failures` None for that node instead of 0.
+3. Update `node_finished` in `events.py` to write `node`, `status` and `duration_s` only.
+4. Update `node_finished`'s fields in `contracts/log-events.registry.json`.
+5. Update `docs/observability.md`: `node_finished`'s Events row, and a paragraph in Level and field names with its fields before the change and the `TODO(T084)` marker for the version and date.
+6. Update `test_verdict.py`, `test_dbt_runner.py` and `test_events.py` to the new values and to Test plan R9–R11 (runner part) and R15.
 
 #### Check
 
-<!-- command/s or verification with a yes/no result. -->
+- `bash pipeline/scripts/check-pipeline.sh` exits 0.
+- `bash monitoring/scripts/check-monitoring.sh` exits 0 (its catalog test compares the Events table with the registry).
+
+### Step 2 — Table of file_built, error of rule_checked and the table_merged builder
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d014.s2 log the table of file_built and the error of rule_checked, add table_merged`
+- **R:** R1, R7, R8, R9, R10, R11 (the run's part), R14
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+- The builders `table_merged` (new), `file_built` and `rule_checked` as 2.5 Components states; the run passes them their values. `table_merged` is not emitted yet (Step 3).
+- Code: `pipeline/src/bikesharing/core/settings.py` (`MERGED_TABLES`, `PUBLISHED_TABLE`), `pipeline/src/bikesharing/core/events.py`, `pipeline/src/bikesharing/shell/run.py` (the calls to `file_built` and `rule_checked`).
+- Contract and docs: `contracts/log-events.registry.json` (`table_merged` added; `file_built` and `rule_checked`'s fields); `docs/observability.md` (their Events rows; Level and field names adds the fields of `file_built` and `rule_checked` before the change).
+- Tests: `pipeline/tests/unit/core/test_events.py` (Test plan R1, builder part), `pipeline/tests/integration/test_run.py` (Test plan R7, R8, and R9–R11, `rule_checked` part).
+
+#### Reads
+
+- d014 [2.5 Components](#25-components) › Event builders and serialization, Settings, Run state (its last sentence): the signatures and where `failures` and `error` come from.
+- d014 [1.3 Requirements](#13-requirements) R1, R7–R11, R14.
+- `events.py` `rule_checked` (line 242) and `file_built` (line 567): today's signatures and fields.
+- `run.py` the calls to `rule_checked` (lines 664, 877, 967) and `file_built` (line 892): the arguments to change.
+- `observability.md` Events rows of `file_built` (line 85) and `rule_checked` (line 97), and the paragraph written in Step 1.
+
+#### Do
+
+1. Add `MERGED_TABLES` and `PUBLISHED_TABLE` to `settings.py`, as 2.5 Components › Settings states.
+2. Implement `table_merged` and update `file_built` and `rule_checked` in `events.py` to 2.5 Components' signatures.
+3. Update the calls in `run.py`: `file_built` with `table=settings.PUBLISHED_TABLE` and the file's `rows`; the dbt node's `rule_checked` (line 967) with `failures` and `error` from the node's `failures` and `message`, as they are; the other `rule_checked` calls with `error=None`.
+4. Update `contracts/log-events.registry.json`: add `table_merged`, change the fields of `file_built` and `rule_checked`.
+5. Update `docs/observability.md`: add `table_merged`'s Events row, change those of `file_built` and `rule_checked`, and extend the Level and field names paragraph with their fields before the change.
+6. Update `test_events.py` and `test_run.py` to Test plan R1 (builder part), R7, R8 and R9–R11 (`rule_checked` part).
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` exits 0.
+- `bash monitoring/scripts/check-monitoring.sh` exits 0.
+- R14 (Inspection): in `run.py`, every `table=` argument is `settings.PUBLISHED_TABLE` or an entry of `settings.MERGED_TABLES`, and every `rule=` argument comes from the quality catalog.
+
+### Step 3 — Rows added per table
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d014.s3 log the rows added per table at the end of each run`
+- **R:** R5, R6, R27
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+- The run state counts rows per table in `rows_added`; the closing step emits one `table_merged` per entry of `MERGED_TABLES`, 0 included and on failed runs too, before `run_finished`, whose `rows_inserted` is their sum.
+- Code: `pipeline/src/bikesharing/shell/run.py`.
+- Tests: `pipeline/tests/integration/test_run.py` (Test plan R5, R6, R27).
+
+#### Reads
+
+- d014 [2.5 Components](#25-components) › Run state: the contract.
+- d014 [1.3 Requirements](#13-requirements) R5, R6, R27.
+- `run.py` the state field `rows_inserted` (line 428), the batch commit that adds to it (line 703), and the closing step up to `run_finished` (lines 1000–1035): where the count starts, grows and is logged, on both the ending and the failing paths.
+
+#### Do
+
+1. Replace the state's `rows_inserted: int` with `rows_added: dict[TableName, int]` in `run.py`, starting at 0 for each of `MERGED_TABLES`.
+2. Update the batch commit to add its MERGE's `rows_inserted` to `station_stock`'s count.
+3. Update the closing step to log one `table_merged` per entry, in `MERGED_TABLES`' order, before `run_finished`, and `run_finished` with `rows_inserted=sum(rows_added.values())`.
+4. Write the tests of Test plan R5, R6 and R27 in `test_run.py`.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` exits 0.
+
+### Step 4 — Bound every error field
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d014.s4 cut every error field after redacting it`
+- **R:** R12, R13
+- **Model:** sonnet · medium
+- **Review:** code and security
+
+#### Scope
+
+- `to_json_line` redacts every string, then cuts every top-level `error` longer than `max_error_chars`, ending with `… [truncated]`; the event log passes `MAX_ERROR_CHARS`. The review covers Steps 1–4: the pipeline's event flow, with the redaction and the cut.
+- Code: `pipeline/src/bikesharing/core/settings.py` (`MAX_ERROR_CHARS`), `pipeline/src/bikesharing/core/events.py` (`to_json_line`), `pipeline/src/bikesharing/shell/event_log.py`.
+- Tests: `pipeline/tests/unit/core/test_events.py` (Test plan R12, R13, and every call to `to_json_line`).
+
+#### Reads
+
+- d014 [2.5 Components](#25-components) › Event builders and serialization (`to_json_line`'s contract) and Settings.
+- d014 [1.3 Requirements](#13-requirements) R12, R13.
+- `events.py` `to_json_line` (line 787) to its end: where redaction happens today.
+- `event_log.py` around line 49: the call to update.
+
+#### Do
+
+1. Add `MAX_ERROR_CHARS` to `settings.py`.
+2. Update `to_json_line` in `events.py` to take `max_error_chars` and cut every top-level `error` after redacting, as its contract states.
+3. Update the call in `event_log.py` to pass `settings.MAX_ERROR_CHARS`.
+4. Write the tests of Test plan R12 and R13 in `test_events.py`, and update its other calls to `to_json_line`.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` exits 0.
+
+### Step 5 — Recording rules and DSH4's Data row
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d014.s5 chart rows added and published per table and failing rows per rule`
+- **R:** R2, R3, R4, R16, R17, R18, R19, R20, R21, R22, R24, R26
+- **Model:** sonnet · high
+- **Review:** no
+
+#### Scope
+
+- REC18 and REC19 added, REC7 removed, REC9 reads `rule_checked`; DSH4's Data row gets panels 17–19 as planned, without Rows per run, and Failing rows per test becomes Failing rows per rule with its ID; no alert rule reads REC9, REC18 or REC19.
+- Code: `monitoring/locals.tf`, `monitoring/pipeline.tf`.
+- Docs: `docs/observability.md` (Recording rules: REC18 and REC19 added, REC7 marked `Retired:`, REC9; Query costs › Cost per rule; Dashboards › DSH4's Data row).
+- Tests: `monitoring/tests/recording_rules.tftest.hcl` (Test plan R1 and R2 for REC18 and REC19, R3, R16, R20, R26), `monitoring/tests/dsh4_pipeline.tftest.hcl` (Test plan R17, R18, R19, R21, R22).
+
+#### Reads
+
+- d014 [2.1 Approach](#21-approach) and the decisions of [1.2 Decided at framing](#12-decided-at-framing) that R2–R4 and R16–R24 cite: the rules' expressions, the panels and their order.
+- d014 [1.3 Requirements](#13-requirements) R2–R4, R16–R22, R24, R26.
+- `locals.tf` REC7 and REC9 (lines 308–340): today's rules and the form of an entry.
+- `pipeline.tf` Failing rows per test and Rows per run (lines 412–440): the panels to change and remove.
+- `observability.md` Recording rules (line 143), Dashboards (line 167) and Query costs › Cost per rule (line 398): the rows to change.
+
+#### Do
+
+1. Update `locals.tf`: add REC18 and REC19, remove REC7, change REC9 to read `rule_checked` with `status!="error"`, as 2.1 Approach states.
+2. Update `pipeline.tf`: the Data row's panels 17–19, Failing rows per rule in place of Failing rows per test with its ID, Rows per run and its local removed.
+3. Update `docs/observability.md`: Recording rules, Query costs › Cost per rule, and DSH4's Data row.
+4. Update `recording_rules.tftest.hcl` and `dsh4_pipeline.tftest.hcl` to the Test plan rows in Scope.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh` exits 0.
+- R24 (Inspection): REC9, REC18 and REC19 appear in `pipeline.tf` only in panels, never in an alert rule, and `observability.md`'s Alerts section gains no row on them.
+
+### Step 6 — Whole numbers on Passes, Operations by response status and Discovery backlog
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d014.s6 show whole numbers on Passes, Operations by response status and Discovery backlog`
+- **R:** R23
+- **Model:** sonnet · low
+- **Review:** code
+
+#### Scope
+
+- The three panels show `decimals` 0. The review covers Steps 5–6: the monitoring changes.
+- Code: `monitoring/capture.tf` (Passes), `monitoring/storage.tf` (Operations by response status), `monitoring/pipeline.tf` (Discovery backlog).
+- Tests: `monitoring/tests/dsh2_capture.tftest.hcl`, `monitoring/tests/dsh3_storage.tftest.hcl`, `monitoring/tests/dsh4_pipeline.tftest.hcl` (Test plan R23).
+
+#### Reads
+
+- d014 [1.3 Requirements](#13-requirements) R23.
+- The panels: Passes in `capture.tf` (line 258), Operations by response status in `storage.tf` (line 224), Discovery backlog in `pipeline.tf` (line 248).
+
+#### Do
+
+1. Update the three panels to `decimals` 0.
+2. Update the three dashboard tests to assert it.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh` exits 0.
+
+### Step 7 — Apply and deploy
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **Commit:** `docs: d014.s7 record the deployed version of the event change`
+- **R:** R28
+- **Model:** sonnet · low
+- **Review:** no
+
+#### Scope
+
+- After the Steps' PR (`Refs` T084's issue) is merged, the owner applies the monitoring configuration, then deploys the pipeline, both from `main`; Claude then resolves the `TODO(T084)` marker in `docs/observability.md` with the deployed version and date, on the branch recreated from `main`.
+- Docs: `docs/observability.md` (Level and field names).
+
+#### Reads
+
+- [ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md): a deployment is tagged with its commit, which is the version recorded.
+- d014 [2.7 Breaking changes](#27-breaking-changes): why the apply goes first: REC9 moves to `rule_checked` before `node_finished` drops `num_failures`.
+
+#### Do
+
+1. Owner: reminder: record T078.2's pending Grafana measurement of its alert and recording rules before this apply.
+2. Owner: run `terraform apply` in `monitoring/`.
+3. Owner: deploy the pipeline from `main`, tagged with its commit (ADR-0044).
+4. Update the `TODO(T084)` paragraph in `docs/observability.md` with the deployed commit and its date, removing the marker.
+
+#### Check
+
+- `terraform apply` ends without errors and Grafana lists REC18 and REC19 and no REC7.
+- `grep -rn "TODO(T084)" .` returns nothing.
+
+### Step 8 — Check DSH4's Data row in production
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **Commit:** `docs: d014.s8 record the Data row check`
+- **R:** — (Done when)
+- **Model:** —
+- **Review:** no
+- **Records:** in 4.1 Implemented: the window checked (start and end, UTC), the runs in it, and for each of Rows added per run, Rows published and Failing rows per rule what it showed against Done when.
+
+#### Scope
+
+- The owner checks DSH4's Data row over at least 1 h of production runs (4 runs) after Step 7, as [1.4 Done when](#14-done-when) states; the result is recorded in 4.1 Implemented. The PR of Steps 7–8 closes T084's issue.
+- Docs: this design (4.1 Implemented).
+
+#### Reads
+
+- d014 [1.4 Done when](#14-done-when): what each panel must show.
+
+#### Do
+
+1. Owner: open DSH4's Data row over a window of at least 1 h after the deploy.
+2. Write the result in 4.1 Implemented.
+
+#### Check
+
+- Rows added per run shows one point per run for `station_stock`, Rows published one point per run for the published file, and Failing rows per rule labels its series by rule ID (`DQR…`): yes or no for each.
 
 ## 4. Close
 
