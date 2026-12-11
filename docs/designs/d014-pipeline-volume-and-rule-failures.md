@@ -752,7 +752,7 @@ None.
 #### Check
 
 - `terraform apply` ends without errors and Grafana lists REC18 and REC19 and no REC7.
-- `grep -rn "TODO(T084)" .` returns nothing.
+- `grep -n "TODO(T084)" docs/observability.md` returns nothing.
 
 ### Step 8 — Check DSH4's Data row in production
 
