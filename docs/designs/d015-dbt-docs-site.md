@@ -399,6 +399,8 @@ A prototype on a copy of the pipeline, run during the Plan, applied these change
 | Tag of its role | Each source, model and exposure has at least one of the tags of D4 |
 | Telemetry | `send_anonymous_usage_stats` is false in the metadata of the manifest, the value that the page reads to load the tracking script |
 
+Each check also runs on a copy of the page's data that breaks it, to show that it fails and names what is missing. The same file verifies on the page the other requirements that the [Test plan](#25-test-plan) assigns to an integration test of the site, such as the colours and the schemas.
+
 `dbt_project.yml` already turns the telemetry off; its comment also states the site's reason.
 
 A prototype of the script, run during the Plan, wrote a page with the colours, tags, loaders, column types and front page above, and no unit tests. It was checked in the page's data, not in a browser.
@@ -476,7 +478,7 @@ Each file states where it is delivered ([Delivery in two PRs](#delivery-in-two-p
 │   ├── lakehouse.md                        (modified) [1]    The two reads under their new names
 │   └── testing-strategy.md                 (modified) [2]    The completeness test, and the YAML of the quality models
 └── pipeline/
-    ├── pyproject.toml                      (modified) [1]    SQLFluff's dbt variables under their new names
+    ├── pyproject.toml                      (modified) [1][2] [1] SQLFluff's dbt variables under their new names; [2] pytest finds the modules of scripts/
     ├── dbt/
     │   ├── dbt_project.yml                 (modified) [1][2] [1] schema per folder; [2] colours and tags per folder, the variable unit_tests_enabled, the comment on telemetry
     │   ├── macros/
@@ -504,11 +506,15 @@ Each file states where it is delivered ([Delivery in two PRs](#delivery-in-two-p
     │   ├── delta.py                        (modified) [1]    The two functions that read the extracts, and their constants
     │   ├── duckdb_session.py               (modified) [1]    The reads of dbt's tables name their schema
     │   └── run.py                          (modified) [1]    Fields of the run's inputs, temporary files and dbt variables
-    └── tests/integration/
-        ├── test_dbt_docs_site.py           (new)      [2]    The completeness test
-        ├── test_dbt_runner.py              (modified) [1]    Constants, variables and files of the two extracts
-        ├── test_delta.py                   (modified) [1]    Functions, files and test names of the two extracts
-        └── test_duckdb_session.py          (modified) [1]    Tables created in their schema; file of the extract
+    └── tests/
+        ├── integration/
+        │   ├── test_dbt_docs_site.py       (new)      [2]    The completeness test, and the other checks of the page
+        │   ├── test_dbt_runner.py          (modified) [1]    Constants, variables and files of the two extracts
+        │   ├── test_delta.py               (modified) [1]    Functions, files and test names of the two extracts
+        │   └── test_duckdb_session.py      (modified) [1]    Tables created in their schema; file of the extract
+        └── unit/scripts/
+            ├── __init__.py                 (new)      [2]    Package of the tests, as in every test folder
+            └── test_generate_docs_site.py  (new)      [2]    The colour of bronze and the assembly of the page
 ```
 
 ### 2.4 Components
@@ -529,6 +535,24 @@ uv run python scripts/generate_docs_site.py <output folder>
 - **Side effects:** none outside the output folder: dbt's database, artefacts and logs go to the temporary work folder, which is deleted at the end.
 - **Environment:** it sets by itself the variables that dbt's profile reads, so the caller sets none.
 - **Exit code:** 0 when the page is written. Otherwise it is not 0, the cause goes to stderr and no page is written: a dbt command fails, a marker of dbt's `index.html` does not appear exactly once, or no source is tagged `bronze`.
+- **Functions:** steps 4 and 5 are pure functions, so that their failures are tested without running dbt:
+
+```python
+def colour_bronze(manifest: dict[str, Any]) -> dict[str, Any]:
+    """Return the manifest with bronze's colour on each source tagged ``bronze``.
+
+    Raises ``ValueError`` if no source has the tag.
+    """
+
+
+def assemble_page(
+    template: str, manifest: dict[str, Any], catalog: dict[str, Any]
+) -> str:
+    """Return dbt's page with the two documents in place of their markers.
+
+    Raises ``ValueError`` if a marker does not appear exactly once.
+    """
+```
 
 #### `generate_schema_name`
 
@@ -552,13 +576,44 @@ uv run python scripts/generate_docs_site.py <output folder>
 
 | R | Method | What is verified | Level |
 |---|---|---|---|
-| R1 | Test / Inspection / Analysis / Demonstration | | unit / integration / e2e; — for other methods |
+| R1 | Test | In the page's data, `latest_station_count` depends on `station_stock` and on `station_stock_latest` | integration |
+| R2 | Inspection | A search for each former name outside the closed designs and spikes finds only the uses that D2, D5 and D7 keep | — |
+| R3 | Inspection | The six sections of the front page, in order, against D3 and D9; each link opens its document in `main` | — |
+| R4 | Inspection | The word count of the front page, and its text against what D9 leaves out | — |
+| R5 | Test, Demonstration | In the page's data, each node has the colour and the tags of its role; in the site generated locally, the graph shows the colours and its filters select by tag | integration; — |
+| R6 | Test | The page's data holds no unit test | integration |
+| R7 | Inspection | In the PR's run, `dbt test` reports as many unit tests as the YAML files declare | — |
+| R8 | Test | `colour_bronze` fails with no source tagged `bronze`, and `assemble_page` with a marker missing or repeated | unit |
+| R9 | Inspection | Each description of a source, model and exposure against the four answers of D6 | — |
+| R10 | Inspection | Each description of a data test: what it checks and what happens when it fails, against its severity | — |
+| R11 | Test, Inspection | No description in the page's data holds an internal code; none names an internal part, a calculation or a document of the repository | integration; — |
+| R12 | Test | In the page's data, each source and model has the schema of D7, and the quality models are in `silver/quality/` | integration |
+| R13 | Test | In the page's data, every column of every source has a type, and each source the loader of D8 | integration |
+| R14 | Inspection | The YAML files add no contract, constraint or data test where D8 leaves none | — |
+| R15 | Test, Analysis | The existing integration tests of whole batches pass; the first scheduled run in production after the deployment succeeds, evaluates the same rules as the runs before it and publishes the file | integration; — |
+| R16 | Test, Inspection | The whole suite passes; the diff of the existing tests changes only names, the schemas of the tables created by hand and the input `station_stock` | unit, integration; — |
+| R17 | Test, Inspection | The completeness test runs the script, so a failed generation fails the suite; in `ci.yml`, the `pipeline` job runs the suite, `ci-passed` depends on it, and no job publishes | integration; — |
+| R18 | Demonstration | The merge of the second PR publishes the site, and so does a run started by hand from `main` | — |
+| R19 | Demonstration | The rejected run of R23 ends as failed, and the site stays online as it was | — |
+| R20 | Test | Each check of the completeness test passes on the page and, on a copy of its data with one item missing, an internal code or the telemetry on, fails naming the field and where | integration |
+| R21 | Inspection | In `ci.yml` and `dbt-docs.yml`, the jobs that generate the site have only `contents: read` and install with `uv sync --locked` | — |
+| R22 | Inspection | In `dbt-docs.yml`, the only step of `publish` is `actions/deploy-pages` | — |
+| R23 | Inspection, Demonstration | The environment `github-pages` accepts only `main`; with the workflow in `main`, a run started by hand from another branch is rejected in `publish` | — |
+| R24 | Test, Demonstration | The telemetry is off in the page's data; the browser's network panel shows no request of the published site to a third party's tracker | integration; — |
+| R25 | Inspection | `dbt-docs.yml` is the only workflow that publishes, uses no secret and generates the site with the script, whose only input is the fixtures | — |
+
+R19 is shown with a publication that GitHub rejects. One that fails inside GitHub cannot be caused on purpose, so that case rests on what users report ([Publishing workflow](#publishing-workflow)).
 
 ### 2.6 What does not change
 
 <!-- Optional. Code or documents that must not be modified. Out of scope limits the what; this section limits the how. -->
 
--
+- **Names that stay:** those that D2, D5 and D7 keep, among them the lakehouse tables, the dbt models, the published file and the keys `ambici` and `bicing` of the dbt variables.
+- **Signatures and queries:** the two functions renamed in `delta.py` keep their parameters, the columns they return and the range they read; the SQL of the models changes only in names and in the `depends_on` comment.
+- **Rules in production:** the arguments, severity and thresholds of the data tests, except the source names that `DQR13` takes.
+- **Contracts and monitoring:** `contracts/` and `monitoring/`, since no event or series that an alert reads changes (D10).
+- **CI:** `.github/workflows/ci.yml` ([Generation in a PR](#generation-in-a-pr)).
+- **Closed documents:** the closed designs and spikes, and the ADRs in force.
 
 ## 3. Steps
 
