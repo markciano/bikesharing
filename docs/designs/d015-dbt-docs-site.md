@@ -459,11 +459,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 | 1 | [D12](#d12-a-pr-that-leaves-the-site-incomplete-fails), [Completeness test](#completeness-test) | The completeness test also fails on an internal code in a description, following the practice of automating every check that can be mechanical | A code has a fixed format, and one that slips past a review is published | R11, R20 | Plan |
 | 2 | [Out of scope](#15-out-of-scope) | The site is linked from the README, written in T010, as [ADR-0007](../decisions/0007-repository-presentation-to-externals.md) sets for what a visitor sees first | The README is the landing page of the repository; until it exists, nothing links to the site | — | Plan |
 
-### 2.3 Architecture
-
-<!-- Optional. One diagram and 2–3 sentences. -->
-
-### 2.4 File layout
+### 2.3 File layout
 
 <!-- Every file and folder the task creates or modifies, documents included, as a tree: (new) or (modified), and its purpose or change in one line. A task that adds a component also lists its CI job in `.github/workflows/ci.yml` (recipe in `.claude/rules/code/ci.md`), and its version files, manifest and lockfile (`.claude/rules/code/dependencies.md`). -->
 
@@ -501,6 +497,7 @@ Each file states where it is delivered ([Delivery in two PRs](#delivery-in-two-p
     │           ├── gold.yml                (modified) [1][2] [1] source name, and station_stock as an input of the unit tests; [2] descriptions
     │           └── latest_station_count.sql (modified) [1]   Source name, CTE and the dependency on station_stock
     ├── scripts/
+    │   ├── check-pipeline.sh               (modified) [2]    mypy also checks generate_docs_site.py
     │   ├── dbt_check_vars.py               (modified) [1]    Constants, variables and files of the two extracts
     │   └── generate_docs_site.py           (new)      [2]    Generates the whole site into a folder
     ├── src/bikesharing/shell/
@@ -514,20 +511,42 @@ Each file states where it is delivered ([Delivery in two PRs](#delivery-in-two-p
         └── test_duckdb_session.py          (modified) [1]    Tables created in their schema; file of the extract
 ```
 
-### 2.5 Components
+### 2.4 Components
 
 <!-- Optional. One subsection per component. The contract is exact, in the component's own language, never pseudocode. -->
 
-#### `<ComponentName>`
+#### `generate_docs_site.py`
 
-- **Responsibility:** `<one sentence>`
-- **Location:** `path/to/file`
-- **Contract:**
+- **Responsibility:** generate the whole site as one self-contained page, from the dbt project and the bronze fixtures ([Generation of the site](#generation-of-the-site)).
+- **Location:** `pipeline/scripts/generate_docs_site.py`
+- **Contract:** run from `pipeline/`:
 
-```python
+```bash
+uv run python scripts/generate_docs_site.py <output folder>
 ```
 
-### 2.6 Test plan
+- **Output:** `<output folder>/index.html`, and no other file. The folder is created if it does not exist, and an earlier `index.html` is replaced.
+- **Side effects:** none outside the output folder: dbt's database, artefacts and logs go to the temporary work folder, which is deleted at the end.
+- **Environment:** it sets by itself the variables that dbt's profile reads, so the caller sets none.
+- **Exit code:** 0 when the page is written. Otherwise it is not 0, the cause goes to stderr and no page is written: a dbt command fails, a marker of dbt's `index.html` does not appear exactly once, or no source is tagged `bronze`.
+
+#### `generate_schema_name`
+
+- **Responsibility:** give each model the schema that the project states for it ([Schemas and folders](#schemas-and-folders)).
+- **Location:** `pipeline/dbt/macros/generate_schema_name.sql`
+- **Contract:** dbt calls it by its name for each model, with the signature that dbt sets:
+
+```sql
+{% macro generate_schema_name(custom_schema_name, node) -%}
+    {%- if custom_schema_name is none -%}
+        {{ target.schema }}
+    {%- else -%}
+        {{ custom_schema_name | trim }}
+    {%- endif -%}
+{%- endmacro %}
+```
+
+### 2.5 Test plan
 
 <!-- Optional. Every requirement has at least one verification method (IADT: Inspection, Analysis, Demonstration, Test). Test is the default, at the lowest level that can verify the requirement. Another method only when no test can: Inspection for configuration or documents, Analysis for production data or measurements, Demonstration for behaviour observed end to end, such as a third-party service. -->
 
@@ -535,15 +554,7 @@ Each file states where it is delivered ([Delivery in two PRs](#delivery-in-two-p
 |---|---|---|---|
 | R1 | Test / Inspection / Analysis / Demonstration | | unit / integration / e2e; — for other methods |
 
-### 2.7 Breaking changes
-
-<!-- Optional. Shared models or interfaces this design changes, and how their dependants are handled. -->
-
-| File | Why it breaks | Strategy |
-|---|---|---|
-| | | |
-
-### 2.8 What does not change
+### 2.6 What does not change
 
 <!-- Optional. Code or documents that must not be modified. Out of scope limits the what; this section limits the how. -->
 
