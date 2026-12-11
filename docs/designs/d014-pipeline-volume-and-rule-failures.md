@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 5.
+- Current: Spec, before Step 5. The owner added to the scope that a dbt model that fails logs its cause, as D4 does for rules, with its own step: today its `batch_failed` has `error` null and its `node_finished` no message. Open: which event carries the cause, and whether DSH4 shows it.
 
 ## 1. Spec — what and why
 
@@ -797,7 +797,7 @@ None.
 
 <!-- What the task leaves undone or imperfect, each with its `TODO(TNNN)` marker, which names the task that covers it (CLAUDE.md › Pending items): requirements not fully met, File layout items not delivered, TODOs citing this task. "None" is valid. -->
 
-- `<gap>` — TNNN
+- Rows added per run misses the rows of a batch whose MERGE commits and whose objects then fail to be recorded as processed: no event counts them, and the retry's MERGE inserts 0 rows. R6 counts committed batches only. Accepted, with no task.
 
 ### 4.3 Decisions taken during implementation
 
