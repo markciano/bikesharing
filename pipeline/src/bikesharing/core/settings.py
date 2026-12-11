@@ -37,6 +37,10 @@ TABLE_PATHS: Final[Mapping[TableName, str]] = {
     "station_stock": "silver/station_stock",
     "processed_objects": "control/processed_objects",
 }
+# The data tables that grow with each run, whose rows added the run logs.
+MERGED_TABLES: Final[tuple[TableName, ...]] = ("station_stock",)
+# The table the published file holds, under which the run logs the file's rows.
+PUBLISHED_TABLE: Final = "latest_station_count"
 # Commits between two checkpoints, the number that minimizes R2 requests per run.
 CHECKPOINT_INTERVAL: Final[Mapping[TableName, int]] = {
     "station_stock": 8,

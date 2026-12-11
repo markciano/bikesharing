@@ -28,6 +28,8 @@ from obstore.store import LocalStore
 
 from bikesharing.core.discovery import parse_bronze_key, parse_exclusion_list
 from bikesharing.core.settings import TABLE_PATHS
+from bikesharing.core.verdict import NodeResult
+from bikesharing.shell.dbt_runner import dbt_build
 from bikesharing.shell.delta import local_lakehouse
 from bikesharing.shell.heartbeat import PingFailure, Signal
 from bikesharing.shell.otlp_exporter import OtlpTarget, send_logs
@@ -301,6 +303,44 @@ def test_a_batch_that_fails_a_rule_commits_nothing_and_stops_the_run(
     assert not _named(events, "file_built")
 
 
+# Verifies d014 R9
+# Verifies d014 R10
+def test_a_rule_that_could_not_be_checked_logs_its_cause_and_no_failing_rows(
+    config: RunConfig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cause = 'Binder Error: column "station_id" not found'
+
+    # The real dbt project gives no test node in error, since a broken input
+    # fails a model and dbt skips the tests on it.
+    def build_with_dqr1_in_error(*args: Any, **kwargs: Any) -> list[NodeResult]:
+        return [
+            replace(result, status="error", failures=None, message=cause)
+            if result.name == "DQR1"
+            else result
+            for result in dbt_build(*args, **kwargs)
+        ]
+
+    monkeypatch.setattr("bikesharing.shell.run.dbt_build", build_with_dqr1_in_error)
+
+    run(config)
+
+    checked = _named(_events(tmp_path), "rule_checked")
+    assert [
+        (e["status"], e["failures"], e["error"]) for e in checked if e["rule"] == "DQR1"
+    ] == [("error", None, cause)]
+
+
+# Verifies d014 R11
+def test_a_rule_that_was_checked_logs_no_cause(
+    config: RunConfig, tmp_path: Path
+) -> None:
+    run(config)
+
+    checked = _named(_events(tmp_path), "rule_checked")
+    assert {e["rule"] for e in checked} >= {"DQR1", "DQR2", "DQR14"}
+    assert [e["error"] for e in checked] == [None] * len(checked)
+
+
 # Verifies d008 R21
 def test_a_batch_with_a_row_breaking_a_contract_commits_nothing_and_stops_the_run(
     config: RunConfig, tmp_path: Path, bronze_folder: Path, delta_path: Path
@@ -444,7 +484,39 @@ def test_the_file_keeps_the_earlier_count_of_a_system_with_no_new_capture(
     }
     assert document["data_instant"] == "2026-10-22T08:00:19Z"
     built = _named(_events(tmp_path), "file_built")[0]
-    assert built["stations"] == len(document["stations"])
+    assert built["rows"] == len(document["stations"])
+
+
+# Verifies d014 R7
+def test_a_built_file_logs_its_table_and_rows_once(
+    config: RunConfig, tmp_path: Path
+) -> None:
+    publishing = _publishing(config, tmp_path)
+
+    run(publishing)
+
+    assert publishing.publish is not None
+    document = json.loads(
+        (
+            publishing.publish.web_dir / "public" / "latest-station-count.json"
+        ).read_text()
+    )
+    built = _named(_events(tmp_path), "file_built")
+    assert [(e["table"], e["rows"]) for e in built] == [
+        ("latest_station_count", len(document["stations"]))
+    ]
+
+
+# Verifies d014 R8
+def test_a_file_that_breaks_its_schema_logs_no_rows_published(
+    config: RunConfig, tmp_path: Path
+) -> None:
+    outcome = run(replace(config, file_schema={"not": {}}))
+
+    events = _events(tmp_path)
+    assert outcome == "failed"
+    assert _named(events, "file_invalid")
+    assert not _named(events, "file_built")
 
 
 def test_a_published_file_is_deployed_tagged_with_the_code_version(
