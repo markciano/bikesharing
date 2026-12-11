@@ -438,6 +438,7 @@ ALR17 and ALR18 read Cloudflare's API through Infinity, not metrics. ALR12 reads
 |---|---|---|---|
 | 2026-12-07 | All but REC17, ALR6, ALR15, ALR16, ALR19 and ALR20 | ≈ 90 M | ≈ 29 M, from the rise over 1 h |
 | 2026-12-08 | All, REC17's windows still filling | ≈ 456 M | ≈ 190 M over the UTC day, of which ≈ 150 M the rules and one hour of dashboard views the rest |
+| 2026-12-10 | All, at the cadences of [Alerts](#alerts); ALR15's window 2.5 of 7 days full | ≈ 78 M | ≈ 222 M over the UTC day, of which ≈ 43 M the rules and five hours of dashboard views the rest; ALR15's full window adds at most 6 M |
 
 ### Measuring it again
 
