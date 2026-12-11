@@ -158,7 +158,7 @@
       "event": "node_finished",
       "component": "pipeline",
       "levels": ["info"],
-      "fields": ["node", "status", "duration_s"],
+      "fields": ["node", "status", "duration_s", "error"],
       "needs_action": false,
       "alerts": [],
       "description": "One node of dbt's build finished, with its outcome."

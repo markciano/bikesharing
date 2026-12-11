@@ -88,7 +88,7 @@ Every event of every component, as the registry holds it.
 | pipeline | `log_cleaned` | `info` | `table`, `duration_s` | no | — | A table's expired log files were removed. |
 | pipeline | `log_upload_failed` | `warn` | `error_type` | no | — | The run's log object could not be written to R2. |
 | pipeline | `maintenance_failed` | `warn` | `table`, `task`, `error_type`, `error` | no | ALR16 | A maintenance task failed on one table, and the run went on. |
-| pipeline | `node_finished` | `info` | `node`, `status`, `duration_s` | no | — | One node of dbt's build finished, with its outcome. |
+| pipeline | `node_finished` | `info` | `node`, `status`, `duration_s`, `error` | no | — | One node of dbt's build finished, with its outcome. |
 | pipeline | `objects_discovered` | `info` | `ambici`, `bicing` | no | — | Discovery listed bronze, with one field per system holding its listed and pending objects and whether it swept in full. |
 | pipeline | `otlp_send_failed` | `warn` | `error_type` | no | — | The run's copy of its events to Grafana failed; written to stdout only. |
 | pipeline | `page_deploy_failed` | `error` | `exit_code`, `output` | yes | ALR3 | The page's deployment failed. |
@@ -141,9 +141,9 @@ Capture writes `write_attempts`, the writes of an object to R2, in `feed_capture
 
 The pipeline's `rule_checked` writes the rule's configured severity as `rule_severity`, since Loki reads an attribute named `severity` as the log level ([d009 › DI10](designs/d009-monitoring.md#43-decisions-taken-during-implementation)). The pipeline writes `rule_severity` from version `8b20ef7ca29e0cebdacf07fcb59b0fa598c01874`, deployed on 2026-11-23. Its logs written before that keep `severity`, and a query over both periods accepts `rule_severity` or `severity`.
 
-The pipeline's `node_finished` writes `node`, `status` and `duration_s`; the failing rows of a rule are in its `rule_checked` ([s021 › D4](spikes/s021-dbt-model-rows.md#d4-node_finished-records-a-nodes-run-and-rule_checked-its-failing-rows)), as `failures`, null when its `status` is `error`, with the cause in `error`. `file_built` writes the published file's `table` and `rows`. TODO(T084): version and date of the deploy. Logs written before the change differ:
+The pipeline's `node_finished` writes `node`, `status`, `duration_s` and `error`, dbt's message when its `status` is `error`; the failing rows of a rule are in its `rule_checked` ([s021 › D4](spikes/s021-dbt-model-rows.md#d4-node_finished-records-a-nodes-run-and-rule_checked-its-failing-rows)), as `failures`, null when its `status` is `error`, with the cause in `error`. `file_built` writes the published file's `table` and `rows`. TODO(T084): version and date of the deploy. Logs written before the change differ:
 
-- `node_finished` also carries `rows`, always null, and `num_failures`, the failing rows of a test, null for a model.
+- `node_finished` has no `error`, and carries `rows`, always null, and `num_failures`, the failing rows of a test, null for a model.
 - `rule_checked` has no `error`, and its `failures` is 0 when its `status` is `error`.
 - `file_built` writes the file's rows as `stations`, and no `table`.
 

@@ -9,6 +9,7 @@ from bikesharing.core.verdict import (
     NodeResult,
     NodeStatus,
     Verdict,
+    failure_cause,
     is_insert_only,
     judge_batch,
     rule_id,
@@ -83,6 +84,26 @@ def test_judge_batch_returns_every_blocking_node_in_order() -> None:
 
 def test_judge_batch_commits_without_nodes() -> None:
     assert judge_batch([]) == Verdict(commit=True, blocking=(), warnings=())
+
+
+# Verifies d014 R31
+def test_failure_cause_names_each_node_with_its_message_in_the_order_given() -> None:
+    nodes = [
+        _node("station_stock", "error", "model"),
+        _node("DQR1", "fail"),
+        _node("DQR13", "error"),
+    ]
+
+    assert failure_cause(nodes) == (
+        "model.bikesharing.station_stock: Binder Error: column not found; "
+        "test.bikesharing.DQR1; "
+        "test.bikesharing.DQR13: Binder Error: column not found"
+    )
+
+
+# Verifies d014 R31
+def test_failure_cause_is_none_without_nodes() -> None:
+    assert failure_cause([]) is None
 
 
 # Verifies d008 R8
