@@ -561,7 +561,7 @@ None.
 - **Status:** 💤 todo
 - **Who:** Claude
 - **Commit:** `feat: d014.s2 log the table of file_built and the error of rule_checked, add table_merged`
-- **R:** R1, R7, R8, R9, R10, R11 (the run's part), R14
+- **R:** R1 (the builders' part), R7, R8, R9, R10, R11 (the run's part), R14
 - **Model:** sonnet · medium
 - **Review:** no
 
@@ -665,7 +665,7 @@ None.
 - **Status:** 💤 todo
 - **Who:** Claude
 - **Commit:** `feat: d014.s5 chart rows added and published per table and failing rows per rule`
-- **R:** R2, R3, R4, R16, R17, R18, R19, R20, R21, R22, R24, R26
+- **R:** R1 (the rules' part), R2, R3, R4, R16, R17, R18, R19, R20, R21, R22, R24, R25, R26
 - **Model:** sonnet · high
 - **Review:** no
 
@@ -680,8 +680,8 @@ None.
 
 - d014 [2.1 Approach](#21-approach) and the decisions of [1.2 Decided at framing](#12-decided-at-framing) that R2–R4 and R16–R24 cite: the rules' expressions, the panels and their order.
 - d014 [1.3 Requirements](#13-requirements) R2–R4, R16–R22, R24, R26.
-- `locals.tf` REC7 and REC9 (lines 308–340): today's rules and the form of an entry.
-- `pipeline.tf` Failing rows per test and Rows per run (lines 412–440): the panels to change and remove.
+- `locals.tf` REC7 and REC9 (lines 308–340): today's rules and the form of an entry; and the derived expression (around line 455): where `filters` joins it.
+- `pipeline.tf` Failing rows per test and Rows per run (lines 412–440): the panels to change and remove; and the Data row (row ID 15, around line 463): the panels it holds and their order.
 - `observability.md` Recording rules (line 143), Dashboards (line 167) and Query costs › Cost per rule (line 398): the rows to change.
 
 #### Do
@@ -695,6 +695,7 @@ None.
 
 - `bash monitoring/scripts/check-monitoring.sh` exits 0.
 - R24 (Inspection): REC9, REC18 and REC19 appear in `pipeline.tf` only in panels, never in an alert rule, and `observability.md`'s Alerts section gains no row on them.
+- R4 (Inspection): REC7's row stays in `observability.md`'s Recording rules, marked `Retired:`.
 
 ### Step 6 — Whole numbers on Passes, Operations by response status and Discovery backlog
 
@@ -736,7 +737,7 @@ None.
 
 #### Scope
 
-- After the Steps' PR (`Refs` T084's issue) is merged, the owner applies the monitoring configuration, then deploys the pipeline, both from `main`; Claude then resolves the `TODO(T084)` marker in `docs/observability.md` with the deployed version and date, on the branch recreated from `main`.
+- After the PR of Steps 1–6 (`Refs` T084's issue) is merged, the owner applies the monitoring configuration, then deploys the pipeline, both from `main`; Claude then resolves the `TODO(T084)` marker in `docs/observability.md` with the deployed version and date, on the branch recreated from `main`.
 - Docs: `docs/observability.md` (Level and field names).
 
 #### Reads
