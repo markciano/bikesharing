@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Spec, security threats of D1–D12. The owner is new to dbt docs and wants to understand each decision before taking it: explain first, and offer options only when real alternatives remain.
+- Current: Spec, requirements of D1–D13. The owner is new to dbt docs and wants to understand each decision before taking it: explain first, and offer options only when real alternatives remain.
 
 ## 1. Spec — what and why
 
@@ -229,9 +229,23 @@ dbt generates the site without a warning when a new table lacks something that t
 | The dependency on the table's model (D1) | Every model that reads an extract of a table dbt builds | The graph cut again between silver and gold |
 | A loader (D8) | Every source | An empty field |
 | A tag of its role (D4) | Every source, model and exposure | A node that the filters leave out |
+| dbt's telemetry off (D13) | The project | Nothing, while a third party's script tracks their visit |
 
 - **What it does not check:** that a description is true and clear, which is left to the review of the PR.
 - **Rejected:** only the written rule, which needs nothing built but leaves an omission to be noticed by eye.
+
+#### D13. Security threats of the site
+
+The site has no users, forms or private data, and the baseline that [ADR-0055](../decisions/0055-dbt-docs-published-on-github-pages.md) sets for it applies as it stands and is not repeated. One STRIDE pass over D1–D12 leaves the threats below, all in how the site is generated and published. Their controls follow least privilege.
+
+| # | Threat (STRIDE) | Impact | Control | Requirement |
+|---|---|---|---|---|
+| `TH1` | Tampering: a compromised dependency or action runs while the site is generated and uses the permission to publish | Content that is not the project's, under its address | Two separate jobs: one generates the site, with read-only permission and locked dependencies; the other publishes it, and runs no code of the project or its dependencies | |
+| `TH2` | Elevation of privilege: a PR or a branch publishes its own version of the site | Content that nobody reviewed goes online | A PR generates the site with read-only permission, and GitHub accepts publications only from `main` | |
+| `TH3` | Information disclosure: the page loads a third party's tracking script, which dbt's site includes and activates when the project's telemetry is on | A third party receives data of the visitors, against [d002 › R33](d002-requirements.md#requirements) | dbt's telemetry stays off, and the test of D12 fails if it is turned on | |
+| `TH4` | Information disclosure: the site includes paths or credentials of the environment that generates it | Personal data or a secret becomes public | The published site is always generated in CI, from the test fixtures and with no secrets, never on a personal computer | |
+
+- **Residual risk, accepted:** a compromised dependency could still alter the page it generates, which is then published. Locked versions make it unlikely, since a dependency changes only through a PR, and it is repaired by reverting the change and publishing again.
 
 ### 1.3 Requirements
 
@@ -290,6 +304,7 @@ From the Spec:
 - **Schemas (D7):** dbt prefixes a custom schema with the default one (`main_silver`) unless the project overrides the macro `generate_schema_name`. The Python code reads dbt's tables by name with no schema, in six places, all in `pipeline/src/bikesharing/shell/duckdb_session.py`.
 - **Node names in the log events (D10):** the events carry dbt's `unique_id`, such as `model.bikesharing.station_stock`, which holds the project and the model but not the schema, so D7 does not change it.
 - **Completeness test (D12):** a pytest test that reads the `manifest.json` dbt generates, with no new dependency; dbt has no native function for it.
+- **Tracking script (D13):** dbt's `index.html` loads Snowplow's script, from a third party's server, only when `send_anonymous_usage_stats` is true in the metadata of `manifest.json`. `dbt_project.yml` already sets it to `false`, with a comment that gives only the pipeline's reason. Read in the code, not tried.
 - **Not tried yet:** the schemas of D7 in a run that builds layer by layer, inside the sandbox of the scratch database.
 
 From a prototype on a copy of the dbt project, with dbt-core 1.12.7 and dbt-duckdb 1.11.1, run during the Spec:
