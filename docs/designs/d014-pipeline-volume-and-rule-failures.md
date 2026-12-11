@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 5.
+- Current: Step 6.
 
 ## 1. Spec — what and why
 
@@ -286,7 +286,7 @@ Each rule is an entry of the `recording_rules` local, whose expression is derive
 | REC9 Failing rows | Reads `rule_checked` by rule (R16) | `pipeline:test_failing_rows:max5m`, unchanged (D8) | `events` `["rule_checked"]`, `field` `failures`, `labels` `["rule"]`, `filters` `["status!=\"error\""]` |
 
 - **`filters` (new attribute):** a list of LogQL label filters the expression applies after `| json`, empty for every other rule. REC9's leaves out every `rule_checked` in `error` (R20): those logged before the change with `failures` 0, and those logged after it with `failures` null, which `unwrap` could not convert.
-- **Catalog:** `docs/observability.md` › Recording rules adds REC18 and REC19, marks REC7 retired and updates REC9; Query costs › Cost per rule adds the two rules and removes REC7.
+- **Catalog:** `docs/observability.md` › Recording rules adds REC18 and REC19, marks REC7 retired and updates REC9.
 
 #### DSH4's Data row
 
@@ -363,7 +363,7 @@ monitoring/
     ├── dsh2_capture.tftest.hcl       (modified)  Passes' decimals
     └── dsh3_storage.tftest.hcl       (modified)  Operations by response status' decimals
 docs/
-└── observability.md                  (modified)  Recording rules (REC18, REC19 added, REC7 retired, REC9), Query costs, DSH4's Data row, event fields and their history (R28)
+└── observability.md                  (modified)  Recording rules (REC18, REC19 added, REC7 retired, REC9), DSH4's Data row, event fields and their history (R28)
 ```
 
 ### 2.5 Components
@@ -732,7 +732,7 @@ None.
 
 ### Step 5 — Recording rules and DSH4's Data row
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d014.s5 chart rows added and published per table and failing rows per rule`
 - **R:** R1 (the rules' part), R2, R3, R4, R16, R17, R18, R19, R20, R21, R22, R24, R25, R26, R34
@@ -743,7 +743,7 @@ None.
 
 - REC18 and REC19 added, REC7 removed, REC9 reads `rule_checked`; DSH4's Data row gets panels 17–19 as planned, without Rows per run, and Failing rows per test becomes Failing rows per rule with its ID; no alert rule reads REC9, REC18 or REC19.
 - Code: `monitoring/locals.tf`, `monitoring/pipeline.tf`.
-- Docs: `docs/observability.md` (Recording rules: REC18 and REC19 added, REC7 marked `Retired:`, REC9; Query costs › Cost per rule; Dashboards › DSH4's Data row).
+- Docs: `docs/observability.md` (At a glance; Recording rules: REC18 and REC19 added, REC7 marked `Retired:`, REC9; Dashboards › DSH4's Data row; ALR1's runbook).
 - Tests: `monitoring/tests/recording_rules.tftest.hcl` (Test plan R1 and R2 for REC18 and REC19, R3, R16, R20, R26), `monitoring/tests/dsh4_pipeline.tftest.hcl` (Test plan R17, R18, R19, R21, R22).
 
 #### Reads
@@ -752,13 +752,13 @@ None.
 - d014 [1.3 Requirements](#13-requirements) R2–R4, R16–R22, R24, R26.
 - `locals.tf` REC7 and REC9 (lines 308–340): today's rules and the form of an entry; and the derived expression (around line 455): where `filters` joins it.
 - `pipeline.tf` Failing rows per test and Rows per run (lines 412–440): the panels to change and remove; and the Data row (row ID 15, around line 463): the panels it holds and their order.
-- `observability.md` Recording rules (line 143), Dashboards (line 167) and Query costs › Cost per rule (line 398): the rows to change.
+- `observability.md` At a glance (line 31), Recording rules (line 150), Dashboards (line 174) and ALR1's runbook (line 244): the rows to change.
 
 #### Do
 
 1. Update `locals.tf`: add REC18 and REC19, remove REC7, change REC9 to read `rule_checked` with `status!="error"`, as 2.1 Approach states.
 2. Update `pipeline.tf`: the Data row's panels 17–19, Failing rows per rule in place of Failing rows per test with its ID, Rows per run and its local removed.
-3. Update `docs/observability.md`: Recording rules, Query costs › Cost per rule, and DSH4's Data row.
+3. Update `docs/observability.md`: At a glance, Recording rules, DSH4's Data row and ALR1's runbook.
 4. Update `recording_rules.tftest.hcl` and `dsh4_pipeline.tftest.hcl` to the Test plan rows in Scope.
 
 #### Check

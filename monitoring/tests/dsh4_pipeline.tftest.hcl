@@ -8,6 +8,7 @@ mock_provider "grafana" {
 # DSH4 Pipeline (d012 D14), with ALR7's, ALR19's and ALR21's thresholds.
 
 # Verifies d012 R34, R41
+# Verifies d014 R17, R18
 run "dsh4_holds_d14s_rows_and_panels_in_order" {
   command = plan
 
@@ -29,14 +30,16 @@ run "dsh4_holds_d14s_rows_and_panels_in_order" {
       ["timeseries", "Maintenance failures"],
       ["row", "Data"],
       ["timeseries", "Failing rules and batches (ALR1, ALR2)"],
-      ["timeseries", "Failing rows per test"],
-      ["timeseries", "Rows per run"],
+      ["timeseries", "Failing rows per rule"],
+      ["timeseries", "Rows added per run"],
+      ["timeseries", "Rows published"],
     ]
     error_message = "DSH4 must hold D14's Runs, Maintenance and Data rows, each with its panels in D14's order."
   }
 }
 
 # Verifies d012 R34
+# Verifies d014 R17, R22
 run "dsh4_lays_its_panels_out_on_the_grid" {
   command = plan
 
@@ -59,23 +62,37 @@ run "dsh4_lays_its_panels_out_on_the_grid" {
       [0, 34, 12, 8],
       [12, 34, 12, 8],
       [0, 42, 24, 1],
-      [0, 43, 8, 8],
-      [8, 43, 8, 8],
-      [16, 43, 8, 8],
+      [0, 43, 12, 8],
+      [12, 43, 12, 8],
+      [0, 51, 12, 8],
+      [12, 51, 12, 8],
     ]
     error_message = "DSH4's panels must follow the grid of Panel sizes."
   }
 
   # Each panel keeps its ID, which an alert's link to its panel cites.
   assert {
-    condition     = [for p in jsondecode(grafana_dashboard.pipeline.config_json).panels : p.id] == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+    condition     = [for p in jsondecode(grafana_dashboard.pipeline.config_json).panels : p.id] == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
     error_message = "DSH4's panels must keep their fixed IDs."
+  }
+
+  # Failing rows per rule takes the ID of the panel it replaces, Failing rows per test.
+  assert {
+    condition = {
+      for p in jsondecode(grafana_dashboard.pipeline.config_json).panels : p.title => p.id
+      if contains(["Failing rules and batches (ALR1, ALR2)", "Failing rows per rule"], p.title)
+      } == {
+      "Failing rules and batches (ALR1, ALR2)" = 16
+      "Failing rows per rule"                  = 17
+    }
+    error_message = "Failing rules and batches must keep ID 16, and Failing rows per rule take ID 17."
   }
 }
 
 # Failing rules and batches selects the statuses of rule_checked's status Literal in
 # pipeline/src/bikesharing/core/events.py.
 # Verifies d012 R41
+# Verifies d014 R19, R21, R22
 run "dsh4_panels_read_the_pipelines_series" {
   command = plan
 
@@ -100,10 +117,24 @@ run "dsh4_panels_read_the_pipelines_series" {
         "sum by (rule, rule_severity) (sum_over_time(pipeline:events:count5m{event=\"rule_checked\", status=~\"error|fail|warn\"}[$__interval]))",
         "sum by (event) (sum_over_time(pipeline:events:count5m{event=~\"batch_failed|file_invalid\"}[$__interval]))",
       ]
-      "Failing rows per test" = ["max by (node) (max_over_time(pipeline:test_failing_rows:max5m{node=~\"test[.].*\"}[$__interval]))"]
-      "Rows per run"          = ["max(max_over_time(pipeline:run_rows_inserted:max5m[$__interval]))"]
+      "Failing rows per rule" = ["max by (rule) (max_over_time(pipeline:test_failing_rows:max5m[$__interval]))"]
+      "Rows added per run"    = ["max by (table) (max_over_time(pipeline:table_rows_added:max5m[$__interval]))"]
+      "Rows published"        = ["max by (table) (max_over_time(pipeline:table_rows_published:max5m[$__interval]))"]
     }
     error_message = "Each panel of DSH4 must read D14's series, events and labels."
+  }
+
+  # One series per rule or per table, each with its own legend entry.
+  assert {
+    condition = {
+      for p in jsondecode(grafana_dashboard.pipeline.config_json).panels : p.title => [for t in p.targets : t.legendFormat]
+      if contains(["Failing rows per rule", "Rows added per run", "Rows published"], p.title)
+      } == {
+      "Failing rows per rule" = ["{{rule}}"]
+      "Rows added per run"    = ["{{table}}"]
+      "Rows published"        = ["{{table}}"]
+    }
+    error_message = "Failing rows per rule must name each series by its rule, and the volume panels by their table."
   }
 
   # ALR1's panel shows the events ALR1 counts beside its rules: the registry's events that
@@ -135,7 +166,7 @@ run "dsh4_panels_read_the_pipelines_series" {
       p.interval == "1h" && p.fieldConfig.defaults.custom.drawStyle == "bars"
       if contains([
         "Runs by outcome", "Stage drained", "Compaction", "Vacuum (ALR16)", "Retention",
-        "Maintenance failures", "Failing rules and batches (ALR1, ALR2)", "Failing rows per test",
+        "Maintenance failures", "Failing rules and batches (ALR1, ALR2)", "Failing rows per rule",
       ], p.title)
     ])
     error_message = "DSH4's counts must show as bars of an hour each."
@@ -148,7 +179,7 @@ run "dsh4_panels_read_the_pipelines_series" {
       p.interval == "5m" && p.fieldConfig.defaults.custom.drawStyle == "points"
       if contains([
         "Run time (ALR7, ALR19)", "Peak memory (ALR21)", "dbt model time", "dbt test time",
-        "Discovery backlog", "Maintenance time", "Rows per run",
+        "Discovery backlog", "Maintenance time", "Rows added per run", "Rows published",
       ], p.title)
     ])
     error_message = "DSH4's measures must show one point per run."
@@ -254,6 +285,7 @@ run "dsh4_carries_the_alerts_state_and_thresholds_and_the_pipelines_deployments"
 }
 
 # Verifies d012 R48
+# Verifies d014 R21
 run "dsh4_colours_follow_d19" {
   command = plan
 
@@ -274,8 +306,9 @@ run "dsh4_colours_follow_d19" {
       "Maintenance time"                       = { mode = "palette-classic" }
       "Maintenance failures"                   = { mode = "palette-classic" }
       "Failing rules and batches (ALR1, ALR2)" = { mode = "palette-classic" }
-      "Failing rows per test"                  = { mode = "palette-classic" }
-      "Rows per run"                           = { mode = "fixed", fixedColor = "blue" }
+      "Failing rows per rule"                  = { mode = "palette-classic" }
+      "Rows added per run"                     = { mode = "palette-classic" }
+      "Rows published"                         = { mode = "palette-classic" }
     }
     error_message = "DSH4's colours must follow D19: a measure of one series blue, series by a label the classic palette."
   }

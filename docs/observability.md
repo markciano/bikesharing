@@ -28,7 +28,7 @@ TODO(T078.2): remove the dashed path once every alert reads a series.
 | Source | — | — | [DSH1](#dashboards) | [ALR10](#alerts) | — |
 | Capture | [capture](#events) | [REC1, REC2, REC3, REC17](#recording-rules) | [DSH2](#dashboards) | [ALR6, ALR11, ALR15, ALR17](#alerts) | [Capture](#heartbeat-checks) |
 | Storage | — | — | [DSH3](#dashboards) | [ALR18, ALR20](#alerts) | — |
-| Pipeline | [pipeline](#events) | [REC4 to REC16](#recording-rules) | [DSH4](#dashboards) | [ALR1, ALR2, ALR7, ALR16, ALR19, ALR21](#alerts) | [Pipeline](#heartbeat-checks) |
+| Pipeline | [pipeline](#events) | [REC4 to REC16, REC18, REC19](#recording-rules) | [DSH4](#dashboards) | [ALR1, ALR2, ALR7, ALR16, ALR19, ALR21](#alerts) | [Pipeline](#heartbeat-checks) |
 | Web | — | — | [DSH5](#dashboards) | [ALR3, ALR4](#alerts) | — |
 | Monitoring | — | — | [DSH6](#dashboards) | [ALR8, ALR12, ALR13, ALR22](#alerts) | [Watchdog](#heartbeat-checks) |
 
@@ -159,9 +159,9 @@ A recording rule queries the events in Loki over its last interval and writes a 
 | REC4 | Pipeline events | The pipeline's events per 5 min, by event, outcome, rule, rule severity, status, system, change, table, task and version |
 | REC5 | Duration | The longest duration per 5 min, by event, dbt node and table, from the run, its dbt nodes and its maintenance tasks |
 | REC6 | Run peak memory | The run's peak memory |
-| REC7 | Rows inserted | The rows the run inserted |
+| REC7 | Retired: rows the run inserted, which REC18 gives by table | — |
 | REC8 | Retired: rows per dbt model, which the pipeline's events do not carry | — |
-| REC9 | Failing rows | The failing rows of each dbt test per 5 min |
+| REC9 | Failing rows | The failing rows of each data quality rule per 5 min, by rule; a rule that could not be checked has none |
 | REC10 | Pending objects | The objects discovery left pending per 5 min, by system |
 | REC11 | Compaction files removed | The files compaction removed per 5 min, by table |
 | REC12 | Compaction files added | The files compaction added per 5 min, by table |
@@ -170,6 +170,8 @@ A recording rule queries the events in Loki over its last interval and writes a 
 | REC15 | Retention rows deleted | The rows retention deleted per 5 min, by table |
 | REC16 | Page deployment peak memory | The page deployment's peak memory per 5 min |
 | REC17 | Capture events over 5 min | REC1's counts of capture's events summed per 5 min, 1 min behind, by event, system, feed and error type |
+| REC18 | Rows added | The rows the run added to each table that grows with each run, per 5 min, by table |
+| REC19 | Rows published | The rows of each published file per 5 min, by table |
 
 ## Dashboards
 
@@ -180,7 +182,7 @@ A dashboard reads the series of the recording rules, and Cloudflare's own metric
 | DSH1 | Source | The provider as capture sees it: the minutes DQM11 gives to the provider per feed, with their total over the time range; blocked requests, response time, the feed index's rejections and unknown feeds (ALR10); and the schema drift the pipeline finds |
 | DSH2 | Capture | Capture's passes, limits and completeness: its passes as its heartbeat pings show them, and the causes of a missed minute DQM11 does not classify (ALR11); its Workers limits per hour, read from Cloudflare's GraphQL Analytics API: CPU time's p50 and p99 (ALR17), the mean subrequests per invocation and the invocations cut off for CPU; its captured and missed minutes per feed, each system's error budget burn rate (ALR6), the minutes given to capture over 7 days per feed (ALR15), and the size of the provider's responses |
 | DSH3 | Storage | R2's use per bucket, per hour, read from Cloudflare's GraphQL Analytics API: the storage and the Class A and Class B operations over the last 30 days; the lakehouse's operations per pipeline run, each hour's and their moving 24 h mean (ALR20); the operations by action type and by response status, the stored data, the object count and the bytes retrieved per bucket; and capture's writes to R2 that needed a retry, per feed |
-| DSH4 | Pipeline | The pipeline's runs, maintenance and data: runs by outcome, each run's time with its 24 h p90 (ALR7, ALR19) and peak memory, the run's and the page deployment's (ALR7, ALR21), the dbt models' and tests' time, the discovery backlog per system and the drained stage; the files compaction removes and adds, the vacuums and their deleted files (ALR16), the partitions and rows retention deletes, each maintenance task's time and failures; the failing data quality rules and batches (ALR1, ALR2), the failing rows per dbt test and the rows each run inserts |
+| DSH4 | Pipeline | The pipeline's runs, maintenance and data: runs by outcome, each run's time with its 24 h p90 (ALR7, ALR19) and peak memory, the run's and the page deployment's (ALR7, ALR21), the dbt models' and tests' time, the discovery backlog per system and the drained stage; the files compaction removes and adds, the vacuums and their deleted files (ALR16), the partitions and rows retention deletes, each maintenance task's time and failures; the failing data quality rules and batches (ALR1, ALR2) beside the failing rows per rule, then the rows each run adds to each table and the rows of each published file |
 | DSH5 | Web | The page's deployment and its published files: the page's deployments by hour, those that succeeded and those that failed (ALR3); the synthetic check's response time per file and probe; and whether each probe read each published file with data within its target (ALR4) |
 | DSH6 | Monitoring | The copy to Grafana and the Free tier's use: the events of capture and the pipeline that reach Grafana, by hour (ALR8); the month's use of each Free tier limit, as a share of it, and its course over time with ALR13's threshold: logs ingested, logs queried, metrics queried, active series and check executions (ALR13); and the stack's failed rule evaluations (ALR22) |
 | DSH7 | Home | Each component's status and key figure, one card each, in the order of DSH1 to DSH6, linking to its dashboard: the status is green when none of the alerts of the component's folder fires, orange when a ticket does and red when a page does, read from `GRAFANA_ALERTS`, and grey when ALR12's series is missing, since the states are then unknown; the key figure is the provider's minutes, the worst system's clean minutes, the share of R2's free tier used over the last 30 days, the runs that succeeded, the published file checks that passed and the month's highest share of a Free tier limit, grey when it has no data |
@@ -241,7 +243,7 @@ One entry per alert in force: what it means, how to check it and what to do. Its
 #### ALR1. A runtime rule failed at level error, or a batch failed
 
 - **Means:** REC4 counted a `rule_checked` with `status` `fail` (a rule of severity error found failing rows) or `error` (a rule could not be checked), a `batch_failed` or a `file_invalid`. A failed batch halts the pipeline at it, so no later data reaches silver until it is fixed; an invalid published file is not deployed, so the page keeps the last valid one.
-- **Check:** DSH4 › Failing rules and batches shows the rule or event and since when; DSH4 › Failing rows per test shows a dbt test's failing rows. The notification's events link opens the events, whose `failures`, `reason`, `violations` or `error` hold the cause.
+- **Check:** DSH4 › Failing rules and batches shows the rule or event and since when; DSH4 › Failing rows per rule shows each rule's failing rows. The notification's events link opens the events, whose `failures`, `reason`, `violations` or `error` hold the cause.
 - **Do:** read the rule in [data-quality.md](data-quality.md#runtime-rules) and the cause. Bad data from a provider goes to a task that handles it; a fault of the pipeline's code or a rule that cannot run goes to a task that fixes it. The alert clears once a window of REC4 holds none.
 
 #### ALR2. A runtime rule failed at level warn, or a feed's schema changed
