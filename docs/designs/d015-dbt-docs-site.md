@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Spec, Open questions, from OQ5. The owner is new to dbt docs and wants to understand each decision before taking it: explain first, and offer options only when real alternatives remain.
+- Current: Spec, Open questions, from OQ6. The owner is new to dbt docs and wants to understand each decision before taking it: explain first, and offer options only when real alternatives remain.
 
 ## 1. Spec — what and why
 
@@ -103,7 +103,7 @@ Each node of the graph has the colour of its role, and a tag that the filters un
 | Silver models | Dark grey | `silver` |
 | Quality models, `capture_volume` and `schema_drift` | Purple | `silver`, `quality` |
 | Gold models | Gold | `gold` |
-| Published file | Orange, dbt's colour for an exposure | Decided in OQ5 |
+| Published file | Orange, dbt's colour for an exposure | `published` |
 
 - **Unit tests are hidden, in the site only:** dbt draws them as if they were tables, in the models' default colour, and they are 16 of the graph's 29 nodes. They check the SQL in CI and never run in production, where the data tests check the data; each model's page shows those. They stay in the repository and keep running in CI.
 - **Bronze's brown is set outside dbt's configuration,** which gives every source the same green. The colour is added to the data dbt generates before the page is assembled, a deviation from dbt's standard that the owner accepts with no ADR: without it, bronze and the extracts look alike, the confusion D2 removes from the names. The publication fails if the page cannot be assembled; if dbt's site stops reading the colour, bronze shows green again and nothing else changes.
@@ -158,6 +158,22 @@ The Database view groups tables by schema, and today every model is in `main`, D
   - keeping `main` and explaining it on the front page, which describes in text what the structure can show;
   - naming the extracts by the layer of their table, `silver_extracts` and `control_extracts`, which leaves two groups of one table each and a term, control, that tells the reader nothing.
 
+#### D8. A field is filled in only when it tells the reader something true and useful
+
+Some fields of the site are empty or show dbt's default value. Those that help the reader are filled in; the rest stay as they are, since filling them in would add checks that are duplicated or cannot be applied, only to make the page look complete.
+
+| Field | Where | Result | Why |
+|---|---|---|---|
+| Column types | Sources | Shown | Every model shows them; without them the sources look half documented |
+| Loader | Sources | The capture Worker for bronze; the pipeline for the lakehouse extracts | It says where the data comes from before dbt, which the graph does not show |
+| Tag | Published file | `published` | It is not a table of gold, but what leaves gold for the public page (D4) |
+| Contract | Both staging models | Stays without one | Only `station_stock` reads them, and its own contract fails on a wrong type |
+| Constraints | Every model except `station_stock` | Stay empty | They are views, which store no rows for the database to check |
+| Data tests | Sources | Stay empty | The input is already checked: the read schema fails on a changed type, and the `quality` models find new or missing fields and volume drops |
+| dbt's other defaults, such as version, access and package | All | Stay by default | They are options for projects with several teams, and state nothing false |
+
+- **Later slices:** every new source states its loader. It becomes a project rule for dbt.
+
 ### 1.3 Requirements
 
 <!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
@@ -190,8 +206,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| `OQ5` | Which of the fields that show empty or by default are filled in, and which stay as they are? | D4, D6 | Column types, constraints, data tests, contracts, loader and the published file's tag. Only the sources lack column types; the models have them all. The two staging models have no contract |
-| `OQ6` | How does the front page present what D3 sets: its order, its length, whether it has a diagram and whether it mentions the unit tests? | D3, D4, D6, OQ5 | dbt's front page renders Markdown but not Mermaid. [s022 › D4](../spikes/s022-dbt-docs.md#d4-configuration-of-the-generated-site) fixes its minimum content |
+| `OQ6` | How does the front page present what D3 sets: its order, its length, which documents it links, whether it has a diagram and whether it mentions the unit tests and the fields left empty? | D3, D4, D6, D7, D8 | dbt's front page renders Markdown but not Mermaid. [s022 › D4](../spikes/s022-dbt-docs.md#d4-configuration-of-the-generated-site) fixes its minimum content |
 | `OQ7` | What must not change in the pipeline, and how is it known? | D1, D2, D5, D7 | D2 and D7 touch production code; D5 only dbt |
 
 ## 2. Plan — how
@@ -213,9 +228,9 @@ From [s022 › P2](../spikes/s022-dbt-docs.md#55-production-inputs):
 
 From the Spec:
 
-- **Project rules for dbt:** the conventions that D1, D2, D5, D6 and D7 set for later slices are written in `.claude/rules/code/sql.md`.
+- **Project rules for dbt:** the conventions that D1, D2, D5, D6, D7 and D8 set for later slices are written in `.claude/rules/code/sql.md`.
 - **Schemas (D7):** dbt prefixes a custom schema with the default one (`main_silver`) unless the project overrides the macro `generate_schema_name`. The Python code reads dbt's tables by name with no schema, in six places, all in `pipeline/src/bikesharing/shell/duckdb_session.py`.
-- **Not tried yet:** the schemas of D7 in a run that builds layer by layer, inside the sandbox of the scratch database; and the description of a data test shown on its page (D6).
+- **Not tried yet:** the schemas of D7 in a run that builds layer by layer, inside the sandbox of the scratch database.
 
 From a prototype on a copy of the dbt project, with dbt-core 1.12.7 and dbt-duckdb 1.11.1, run during the Spec:
 
@@ -224,7 +239,7 @@ From a prototype on a copy of the dbt project, with dbt-core 1.12.7 and dbt-duck
 - **Colours and tags of models (D4):** `+docs: {node_color: …}` and `+tags` in `dbt_project.yml`, by folder and by model.
 - **Tags of sources (D4):** they reach the site from `config: {tags: […]}` in `sources.yml`, not from `dbt_project.yml`.
 - **Colour of bronze (D4):** `docs.node_color` added to the bronze sources in `manifest.json`, and the page then assembled as `dbt docs generate --static` does, replacing the two markers `"MANIFEST.JSON INLINE DATA"` and `"CATALOG.JSON INLINE DATA"` of `index.html`. The owner confirmed the colours in Chrome.
-- **Column types of sources (OQ5):** dbt reads types only from relations in its database, and the sources are files. With an empty table per source, of the same schema and name, created in the scratch database before `dbt docs generate`, every source shows its types.
+- **Column types of sources (D8):** dbt reads types only from relations in its database, and the sources are files. With an empty table per source, of the same schema and name, created in the scratch database before `dbt docs generate`, every source shows its types.
 - **Filters under the graph:** they work in Chrome; in the browser the owner tried first they show template code instead of their labels.
 
 ### 2.2 Decision summary
