@@ -30,7 +30,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 <!-- 2–4 sentences for a reader with no prior context: the problem or need and why it matters now; who or what uses the result; where things stand today, including any design or spike this builds on. No solution here: it starts in Decided at framing. For a correction: current vs expected behaviour and how to reproduce it. -->
 
-The owner reads DSH4 Pipeline's Data row to follow the rows the pipeline writes to its tables and the outcome of its data quality rules. Two of its needs are only partly covered: no panel shows the rows of each table, since `node_finished` always carries `rows` null and its rule and panel were retired ([d012 › DI13](d012-metrics-based-monitoring.md#43-decisions-taken-during-implementation)), and Failing rows per test reads only the rules checked as dbt tests, labelled by dbt's node ID instead of the rule's ID. [s021](../spikes/s021-dbt-model-rows.md#12-decided-at-framing) decided the approach: two volume measures shared by kind of table, rows added per run and rows published, each labelled by table, with no alert; and failing rows read from `rule_checked`, by rule. This design builds it and reviews what each panel of the Data row shows, whether Rows per run still adds to the per-table volume, and whether any of the row's signals needs an alert within the Free tier's limits. It also makes DSH2's Passes and DSH4's Discovery backlog, which count things, show whole numbers on their axis.
+The owner reads DSH4 Pipeline's Data row to follow the rows the pipeline writes to its tables and the outcome of its data quality rules. Two of its needs are only partly covered: no panel shows the rows of each table, since `node_finished` always carries `rows` null and its rule and panel were retired ([d012 › DI13](d012-metrics-based-monitoring.md#43-decisions-taken-during-implementation)), and Failing rows per test reads only the rules checked as dbt tests, labelled by dbt's node ID instead of the rule's ID. [s021](../spikes/s021-dbt-model-rows.md#12-decided-at-framing) decided the approach: two volume measures shared by kind of table, rows added per run and rows published, each labelled by table, with no alert; and failing rows read from `rule_checked`, by rule. This design builds it and reviews what each panel of the Data row shows, whether Rows per run still adds to the per-table volume, and whether any of the row's signals needs an alert within the Free tier's limits. It also makes DSH2's Passes, DSH3's Operations by response status and DSH4's Discovery backlog, which count things, show whole numbers on their axis.
 
 ### 1.2 Decided at framing
 
@@ -95,7 +95,7 @@ The two quality panels are read together, as [s021 › D4](../spikes/s021-dbt-mo
 
 #### D6. Count panels show whole numbers on their axis
 
-DSH2's Passes and DSH4's Discovery backlog count things, passes and objects, yet show decimals on their axis today; both show only whole numbers. The other panels already read well and keep their axis. **#3**
+DSH2's Passes, DSH3's Operations by response status and DSH4's Discovery backlog count things, passes, requests and objects, yet show decimals on their axis today; all three show only whole numbers. The other panels already read well and keep their axis. **#3** **#5**
 
 #### D7. The Data row adds no alert
 
@@ -182,7 +182,7 @@ Dashboards:
 - **R20** Failing rows per rule shall leave out every `rule_checked` in `error`, whatever its `failures`. (D3)
 - **R21** Rows added per run shall show one point per run and one series per data table that grows with each run, and Rows published one point per run and one series per published file, each series with its own colour and legend entry. (D5, D9)
 - **R22** Failing rules and batches shall keep its query and its panel ID, and Failing rows per rule shall take Failing rows per test's panel ID. (D5, D8)
-- **R23** DSH2's Passes and DSH4's Discovery backlog shall show only whole numbers on their axis. (D6, #3)
+- **R23** DSH2's Passes, DSH3's Operations by response status and DSH4's Discovery backlog shall show only whole numbers on their axis. (D6, #3, #5)
 - **R24** The monitoring shall add no alert rule on the Data row's series. (D7)
 
 What must not break:
@@ -288,7 +288,7 @@ Rows per run's local is removed (R18). A failing rule reports its rows in every 
 
 #### Whole numbers on count axes
 
-DSH2's Passes (`monitoring/capture.tf`) and DSH4's Discovery backlog (`monitoring/pipeline.tf`) set Grafana's `decimals` to 0 in their field defaults (R23). With two panels, the setting is written in each, with no shared local. **#3**
+DSH2's Passes (`monitoring/capture.tf`), DSH3's Operations by response status (`monitoring/storage.tf`) and DSH4's Discovery backlog (`monitoring/pipeline.tf`) set Grafana's `decimals` to 0 in their field defaults (R23). The setting is one attribute, written in each panel, with no shared local. **#3** **#5**
 
 ### 2.2 Decision summary
 
@@ -303,8 +303,9 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 |---|---|---|---|---|---|
 | #1 | [Volume events](#volume-events), [D8](#d8-what-must-not-break), R28 | Rows published is logged by `file_built`, which gains `table` and renames `stations` to `rows`, instead of a new event; its field change is recorded with the others | One fact in one event, as s021 › D4 kept failing rows in `rule_checked` only | R7, R28 | Plan |
 | #2 | [Out of scope](#15-out-of-scope) | The quarantine table's series on Rows added per run's secondary axis is set by T060.5, not prepared here | YAGNI: the override needs the table's name, which T060.5 sets, and can be tested only once the table logs | R21 | Plan |
-| #3 | [D6](#d6-count-panels-show-whole-numbers-on-their-axis), [Count axes](#whole-numbers-on-count-axes) | Only DSH2's Passes and DSH4's Discovery backlog set `decimals` to 0, not every count panel **refines D6** | The owner sees decimals only on those two; the other panels read well as they are | R23 | Plan |
+| #3 | [D6](#d6-count-panels-show-whole-numbers-on-their-axis), [Count axes](#whole-numbers-on-count-axes) | Only DSH2's Passes and DSH4's Discovery backlog set `decimals` to 0, not every count panel **refines D6** **→ #5** | The owner sees decimals only on those two; the other panels read well as they are | R23 | Plan |
 | #4 | [D4](#d4-a-rule-that-could-not-be-checked-logs-its-cause), [Rule outcomes](#rule-outcomes-and-dbt-nodes) | Every event's `error` is cut to one bound of 1,000 characters, not only `rule_checked`'s **refines D4** | One rule in one place, as OpenTelemetry's attribute length limit | R12 | Plan |
+| #5 | [D6](#d6-count-panels-show-whole-numbers-on-their-axis), [Count axes](#whole-numbers-on-count-axes) | DSH3's Operations by response status also sets `decimals` to 0 **extends #3** | It counts requests and the owner sees decimals on its axis too | R23 | Plan review |
 
 ### 2.3 Architecture
 
@@ -338,10 +339,12 @@ monitoring/
 ├── locals.tf                         (modified)  REC18 and REC19 added, REC7 removed, REC9 reads rule_checked; filters attribute in the derived expression
 ├── pipeline.tf                       (modified)  Data row's panels 17–19; Rows per run's local removed; Discovery backlog with decimals 0
 ├── capture.tf                        (modified)  Passes with decimals 0
+├── storage.tf                        (modified)  Operations by response status with decimals 0
 └── tests/
     ├── recording_rules.tftest.hcl    (modified)  REC18, REC19 and REC9's expressions; REC7 gone
     ├── dsh4_pipeline.tftest.hcl      (modified)  Data row's lines, queries and forms; Discovery backlog's decimals
-    └── dsh2_capture.tftest.hcl       (modified)  Passes' decimals
+    ├── dsh2_capture.tftest.hcl       (modified)  Passes' decimals
+    └── dsh3_storage.tftest.hcl       (modified)  Operations by response status' decimals
 docs/
 └── observability.md                  (modified)  Recording rules (REC18, REC19 added, REC7 retired, REC9), Query costs, DSH4's Data row, event fields and their history (R28)
 ```
@@ -470,7 +473,7 @@ rows_added: dict[TableName, int]
 | R20 | Test | REC9's expression applies `status!="error"`, with a comment citing `events.rule_checked`, whose `status` type holds that value (`recording_rules.tftest.hcl`) | unit |
 | R21 | Test | Rows added per run and Rows published: one point per run, one series per `table`, legend by table (`dsh4_pipeline.tftest.hcl`) | unit |
 | R22 | Test | Failing rules and batches keeps its query and panel ID; Failing rows per rule has Failing rows per test's former ID (`dsh4_pipeline.tftest.hcl`) | unit |
-| R23 | Test | Passes and Discovery backlog with `decimals` 0 (`dsh2_capture.tftest.hcl`, `dsh4_pipeline.tftest.hcl`) | unit |
+| R23 | Test | Passes, Operations by response status and Discovery backlog with `decimals` 0 (`dsh2_capture.tftest.hcl`, `dsh3_storage.tftest.hcl`, `dsh4_pipeline.tftest.hcl`) | unit |
 | R24 | Inspection | `pipeline.tf`'s alert rules and the alert rows of `observability.md` gain no rule on REC9, REC18 or REC19 | — |
 | R25 | Test | ALR1 and ALR2's queries and thresholds as planned (`alerting_pipeline.tftest.hcl`, unchanged) | unit |
 | R26 | Test | REC5's expression (`recording_rules.tftest.hcl`, unchanged run) | unit |
