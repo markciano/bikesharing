@@ -19,8 +19,8 @@ Phase: the blocks and reviews completed. A document-only task shows only Spec ·
 Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
 
 - State: Draft 📝
-- Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Spec, requirements of D1–D13. The owner is new to dbt docs and wants to understand each decision before taking it: explain first, and offer options only when real alternatives remain.
+- Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
+- Current: Plan, list of concerns. The owner is new to dbt docs and wants to understand each decision before taking it: explain first, and offer options only when real alternatives remain.
 
 ## 1. Spec — what and why
 
@@ -205,7 +205,9 @@ D2 and D7 change code that runs in production, but only the names it uses inside
   - the rows and columns of `station_stock` and `processed_objects` in the lakehouse;
   - the published file;
   - the quality rules: the same ones, with the same severity and the same effect when they fail;
-  - the log events, with their names, fields and values, on which the alerts and dashboards depend. Only the free text of an error message that cites a table may change.
+  - the log events, with their names, fields and values, on which the alerts and dashboards depend, with two exceptions:
+    - the free text of an error message that cites a table;
+    - the identifier of `DQR13`, in `node_finished` and in the error texts that name the test, which dbt computes from the test's arguments, among them the sources that D7 renames. Its series in the duration panel (`REC5`) is cut on the day of the deployment and goes on under the new identifier; no alert uses it, and avoiding it would mean giving up the names of D7.
 - **How it is known before the deployment:** the existing tests pass with only names changed in them, never an expected result. The integration tests already run whole batches, with their commits, rules, events and file. The unit tests of `latest_station_count` also declare the input that D1 adds, with no rows.
 - **How it is known after it:** the first scheduled run in production with the change succeeds, evaluates the same rules as before and publishes the file.
 - **Rejected:** also running the old and the new version on the same data and comparing their results, which would catch a silent change that no test looks at, at the cost of a single-use script. A wrong name fails loudly, since the table is not found and the run stops.
@@ -240,10 +242,10 @@ The site has no users, forms or private data, and the baseline that [ADR-0055](.
 
 | # | Threat (STRIDE) | Impact | Control | Requirement |
 |---|---|---|---|---|
-| `TH1` | Tampering: a compromised dependency or action runs while the site is generated and uses the permission to publish | Content that is not the project's, under its address | Two separate jobs: one generates the site, with read-only permission and locked dependencies; the other publishes it, and runs no code of the project or its dependencies | |
-| `TH2` | Elevation of privilege: a PR or a branch publishes its own version of the site | Content that nobody reviewed goes online | A PR generates the site with read-only permission, and GitHub accepts publications only from `main` | |
-| `TH3` | Information disclosure: the page loads a third party's tracking script, which dbt's site includes and activates when the project's telemetry is on | A third party receives data of the visitors, against [d002 › R33](d002-requirements.md#requirements) | dbt's telemetry stays off, and the test of D12 fails if it is turned on | |
-| `TH4` | Information disclosure: the site includes paths or credentials of the environment that generates it | Personal data or a secret becomes public | The published site is always generated in CI, from the test fixtures and with no secrets, never on a personal computer | |
+| `TH1` | Tampering: a compromised dependency or action runs while the site is generated and uses the permission to publish | Content that is not the project's, under its address | Two separate jobs: one generates the site, with read-only permission and locked dependencies; the other publishes it, and runs no code of the project or its dependencies | R21, R22 |
+| `TH2` | Elevation of privilege: a PR or a branch publishes its own version of the site | Content that nobody reviewed goes online | A PR generates the site with read-only permission, and GitHub accepts publications only from `main` | R17, R21, R23 |
+| `TH3` | Information disclosure: the page loads a third party's tracking script, which dbt's site includes and activates when the project's telemetry is on | A third party receives data of the visitors, against [d002 › R33](d002-requirements.md#requirements) | dbt's telemetry stays off, and the test of D12 fails if it is turned on | R20, R24 |
+| `TH4` | Information disclosure: the site includes paths or credentials of the environment that generates it | Personal data or a secret becomes public | The published site is always generated in CI, from the test fixtures and with no secrets, never on a personal computer | R25 |
 
 - **Residual risk, accepted:** a compromised dependency could still alter the page it generates, which is then published. Locked versions make it unlikely, since a dependency changes only through a PR, and it is repaired by reverting the change and publishing again.
 
@@ -258,13 +260,37 @@ One behaviour per requirement, verifiable, with a measurable threshold where one
 - Optional: Where <feature is included>, the <system> shall <response>.
 Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) are not repeated. -->
 
-- **R1** `<EARS statement>` (D`<N>`)
+- **R1** The lineage graph shall show `latest_station_count` as derived from both `station_stock` and `station_stock_latest`. (D1)
+- **R2** The dbt project, the pipeline's code and configuration, its tests and the living documents shall use the names that D2, D5 and D7 set, with no use of the former names left, except where the decision says that a name stays. (D2, D5, D7)
+- **R3** The front page shall present the six sections of D9, in that order, with the content that D3 and D9 set for them, including the links to the repository and to the four documents in `main`, each with the question it answers. (D3, D9)
+- **R4** The front page shall take some 400 words, give no figures, not list every table and not mention the fields that D8 leaves empty. (D9)
+- **R5** The lineage graph shall show each node with the colour that the table of D4 sets for its role, and its filters shall select the node by the tags set there. (D4, D8)
+- **R6** The site shall not show the unit tests. (D4)
+- **R7** When CI runs the pipeline's tests, dbt shall run every unit test. (D4)
+- **R8** If the page cannot be assembled with the colour of bronze, then the publication shall fail. (D4)
+- **R9** The description of every source, model and exposure shall give the answers of D6, in its order; that of `station_stock_latest` shall also explain the step through the lakehouse, and that of `processed_objects_recent` shall state the 7 days it covers. (D1, D2, D6)
+- **R10** The description of every data test shall state in plain words what the test checks and what happens when it fails. (D6)
+- **R11** No description of a source, model, column, data test or exposure shall contain an internal code, such as `DQR13`, `TR9` or `d008`, the name of an internal part of the pipeline, such as the shell or the core, how a table is calculated, or a link to the repository's documents. (D6)
+- **R12** The Database view shall group the sources and models in the schemas that the table of D7 sets, and the Project view shall show the quality models in their own folder. (D7)
+- **R13** The page of every source shall show the type of each column and the loader that the table of D8 sets. (D8)
+- **R14** The dbt project shall leave without a contract, constraints or data tests the sources and models that the table of D8 leaves without them. (D8)
+- **R15** The pipeline shall write the same data to the lakehouse and the same published file, evaluate the same quality rules with the same severity and effect, and emit the same log events as before the change, with only the exceptions of D10. (D10)
+- **R16** The pipeline's existing tests shall pass with no expected result changed: only names change in them, and the unit tests of `latest_station_count` also declare `station_stock` with no rows. (D10)
+- **R17** When a PR changes something the pipeline's CI filter covers, CI shall generate the site without publishing it, and a failed generation shall block the merge. (D11)
+- **R18** When a PR is merged to `main`, whatever it changes, or the publication is run by hand, the publishing workflow shall generate the site and publish it. (D11)
+- **R19** If a publication fails, then the workflow run shall end as failed and the previous site shall stay online. (D11)
+- **R20** If an item that the table of D12 requires is missing, or dbt's telemetry is on, then the pipeline's test suite shall fail and name the field and where. (D12)
+- **R21** Every job that generates the site, in a PR or for its publication, shall run with read-only permission and locked dependencies. (D13)
+- **R22** The job that publishes the site shall run no code of the project or its dependencies. (D13)
+- **R23** If a publication comes from a branch other than `main`, then GitHub shall reject it. (D13)
+- **R24** The site shall load no third party's tracking script. (D13)
+- **R25** The published site shall be generated only in CI, from the test fixtures and with no secrets. (D13)
 
 ### 1.4 Done when
 
 <!-- Optional. Only what closes this task and Requirements cannot express: operational actions, checks on real data, understanding. The general closing rule is checked in `.claude/skills/implement/review.md`. -->
 
-- Before the first publication, the owner reads the site generated locally and confirms that the front page is enough to follow the graph and the menus (D3).
+- Before the first publication, the owner reads the site generated locally and confirms that its first two sections show what the project does and how its data flows, and that the front page is enough to follow the graph and the menus (D3, D9).
 - The first scheduled run in production with the change succeeds, evaluates the same quality rules as the runs before it and publishes the file (D10).
 
 ### 1.5 Out of scope
@@ -273,13 +299,6 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 - A custom domain for the site — T041
 - The upgrade to dbt v2, whose documentation site is generated differently — T086
-
-### 1.7 Open questions
-
-<!-- Optional. The decisions still to take about the what, in dependency order. Each one closes as a decision in Decided at framing and leaves the table, so it is empty at Spec approval. Questions about the how are Plan decisions. -->
-
-| OQ | Question | Depends on | Notes |
-|---|---|---|---|
 
 ## 2. Plan — how
 
@@ -302,7 +321,8 @@ From the Spec:
 
 - **Project rules for dbt:** the conventions that D1, D2, D5, D6, D7, D8 and D9 set for later slices are written in `.claude/rules/code/sql.md`.
 - **Schemas (D7):** dbt prefixes a custom schema with the default one (`main_silver`) unless the project overrides the macro `generate_schema_name`. The Python code reads dbt's tables by name with no schema, in six places, all in `pipeline/src/bikesharing/shell/duckdb_session.py`.
-- **Node names in the log events (D10):** the events carry dbt's `unique_id`, such as `model.bikesharing.station_stock`, which holds the project and the model but not the schema, so D7 does not change it.
+- **Node names in the log events (D10):** the events carry dbt's `unique_id`, such as `model.bikesharing.station_stock`, which holds the project and the model but not the schema, so D7 does not change that of a model. That of a data test ends in a hash of its name and arguments, and `DQR13` takes the bronze sources as arguments, so its hash changes. Read in dbt's code (`schema_generic_tests.py`), not tried.
+- **CI filter (D11):** the `pipeline` filter of `ci.yml` covers `pipeline/**`, but not a new publishing workflow: a PR that changes only that file would not generate the site.
 - **Completeness test (D12):** a pytest test that reads the `manifest.json` dbt generates, with no new dependency; dbt has no native function for it.
 - **Tracking script (D13):** dbt's `index.html` loads Snowplow's script, from a third party's server, only when `send_anonymous_usage_stats` is true in the metadata of `manifest.json`. `dbt_project.yml` already sets it to `false`, with a comment that gives only the pipeline's reason. Read in the code, not tried.
 - **Not tried yet:** the schemas of D7 in a run that builds layer by layer, inside the sandbox of the scratch database.
