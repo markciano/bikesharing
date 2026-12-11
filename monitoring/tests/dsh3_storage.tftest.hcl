@@ -345,6 +345,18 @@ run "dsh3_colours_follow_d19" {
   }
 }
 
+# Verifies d014 R23
+run "dsh3_operations_by_response_status_shows_whole_numbers_on_its_axis" {
+  command = plan
+
+  assert {
+    condition = [
+      for p in jsondecode(grafana_dashboard.storage.config_json).panels : p.fieldConfig.defaults.decimals if p.title == "Operations by response status"
+    ] == [0]
+    error_message = "Operations by response status, a count of requests, must show only whole numbers on its axis."
+  }
+}
+
 run "dsh3_is_titled_with_its_id_in_storages_folder" {
   command = plan
 

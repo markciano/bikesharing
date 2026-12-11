@@ -325,6 +325,18 @@ run "dsh4_colours_follow_d19" {
   }
 }
 
+# Verifies d014 R23
+run "dsh4_discovery_backlog_shows_whole_numbers_on_its_axis" {
+  command = plan
+
+  assert {
+    condition = [
+      for p in jsondecode(grafana_dashboard.pipeline.config_json).panels : p.fieldConfig.defaults.decimals if p.title == "Discovery backlog"
+    ] == [0]
+    error_message = "Discovery backlog, a count of objects, must show only whole numbers on its axis."
+  }
+}
+
 run "dsh4_is_titled_with_its_id_in_pipelines_folder" {
   command = plan
 
