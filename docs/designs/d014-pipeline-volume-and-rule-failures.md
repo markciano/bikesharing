@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 8.
+- Current: Review.
 
 ## 1. Spec — what and why
 
@@ -829,7 +829,7 @@ None.
 
 ### Step 8 — Check DSH4's Data row in production
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Owner
 - **Commit:** `docs: d014.s8 record the Data row check`
 - **R:** — (Done when)
@@ -862,6 +862,11 @@ None.
 ### 4.1 Implemented
 
 <!-- Component — what was delivered; tests passing. In a document-only task: Deliverable — what it holds. A parent also names the children's issues created at its close; this block is not updated as they progress, since their state lives in their issues and their own working documents. The results of steps with Records are written here by those steps, when they run. -->
+
+- **DSH4's Data row in production (Step 8)** — checked on 2026-12-11 from 15:30 to 16:30 UTC, with 4 runs; the three results meet [1.4 Done when](#14-done-when):
+  - Rows added per run: 4 points for `station_stock`, one per run, of about 12,000 rows each.
+  - Rows published: 4 points for the published file, one per run, of about 800 rows each.
+  - Failing rows per rule: series labelled by rule ID (DQR1, DQR2, DQR11–DQR14), all at 0. The legend also showed a `Value` series: samples without the `rule` label, written before the change, the last at 14:33 UTC, which the panel's hourly interval still reached.
 
 ### 4.2 Known gaps at close
 
