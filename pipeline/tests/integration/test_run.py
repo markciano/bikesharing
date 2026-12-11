@@ -408,6 +408,68 @@ def test_a_run_stopped_between_its_two_commits_is_completed_with_no_new_row(
     assert _named(events, "batch_committed")[0]["rows_inserted"] == 0
 
 
+def _merged(events: list[dict[str, Any]]) -> list[tuple[str, int]]:
+    return [(e["table"], e["rows"]) for e in _named(events, "table_merged")]
+
+
+# Verifies d014 R5
+def test_a_run_logs_the_rows_added_to_each_table_before_run_finished(
+    config: RunConfig, tmp_path: Path, delta_path: Path
+) -> None:
+    run(config)
+
+    events = _events(tmp_path)
+    assert _merged(events) == [("station_stock", _stock_rows(delta_path))]
+    assert [e["event"] for e in events][-2:] == ["table_merged", "run_finished"]
+
+
+# Verifies d014 R5
+def test_a_run_with_nothing_pending_logs_0_rows_added(
+    config: RunConfig, tmp_path: Path
+) -> None:
+    run(config)
+
+    run(config)
+
+    assert _merged(_runs(tmp_path)[1]) == [("station_stock", 0)]
+
+
+# Verifies d014 R6
+def test_a_failed_run_logs_the_rows_its_committed_batches_added(
+    config: RunConfig, tmp_path: Path, bronze_folder: Path, delta_path: Path
+) -> None:
+    _rewrite(bronze_folder / BATCH_2[1], lambda stations: stations.append(stations[0]))
+
+    outcome = run(config)
+
+    assert outcome == "failed"
+    assert _stock_rows(delta_path) > 0
+    assert _merged(_events(tmp_path)) == [("station_stock", _stock_rows(delta_path))]
+
+
+# Verifies d014 R6
+def test_a_run_that_fails_before_any_commit_logs_0_rows_added(
+    config: RunConfig, tmp_path: Path, bronze_folder: Path
+) -> None:
+    (bronze_folder / AMBICI[1]).write_bytes(b"not a gzip object")
+
+    outcome = run(config)
+
+    assert outcome == "failed"
+    assert _merged(_events(tmp_path)) == [("station_stock", 0)]
+
+
+# Verifies d014 R27
+def test_run_finished_carries_the_sum_of_the_rows_added(
+    config: RunConfig, tmp_path: Path
+) -> None:
+    run(config)
+
+    events = _events(tmp_path)
+    added = sum(rows for _, rows in _merged(events))
+    assert _named(events, "run_finished")[0]["rows_inserted"] == added > 0
+
+
 def test_an_excluded_object_is_never_processed(
     config: RunConfig, tmp_path: Path, delta_path: Path
 ) -> None:

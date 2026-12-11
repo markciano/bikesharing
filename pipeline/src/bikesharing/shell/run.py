@@ -425,7 +425,9 @@ class _Run:
     paths: DbtPaths
     inputs: _Inputs
     batches: int = 0
-    rows_inserted: int = 0
+    rows_added: dict[TableName, int] = field(
+        default_factory=lambda: dict.fromkeys(settings.MERGED_TABLES, 0)
+    )
     failed: bool = False
     failing: list[str] = field(default_factory=list)
 
@@ -453,9 +455,10 @@ def run(config: RunConfig) -> Literal["succeeded", "failed"]:
     after each and stopping at the first that does not commit; in the
     maintenance run, applies retention, vacuums and cleans the logs; unless a
     batch failed, builds, validates and deploys the published file; and finally
-    removes the work folder, logs ``run_finished``, uploads the log and pings
-    ``success`` or ``fail``. A failed maintenance task is logged and changes
-    neither the outcome nor what follows.
+    removes the work folder, logs the rows added to each merged table and
+    ``run_finished``, uploads the log and pings ``success`` or ``fail``. A
+    failed maintenance task is logged and changes neither the outcome nor what
+    follows.
 
     Parameters
     ----------
@@ -701,7 +704,7 @@ def _commit_batch(state: _Run, tables: Tables, batch: Batch, folder: Path) -> bo
         ],
     )
     state.batches += 1
-    state.rows_inserted += metrics.rows_inserted
+    state.rows_added["station_stock"] += metrics.rows_inserted
     state.emit(
         events.batch_committed(
             state.now(),
@@ -1022,16 +1025,22 @@ def _ping(state: _Run, signal: Signal, body: str = "") -> None:
 def _finish(
     state: _Run, started_at: datetime, error: Exception | None
 ) -> Literal["succeeded", "failed"]:
-    """Log ``run_finished``, upload the log and ping the outcome, as the run's last actions."""
+    """Log the rows added and ``run_finished``, upload the log and ping the outcome.
+
+    These are the run's last actions. One ``table_merged`` per merged table
+    precedes ``run_finished``, whether the run failed or not.
+    """
     outcome: Literal["succeeded", "failed"] = (
         "failed" if state.failed or error is not None else "succeeded"
     )
+    for table, rows in state.rows_added.items():
+        state.emit(events.table_merged(state.now(), table=table, rows=rows))
     finished = state.log.emit(
         events.run_finished(
             state.now(),
             outcome=outcome,
             batches=state.batches,
-            rows_inserted=state.rows_inserted,
+            rows_inserted=sum(state.rows_added.values()),
             # The run's wall-clock time, from the clock it is given, so that
             # tests fix it (d008, Observability).
             duration_s=(state.now() - started_at).total_seconds(),
