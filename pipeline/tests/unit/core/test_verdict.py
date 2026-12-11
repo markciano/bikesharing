@@ -29,8 +29,8 @@ def _node(
         resource_type=resource_type,
         status=status,
         severity="error" if is_data_test else None,
-        failures=0 if is_data_test else None,
-        rows=None if is_data_test else 10,
+        failures=0 if is_data_test and status != "error" else None,
+        message="Binder Error: column not found" if status == "error" else None,
         duration_s=0.1,
     )
 

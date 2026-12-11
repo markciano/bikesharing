@@ -113,19 +113,23 @@ def _node_result(
     resource_type: str,
     status: str,
     failures: int | None,
+    message: str | None,
     duration_s: float,
 ) -> NodeResult:
     """Build the pipeline's value for a node, from either of dbt's reports of it."""
     kind = cast(Literal["model", "test", "unit_test"], resource_type)
+    # Only the status tells a node in error: dbt reports 0 failing rows for it,
+    # and an empty message, not None, for a node it has nothing to say about.
+    in_error = status == "error"
+    counted = resource_type != "model" and not in_error
     return NodeResult(
         unique_id=unique_id,
         name=name,
         resource_type=kind,
         status=cast(NodeStatus, status),
         severity=_severity(manifest, unique_id, resource_type),
-        # dbt-duckdb reports no rows affected (s017 F9); the shell counts them.
-        failures=(failures or 0) if resource_type != "model" else None,
-        rows=None,
+        failures=(failures or 0) if counted else None,
+        message=message if in_error else None,
         duration_s=duration_s,
     )
 
@@ -192,6 +196,7 @@ def dbt_build(
                 resource_type=node.resource_type,
                 status=data.run_result.status,
                 failures=data.run_result.num_failures,
+                message=data.run_result.message,
                 duration_s=data.run_result.execution_time,
             )
             reported.add(result.unique_id)
@@ -219,6 +224,7 @@ def dbt_build(
             resource_type=node.resource_type.value,
             status=run_result.status.value,
             failures=run_result.failures,
+            message=run_result.message,
             duration_s=run_result.execution_time,
         )
         results.append(result)
