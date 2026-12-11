@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 2.
+- Current: Step 3.
 
 ## 1. Spec — what and why
 
@@ -558,7 +558,7 @@ None.
 
 ### Step 2 — Table of file_built, error of rule_checked and the table_merged builder
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d014.s2 log the table of file_built and the error of rule_checked, add table_merged`
 - **R:** R1 (the builders' part), R7, R8, R9, R10, R11 (the run's part), R14

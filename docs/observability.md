@@ -82,7 +82,7 @@ Every event of every component, as the registry holds it.
 | pipeline | `batch_committed` | `info` | `batch`, `rows_inserted`, `objects` | no | — | A batch's rows were committed to the lakehouse. |
 | pipeline | `batch_failed` | `error` | `batch`, `reason`, `error_type`, `error` | yes | ALR1 | A batch failed and the pipeline halts at it. |
 | pipeline | `batch_started` | `info` | `batch`, `objects`, `first_capture`, `last_capture` | no | — | A batch of bronze objects started, with its capture range. |
-| pipeline | `file_built` | `info` | `stations`, `data_instant` | no | — | The published file was built, with the instant of its data. |
+| pipeline | `file_built` | `info` | `table`, `rows`, `data_instant` | no | — | The published file was built, with the instant of its data. |
 | pipeline | `file_invalid` | `error` | `violations` | yes | ALR1 | The published file broke its schema and was not deployed. |
 | pipeline | `heartbeat_failed` | `warn` | `signal`, `attempts`, `error_type` | no | — | A ping to the heartbeat check failed after its attempts. |
 | pipeline | `log_cleaned` | `info` | `table`, `duration_s` | no | — | A table's expired log files were removed. |
@@ -94,12 +94,13 @@ Every event of every component, as the registry holds it.
 | pipeline | `page_deploy_failed` | `error` | `exit_code`, `output` | yes | ALR3 | The page's deployment failed. |
 | pipeline | `page_deployed` | `info` | `tag`, `deploy_peak_memory_mb` | no | ALR21 | The page was deployed with the new published file. |
 | pipeline | `retention_applied` | `info` | `table`, `partitions_deleted`, `rows_deleted`, `duration_s` | no | — | Retention ran on a table, deleting the partitions outside its window, if any. |
-| pipeline | `rule_checked` | `info`, `warn`, `error` | `rule`, `rule_severity`, `status`, `failures` | no | ALR1, ALR2 | A runtime data quality rule was checked, at the level its outcome sets. |
+| pipeline | `rule_checked` | `info`, `warn`, `error` | `rule`, `rule_severity`, `status`, `failures`, `error` | no | ALR1, ALR2 | A runtime data quality rule was checked, at the level its outcome sets. |
 | pipeline | `run_finished` | `info`, `error` | `outcome`, `batches`, `rows_inserted`, `duration_s`, `peak_memory_mb`, `error_type`, `error` | no | ALR7, ALR19, ALR20, ALR21 | The run ended, with its outcome, duration and peak memory. |
 | pipeline | `run_started` | `info` | `end_instant`, `excluded_objects` | no | — | A run started, with the end instant of its stage. |
 | pipeline | `schema_drift_field` | `warn` | `system`, `field`, `change` | yes | ALR2 | A field was added to or dropped from a system's feed. |
 | pipeline | `stage_drained` | `warn` | `end_instant` | no | — | No object is left in bronze before the stage's end instant. |
 | pipeline | `table_compacted` | `info` | `table`, `partitions`, `files_removed`, `files_added`, `duration_s` | no | — | A table's partitions due for compaction were compacted. |
+| pipeline | `table_merged` | `info` | `table`, `rows` | no | — | The rows a run added to one table, counted at the run's end. |
 | pipeline | `table_vacuumed` | `info` | `table`, `files_deleted`, `duration_s` | no | ALR16 | A table's data files removed from its log for longer than their retention were deleted. |
 | pipeline | `volume_not_evaluated` | `info` | `system`, `captured_at`, `captures_in_window` | no | — | The volume drop rule was not evaluated for a capture, for lack of captures in its window. |
 
@@ -140,7 +141,11 @@ Capture writes `write_attempts`, the writes of an object to R2, in `feed_capture
 
 The pipeline's `rule_checked` writes the rule's configured severity as `rule_severity`, since Loki reads an attribute named `severity` as the log level ([d009 › DI10](designs/d009-monitoring.md#43-decisions-taken-during-implementation)). The pipeline writes `rule_severity` from version `8b20ef7ca29e0cebdacf07fcb59b0fa598c01874`, deployed on 2026-11-23. Its logs written before that keep `severity`, and a query over both periods accepts `rule_severity` or `severity`.
 
-The pipeline's `node_finished` writes `node`, `status` and `duration_s`; the failing rows of a rule are in its `rule_checked` ([s021 › D4](spikes/s021-dbt-model-rows.md#d4-node_finished-records-a-nodes-run-and-rule_checked-its-failing-rows)). TODO(T084): version and date of the deploy. Its logs written before the change also carry `rows`, always null, and `num_failures`, the failing rows of a test, null for a model.
+The pipeline's `node_finished` writes `node`, `status` and `duration_s`; the failing rows of a rule are in its `rule_checked` ([s021 › D4](spikes/s021-dbt-model-rows.md#d4-node_finished-records-a-nodes-run-and-rule_checked-its-failing-rows)), as `failures`, null when its `status` is `error`, with the cause in `error`. `file_built` writes the published file's `table` and `rows`. TODO(T084): version and date of the deploy. Logs written before the change differ:
+
+- `node_finished` also carries `rows`, always null, and `num_failures`, the failing rows of a test, null for a model.
+- `rule_checked` has no `error`, and its `failures` is 0 when its `status` is `error`.
+- `file_built` writes the file's rows as `stations`, and no `table`.
 
 ## Recording rules
 

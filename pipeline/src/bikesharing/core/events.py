@@ -19,7 +19,7 @@ from typing import Literal
 from bikesharing.core.batching import Batch
 from bikesharing.core.delta_maintenance import CompactionMetrics, RetentionMetrics
 from bikesharing.core.published_file import Violation
-from bikesharing.core.settings import COMPONENT, System
+from bikesharing.core.settings import COMPONENT, System, TableName
 from bikesharing.core.verdict import NodeResult, Severity
 
 type Level = Literal["info", "warn", "error"]
@@ -243,7 +243,8 @@ def rule_checked(
     rule: str,
     severity: Severity,
     status: Literal["pass", "warn", "fail", "error"],
-    failures: int,
+    failures: int | None,
+    error: str | None,
 ) -> Event:
     """Build ``rule_checked``, at a level set by its status.
 
@@ -259,8 +260,11 @@ def rule_checked(
         not (d009 DI10, Field mapping).
     status : {"pass", "warn", "fail", "error"}
         The check's outcome.
-    failures : int
-        The failing rows.
+    failures : int or None
+        The failing rows; None when the rule could not be checked.
+    error : str or None
+        Why the rule could not be checked, when ``status`` is ``error``; None
+        otherwise.
 
     Returns
     -------
@@ -277,6 +281,7 @@ def rule_checked(
             "rule_severity": severity,
             "status": status,
             "failures": failures,
+            "error": error,
         },
     )
 
@@ -562,15 +567,37 @@ def maintenance_failed(
     )
 
 
-def file_built(ts: datetime, *, stations: int, data_instant: datetime) -> Event:
+def table_merged(ts: datetime, *, table: TableName, rows: int) -> Event:
+    """Build ``table_merged``, at info: the rows a run added to one table.
+
+    Parameters
+    ----------
+    ts : datetime
+        When the run's count was closed.
+    table : TableName
+        The table.
+    rows : int
+        The rows the run's committed batches inserted into it.
+
+    Returns
+    -------
+    Event
+        The event.
+    """
+    return Event(ts, "info", "table_merged", {"table": table, "rows": rows})
+
+
+def file_built(ts: datetime, *, table: str, rows: int, data_instant: datetime) -> Event:
     """Build ``file_built``, at info.
 
     Parameters
     ----------
     ts : datetime
         When the file was built.
-    stations : int
-        The stations in the file.
+    table : str
+        The table the file holds.
+    rows : int
+        The rows in the file.
     data_instant : datetime
         The file's latest capture instant.
 
@@ -580,7 +607,10 @@ def file_built(ts: datetime, *, stations: int, data_instant: datetime) -> Event:
         The event.
     """
     return Event(
-        ts, "info", "file_built", {"stations": stations, "data_instant": data_instant}
+        ts,
+        "info",
+        "file_built",
+        {"table": table, "rows": rows, "data_instant": data_instant},
     )
 
 

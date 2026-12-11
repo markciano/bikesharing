@@ -57,7 +57,9 @@ def test_to_json_line_converts_instants_to_utc_with_milliseconds() -> None:
     madrid = timezone(timedelta(hours=1))
     ts = datetime(2026, 11, 19, 9, 30, 15, 0, tzinfo=madrid)
 
-    record = _line(events.file_built(ts, stations=10, data_instant=ts))
+    record = _line(
+        events.file_built(ts, table="latest_station_count", rows=10, data_instant=ts)
+    )
 
     assert record["ts"] == "2026-11-19T08:30:15.000Z"
     assert record["data_instant"] == "2026-11-19T08:30:15.000Z"
@@ -140,16 +142,51 @@ def test_rule_checked_takes_its_level_from_its_status(status: str, level: str) -
         severity="error",
         status=status,  # type: ignore[arg-type]
         failures=0,
+        error=None,
     )
 
     record = _line(event)
 
     assert record["level"] == level
+    assert list(record)[6:] == [
+        "rule",
+        "rule_severity",
+        "status",
+        "failures",
+        "error",
+    ]
     assert record["rule"] == "DQR5"
     assert record["rule_severity"] == "error"
     assert "severity" not in record
     assert record["status"] == status
     assert record["failures"] == 0
+    assert record["error"] is None
+
+
+# Verifies d014 R1
+def test_table_merged_holds_its_table_and_the_rows_added() -> None:
+    record = _line(events.table_merged(TS, table="station_stock", rows=0))
+
+    assert record["level"] == "info"
+    assert record["event"] == "table_merged"
+    assert list(record)[6:] == ["table", "rows"]
+    assert record["table"] == "station_stock"
+    assert record["rows"] == 0
+
+
+# Verifies d014 R1
+def test_file_built_holds_its_table_rows_and_data_instant() -> None:
+    event = events.file_built(
+        TS, table="latest_station_count", rows=10, data_instant=TS
+    )
+
+    record = _line(event)
+
+    assert record["level"] == "info"
+    assert list(record)[6:] == ["table", "rows", "data_instant"]
+    assert record["table"] == "latest_station_count"
+    assert record["rows"] == 10
+    assert record["data_instant"] == "2026-11-19T08:30:15.123Z"
 
 
 def test_volume_not_evaluated_holds_its_own_fields() -> None:

@@ -667,6 +667,7 @@ def _commit_batch(state: _Run, tables: Tables, batch: Batch, folder: Path) -> bo
             severity="error",
             status="pass" if insert_only else "fail",
             failures=metrics.rows_updated + metrics.rows_deleted,
+            error=None,
         )
     )
     if not insert_only:
@@ -880,6 +881,7 @@ def _publish(state: _Run, tables: Tables) -> None:
             severity="error",
             status="fail" if violations else "pass",
             failures=len(violations),
+            error=None,
         )
     )
     if violations:
@@ -891,7 +893,8 @@ def _publish(state: _Run, tables: Tables) -> None:
     state.emit(
         events.file_built(
             state.now(),
-            stations=len(stations),
+            table=settings.PUBLISHED_TABLE,
+            rows=len(stations),
             data_instant=max(cast(datetime, row["captured_at"]) for row in stations),
         )
     )
@@ -969,7 +972,8 @@ def _build(
                 rule=rule,
                 severity=result.severity,
                 status=cast(Literal["pass", "warn", "fail", "error"], result.status),
-                failures=result.failures or 0,
+                failures=result.failures,
+                error=result.message,
             )
         )
     return results

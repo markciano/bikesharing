@@ -104,7 +104,7 @@
       "event": "file_built",
       "component": "pipeline",
       "levels": ["info"],
-      "fields": ["stations", "data_instant"],
+      "fields": ["table", "rows", "data_instant"],
       "needs_action": false,
       "alerts": [],
       "description": "The published file was built, with the instant of its data."
@@ -212,7 +212,7 @@
       "event": "rule_checked",
       "component": "pipeline",
       "levels": ["info", "warn", "error"],
-      "fields": ["rule", "rule_severity", "status", "failures"],
+      "fields": ["rule", "rule_severity", "status", "failures", "error"],
       "needs_action": false,
       "alerts": ["ALR1", "ALR2"],
       "description": "A runtime data quality rule was checked, at the level its outcome sets."
@@ -261,6 +261,15 @@
       "needs_action": false,
       "alerts": [],
       "description": "A table's partitions due for compaction were compacted."
+    },
+    {
+      "event": "table_merged",
+      "component": "pipeline",
+      "levels": ["info"],
+      "fields": ["table", "rows"],
+      "needs_action": false,
+      "alerts": [],
+      "description": "The rows a run added to one table, counted at the run's end."
     },
     {
       "event": "table_vacuumed",
