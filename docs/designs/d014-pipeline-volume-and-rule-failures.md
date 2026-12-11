@@ -138,8 +138,12 @@ The design adds no endpoint, credential or permission: it changes the fields of 
 
 | # | Threat (STRIDE) | Impact | Control | Requirement |
 |---|---|---|---|---|
-| `TH1` | Information disclosure: the cause of a rule in `error` (D4) copies dbt's message, which can hold SQL, paths or row values; a secret in it would reach Loki and R2 | A secret exposed in the logs | The cause passes through the secret redaction every event gets when it is written ([d008 › `bikesharing.core.events`](d008-pipeline-platform-and-walking-skeleton.md#bikesharingcoreevents)), and DuckDB holds no R2 credential; row values are the stations' public data, with no personal data | R13; [d008 › R28, R29](d008-pipeline-platform-and-walking-skeleton.md#13-requirements) |
+| `TH1` | Information disclosure: the cause of a rule (D4) or of a dbt node (D11) in `error` copies dbt's message, which can hold SQL, paths or row values; a secret in it would reach Loki and R2 | A secret exposed in the logs | The cause passes through the secret redaction every event gets when it is written ([d008 › `bikesharing.core.events`](d008-pipeline-platform-and-walking-skeleton.md#bikesharingcoreevents)), and DuckDB holds no R2 credential; row values are the stations' public data, with no personal data | R13; [d008 › R28, R29](d008-pipeline-platform-and-walking-skeleton.md#13-requirements) |
 | `TH2` | Denial of service: an unbounded cause, or labels whose values come from input, inflate log lines or the number of series beyond the Free tier's limits | Log lines rejected, or billable series beyond the limit | Every `error` field is truncated to a fixed bound (D4); the `table` and `rule` labels take their values from the code and the quality catalog, never from input data, so their values are bounded | R12, R14 |
+
+#### D11. A dbt model that fails logs its cause
+
+A `node_finished` in `status` `error` carries the cause of the error, the message dbt reports for the node, as `rule_checked` does for a rule (D4); events of the other statuses carry none. The event that fails because of that node carries the cause too, so that the event ALR1's notification links, or the run's outcome, holds it without a search by run: for a silver batch, `batch_failed` with `reason` `nodes_failed`; for the gold build, `run_finished`, whose `error` today names the failing nodes without their messages. That `error` names each node in `error` with its message; the nodes dbt skipped because of it are left out, since their cause is the node that failed. A silver batch that fails only on rules with failing rows keeps `error` null: their count is in `rule_checked`, which ALR1 also links. The gold build's `error` keeps naming its rules with failing rows, as today, since a failed run always states why. These fields are truncated to the bound of D4. DSH4 does not show the cause: it is read in the events, from the alert's link or in the logs. **#6**
 
 ### 1.3 Requirements
 
@@ -171,8 +175,17 @@ Rule outcomes:
 - **R12** If an event's `error` field is longer than its fixed bound, then the pipeline shall truncate it to the bound and mark it as truncated. (D4, D10, #4)
 - **R13** The pipeline shall redact secrets from the cause as it does from every string value of an event. (D10)
 - **R14** The pipeline shall take the values of the `table` and `rule` labels from its code and the quality catalog only, never from input data. (D10)
-- **R15** The pipeline shall log `node_finished` with `node`, `status` and `duration_s`, and without `rows` or `num_failures`. ([s021 › D4](../spikes/s021-dbt-model-rows.md#d4-node_finished-records-a-nodes-run-and-rule_checked-its-failing-rows), D8)
+- **R15** The pipeline shall log `node_finished` with `node`, `status`, `duration_s` and `error`, and without `rows` or `num_failures`. ([s021 › D4](../spikes/s021-dbt-model-rows.md#d4-node_finished-records-a-nodes-run-and-rule_checked-its-failing-rows), D8, D11)
 - **R16** The monitoring shall compute REC9 from `rule_checked.failures`, labelled by `rule`, under its current series name. ([s021 › D4](../spikes/s021-dbt-model-rows.md#d4-node_finished-records-a-nodes-run-and-rule_checked-its-failing-rows), D8)
+
+Node failures:
+
+- **R29** If a dbt node's status is `error`, then the pipeline shall log in its `node_finished` the message dbt reports for the node as `error`. (D11)
+- **R30** The pipeline shall log `error` empty (null) in a `node_finished` whose status is not `error`. (D11)
+- **R31** If a silver batch fails with a dbt node in `error`, then the pipeline shall log in its `batch_failed` an `error` that names each node in `error` with dbt's message, and no node dbt skipped. (D11)
+- **R32** If a silver batch fails on dbt nodes none of which is in `error`, then the pipeline shall log its `batch_failed` with `error` empty (null). (D11)
+- **R33** If the gold build fails, then the pipeline shall log in `run_finished` an `error` that names each node in `fail` or `error`, with dbt's message for each node in `error`, and no node dbt skipped. (D11)
+- **R34** DSH4 shall show no event's cause. (D11)
 
 Dashboards:
 
@@ -306,6 +319,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 | #3 | [D6](#d6-count-panels-show-whole-numbers-on-their-axis), [Count axes](#whole-numbers-on-count-axes) | Only DSH2's Passes and DSH4's Discovery backlog set `decimals` to 0, not every count panel **refines D6** **→ #5** | The owner sees decimals only on those two; the other panels read well as they are | R23 | Plan |
 | #4 | [D4](#d4-a-rule-that-could-not-be-checked-logs-its-cause), [Rule outcomes](#rule-outcomes-and-dbt-nodes) | Every event's `error` is cut to one bound of 1,000 characters, not only `rule_checked`'s **refines D4** | One rule in one place, as OpenTelemetry's attribute length limit | R12 | Plan |
 | #5 | [D6](#d6-count-panels-show-whole-numbers-on-their-axis), [Count axes](#whole-numbers-on-count-axes) | DSH3's Operations by response status also sets `decimals` to 0 **extends #3** | It counts requests and the owner sees decimals on its axis too | R23 | Plan review |
+| #6 | [D11](#d11-a-dbt-model-that-fails-logs-its-cause) | A dbt model in `error` logs dbt's message in `node_finished`, and the `batch_failed` or `run_finished` it fails repeats it per node; added to the scope | Exception chaining: the outer failure carries its cause, so ALR1's link opens it, as D4 set for rules | R15, R29–R34 | Implementation |
 
 ### 2.3 Architecture
 
