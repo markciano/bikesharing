@@ -123,6 +123,8 @@ The site takes three of dbt's standard documentation features, chosen for a sing
 
 - **What reopens it:** an upgrade to dbt v2, whose documentation site has a different layout and is generated differently; T086, which revisits dbt v2, reviews D3's file list and this configuration.
 
+**→ [d015 › D4](../designs/d015-dbt-docs-site.md#d4-colours-and-tags-tell-the-layers-and-the-quality-checks-apart)**
+
 ### 1.5 Out of scope
 
 - A custom domain for the public page and the documentation site — T041
