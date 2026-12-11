@@ -285,6 +285,7 @@ def test_the_run_removes_its_work_folder(config: RunConfig) -> None:
 
 
 # Verifies d008 R20
+# Verifies d014 R32
 def test_a_batch_that_fails_a_rule_commits_nothing_and_stops_the_run(
     config: RunConfig, tmp_path: Path, bronze_folder: Path, delta_path: Path
 ) -> None:
@@ -298,6 +299,7 @@ def test_a_batch_that_fails_a_rule_commits_nothing_and_stops_the_run(
     assert _stock_rows(delta_path) == _processed_stations(delta_path)
     failed = _named(events, "batch_failed")
     assert [(e["batch"], e["reason"]) for e in failed] == [(2, "nodes_failed")]
+    assert failed[0]["error"] is None
     checked = {(e["rule"], e["status"]) for e in _named(events, "rule_checked")}
     assert ("DQR1", "fail") in checked
     assert not _named(events, "file_built")
@@ -342,6 +344,8 @@ def test_a_rule_that_was_checked_logs_no_cause(
 
 
 # Verifies d008 R21
+# Verifies d014 R29
+# Verifies d014 R31
 def test_a_batch_with_a_row_breaking_a_contract_commits_nothing_and_stops_the_run(
     config: RunConfig, tmp_path: Path, bronze_folder: Path, delta_path: Path
 ) -> None:
@@ -357,13 +361,60 @@ def test_a_batch_with_a_row_breaking_a_contract_commits_nothing_and_stops_the_ru
     assert _processed(delta_path) == set()
     assert _stock_rows(delta_path) == 0
     assert [e["batch"] for e in _named(events, "batch_started")] == [1]
-    assert [e["reason"] for e in _named(events, "batch_failed")] == ["nodes_failed"]
-    stock = [
-        e
-        for e in _named(events, "node_finished")
-        if e["node"].endswith(".station_stock")
-    ]
+    failed = _named(events, "batch_failed")
+    assert [e["reason"] for e in failed] == ["nodes_failed"]
+    nodes = _named(events, "node_finished")
+    stock = [e for e in nodes if e["node"].endswith(".station_stock")]
     assert [e["status"] for e in stock] == ["error"]
+    assert "station_id" in stock[0]["error"]
+    # The tests on the failed model are skipped, and the batch's cause names
+    # only the node in error.
+    assert "skipped" in {e["status"] for e in nodes}
+    assert failed[0]["error"] == f"{stock[0]['node']}: {stock[0]['error']}"
+
+
+# Verifies d014 R33
+def test_a_failed_gold_build_logs_the_nodes_that_failed_it_with_their_causes(
+    config: RunConfig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cause = 'Binder Error: column "station_id" not found'
+
+    # The gold layer has no data test, so the rule that fails and the node dbt
+    # skips are made up beside its real model.
+    def build_with_a_failed_gold(*args: Any, **kwargs: Any) -> list[NodeResult]:
+        results = dbt_build(*args, **kwargs)
+        if kwargs["select"] != "gold":
+            return results
+        model = next(r for r in results if r.resource_type == "model")
+        rule = replace(
+            model,
+            unique_id="test.bikesharing.gold_rule",
+            name="gold_rule",
+            resource_type="test",
+            status="fail",
+            severity="error",
+            failures=3,
+        )
+        skipped = replace(
+            rule,
+            unique_id="test.bikesharing.skipped_rule",
+            name="skipped_rule",
+            status="skipped",
+            failures=None,
+        )
+        return [replace(model, status="error", message=cause), rule, skipped]
+
+    monkeypatch.setattr("bikesharing.shell.run.dbt_build", build_with_a_failed_gold)
+
+    outcome = run(config)
+
+    expected = (
+        "the gold build failed on "
+        f"model.bikesharing.latest_station_count: {cause}; "
+        "test.bikesharing.gold_rule"
+    )
+    assert outcome == "failed"
+    assert [e["error"] for e in _named(_events(tmp_path), "run_finished")] == [expected]
 
 
 # Verifies d008 R22

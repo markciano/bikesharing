@@ -224,7 +224,8 @@ def node_finished(ts: datetime, *, result: NodeResult) -> Event:
     Returns
     -------
     Event
-        The event, with dbt's unique ID of the node as ``node``.
+        The event, with dbt's unique ID of the node as ``node`` and, for a node
+        in ``error``, dbt's message as ``error``; redacted on writing.
     """
     return Event(
         ts,
@@ -234,6 +235,7 @@ def node_finished(ts: datetime, *, result: NodeResult) -> Event:
             "node": result.unique_id,
             "status": result.status,
             "duration_s": result.duration_s,
+            "error": result.message,
         },
     )
 
@@ -399,7 +401,8 @@ def batch_failed(
     error_type : str or None
         The exception's type name, for ``exception``.
     error : str or None
-        The exception's message, for ``exception``; redacted on writing.
+        The exception's message, for ``exception``; the nodes in error with
+        dbt's messages, for ``nodes_failed``, if any; redacted on writing.
 
     Returns
     -------

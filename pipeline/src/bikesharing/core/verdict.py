@@ -9,7 +9,7 @@ MERGE returns (d008 D3, Runtime rules checked by the skeleton).
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -111,6 +111,28 @@ def judge_batch(results: Sequence[NodeResult]) -> Verdict:
     blocking = tuple(r for r in results if r.status in _BLOCKING_STATUSES)
     warnings = tuple(r for r in results if r.status == "warn")
     return Verdict(commit=not blocking, blocking=blocking, warnings=warnings)
+
+
+def failure_cause(nodes: Iterable[NodeResult]) -> str | None:
+    """Name the nodes that failed a build, with dbt's message for each.
+
+    Parameters
+    ----------
+    nodes : Iterable[NodeResult]
+        The nodes to name.
+
+    Returns
+    -------
+    str or None
+        One entry per node, in the order given, joined by a semicolon and a
+        space: its unique ID and its message, or the unique ID alone when it has
+        no message. None when no node is given.
+    """
+    entries = (
+        node.unique_id if node.message is None else f"{node.unique_id}: {node.message}"
+        for node in nodes
+    )
+    return "; ".join(entries) or None
 
 
 def rule_id(result: NodeResult) -> str | None:

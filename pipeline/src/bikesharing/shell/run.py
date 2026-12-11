@@ -62,7 +62,13 @@ from bikesharing.core.published_file import (
 )
 from bikesharing.core.read_schema import STATION_FIELDS, STATION_STATUS_COLUMNS
 from bikesharing.core.settings import SYSTEMS, TABLE_PATHS, System, TableName
-from bikesharing.core.verdict import NodeResult, is_insert_only, judge_batch, rule_id
+from bikesharing.core.verdict import (
+    NodeResult,
+    failure_cause,
+    is_insert_only,
+    judge_batch,
+    rule_id,
+)
 from bikesharing.shell import duckdb_session
 from bikesharing.shell.dbt_runner import DbtPaths, dbt_build
 from bikesharing.shell.delta import (
@@ -619,15 +625,19 @@ def _commit_batch(state: _Run, tables: Tables, batch: Batch, folder: Path) -> bo
     with _connection(state.paths) as con:
         duckdb_session.write_parquet(con, history, state.inputs.capture_history)
 
-    results = _build(state, "silver", bronze_files)
-    if not judge_batch(results).commit:
+    verdict = judge_batch(_build(state, "silver", bronze_files))
+    if not verdict.commit:
         state.fail(
             events.batch_failed(
                 state.now(),
                 batch=batch.number,
                 reason="nodes_failed",
                 error_type=None,
-                error=None,
+                # Only a node in error has a cause to repeat: one in fail ran,
+                # and found rows that break it.
+                error=failure_cause(
+                    node for node in verdict.blocking if node.status == "error"
+                ),
             )
         )
         return False
@@ -870,8 +880,8 @@ def _publish(state: _Run, tables: Tables) -> None:
         )
     verdict = judge_batch(_build(state, "gold", {}))
     if not verdict.commit:
-        blocking = ", ".join(result.unique_id for result in verdict.blocking)
-        raise GoldBuildFailed(f"the gold build failed on {blocking}")
+        cause = failure_cause(verdict.blocking)
+        raise GoldBuildFailed(f"the gold build failed on {cause}")
     with _connection(state.paths) as con:
         stations = duckdb_session.latest_station_count(con)
 

@@ -123,6 +123,7 @@ def test_batch_started_holds_its_size_and_capture_range() -> None:
 
 
 # Verifies d014 R15
+# Verifies d014 R30
 def test_node_finished_holds_the_nodes_run_without_row_counts() -> None:
     result = NodeResult(
         unique_id="test.bikesharing.DQR3",
@@ -138,10 +139,29 @@ def test_node_finished_holds_the_nodes_run_without_row_counts() -> None:
     record = _line(events.node_finished(TS, result=result))
 
     assert record["level"] == "info"
-    assert list(record)[6:] == ["node", "status", "duration_s"]
+    assert list(record)[6:] == ["node", "status", "duration_s", "error"]
     assert record["node"] == "test.bikesharing.DQR3"
     assert record["status"] == "warn"
     assert record["duration_s"] == 0.42
+    assert record["error"] is None
+
+
+# Verifies d014 R29
+def test_node_finished_holds_dbts_message_of_a_node_in_error() -> None:
+    result = NodeResult(
+        unique_id="model.bikesharing.station_stock",
+        name="station_stock",
+        resource_type="model",
+        status="error",
+        severity=None,
+        failures=None,
+        message="Constraint Error: NOT NULL constraint failed",
+        duration_s=0.42,
+    )
+
+    record = _line(events.node_finished(TS, result=result))
+
+    assert record["error"] == "Constraint Error: NOT NULL constraint failed"
 
 
 @pytest.mark.parametrize(

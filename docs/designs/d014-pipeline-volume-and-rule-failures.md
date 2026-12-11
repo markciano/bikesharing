@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 4.1, added with D11 after the Steps review; the owner chose to implement it without a review of its own, relying on the step's code review.
+- Current: Step 4.1's code review, then Step 5.
 
 ## 1. Spec — what and why
 
@@ -694,7 +694,7 @@ None.
 
 ### Step 4.1 — The cause of a dbt node that fails
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d014.s4.1 log the cause of a dbt node that fails`
 - **R:** R15, R29, R30, R31, R32, R33
