@@ -254,7 +254,7 @@ locals {
       expr         = "max by (system) (max_over_time(${local.recording_rules["REC10"].metric}{system=~\"$system\"}[$__interval]))"
       legendFormat = "{{system}}"
     }]
-    fieldConfig = { defaults = { color = local.colour_by_label, unit = "none", custom = local.points }, overrides = [] }
+    fieldConfig = { defaults = { color = local.colour_by_label, unit = "none", decimals = 0, custom = local.points }, overrides = [] }
     options     = local.timeseries_options
   }
 

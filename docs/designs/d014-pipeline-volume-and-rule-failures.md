@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 6.
+- Current: Step 7.
 
 ## 1. Spec — what and why
 
@@ -769,7 +769,7 @@ None.
 
 ### Step 6 — Whole numbers on Passes, Operations by response status and Discovery backlog
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d014.s6 show whole numbers on Passes, Operations by response status and Discovery backlog`
 - **R:** R23

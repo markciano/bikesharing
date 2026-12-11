@@ -232,7 +232,7 @@ locals {
       columns       = [local.r2_time, local.r2_bucket_by, { selector = "status", text = "status", type = "string" }, { selector = "requests", text = "Operations", type = "number" }]
     })]
     transformations = [local.r2_partition.status]
-    fieldConfig     = { defaults = { color = local.colour_by_label, unit = "short", displayName = "$${__field.labels.bucket} · $${__field.labels.status}", custom = local.bars }, overrides = [] }
+    fieldConfig     = { defaults = { color = local.colour_by_label, unit = "short", decimals = 0, displayName = "$${__field.labels.bucket} · $${__field.labels.status}", custom = local.bars }, overrides = [] }
     options         = local.timeseries_options
   }
 

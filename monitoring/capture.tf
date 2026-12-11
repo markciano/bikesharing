@@ -265,7 +265,7 @@ locals {
       legendFormat = "{{event}}"
     }]
     fieldConfig = {
-      defaults  = { color = local.colour_by_label, custom = local.bars }
+      defaults  = { color = local.colour_by_label, decimals = 0, custom = local.bars }
       overrides = [local.dsh2_event_overrides["heartbeat_sent"], local.dsh2_event_overrides["heartbeat_failed"]]
     }
     options = local.timeseries_options
