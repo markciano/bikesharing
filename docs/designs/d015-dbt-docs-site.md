@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Spec, failure cases of D1–D10, then the security threats. The owner is new to dbt docs and wants to understand each decision before taking it: explain first, and offer options only when real alternatives remain.
+- Current: Spec, security threats of D1–D12. The owner is new to dbt docs and wants to understand each decision before taking it: explain first, and offer options only when real alternatives remain.
 
 ## 1. Spec — what and why
 
@@ -194,6 +194,7 @@ The front page presents the content of D3 in the order a newcomer needs it, so t
   - the SQL also has unit tests, which run in CI on every change and are not shown because the graph would draw them as tables (D4). Their number is not given, since it changes.
 - **What it does not mention:** the fields left empty (D8), which state nothing false, and whose explanation needs dbt concepts that the reader can do without.
 - **The links,** each with the question it answers: the repository, [architecture](../architecture.md), [data model](../data-model.md), [lakehouse](../lakehouse.md) and [data quality](../data-quality.md). The documents on how the project is operated, tested or decided are reached from the repository.
+- **How it stays current:** it is the only text of the site that is not generated from the code or kept next to it, so it tells only what seldom changes: it gives no figures and does not list every table, and a new table in an existing layer leaves it as it is. Whoever adds or changes a layer, a colour or a schema, or moves a linked document, updates it in the same commit. It becomes a project rule for dbt. The links open the documents in `main`, so they always show the current version.
 - **Rejected:** a diagram of the flow, which repeats the graph and has to be maintained next to it; D1, D4 and D7 make the graph clear on its own.
 
 #### D10. What the pipeline does stays the same, shown by its tests and by one production run
@@ -208,6 +209,29 @@ D2 and D7 change code that runs in production, but only the names it uses inside
 - **How it is known before the deployment:** the existing tests pass with only names changed in them, never an expected result. The integration tests already run whole batches, with their commits, rules, events and file. The unit tests of `latest_station_count` also declare the input that D1 adds, with no rows.
 - **How it is known after it:** the first scheduled run in production with the change succeeds, evaluates the same rules as before and publishes the file.
 - **Rejected:** also running the old and the new version on the same data and comparing their results, which would catch a silent change that no test looks at, at the cost of a single-use script. A wrong name fails loudly, since the table is not found and the run stops.
+
+#### D11. A change that breaks the site is stopped in its PR, and a failed publication leaves the previous site online
+
+The site is generated in the PR as it will be in its publication, so that an error is found before the merge and not once it is in `main`. This is continuous integration applied to the site: what will be deployed is built first.
+
+- **In a PR:** the site is generated, and not published, when the PR changes something the pipeline's CI filter covers ([ADR-0013](../decisions/0013-github-flow-with-rebase-merge.md)). If it cannot be generated, the PR cannot be merged.
+- **After a merge:** the site is generated again and published on every merge to `main`, whatever it changes, as [ADR-0055](../decisions/0055-dbt-docs-published-on-github-pages.md) sets. A publication that failed because of GitHub is thus repaired by the next merge, or by running it again by hand.
+- **If the publication fails:** the previous site stays online, whole but out of date. The failed workflow run is the notice; no alert is added to the monitoring, since neither the pipeline nor the public page depends on the site.
+- **Rejected:** generating the site in a PR only when the dbt folder changes. The site also depends on files outside it, such as the locked version of dbt, the read schema of bronze and the test fixtures, and a file missing from a list of its own would go unnoticed.
+
+#### D12. A PR that leaves the site incomplete fails
+
+dbt generates the site without a warning when a new table lacks something that the decisions above ask for, and the reader would be the first to find it. A test in the pipeline's suite checks it in every PR that runs that suite, and names the field missing and where.
+
+| What it requires | Where | What the reader would see without it |
+|---|---|---|
+| A description (D6) | Every source, model, column, data test and exposure | An empty page or field |
+| The dependency on the table's model (D1) | Every model that reads an extract of a table dbt builds | The graph cut again between silver and gold |
+| A loader (D8) | Every source | An empty field |
+| A tag of its role (D4) | Every source, model and exposure | A node that the filters leave out |
+
+- **What it does not check:** that a description is true and clear, which is left to the review of the PR.
+- **Rejected:** only the written rule, which needs nothing built but leaves an omission to be noticed by eye.
 
 ### 1.3 Requirements
 
@@ -262,9 +286,10 @@ From [s022 › P2](../spikes/s022-dbt-docs.md#55-production-inputs):
 
 From the Spec:
 
-- **Project rules for dbt:** the conventions that D1, D2, D5, D6, D7 and D8 set for later slices are written in `.claude/rules/code/sql.md`.
+- **Project rules for dbt:** the conventions that D1, D2, D5, D6, D7, D8 and D9 set for later slices are written in `.claude/rules/code/sql.md`.
 - **Schemas (D7):** dbt prefixes a custom schema with the default one (`main_silver`) unless the project overrides the macro `generate_schema_name`. The Python code reads dbt's tables by name with no schema, in six places, all in `pipeline/src/bikesharing/shell/duckdb_session.py`.
 - **Node names in the log events (D10):** the events carry dbt's `unique_id`, such as `model.bikesharing.station_stock`, which holds the project and the model but not the schema, so D7 does not change it.
+- **Completeness test (D12):** a pytest test that reads the `manifest.json` dbt generates, with no new dependency; dbt has no native function for it.
 - **Not tried yet:** the schemas of D7 in a run that builds layer by layer, inside the sandbox of the scratch database.
 
 From a prototype on a copy of the dbt project, with dbt-core 1.12.7 and dbt-duckdb 1.11.1, run during the Spec:
