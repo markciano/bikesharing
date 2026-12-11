@@ -223,11 +223,12 @@ The site is generated in the PR as it will be in its publication, so that an err
 
 #### D12. A PR that leaves the site incomplete fails
 
-dbt generates the site without a warning when a new table lacks something that the decisions above ask for, and the reader would be the first to find it. A test in the pipeline's suite checks it in every PR that runs that suite, and names the field missing and where.
+dbt generates the site without a warning when a new table lacks something that the decisions above ask for, and the reader would be the first to find it. A test in the pipeline's suite checks it in every PR that runs that suite, and names the field missing and where. **#1**
 
 | What it requires | Where | What the reader would see without it |
 |---|---|---|
 | A description (D6) | Every source, model, column, data test and exposure | An empty page or field |
+| No internal code (D6) | Every description | A code, such as `DQR13`, that tells them nothing |
 | The dependency on the table's model (D1) | Every model that reads an extract of a table dbt builds | The graph cut again between silver and gold |
 | A loader (D8) | Every source | An empty field |
 | A tag of its role (D4) | Every source, model and exposure | A node that the filters leave out |
@@ -279,7 +280,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 - **R17** When a PR changes something the pipeline's CI filter covers, CI shall generate the site without publishing it, and a failed generation shall block the merge. (D11)
 - **R18** When a PR is merged to `main`, whatever it changes, or the publication is run by hand, the publishing workflow shall generate the site and publish it. (D11)
 - **R19** If a publication fails, then the workflow run shall end as failed and the previous site shall stay online. (D11)
-- **R20** If an item that the table of D12 requires is missing, or dbt's telemetry is on, then the pipeline's test suite shall fail and name the field and where. (D12)
+- **R20** If an item that the table of D12 requires is missing, a description contains an internal code, or dbt's telemetry is on, then the pipeline's test suite shall fail and name the field and where. (D12) **#1**
 - **R21** Every job that generates the site, in a PR or for its publication, shall run with read-only permission and locked dependencies. (D13)
 - **R22** The job that publishes the site shall run no code of the project or its dependencies. (D13)
 - **R23** If a publication comes from a branch other than `main`, then GitHub shall reject it. (D13)
@@ -320,23 +321,88 @@ From [s022 › P2](../spikes/s022-dbt-docs.md#55-production-inputs):
 From the Spec:
 
 - **Project rules for dbt:** the conventions that D1, D2, D5, D6, D7, D8 and D9 set for later slices are written in `.claude/rules/code/sql.md`.
-- **Schemas (D7):** dbt prefixes a custom schema with the default one (`main_silver`) unless the project overrides the macro `generate_schema_name`. The Python code reads dbt's tables by name with no schema, in six places, all in `pipeline/src/bikesharing/shell/duckdb_session.py`.
 - **Node names in the log events (D10):** the events carry dbt's `unique_id`, such as `model.bikesharing.station_stock`, which holds the project and the model but not the schema, so D7 does not change that of a model. That of a data test ends in a hash of its name and arguments, and `DQR13` takes the bronze sources as arguments, so its hash changes. Read in dbt's code (`schema_generic_tests.py`), not tried.
 - **CI filter (D11):** the `pipeline` filter of `ci.yml` covers `pipeline/**`, but not a new publishing workflow: a PR that changes only that file would not generate the site.
-- **Completeness test (D12):** a pytest test that reads the `manifest.json` dbt generates, with no new dependency; dbt has no native function for it.
-- **Tracking script (D13):** dbt's `index.html` loads Snowplow's script, from a third party's server, only when `send_anonymous_usage_stats` is true in the metadata of `manifest.json`. `dbt_project.yml` already sets it to `false`, with a comment that gives only the pipeline's reason. Read in the code, not tried.
-- **Not tried yet:** the schemas of D7 in a run that builds layer by layer, inside the sandbox of the scratch database.
 
 From a prototype on a copy of the dbt project, with dbt-core 1.12.7 and dbt-duckdb 1.11.1, run during the Spec:
 
-- **Dependency of gold on silver (D1):** `-- depends_on: {{ ref('station_stock') }}` in `latest_station_count.sql` adds the edge. It breaks the two unit tests of that model until each declares the input `ref('station_stock')` with `rows: []`; all 16 then pass. A run that builds layer by layer, as production does, was not tried.
-- **Unit tests hidden (D4):** `unit_tests: +enabled` in `dbt_project.yml`, read from a variable that is true by default and false only when the site is generated, leaves them out of the manifest.
-- **Colours and tags of models (D4):** `+docs: {node_color: …}` and `+tags` in `dbt_project.yml`, by folder and by model.
-- **Tags of sources (D4):** they reach the site from `config: {tags: […]}` in `sources.yml`, not from `dbt_project.yml`.
-- **Colour of bronze (D4):** `docs.node_color` added to the bronze sources in `manifest.json`, and the page then assembled as `dbt docs generate --static` does, replacing the two markers `"MANIFEST.JSON INLINE DATA"` and `"CATALOG.JSON INLINE DATA"` of `index.html`. The owner confirmed the colours in Chrome.
-- **Column types of sources (D8):** dbt reads types only from relations in its database, and the sources are files. With an empty table per source, of the same schema and name, created in the scratch database before `dbt docs generate`, every source shows its types.
-- **Format of the front page (D9):** the site's `index.html` sets its Markdown renderer to GitHub's flavour with `sanitize` on, so tables and emojis can be used, and raw HTML cannot. Read in the code, not tried.
 - **Filters under the graph:** they work in Chrome; in the browser the owner tried first they show template code instead of their labels.
+
+#### Names of the extracts and sources
+
+The renames of D2, D5 and D7 reach every place that uses the old name. Each extract has one name, from the Python function that reads it to the dbt source:
+
+| Where | `capture_history` becomes | `latest_captures` becomes |
+|---|---|---|
+| dbt source, in the group `lakehouse_extracts` | `processed_objects_recent` | `station_stock_latest` |
+| Function in `delta.py`, field of the run's inputs in `run.py`, CTE in the model that reads it | `processed_objects_recent` | `station_stock_latest` |
+| dbt variable, in `run.py`, `dbt_check_vars.py` and `pyproject.toml` | `processed_objects_recent_file` | `station_stock_latest_file` |
+| Temporary file of the run | `processed_objects_recent.parquet` | `station_stock_latest.parquet` |
+| Constants and test names | The same name, in the case of each | The same name, in the case of each |
+
+- **Bronze sources:** `ambici` and `bicing` become `bronze_ambici` and `bronze_bicing`, and `station_status_raw` becomes `station_status_schemaless`, in `sources.yml`, the models that read them, their unit tests and the arguments of `DQR13`.
+- **Systems:** the keys `ambici` and `bicing` of the dbt variables `bronze_files`, `read_columns` and `station_fields` name the system and stay.
+
+#### Schemas and folders
+
+- **Macro:** `generate_schema_name`, dbt's extension point for custom schemas, is overridden in `pipeline/dbt/macros/` to use the schema as the project states it, `silver`, and not prefixed with the default one, `main_silver`. A model with no schema of its own keeps the default.
+- **Models:** `+schema` is set by folder in `dbt_project.yml`: `silver`, `quality` and `gold`.
+- **Sources:** they declare no schema, since dbt takes the source's name.
+- **Folder of the quality models:** `models/silver/quality/`, inside silver and not next to it. The pipeline builds silver with `--select silver`, which selects by folder: outside it, `capture_volume`, `schema_drift` and their rules would stop running with no error. Their YAML moves with them, to `quality.yml`.
+- **Python:** the six reads of dbt's tables in `duckdb_session.py` name the schema, such as `silver.station_stock`. A search path set on the connection would hide where each table is.
+- **Tests:** those in `test_duckdb_session.py` that create a table of dbt by hand create it in its schema.
+
+#### Dependency of gold on silver
+
+`latest_station_count.sql` starts with `-- depends_on: {{ ref('station_stock') }}` and a comment that states why: its rows come from `station_stock` through the lakehouse. Its two unit tests declare the input `ref('station_stock')` with `rows: []`. `--select gold` builds only gold, so the dependency does not build silver again.
+
+#### Colours, tags and fields of the nodes
+
+| Node | Colour | Colour set in | Tags and loader set in |
+|---|---|---|---|
+| Bronze sources | `#b08d57` | The site's generation, since dbt has no setting for it | `sources.yml`: `config: {tags: [bronze]}`, `loader: Capture Worker` |
+| Lakehouse extracts | dbt's default | — | `sources.yml`: `config: {tags: [extract]}`, `loader: Pipeline` |
+| Silver models | `#4b5563` | `dbt_project.yml`, by folder | `dbt_project.yml`, by folder |
+| Quality models | `#7c3aed` | `dbt_project.yml`, by folder | `dbt_project.yml`, by folder: they inherit `silver` and add `quality` |
+| Gold models | `#d4a017` | `dbt_project.yml`, by folder | `dbt_project.yml`, by folder |
+| Published file | dbt's default | — | `exposures.yml`: `config: {tags: [published]}` |
+
+- **Unit tests:** `unit_tests: +enabled` in `dbt_project.yml` reads the variable `unit_tests_enabled`, true by default. Only the site's generation sets it to false, so CI keeps running them.
+
+A prototype on a copy of the pipeline, run during the Plan, applied these changes except the names in the Python code and its variables. Whole batches ran layer by layer in the sandbox, the 16 unit tests of dbt passed, and the only tests that failed were the six that create dbt's tables with no schema.
+
+#### Texts of the site
+
+- **Front page:** `pipeline/dbt/models/overview.md`, in a docs block named `__overview__`, dbt's mechanism to replace its default front page. The site renders GitHub's Markdown and removes raw HTML, so the page uses only tables, lists, links and emojis.
+- **Descriptions:** in the `description` of each source, model, column, data test and exposure, in the YAML file that declares it. That of a data test goes next to its `name`.
+
+#### Generation of the site
+
+`pipeline/scripts/generate_docs_site.py <output folder>` generates the whole site. It is the only way to do so, in a PR, for the publication and on a personal computer, so that the three give the same page. It needs no network, credentials or access to production.
+
+1. Create a temporary work folder and set dbt's variables with `check_vars`, the function the pipeline's checks already use, over the bronze fixtures. `unit_tests_enabled` is false.
+2. Parse the project, and create in the scratch database an empty table per source, with its schema, name and columns. The sources are files, and dbt reads types only from the tables of its database.
+3. Run `dbt run --empty` and `dbt docs generate`.
+4. Add the colour of bronze to the sources tagged `bronze` in `manifest.json`.
+5. Assemble one page as `dbt docs generate --static` does: the contents of `manifest.json` and `catalog.json` replace their two markers in dbt's `index.html`. If a marker does not appear exactly once, or no source is tagged `bronze`, the script fails.
+6. Write `index.html`, the only file of the site, to the output folder.
+
+#### Completeness test
+
+`pipeline/tests/integration/test_dbt_docs_site.py` runs the script once and checks the page it writes, the same one a reader opens. It reads the two JSON documents inside the page, with no new dependency. Each failure names the field missing and the item that lacks it.
+
+| Check | How |
+|---|---|
+| Descriptions | None is empty. The columns are those of the catalog, so that a column missing from the YAML fails too |
+| Internal codes | No description contains the ID of a rule (`DQR13`, `TR9`, `REC5`), a design or spike (`d008`, `s022`), a task (`T088`) or an ADR (`ADR-0055`), each found by its prefix and number. The IDs of requirements are left out, since `R2` is also the name of the storage service |
+| Dependency on the table's model | An extract belongs to the model whose name starts its own (D2): a model that reads `station_stock_latest` also depends on `station_stock`. An extract of a table that dbt does not build, such as `processed_objects_recent`, requires none |
+| Loader | None is empty |
+| Tag of its role | Each source, model and exposure has at least one of the tags of D4 |
+| Telemetry | `send_anonymous_usage_stats` is false in the metadata of the manifest, the value that the page reads to load the tracking script |
+
+`dbt_project.yml` already turns the telemetry off; its comment also states the site's reason.
+
+A prototype of the script, run during the Plan, wrote a page with the colours, tags, loaders, column types and front page above, and no unit tests. It was checked in the page's data, not in a browser.
 
 ### 2.2 Decision summary
 
@@ -349,7 +415,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 
 | # | Applies to | Decision | Reason | R | Decided at |
 |---|---|---|---|---|---|
-| | | | | | |
+| 1 | [D12](#d12-a-pr-that-leaves-the-site-incomplete-fails), [Completeness test](#completeness-test) | The completeness test also fails on an internal code in a description, following the practice of automating every check that can be mechanical | A code has a fixed format, and one that slips past a review is published | R11, R20 | Plan |
 
 ### 2.3 Architecture
 
