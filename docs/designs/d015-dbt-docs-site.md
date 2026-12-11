@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Spec, Open questions, from OQ3. The owner is new to dbt docs and wants to understand each decision before taking it: explain first, and offer options only when real alternatives remain.
+- Current: Spec, Open questions, from OQ5. The owner is new to dbt docs and wants to understand each decision before taking it: explain first, and offer options only when real alternatives remain.
 
 ## 1. Spec — what and why
 
@@ -90,6 +90,7 @@ The front page gives a reader used to data engineering, but not to dbt, what the
    - what the Project and Database views show, and that they are two views of the same tables;
    - that the Database view shows the temporary database of a run, not the lakehouse;
    - the dbt terms the menus use, such as source, model and exposure, each in one line.
+3. **Links to the project's documents,** mainly its catalogs, such as the [data quality catalog](../data-quality.md) where a reader finds each `DQR` rule. They are only here, not in the descriptions (D6).
 
 #### D4. Colours and tags tell the layers and the quality checks apart
 
@@ -108,6 +109,34 @@ Each node of the graph has the colour of its role, and a tag that the filters un
 - **Bronze's brown is set outside dbt's configuration,** which gives every source the same green. The colour is added to the data dbt generates before the page is assembled, a deviation from dbt's standard that the owner accepts with no ADR: without it, bronze and the extracts look alike, the confusion D2 removes from the names. The publication fails if the page cannot be assembled; if dbt's site stops reading the colour, bronze shows green again and nothing else changes.
 - **What reopens it:** an upgrade to dbt v2, whose site is built differently (T086).
 - **Rejected:** showing the unit tests, which dbt can neither colour apart nor leave unselected in its filter by default.
+
+#### D5. The bronze sources read with no schema are named `station_status_schemaless`
+
+Each system has two sources over the same bronze files: `station_status` reads them with the declared schema, and `station_status_raw` reads each file as one JSON value, so that `schema_drift` sees the fields the schema does not declare. The second one is renamed to `station_status_schemaless`, in both systems: all of bronze is raw, so the old name suggests that only one of the two holds the original data, while the new one states the only difference between them.
+
+- **How the name is formed:** as in D2, the table first, then what tells this reading of it apart.
+- **Where:** only in dbt, in the sources, in `schema_drift` and in its unit tests. The bronze files, what `schema_drift` computes and the pipeline's Python code do not change.
+- **Later slices:** every bronze source read with no schema, next to one of the same files read with it, takes the same suffix. It becomes a project rule for dbt sources.
+- **Rejected:** keeping the name and explaining it in the description, since the graph shows only names.
+
+#### D6. Every description states what a row is, what it is for and where it ends up
+
+The description is the first thing a reader sees on the page of a source, a model or the published file, and D3 leaves to it what each table holds. Each one is written for a reader who does not know the project, and answers in this order:
+
+1. **What a row is**, its grain, and what it holds. For the published file, what the file holds.
+2. **What it is for:** whether it carries the main flow, supports a calculation or checks quality, and who reads it next.
+3. **Where it ends up**, when it leaves the temporary database of the run: the lakehouse table or the published file.
+4. **What would surprise the reader**, only when there is something, such as a count that is null at a Bicing station out of service.
+
+- **What it leaves out:** how the table is calculated, which its SQL shows on the same page, and the names of the pipeline's internal parts, such as the shell or the core.
+- **Each quality rule is explained on its own page:** a model's page lists its data tests by name only, such as `DQR13`, and each name opens the test's page, which has its own description, empty today. That description says in plain words what the test checks and what happens when it fails.
+- **No internal code appears in a description,** neither the quality rules (`DQR13`), the transformation rules (`TR9`) nor the designs (`d008`), in tables and columns alike. The description states the rule in words, and the comment above each unit test keeps the trace to the rule it verifies.
+- **No description links to the repository's documents:** those links are on the front page (D3).
+- **Example,** for `station_stock`: "One row per station and capture, for AMBici and Bicing together: how many vehicles and docks the station had at that moment. It is the main table of silver: each run saves its rows in the lakehouse table `silver/station_stock`, from which gold is built."
+- **Later slices:** every new source, model, data test and exposure is described in the same way. It becomes a project rule for dbt.
+- **Rejected:**
+  - explaining the quality rules in the description of their table, which saves a click but lengthens the text and leaves the test's page undocumented;
+  - keeping every code with a link to its document, which loads the pages with references, nine in `station_stock` alone, for rules the text already states in words.
 
 ### 1.3 Requirements
 
@@ -141,11 +170,9 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| `OQ3` | Are the sources `station_status_raw` renamed? | D2 | They read the same bronze files as `station_status`, as whole JSON with no schema, so that `schema_drift` sees the fields the read schema does not declare. The name confuses, since all of bronze is raw. Used only in dbt: `sources.yml`, `schema_drift.sql` and `silver.yml` |
-| `OQ4` | What does every description state, so that a table is understood without knowing the project? | D2, D3 | Covers sources, models and the exposure |
-| `OQ5` | Which of the fields that show empty or by default are filled in, and which stay as they are? | D4, OQ4 | Column types, constraints, data tests, contracts, loader and the published file's tag. Only the sources lack column types; the models have them all. The two staging models have no contract |
-| `OQ6` | How does the front page present what D3 sets: its order, its length, whether it has a diagram and whether it mentions the unit tests? | D3, D4, OQ3–OQ5 | dbt's front page renders Markdown but not Mermaid. [s022 › D4](../spikes/s022-dbt-docs.md#d4-configuration-of-the-generated-site) fixes its minimum content |
-| `OQ7` | What must not change in the pipeline, and how is it known? | D1, D2 | D2 touches production code |
+| `OQ5` | Which of the fields that show empty or by default are filled in, and which stay as they are? | D4, D6 | Column types, constraints, data tests, contracts, loader and the published file's tag. Only the sources lack column types; the models have them all. The two staging models have no contract |
+| `OQ6` | How does the front page present what D3 sets: its order, its length, whether it has a diagram and whether it mentions the unit tests? | D3, D4, D6, OQ5 | dbt's front page renders Markdown but not Mermaid. [s022 › D4](../spikes/s022-dbt-docs.md#d4-configuration-of-the-generated-site) fixes its minimum content |
+| `OQ7` | What must not change in the pipeline, and how is it known? | D1, D2, D5 | D2 touches production code; D5 only dbt |
 
 ## 2. Plan — how
 
@@ -163,6 +190,10 @@ A block may end with `Options considered`, with pros and cons, only for a decisi
 From [s022 › P2](../spikes/s022-dbt-docs.md#55-production-inputs):
 
 - The publishing workflow carries a pending marker for T086: an upgrade to dbt v2 reviews the published file list and the site's configuration.
+
+From the Spec:
+
+- **Project rules for dbt:** the conventions that D1, D2, D5 and D6 set for later slices are written in `.claude/rules/code/sql.md`.
 
 From a prototype on a copy of the dbt project, with dbt-core 1.12.7 and dbt-duckdb 1.11.1, run during the Spec:
 
