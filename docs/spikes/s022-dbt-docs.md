@@ -309,7 +309,7 @@ The pipeline adopts dbt docs and publishes it as a public site on GitHub Pages (
 
 | Output | From | Destination | Commit |
 |---|---|---|---|
-| ADR: the dbt project's documentation is generated with dbt docs and published as a public site on GitHub Pages by a workflow on `main` | D1, D2, D3 | `docs/decisions/`, next free number | Pending |
+| ADR: the dbt project's documentation is generated with dbt docs and published as a public site on GitHub Pages by a workflow on `main` | D1, D2, D3 | [ADR-0055](../decisions/0055-dbt-docs-published-on-github-pages.md) | Done |
 | Task: build the publishing workflow, the overview page and the one-file generation | D3, D4, P2 | GitHub Issues, through `/task` | Pending |
 
 ## 6. Sources
