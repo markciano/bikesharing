@@ -9,8 +9,8 @@ Kind: a build task builds code or configuration and has every block. A document-
 
 - **Task:** T084
 - **Kind:** build
-- **ADRs:** `<ADRs this design must respect, or "none">`
-- **New ADRs from this doc:** `<ADRs created during this design, or "none">`
+- **ADRs:** [ADR-0052](../decisions/0052-delta-maintenance-and-access-pattern.md), [ADR-0054](../decisions/0054-monitoring-rules-bounded-by-window-and-cadence.md)
+- **New ADRs from this doc:** none
 
 ## Status
 
@@ -19,8 +19,8 @@ Phase: the blocks and reviews completed. A document-only task shows only Spec ·
 Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
 
 - State: Draft 📝
-- Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan › File layout. Every concern of the Plan is decided and written in Approach; File layout, Components and Test plan follow.
+- Phase: [x] Spec · [x] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
+- Current: Plan review.
 
 ## 1. Spec — what and why
 
@@ -449,7 +449,34 @@ rows_added: dict[TableName, int]
 
 | R | Method | What is verified | Level |
 |---|---|---|---|
-| R1 | Test / Inspection / Analysis / Demonstration | | unit / integration / e2e; — for other methods |
+| R1 | Test | `table_merged` and `file_built` carry `table` (`test_events.py`); REC18 and REC19 aggregate by `table` only (`recording_rules.tftest.hcl`) | unit |
+| R2 | Test | REC18 and REC19's expressions, one rule each (`recording_rules.tftest.hcl`) | unit |
+| R3 | Test | No planned recording rule REC7 (`recording_rules.tftest.hcl`) | unit |
+| R4 | Test, Inspection | Test: a retired ID has no artefact in the plan (`catalog.tftest.hcl`, unchanged). Inspection: REC7's row stays in `observability.md`, marked `Retired:` | unit; — |
+| R5 | Test | A run that ends without failing logs one `table_merged` per table in `MERGED_TABLES`, before `run_finished`, with 0 when no batch adds rows (`test_run.py`) | integration |
+| R6 | Test | A run that fails after committing batches logs one `table_merged` per table with the rows of its committed batches, 0 included (`test_run.py`) | integration |
+| R7 | Test | A run that builds a valid published file logs one `file_built` with `table` and the file's `rows` (`test_run.py`) | integration |
+| R8 | Test | A run that builds no valid published file logs no `file_built` (`test_run.py`) | integration |
+| R9 | Test | A test node in `error` gives `failures` None (`test_dbt_runner.py`), and its `rule_checked` has `failures` null (`test_run.py`) | integration |
+| R10 | Test | A test node in `error` keeps dbt's message, with no ANSI codes (`test_dbt_runner.py`), and its `rule_checked` carries it in `error` (`test_run.py`) | integration |
+| R11 | Test | A node not in `error` gives `message` None (`test_dbt_runner.py`), and its `rule_checked` has `error` null (`test_run.py`) | integration |
+| R12 | Test | An `error` longer than `max_error_chars` is cut to the bound and ends with `… [truncated]`; one at the bound is left whole (`test_events.py`) | unit |
+| R13 | Test | A secret in `error` is redacted before the cut, so a secret across the bound leaves no fragment (`test_events.py`) | unit |
+| R14 | Inspection | `table` comes only from `MERGED_TABLES` and `PUBLISHED_TABLE`, and `rule` only from the quality catalog, in `run.py` | — |
+| R15 | Test | `node_finished` writes `node`, `status` and `duration_s`, without `rows` or `num_failures` (`test_events.py`) | unit |
+| R16 | Test | REC9 reads `rule_checked`, unwraps `failures`, aggregates by `rule`, under `pipeline:test_failing_rows:max5m` (`recording_rules.tftest.hcl`) | unit |
+| R17 | Test | The Data row's two lines and their panels, in order (`dsh4_pipeline.tftest.hcl`) | unit |
+| R18 | Test | No Rows per run panel in DSH4 (`dsh4_pipeline.tftest.hcl`) | unit |
+| R19 | Test | Failing rows per rule's query (hourly, by rule ID) and bar form (`dsh4_pipeline.tftest.hcl`) | unit |
+| R20 | Test | REC9's expression applies `status!="error"` (`recording_rules.tftest.hcl`) | unit |
+| R21 | Test | Rows added per run and Rows published: one point per run, one series per `table`, legend by table (`dsh4_pipeline.tftest.hcl`) | unit |
+| R22 | Test | Failing rules and batches keeps its query and panel ID; Failing rows per rule has Failing rows per test's former ID (`dsh4_pipeline.tftest.hcl`) | unit |
+| R23 | Test | Passes and Discovery backlog with `decimals` 0 (`dsh2_capture.tftest.hcl`, `dsh4_pipeline.tftest.hcl`) | unit |
+| R24 | Inspection | `pipeline.tf`'s alert rules and the alert rows of `observability.md` gain no rule on REC9, REC18 or REC19 | — |
+| R25 | Test | ALR1 and ALR2's queries and thresholds as planned (`alerting_pipeline.tftest.hcl`, unchanged) | unit |
+| R26 | Test | REC5's expression (`recording_rules.tftest.hcl`, unchanged run) | unit |
+| R27 | Test | `run_finished.rows_inserted` is the sum of `rows_added` (`test_run.py`) | integration |
+| R28 | Inspection | `observability.md` records the version and date of the change and the fields of `node_finished`, `rule_checked` and `file_built` before it | — |
 
 ### 2.7 Breaking changes
 
@@ -457,13 +484,14 @@ rows_added: dict[TableName, int]
 
 | File | Why it breaks | Strategy |
 |---|---|---|
-| | | |
+| `contracts/log-events.registry.json` | `node_finished` drops `rows` and `num_failures`, which REC9 reads today; `rule_checked` logs `failures` null for a rule in `error` | REC9 moves to `rule_checked` under its series name (R16) and leaves out `error` (R20); REC5, ALR1 and ALR2 read fields that stay (R25, R26); `observability.md` records the fields before the change (R28) |
 
 ### 2.8 What does not change
 
 <!-- Optional. Code or documents that must not be modified. Out of scope limits the what; this section limits the how. -->
 
--
+- ALR1 and ALR2's definitions in `monitoring/pipeline.tf`.
+- The tests the Test plan relies on unchanged: `monitoring/tests/alerting_pipeline.tftest.hcl`, `monitoring/tests/catalog.tftest.hcl` and `pipeline/tests/integration/test_log_events_registry_contract.py`.
 
 ## 3. Steps
 
