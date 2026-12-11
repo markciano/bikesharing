@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Spec, Open questions, from OQ6. The owner is new to dbt docs and wants to understand each decision before taking it: explain first, and offer options only when real alternatives remain.
+- Current: Spec, Open questions, from OQ7. The owner is new to dbt docs and wants to understand each decision before taking it: explain first, and offer options only when real alternatives remain.
 
 ## 1. Spec — what and why
 
@@ -174,6 +174,28 @@ Some fields of the site are empty or show dbt's default value. Those that help t
 
 - **Later slices:** every new source states its loader. It becomes a project rule for dbt.
 
+#### D9. The front page goes from the general to the detail, in six short sections
+
+The front page presents the content of D3 in the order a newcomer needs it, so that whoever reads only what shows on opening the site, the first two sections, already understands what the project does and how its data flows. The rest is there to consult while browsing. The whole page reads in about two minutes, some 400 words.
+
+| # | Section | What it answers | Form |
+|---|---|---|---|
+| 1 | What this is | What the pipeline does and what this site documents | 2–3 sentences |
+| 2 | How the data flows | What each layer holds, and where the lakehouse takes part | A table that is also the legend of the graph, and one paragraph |
+| 3 | How to read the graph | Where it opens, what carries the main flow and what supports it | 3–4 points |
+| 4 | How to read the menus | What the Project and Database views show, and dbt's terms | A short list |
+| 5 | What to keep in mind | What would lead the reader to a wrong conclusion | 2 points |
+| 6 | To know more | Where to find what this site does not explain | A list of links |
+
+- **The legend:** one row per colour of D4, marked with a square emoji of a similar colour, the name of the layer and what it holds.
+- **The step through the lakehouse:** section 2 states that silver is saved in the lakehouse and gold is built by reading it back, and that the graph joins them directly because it shows only what dbt builds.
+- **What section 5 warns of:**
+  - the file paths in the SQL of the sources belong to test data, not to production;
+  - the SQL also has unit tests, which run in CI on every change and are not shown because the graph would draw them as tables (D4). Their number is not given, since it changes.
+- **What it does not mention:** the fields left empty (D8), which state nothing false, and whose explanation needs dbt concepts that the reader can do without.
+- **The links,** each with the question it answers: the repository, [architecture](../architecture.md), [data model](../data-model.md), [lakehouse](../lakehouse.md) and [data quality](../data-quality.md). The documents on how the project is operated, tested or decided are reached from the repository.
+- **Rejected:** a diagram of the flow, which repeats the graph and has to be maintained next to it; D1, D4 and D7 make the graph clear on its own.
+
 ### 1.3 Requirements
 
 <!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
@@ -206,7 +228,6 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| `OQ6` | How does the front page present what D3 sets: its order, its length, which documents it links, whether it has a diagram and whether it mentions the unit tests and the fields left empty? | D3, D4, D6, D7, D8 | dbt's front page renders Markdown but not Mermaid. [s022 › D4](../spikes/s022-dbt-docs.md#d4-configuration-of-the-generated-site) fixes its minimum content |
 | `OQ7` | What must not change in the pipeline, and how is it known? | D1, D2, D5, D7 | D2 and D7 touch production code; D5 only dbt |
 
 ## 2. Plan — how
@@ -240,6 +261,7 @@ From a prototype on a copy of the dbt project, with dbt-core 1.12.7 and dbt-duck
 - **Tags of sources (D4):** they reach the site from `config: {tags: […]}` in `sources.yml`, not from `dbt_project.yml`.
 - **Colour of bronze (D4):** `docs.node_color` added to the bronze sources in `manifest.json`, and the page then assembled as `dbt docs generate --static` does, replacing the two markers `"MANIFEST.JSON INLINE DATA"` and `"CATALOG.JSON INLINE DATA"` of `index.html`. The owner confirmed the colours in Chrome.
 - **Column types of sources (D8):** dbt reads types only from relations in its database, and the sources are files. With an empty table per source, of the same schema and name, created in the scratch database before `dbt docs generate`, every source shows its types.
+- **Format of the front page (D9):** the site's `index.html` sets its Markdown renderer to GitHub's flavour with `sanitize` on, so tables and emojis can be used, and raw HTML cannot. Read in the code, not tried.
 - **Filters under the graph:** they work in Chrome; in the browser the owner tried first they show template code instead of their labels.
 
 ### 2.2 Decision summary
