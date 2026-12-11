@@ -125,6 +125,21 @@ A is dropped: it couples the documentation of the code to the publication of the
 | C4 | 1 | 5: `<name>.<account-subdomain>.workers.dev`; a custom domain shares its zone with the page. | 4: `<owner>.github.io/<repo>`, next to the repository; a custom domain is shared through a CNAME record set up in another provider. |
 | **Total** | 40 | **26** (20 if the token reaches the whole account) | **33** |
 
+#### D4. Configuration of the generated site
+
+The site takes three of dbt's standard documentation features, chosen for a single project of seven models whose main reader is new to it.
+
+| # | Item | Decision | Why |
+|---|---|---|---|
+| 1 | Overview page (`__overview__` docs block in `models/`) | Adopted | It replaces dbt's generic home page with what a new reader needs first: what the pipeline does, which layer each folder holds (bronze sources, `silver/` with its staging models and what derives from them, `gold/`), how to read the lineage graph, and links to the repository and `docs/architecture.md`. |
+| 2 | One self-contained file (`dbt docs generate --static`, since dbt-core 1.7) | Adopted | It embeds the manifest and the catalog in `static_index.html`, so the explicit list of published files (N5) holds a single file. |
+| 3 | Fixture paths in the compiled SQL of the sources | Kept, and stated on the overview page | The site is generated over the bronze fixtures (D3, N6), so the sources show a temporary folder instead of the production layout. Showing other paths would change how `check-pipeline.sh` prepares dbt, a cost out of proportion to a cosmetic detail. |
+| 4 | `url` of the existing exposure `latest_station_count_file` | Adopted once the public page has its public URL (T041) | It links the page from the lineage graph, where the exposure already shows it as the consumer of `latest_station_count`. |
+| 5 | Groups, reusable docs blocks, hidden nodes | Not adopted | Groups govern access between dbt projects; reusable blocks pay off with repeated descriptions; hiding nodes declutters a large graph. None applies to one project of seven models. |
+| 6 | Folders by dbt Labs' structure (`staging/`, `intermediate/`, `marts/`) | Out of scope | It changes the pipeline's design, which follows the medallion layers ([ADR-0018](../decisions/0018-medallion-architecture.md)). |
+
+- **What reopens it:** an upgrade to dbt v2, whose documentation site has a different layout and is generated differently; the upgrade's design reviews D3's file list and this configuration.
+
 ### 1.3 Questions
 
 <!-- The main question, answered by the Verdict. Then Q1..Qn, each answerable with evidence.
