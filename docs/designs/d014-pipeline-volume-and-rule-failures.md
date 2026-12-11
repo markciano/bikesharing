@@ -345,6 +345,7 @@ pipeline/
 │       ├── event_log.py              (modified)  Passes the bound of error to to_json_line
 │       └── run.py                    (modified)  Sums rows inserted per table; logs one table_merged per growing table before run_finished; file_built with table; batch_failed and the gold build's error carry the failing nodes' causes
 └── tests/
+    ├── __init__.py                   (new)       One in tests/ and in each folder below, so unit/shell/ and integration/ can both hold a test_dbt_runner.py
     ├── unit/core/
     │   ├── test_events.py            (modified)  New and changed event fields; cut and its mark, redaction before the cut
     │   └── test_verdict.py           (modified)  Its NodeResult values without rows and with message; failure_cause's text
