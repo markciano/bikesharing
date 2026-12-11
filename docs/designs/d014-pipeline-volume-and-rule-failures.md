@@ -526,7 +526,7 @@ None.
 
 - `NodeResult` drops `rows` and gains `message`; the dbt runner sets `failures` and `message` as its contract states; `node_finished` writes `node`, `status` and `duration_s` only.
 - Code: `pipeline/src/bikesharing/core/verdict.py`, `pipeline/src/bikesharing/shell/dbt_runner.py`, `pipeline/src/bikesharing/core/events.py` (`node_finished` only).
-- Contract and docs: `contracts/log-events.registry.json` (`node_finished`'s fields); `docs/observability.md` (`node_finished`'s Events row; Level and field names records its fields before the change, with `TODO(T084): version and date of the deploy`, resolved in Step 7).
+- Contract and docs: `contracts/log-events.registry.json` (`node_finished`'s fields); `docs/observability.md` (the Events table, regenerated from the registry; Level and field names records its fields before the change, with `TODO(T084): version and date of the deploy`, resolved in Step 7).
 - Tests: `pipeline/tests/unit/core/test_verdict.py` (its `NodeResult` values), `pipeline/tests/integration/test_dbt_runner.py` (Test plan R9, R10, R11, runner part), `pipeline/tests/unit/core/test_events.py` (Test plan R15, and the `NodeResult` it builds).
 
 #### Reads
@@ -537,7 +537,8 @@ None.
 - `dbt_runner.py` `_node_result` (line 108) and its caller (around line 194): where `rows=None` is set and where dbt's `num_failures` and `message` are read.
 - `events.py` `node_finished` (lines 213–240): the fields it writes today.
 - `test_events.py` lines 105–131: the `node_finished` test to update.
-- `observability.md` Events (`node_finished` row, line 91) and Level and field names (line 141): the row to change and the pattern of a dated field history.
+- `observability.md` Level and field names (line 141): the pattern of a dated field history.
+- `monitoring/scripts/render-events.sh` header: the Events table is rendered from the registry, never edited by hand.
 
 #### Do
 
@@ -545,7 +546,7 @@ None.
 2. Update `_node_result` and its caller in `dbt_runner.py` to take dbt's `message`, keep it only for a node in `error`, and leave `failures` None for that node instead of 0.
 3. Update `node_finished` in `events.py` to write `node`, `status` and `duration_s` only.
 4. Update `node_finished`'s fields in `contracts/log-events.registry.json`.
-5. Update `docs/observability.md`: `node_finished`'s Events row, and a paragraph in Level and field names with its fields before the change and the `TODO(T084)` marker for the version and date.
+5. Regenerate the Events table of `docs/observability.md` with `bash monitoring/scripts/render-events.sh`, and add a paragraph in Level and field names with `node_finished`'s fields before the change and the `TODO(T084)` marker for the version and date.
 6. Update `test_verdict.py`, `test_dbt_runner.py` and `test_events.py` to the new values and to Test plan R9–R11 (runner part) and R15.
 
 #### Check
@@ -566,7 +567,7 @@ None.
 
 - The builders `table_merged` (new), `file_built` and `rule_checked` as 2.5 Components states; the run passes them their values. `table_merged` is not emitted yet (Step 3).
 - Code: `pipeline/src/bikesharing/core/settings.py` (`MERGED_TABLES`, `PUBLISHED_TABLE`), `pipeline/src/bikesharing/core/events.py`, `pipeline/src/bikesharing/shell/run.py` (the calls to `file_built` and `rule_checked`).
-- Contract and docs: `contracts/log-events.registry.json` (`table_merged` added; `file_built` and `rule_checked`'s fields); `docs/observability.md` (their Events rows; Level and field names adds the fields of `file_built` and `rule_checked` before the change).
+- Contract and docs: `contracts/log-events.registry.json` (`table_merged` added; `file_built` and `rule_checked`'s fields); `docs/observability.md` (the Events table, regenerated from the registry; Level and field names adds the fields of `file_built` and `rule_checked` before the change).
 - Tests: `pipeline/tests/unit/core/test_events.py` (Test plan R1, builder part), `pipeline/tests/integration/test_run.py` (Test plan R7, R8, and R9–R11, `rule_checked` part).
 
 #### Reads
@@ -575,7 +576,7 @@ None.
 - d014 [1.3 Requirements](#13-requirements) R1, R7–R11, R14.
 - `events.py` `rule_checked` (line 242) and `file_built` (line 567): today's signatures and fields.
 - `run.py` the calls to `rule_checked` (lines 664, 877, 967) and `file_built` (line 892): the arguments to change.
-- `observability.md` Events rows of `file_built` (line 85) and `rule_checked` (line 97), and the paragraph written in Step 1.
+- `observability.md` the paragraph written in Step 1.
 
 #### Do
 
@@ -583,7 +584,7 @@ None.
 2. Implement `table_merged` and update `file_built` and `rule_checked` in `events.py` to 2.5 Components' signatures.
 3. Update the calls in `run.py`: `file_built` with `table=settings.PUBLISHED_TABLE` and the file's `rows`; the dbt node's `rule_checked` (line 967) with `failures` and `error` from the node's `failures` and `message`, as they are; the other `rule_checked` calls with `error=None`.
 4. Update `contracts/log-events.registry.json`: add `table_merged`, change the fields of `file_built` and `rule_checked`.
-5. Update `docs/observability.md`: add `table_merged`'s Events row, change those of `file_built` and `rule_checked`, and extend the Level and field names paragraph with their fields before the change.
+5. Regenerate the Events table of `docs/observability.md` with `bash monitoring/scripts/render-events.sh`, and extend the Level and field names paragraph with the fields of `file_built` and `rule_checked` before the change.
 6. Update `test_events.py` and `test_run.py` to Test plan R1 (builder part), R7, R8 and R9–R11 (`rule_checked` part).
 
 #### Check
