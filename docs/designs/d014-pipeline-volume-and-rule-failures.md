@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 3.
+- Current: Step 4.
 
 ## 1. Spec — what and why
 
@@ -597,7 +597,7 @@ None.
 
 ### Step 3 — Rows added per table
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d014.s3 log the rows added per table at the end of each run`
 - **R:** R5, R6, R27
