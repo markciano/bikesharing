@@ -300,7 +300,7 @@ The pipeline adopts dbt docs and publishes it as a public site on GitHub Pages (
 
 | P | Input | Origin | Destination |
 |---|---|---|---|
-| P1 | The exposure `latest_station_count_file` gets the public page's URL in its `url` | D4 #4 | `TODO(T041)` in `pipeline/dbt/models/exposures.yml` |
+| P1 | The exposure `latest_station_count_file` gets the public page's URL in its `url` | D4 #4 | Discarded: the exposure's `url` is a standard dbt field, filled in when the public page has its URL, with no marker needed |
 | P2 | An upgrade to dbt v2 reviews the list of published files and the site's configuration | D3, D4 | `TODO(T086)` in the publishing workflow, added by the task that builds it |
 
 ### 5.6 Records
