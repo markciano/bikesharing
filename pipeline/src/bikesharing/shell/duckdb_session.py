@@ -226,7 +226,7 @@ def station_stock(con: DuckDBPyConnection) -> DuckDBPyRelation:
     DuckDBPyRelation
         Every row of ``station_stock``, in the columns of its dbt contract.
     """
-    return con.table("station_stock")
+    return con.table("silver.station_stock")
 
 
 def station_stock_local_dates(con: DuckDBPyConnection) -> frozenset[date]:
@@ -242,7 +242,9 @@ def station_stock_local_dates(con: DuckDBPyConnection) -> frozenset[date]:
     frozenset[date]
         Each ``local_date`` of ``station_stock``, once.
     """
-    rows = con.execute("select distinct local_date from station_stock").fetchall()
+    rows = con.execute(
+        "select distinct local_date from silver.station_stock"
+    ).fetchall()
     return frozenset(row[0] for row in rows)
 
 
@@ -261,7 +263,7 @@ def station_counts(con: DuckDBPyConnection) -> Mapping[tuple[System, datetime], 
         capture instant in UTC.
     """
     rows = con.execute(
-        "select system, captured_at, station_count from capture_volume"
+        "select system, captured_at, station_count from quality.capture_volume"
     ).fetchall()
     return {
         (cast(System, system), _utc(captured_at)): station_count
@@ -284,7 +286,8 @@ def volume_not_evaluated(con: DuckDBPyConnection) -> list[NotEvaluated]:
         and capture instant.
     """
     rows = con.execute(
-        "select system, captured_at, captures_in_window from capture_volume "
+        "select system, captured_at, captures_in_window "
+        "from quality.capture_volume "
         "where status = $status order by system, captured_at",
         {"status": "not_evaluated"},
     ).fetchall()
@@ -313,7 +316,7 @@ def schema_drift_fields(con: DuckDBPyConnection) -> list[DriftField]:
         order.
     """
     rows = con.execute(
-        "select distinct system, field, change from schema_drift "
+        "select distinct system, field, change from quality.schema_drift "
         "order by system, field, change"
     ).fetchall()
     return [
@@ -340,7 +343,7 @@ def latest_station_count(con: DuckDBPyConnection) -> list[dict[str, object]]:
         One mapping per station, from each column of the model's contract to
         its value, by system and ``station_id``; instants are datetimes in UTC.
     """
-    relation = con.table("latest_station_count").order("system, station_id")
+    relation = con.table("gold.latest_station_count").order("system, station_id")
     columns = relation.columns
     return [
         {

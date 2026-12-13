@@ -186,8 +186,9 @@ def test_read_json_reads_system_fixtures_with_its_schema(
 def test_station_stock_returns_the_table_as_a_relation(
     scratch: duckdb.DuckDBPyConnection,
 ) -> None:
+    scratch.execute("create schema silver")
     scratch.execute(
-        "create table station_stock as select * from (values "
+        "create table silver.station_stock as select * from (values "
         "('ambici', '1', date '2026-10-19'), "
         "('bicing', '7', date '2026-10-22')) t(system, station_id, local_date)"
     )
@@ -204,8 +205,9 @@ def test_station_stock_returns_the_table_as_a_relation(
 def test_station_stock_local_dates_returns_each_date_once(
     scratch: duckdb.DuckDBPyConnection,
 ) -> None:
+    scratch.execute("create schema silver")
     scratch.execute(
-        "create table station_stock as select * from (values "
+        "create table silver.station_stock as select * from (values "
         "('ambici', '1', date '2026-10-19'), "
         "('ambici', '2', date '2026-10-19'), "
         "('bicing', '7', date '2026-10-20')) t(system, station_id, local_date)"
@@ -218,8 +220,9 @@ def test_station_stock_local_dates_returns_each_date_once(
 
 def create_capture_volume(con: duckdb.DuckDBPyConnection) -> None:
     """Create ``capture_volume`` with one capture of each status."""
+    con.execute("create schema quality")
     con.execute(
-        "create table capture_volume as select * from (values "
+        "create table quality.capture_volume as select * from (values "
         "('ambici', timestamptz '2026-10-19 08:57:45+00', 120, 0, null, "
         "'not_evaluated'), "
         "('bicing', timestamptz '2026-10-22 07:42:19+00', 0, 3, 510.0, 'drop'), "
@@ -261,8 +264,9 @@ def test_volume_not_evaluated_returns_only_unevaluated_captures(
 def test_schema_drift_fields_returns_each_field_once(
     scratch: duckdb.DuckDBPyConnection,
 ) -> None:
+    scratch.execute("create schema quality")
     scratch.execute(
-        "create table schema_drift as select * from (values "
+        "create table quality.schema_drift as select * from (values "
         "('bicing', timestamptz '2026-10-22 07:42:19+00', 'num_docks_disabled', "
         "'dropped'), "
         "('bicing', timestamptz '2026-10-22 07:43:19+00', 'num_docks_disabled', "
@@ -280,8 +284,9 @@ def test_schema_drift_fields_returns_each_field_once(
 def test_latest_station_count_returns_rows_by_system_and_station(
     scratch: duckdb.DuckDBPyConnection,
 ) -> None:
+    scratch.execute("create schema gold")
     scratch.execute(
-        "create table latest_station_count as select * from (values "
+        "create table gold.latest_station_count as select * from (values "
         "('bicing', '7', 3, 12, true, true, "
         "timestamptz '2026-10-22 07:40:00+00', timestamptz '2026-10-22 07:45:19+00'), "
         "('ambici', '2', null, 5, true, false, "
