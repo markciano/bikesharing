@@ -203,10 +203,10 @@ DATE_PARTITION: Final[Mapping[TableName, tuple[str, tzinfo]]] = {
     "processed_objects": ("utc_date", UTC),
 }
 
-# The columns capture_history returns, those dbt's capture_volume reads: a
+# The columns processed_objects_recent returns, those dbt's capture_volume reads: a
 # column processed_objects gains, such as utc_date, stays out of dbt's input
 # (d010, Common table access).
-_CAPTURE_HISTORY_COLUMNS: Final = (
+_PROCESSED_OBJECTS_RECENT_COLUMNS: Final = (
     "key",
     "system",
     "feed",
@@ -217,8 +217,8 @@ _CAPTURE_HISTORY_COLUMNS: Final = (
     "code_version",
 )
 
-# The columns latest_captures returns, those of station_stock's dbt contract.
-_LATEST_CAPTURES_COLUMNS: Final = (
+# The columns station_stock_latest returns, those of station_stock's dbt contract.
+_STATION_STOCK_LATEST_COLUMNS: Final = (
     "system",
     "station_id",
     "captured_at",
@@ -464,7 +464,7 @@ def latest_processed(tables: Tables) -> dict[SystemFeed, datetime]:
     }
 
 
-def capture_history(
+def processed_objects_recent(
     tables: Tables,
     *,
     feeds: Collection[SystemFeed],
@@ -498,7 +498,7 @@ def capture_history(
     return _query(
         tables,
         "processed_objects",
-        f"select {', '.join(_CAPTURE_HISTORY_COLUMNS)} from t "
+        f"select {', '.join(_PROCESSED_OBJECTS_RECENT_COLUMNS)} from t "
         f"where ({partitions or 'false'}) "
         f"and utc_date >= {_date(_utc_date(since))} "
         f"and utc_date <= {_date(_utc_date(until))} "
@@ -655,7 +655,9 @@ def record_processed(tables: Tables, objects: Sequence[ProcessedObject]) -> None
     handle.update_incremental()
 
 
-def latest_captures(tables: Tables, latest: Mapping[System, datetime]) -> ArrowStream:
+def station_stock_latest(
+    tables: Tables, latest: Mapping[System, datetime]
+) -> ArrowStream:
     """Return the ``station_stock`` rows of each system's latest capture.
 
     The read is pruned by each capture's local date, its partition (d008,
@@ -683,7 +685,7 @@ def latest_captures(tables: Tables, latest: Mapping[System, datetime]) -> ArrowS
     return _query(
         tables,
         "station_stock",
-        f"select {', '.join(_LATEST_CAPTURES_COLUMNS)} from t where {where}",
+        f"select {', '.join(_STATION_STOCK_LATEST_COLUMNS)} from t where {where}",
     )
 
 

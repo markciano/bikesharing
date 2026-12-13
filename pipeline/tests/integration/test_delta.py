@@ -30,17 +30,17 @@ from bikesharing.shell.delta import (
     STATION_STOCK_SCHEMA,
     ProcessedObject,
     Tables,
-    capture_history,
     compact,
     delete_partitions,
     ensure_tables,
-    latest_captures,
     latest_processed,
     local_lakehouse,
     merge_station_stock,
     processed_keys,
+    processed_objects_recent,
     r2_lakehouse,
     record_processed,
+    station_stock_latest,
     table_partitions,
     vacuum,
 )
@@ -381,7 +381,7 @@ def test_record_processed_adds_no_row_for_a_key_already_recorded(
     )
 
     assert processed_keys(tables, {AMBICI: T0, BICING: T0}) == frozenset({"k1", "k2"})
-    reader = capture_history(
+    reader = processed_objects_recent(
         tables, feeds=[AMBICI, BICING], since=T0, until=T0 + timedelta(seconds=1)
     )
     assert duckdb.from_arrow(reader).count("*").fetchall() == [(2,)]
@@ -516,7 +516,7 @@ def test_latest_processed_reads_no_data_file(tables: Tables) -> None:
 
 
 # Verifies d010 R4
-def test_capture_history_reads_only_the_partitions_of_its_feeds(
+def test_processed_objects_recent_reads_only_the_partitions_of_its_feeds(
     tables: Tables,
 ) -> None:
     record_processed(
@@ -525,7 +525,7 @@ def test_capture_history_reads_only_the_partitions_of_its_feeds(
     )
     remove_data_files(tables, "system=bicing")
 
-    reader = capture_history(
+    reader = processed_objects_recent(
         tables, feeds=[AMBICI], since=T0, until=T0 + timedelta(seconds=1)
     )
 
@@ -533,7 +533,7 @@ def test_capture_history_reads_only_the_partitions_of_its_feeds(
 
 
 # Verifies d010 R1
-def test_capture_history_writes_the_objects_captured_in_its_range_as_parquet(
+def test_processed_objects_recent_writes_the_objects_captured_in_its_range_as_parquet(
     tables: Tables, work: Path
 ) -> None:
     since, until = T0, T0 + timedelta(hours=24)
@@ -552,11 +552,13 @@ def test_capture_history_writes_the_objects_captured_in_its_range_as_parquet(
         temp_directory=work / "spill",
         duckdb_memory_limit_mib=256,
     )
-    path = work / "capture_history.parquet"
+    path = work / "processed_objects_recent.parquet"
 
     write_parquet(
         scratch,
-        capture_history(tables, feeds=[AMBICI, BICING], since=since, until=until),
+        processed_objects_recent(
+            tables, feeds=[AMBICI, BICING], since=since, until=until
+        ),
         path,
     )
 
@@ -579,7 +581,7 @@ def test_capture_history_writes_the_objects_captured_in_its_range_as_parquet(
 
 # Verifies d008 R6
 # Verifies d010 R1
-def test_latest_captures_writes_each_system_latest_capture_as_parquet(
+def test_station_stock_latest_writes_each_system_latest_capture_as_parquet(
     tables: Tables, con: duckdb.DuckDBPyConnection, work: Path
 ) -> None:
     # Bicing's latest capture falls on the previous local date.
@@ -602,11 +604,11 @@ def test_latest_captures_writes_each_system_latest_capture_as_parquet(
         temp_directory=work / "spill",
         duckdb_memory_limit_mib=256,
     )
-    path = work / "latest_captures.parquet"
+    path = work / "station_stock_latest.parquet"
 
     write_parquet(
         scratch,
-        latest_captures(tables, {"ambici": t1, "bicing": earlier}),
+        station_stock_latest(tables, {"ambici": t1, "bicing": earlier}),
         path,
     )
 
@@ -625,10 +627,10 @@ def test_latest_captures_writes_each_system_latest_capture_as_parquet(
     ]
 
 
-def test_latest_captures_is_empty_with_no_latest_capture(
+def test_station_stock_latest_is_empty_with_no_latest_capture(
     tables: Tables,
 ) -> None:
-    reader = latest_captures(tables, {})
+    reader = station_stock_latest(tables, {})
 
     assert duckdb.from_arrow(reader).count("*").fetchall() == [(0,)]
 
