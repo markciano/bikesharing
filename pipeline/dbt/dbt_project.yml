@@ -14,5 +14,9 @@ models:
     # Views by default: each is read once by its tests; a model read again, such as
     # station_stock, sets its own materialization (d008, Transformation in dbt).
     +materialized: view
-    silver: {}
-    gold: {}
+    silver:
+      +schema: silver
+      quality:
+        +schema: quality
+    gold:
+      +schema: gold
