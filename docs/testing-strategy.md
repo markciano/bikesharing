@@ -27,7 +27,7 @@ Each component design applies the five answers below. "Paper" marks a statement 
 1. **When:** a model's unit tests are written before the model, as in Python; its contract and data tests are written with it.
 2. **Type:** unit, dbt unit tests on hand-written rows that replace the model's inputs, for each model's logic. Model contracts (enforced) and data tests are runtime checks of every production `dbt build`, not test levels; the shell's integration tests cover them by running dbt on fixtures (Python above). Static check: SQLFluff.
 3. **Format:** unit tests in the YAML beside the models (`given` rows → `expect` rows), one concept each; data tests named after the rule they check (e.g. a DQR ID); project generic tests in `tests/generic/`; SQLFluff configured in `pipeline/pyproject.toml`.
-4. **Where:** each layer's YAML in `pipeline/dbt/models/` (e.g. `silver/silver.yml`), and `pipeline/dbt/tests/generic/`.
+4. **Where:** each layer's YAML in `pipeline/dbt/models/` (e.g. `silver/silver.yml`; `silver/quality/quality.yml` for the quality models, split by folder), and `pipeline/dbt/tests/generic/`.
 5. **Runs:** in `check-pipeline.sh`: `dbt parse`, then `dbt run --empty` to build the upstream relations with no rows, then the unit tests selected by `test_type:unit` ([s017 › P6](spikes/s017-dbt-in-the-pipeline.md#55-production-inputs)). The Claude Code hook `.claude/hooks/sql-lint.sh` fixes and lints each edited `.sql` file. In the `pipeline` job of the PR run and the `main` run.
 
 #### Cloudflare Worker (JS, `capture/`)
