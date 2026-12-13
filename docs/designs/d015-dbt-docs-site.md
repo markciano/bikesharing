@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 6. The owner is new to dbt docs and has not read the steps in full: bring up only what needs a decision, explained first in plain words, with what is being done and why, and offer options only when real alternatives remain.
+- Current: Step 6 done, pending the owner's commit and its code review (Steps 1–6); then Step 7. The owner is new to dbt docs and has not read the steps in full: bring up only what needs a decision, explained first in plain words, with what is being done and why, and offer options only when real alternatives remain.
 
 ## 1. Spec — what and why
 
@@ -834,7 +834,7 @@ Covered by `test_duckdb_session.py` and by the whole batches of `test_run.py`, w
 
 ### Step 6 — Declare that gold depends on silver
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d015.s6 join gold to silver in the lineage graph`
 - **R:** R1, R2, R16
