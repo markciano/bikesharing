@@ -76,18 +76,18 @@ from bikesharing.shell.delta import (
     Lakehouse,
     ProcessedObject,
     Tables,
-    capture_history,
     cleanup_log,
     compact,
     delete_partitions,
     ensure_tables,
-    latest_captures,
     latest_processed,
     local_lakehouse,
     merge_station_stock,
     processed_keys,
+    processed_objects_recent,
     r2_lakehouse,
     record_processed,
+    station_stock_latest,
     table_partitions,
     vacuum,
 )
@@ -109,7 +109,8 @@ _FILE_SCHEMA: Final = Path("contracts") / "latest-station-count.schema.json"
 _ASSETS_DIR: Final = "public"
 # The window over which capture_volume takes each capture's median, so the
 # history holds the captures before the batch's first one in that window
-# (d008 #14, Transformation in dbt).
+# (d008 #14, Transformation in dbt). The description of processed_objects_recent
+# in dbt's sources states these days, so both change together.
 _VOLUME_WINDOW: Final = timedelta(days=7)
 _CHECKED_STATUSES: Final = frozenset({"pass", "warn", "fail", "error"})
 
@@ -417,8 +418,8 @@ class _Inputs:
     """The files of the run's work folder that dbt reads, fixed at the run's start."""
 
     empty: Path
-    capture_history: Path
-    latest_captures: Path
+    processed_objects_recent: Path
+    station_stock_latest: Path
 
 
 @dataclass
@@ -502,8 +503,8 @@ def run(config: RunConfig) -> Literal["succeeded", "failed"]:
         ),
         inputs=_Inputs(
             empty=work / "empty.json",
-            capture_history=work / "capture_history.parquet",
-            latest_captures=work / "latest_captures.parquet",
+            processed_objects_recent=work / "capture_history.parquet",
+            station_stock_latest=work / "latest_captures.parquet",
         ),
     )
     error: Exception | None = None
@@ -616,14 +617,16 @@ def _commit_batch(state: _Run, tables: Tables, batch: Batch, folder: Path) -> bo
     bronze_files: dict[System, list[str]] = {}
     for bronze_object, path in zip(batch.objects, files, strict=True):
         bronze_files.setdefault(bronze_object.system, []).append(str(path))
-    history = capture_history(
+    history = processed_objects_recent(
         tables,
         feeds={(obj.system, obj.feed) for obj in batch.objects},
         since=batch.first_capture - _VOLUME_WINDOW,
         until=batch.first_capture,
     )
     with _connection(state.paths) as con:
-        duckdb_session.write_parquet(con, history, state.inputs.capture_history)
+        duckdb_session.write_parquet(
+            con, history, state.inputs.processed_objects_recent
+        )
 
     verdict = judge_batch(_build(state, "silver", bronze_files))
     if not verdict.commit:
@@ -875,8 +878,8 @@ def _publish(state: _Run, tables: Tables) -> None:
     with _connection(state.paths) as con:
         duckdb_session.write_parquet(
             con,
-            latest_captures(tables, latest),
-            state.inputs.latest_captures,
+            station_stock_latest(tables, latest),
+            state.inputs.station_stock_latest,
         )
     verdict = judge_batch(_build(state, "gold", {}))
     if not verdict.commit:
@@ -957,8 +960,8 @@ def _build(
         "station_fields": {
             system: sorted(fields) for system, fields in STATION_FIELDS.items()
         },
-        "capture_history_file": str(inputs.capture_history),
-        "latest_captures_file": str(inputs.latest_captures),
+        "capture_history_file": str(inputs.processed_objects_recent),
+        "latest_captures_file": str(inputs.station_stock_latest),
         "run_id": state.run_id,
         "code_version": state.config.version,
     }

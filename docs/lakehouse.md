@@ -52,7 +52,7 @@ Silver table: one row per station and capture, the input of every gold model.
 - **Partitions:** `local_date`, the Europe/Madrid date of `captured_at`, the fact row's local calendar key ([ADR-0041](decisions/0041-utc-timestamps-local-calendar-keys.md)). Its writers and readers both work by capture range, and retention deletes whole local months.
 - **Readers:**
   - `merge_station_stock`: the batch's `local_date` partitions and its `captured_at` range, which the MERGE also prunes its target files by, through the source's statistics.
-  - `latest_captures`: the `local_date` partition of each system's latest capture, and that `captured_at`.
+  - `station_stock_latest`: the `local_date` partition of each system's latest capture, and that `captured_at`.
 - **Compaction:**
   - Active partitions are never compacted: both readers prune within the day by `captured_at`, which one file spanning the day would defeat. The table has no `COMPACTION_THRESHOLD` entry.
   - A partition is closed once its date is before the local date of the batch's latest capture minus `LISTING_LOOKBACK`, since no later batch writes to it. Every closed partition with more than one data file is compacted into one, found from the log, so a run that fails before compacting is caught up by the next.
@@ -69,7 +69,7 @@ Control table: one row per bronze object the pipeline has processed, with its sy
 - **Readers:**
   - `latest_processed`: no data read; per system and feed, the maximum of `captured_at`'s statistics over the files of its latest `utc_date` partition, from the log.
   - `processed_keys`: per system and feed, the `utc_date` partitions from its latest capture minus `LISTING_LOOKBACK`, and `captured_at` at or after that instant. A feed with no partition lists bronze from its start.
-  - `capture_history`: the batch's system and feed, with `utc_date` and `captured_at` within the window of dbt's capture volume before the batch, `_VOLUME_WINDOW` in `bikesharing.shell.run`.
+  - `processed_objects_recent`: the batch's system and feed, with `utc_date` and `captured_at` within the window of dbt's capture volume before the batch, `_VOLUME_WINDOW` in `bikesharing.shell.run`.
   - `record_processed`: a MERGE on `key` whose predicate adds the batch's systems, feeds, `utc_date` partitions and `captured_at` range, so it reads and rewrites only those files.
 - **Compaction:**
   - Every reader reads a partition whole, so an active partition is compacted when a batch leaves it at or over `COMPACTION_THRESHOLD["processed_objects"]` data files. The value is the highest that keeps a run within the GetObject budget of [d010 › Done when](designs/d010-delta-maintenance-and-access.md#14-done-when), by the request arithmetic of [s019 › Verdict](spikes/s019-pipeline-run-time-r2-reads.md#53-verdict); a lower one saves under a second per run. The `table_compacted` events show whether another value runs better.
