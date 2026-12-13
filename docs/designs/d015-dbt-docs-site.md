@@ -19,8 +19,8 @@ Phase: the blocks and reviews completed. A document-only task shows only Spec ·
 Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
 
 - State: Draft 📝
-- Phase: [x] Spec · [x] Plan · [x] Plan review · [ ] Steps · [ ] Steps review
-- Current: Steps, Prerequisites. The owner is new to dbt docs and wants to understand each decision before taking it: explain first, in plain words, what is being done and why, also before running a prototype, and offer options only when real alternatives remain.
+- Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [ ] Steps review
+- Current: Steps review. The owner is new to dbt docs and has not read the steps in full: bring up only what needs a decision, explained first in plain words, with what is being done and why, and offer options only when real alternatives remain.
 
 ## 1. Spec — what and why
 
@@ -636,31 +636,618 @@ Each step is one reviewable result and one commit, touching at most 2–3 files.
 
 <!-- Owner actions outside the repo, each with its exact version or value and how to verify it. Write "None" when empty. -->
 
-### Step 1 — `<Title>`
+None.
+
+Steps 1–7 are the first PR, the names; the rest are the second, the site ([Delivery in two PRs](#delivery-in-two-prs)). A rename reaches every use of a name in one commit, so that the checks pass in each, even when it touches more than three files.
+
+### Step 1 — Rename the functions that read the extracts
 
 - **Status:** 💤 todo
-- **Who:** Owner
-- **Commit:** following the Git conventions in CLAUDE.md, with the design and step ID first in the description: `<type>: dNNN.sN <description>`.
-- **R:** R1, R3 (or —)
-- **Model:** `<model · effort>` (or —)
-- **Review:** `<code | security | code and security | no>`
-- **Records:** `<what the step writes in 4.1 Implemented>` (optional)
+- **Who:** Claude
+- **Commit:** `refactor: d015.s1 name the extract functions after their tables`
+- **R:** R2, R15, R16
+- **Model:** sonnet · medium
+- **Review:** no
 
 #### Scope
 
-<!-- The result of the step. List the components, the files created or changed (code, tests, docs), and the tests from the Test plan that cover it. A reviewer should know what the diff will contain from this section alone. -->
+The Python names of the two extracts, with the same parameters, columns and range read. The dbt variables and the temporary files keep their names until Step 2.
+
+- `pipeline/src/bikesharing/shell/delta.py`: `capture_history` becomes `processed_objects_recent` and `latest_captures` becomes `station_stock_latest`; their constants become `_PROCESSED_OBJECTS_RECENT_COLUMNS` and `_STATION_STOCK_LATEST_COLUMNS`.
+- `pipeline/src/bikesharing/shell/run.py`: the imports, the calls and the two fields of the run's inputs; a comment on `_VOLUME_WINDOW`.
+- `pipeline/tests/integration/test_delta.py`: the imports, the calls, the names of the tests and their files.
+- `docs/lakehouse.md`: the two reads.
+
+Covered by the existing tests of `test_delta.py` and `test_run.py`, with no expected result changed.
 
 #### Reads
 
-<!-- List of reads containing what to read (be specific with paragraph or line), what contains the read, and why it is interesting here.  -->
+- [Names of the extracts and sources](#names-of-the-extracts-and-sources): the new name in each place.
+- `delta.py`, lines 204–240, 467–507 and 658–690: the constants and the two functions, with their docstrings.
+- `run.py`, lines 75–115, 415–425, 500–510, 612–630, 862–882 and 955–965: every use of the names, and `_VOLUME_WINDOW`.
+- `docs/lakehouse.md`, lines 50–75: the reads of the two tables.
 
 #### Do
 
-<!-- Numbered actions in execution order, one verb each (write, implement, update, run). Every file named here must appear in Scope; add nothing Scope does not list. -->
+1. Update `test_delta.py` to the new names and run it: it fails on the import.
+2. Rename the functions, the constants and the comments that name them in `delta.py`.
+3. Rename the imports, the calls, the two fields and the local names taken from them in `run.py`. Leave the keys `capture_history_file` and `latest_captures_file` and the two `.parquet` file names as they are.
+4. Extend the comment on `_VOLUME_WINDOW`: the description of `processed_objects_recent` in dbt's sources states these days, so both change together.
+5. Update the two names in `docs/lakehouse.md`.
 
 #### Check
 
-<!-- command/s or verification with a yes/no result. -->
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+- `grep -rnE "capture_history|latest_captures" pipeline/src docs/lakehouse.md` finds only the two variable keys and the two file names in `run.py`.
+
+### Step 2 — Rename the extracts in dbt
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `refactor: d015.s2 name the lakehouse extracts after their tables in dbt`
+- **R:** R2, R15, R16
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+The dbt source `lakehouse_extracts` with its tables `processed_objects_recent` and `station_stock_latest`, and the variables and temporary files that feed them.
+
+- `pipeline/dbt/models/sources.yml`: the source, its two tables and the variables they read. The descriptions change in Step 9.
+- `pipeline/dbt/models/silver/capture_volume.sql`, `pipeline/dbt/models/gold/latest_station_count.sql`: the source and the CTE that reads it.
+- `pipeline/dbt/models/silver/silver.yml`, `pipeline/dbt/models/gold/gold.yml`: the inputs of the unit tests.
+- `pipeline/src/bikesharing/shell/run.py`: the keys of the variables and the file names.
+- `pipeline/scripts/dbt_check_vars.py`, `pipeline/pyproject.toml`: the variables, the files and the constants.
+- `pipeline/tests/integration/test_dbt_runner.py`, `pipeline/tests/integration/test_duckdb_session.py`: the constants, the variables and the files.
+
+Covered by the existing dbt unit tests and by `test_dbt_runner.py` and `test_run.py`, with no expected result changed.
+
+#### Reads
+
+- [Names of the extracts and sources](#names-of-the-extracts-and-sources): the new name in each place.
+- `sources.yml`, lines 91–128: the source and its two tables.
+- `capture_volume.sql` and `latest_station_count.sql`, whole: the CTEs and where they are used.
+
+#### Do
+
+1. Rename the source, the tables and their variables in `sources.yml`.
+2. Rename the source and the CTE in the two models; a CTE takes the name of its extract.
+3. Update the `input:` of the unit tests in `silver.yml` (four) and `gold.yml` (two).
+4. Rename the two variable keys and the two file names in `run.py`.
+5. Rename the variables, files and constants in `dbt_check_vars.py` and `pyproject.toml`.
+6. Rename the same in `test_dbt_runner.py` and `test_duckdb_session.py`.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+- `grep -rniE "capture_history|latest_captures|'lakehouse'" pipeline/src pipeline/dbt/models pipeline/scripts pipeline/tests pipeline/pyproject.toml` finds nothing.
+
+### Step 3 — Rename the bronze sources
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `refactor: d015.s3 name the bronze sources after their layer`
+- **R:** R2, R12, R16
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+The sources `bronze_ambici` and `bronze_bicing`, each with `station_status` and `station_status_schemaless`.
+
+- `pipeline/dbt/models/sources.yml`: the two sources and their schemaless tables.
+- `pipeline/dbt/models/silver/stg_ambici__station_status.sql`, `stg_bicing__station_status.sql`, `capture_volume.sql`, `schema_drift.sql`: the sources they read.
+- `pipeline/dbt/models/silver/silver.yml`: the arguments of `DQR13` and the inputs of the unit tests.
+
+The keys `ambici` and `bicing` of the dbt variables, the values of the column `system` and the names of the staging models stay. Covered by the existing dbt unit tests and by `test_dbt_runner.py`, with no expected result changed.
+
+#### Reads
+
+- [D5](#d5-the-bronze-sources-read-with-no-schema-are-named-station_status_schemaless) and [D7](#d7-schemas-and-source-names-state-the-layer): the names, and what keeps its own.
+- `sources.yml`, lines 1–90: the two sources and the variables that stay.
+- `silver.yml`, lines 55–72: the arguments of `DQR13`.
+
+#### Do
+
+1. Rename the two sources and their `station_status_raw` tables in `sources.yml`.
+2. Update every `source()` in the four models.
+3. Update the arguments of `DQR13` and every `input: source(...)` in `silver.yml`.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+- `grep -rnE "source\('(ambici|bicing)'|station_status_raw" pipeline/dbt/models pipeline/src pipeline/tests pipeline/scripts` finds nothing.
+
+### Step 4 — Move the quality models to their folder
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `refactor: d015.s4 move the quality models to their own folder`
+- **R:** R12, R15, R16
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+`capture_volume` and `schema_drift` in `models/silver/quality/`, still selected by `--select silver`.
+
+- `pipeline/dbt/models/silver/quality/capture_volume.sql`, `schema_drift.sql`: moved from `silver/`, with no change.
+- `pipeline/dbt/models/silver/quality/quality.yml` (new): the entries of both models and of their seven unit tests, moved with no change.
+- `pipeline/dbt/models/silver/silver.yml`: without those entries.
+- `docs/testing-strategy.md`: the SQL in dbt section names `silver/quality/quality.yml` as a layer's YAML split by folder.
+
+Covered by `test_dbt_runner.py`, which lists the nodes that each selection runs.
+
+#### Reads
+
+- [Schemas and folders](#schemas-and-folders): why the folder is inside `silver/`.
+- `silver.yml`, lines 1–3, 139–208 and 470 to the end: the entries that move, with the comments above each unit test.
+- `docs/testing-strategy.md`, line 30: where the dbt tests live.
+
+#### Do
+
+1. Move the two SQL files to `silver/quality/` with `mv`.
+2. Write `quality.yml` with the two models and their seven unit tests, each with its comments.
+3. Remove those entries from `silver.yml`.
+4. Update the line of `docs/testing-strategy.md`.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes, and its dbt unit tests report `PASS=16`.
+
+### Step 5 — Give each model the schema of its layer
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `refactor: d015.s5 build each model in the schema of its layer`
+- **R:** R12, R15, R16
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+The schemas `silver`, `quality` and `gold` in the run's scratch database, and the shell's reads of them.
+
+- `pipeline/dbt/macros/generate_schema_name.sql` (new): the macro of [Components](#generate_schema_name).
+- `pipeline/dbt/dbt_project.yml`: `+schema` by folder.
+- `pipeline/src/bikesharing/shell/duckdb_session.py`: the six reads of dbt's tables name the schema.
+- `pipeline/tests/integration/test_duckdb_session.py`: the five tables created by hand, in their schema.
+
+Covered by `test_duckdb_session.py` and by the whole batches of `test_run.py`, with no expected result changed.
+
+#### Reads
+
+- [Schemas and folders](#schemas-and-folders) and [`generate_schema_name`](#generate_schema_name): the schemas and the exact macro.
+- `duckdb_session.py`, lines 213–345: the six reads.
+- `test_duckdb_session.py`, lines 186–295: the tables created by hand.
+
+#### Do
+
+1. Update `test_duckdb_session.py`: each test creates the schema and its table in it (`silver.station_stock`, `quality.capture_volume`, `quality.schema_drift`, `gold.latest_station_count`). Run it: it fails because the table is not found.
+2. Name the schema in the six reads of `duckdb_session.py`: `station_stock` (two), `capture_volume` (two), `schema_drift` and `latest_station_count`.
+3. Write the macro, with a comment that states why it overrides dbt's: dbt would prefix the schema with the default one.
+4. Set `+schema: silver` in `silver`, `+schema: quality` in `silver.quality` and `+schema: gold` in `gold`, in `dbt_project.yml`.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+
+### Step 6 — Declare that gold depends on silver
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d015.s6 join gold to silver in the lineage graph`
+- **R:** R1, R16
+- **Model:** sonnet · medium
+- **Review:** code
+
+#### Scope
+
+The dependency of `latest_station_count` on `station_stock`, which its SQL does not read.
+
+- `pipeline/dbt/models/gold/latest_station_count.sql`: the `depends_on` comment and its reason.
+- `pipeline/dbt/models/gold/gold.yml`: the input `ref('station_stock')`, with no rows, in the two unit tests.
+
+Covered by the two unit tests of the model and by `test_run.py`; Step 13 tests the dependency in the page's data. The review covers Steps 1–6.
+
+#### Reads
+
+- [Dependency of gold on silver](#dependency-of-gold-on-silver): the exact line and the reason to state.
+- `latest_station_count.sql`, lines 1–12: the comment that opens the model.
+- `gold.yml`, from line 35: the two unit tests.
+
+#### Do
+
+1. Add `-- depends_on: {{ ref('station_stock') }}` at the start of the model, with the comment that states why.
+2. Add `- input: ref('station_stock')` with `rows: []` to the two unit tests.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes, and its dbt unit tests report `PASS=16`.
+- `git diff origin/main -- pipeline/tests` shows only names, schemas and file names changed, and no expected result (R16).
+
+### Step 7 — Deploy the names and check the first scheduled run
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **Commit:** `docs: d015.s7 record the first production run with the new names`
+- **R:** R7, R15
+- **Model:** sonnet · medium
+- **Review:** no
+- **Records:** the run's ID, code version and end instant, its outcome, the rules it evaluated with their severity, the same of the last scheduled run before the deployment, and the instant of the published file.
+
+#### Scope
+
+The first PR merged and in production. `docs/designs/d015-dbt-docs-site.md`: the record in 4.1 Implemented, committed on the branch of the second PR.
+
+#### Reads
+
+- [D10](#d10-what-the-pipeline-does-stays-the-same-shown-by-its-tests-and-by-one-production-run): what must not change, and its two exceptions.
+- [Delivery in two PRs](#delivery-in-two-prs): what each PR carries.
+
+#### Do
+
+1. Open the first PR, `refactor: name dbt's sources, extracts and schemas after their layer (T088)`, with `Refs #N`, and wait for its checks.
+2. Check in the log of its `pipeline` job that dbt's unit tests report `PASS=16` (R7).
+3. Merge it by rebase and update the local `main`.
+4. Deploy with `bash pipeline/scripts/deploy.sh` from `main`. Its smoke test is one run, which does not count as the scheduled one.
+5. After the next scheduled run, open Grafana › Explore and run on the logs, over a range that holds that run and the last one before the deployment:
+
+   ```text
+   {service_name="pipeline"} | event=~"run_finished|batch_failed|rule_checked|file_built|page_deployed"
+   ```
+
+6. Create the branch `t088-dbt-docs` again from `main`, and give Claude the events of both runs, to write the record.
+
+#### Check
+
+- `run_finished` of the scheduled run has the new version and the same `outcome` as the run before the deployment, a success, and there is no `batch_failed`.
+- `rule_checked` names the same rules in both runs, DQR1, DQR11, DQR12 and DQR13, each with the same `rule_severity`.
+- `file_built` and `page_deployed` are present.
+
+If the run fails, the first PR is reverted with another PR and deployed; the second PR waits.
+
+### Step 8 — Set the colours, tags and loaders
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d015.s8 colour and tag the nodes of the lineage graph`
+- **R:** R5, R6, R7, R13, R14
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+What dbt's configuration sets for each node of the graph. Bronze's colour comes in Step 12.
+
+- `pipeline/dbt/dbt_project.yml`: colour and tags by folder, `unit_tests: +enabled` with the variable `unit_tests_enabled`, true by default, and the comment on telemetry.
+- `pipeline/dbt/models/sources.yml`: the tag and the loader of the three sources.
+- `pipeline/dbt/models/exposures.yml`: the tag of the published file.
+
+Step 13 tests the result in the page's data.
+
+#### Reads
+
+- [Colours, tags and fields of the nodes](#colours-tags-and-fields-of-the-nodes): each value and where it is set.
+- [D8](#d8-a-field-is-filled-in-only-when-it-tells-the-reader-something-true-and-useful): the fields that stay empty.
+
+#### Do
+
+1. Add `+docs: {node_color: ...}` and `+tags` to `silver`, `silver.quality` and `gold` in `dbt_project.yml`.
+2. Add the variable and `unit_tests: +enabled`, with a comment that states why: the site hides the unit tests, which dbt would draw as tables, and CI runs them.
+3. Extend the comment on telemetry: with it on, the site would load a third party's tracking script.
+4. Add `loader` and `config: {tags: [...]}` to each source, and the tag to the exposure.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes, and its dbt unit tests report `PASS=16`.
+
+### Step 9 — Describe the sources, gold and the published file
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `docs: d015.s9 describe the sources, gold and the published file for the site`
+- **R:** R9, R11
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+Every description of three files, tables and columns alike, for a reader who does not know the project.
+
+- `pipeline/dbt/models/sources.yml`: the three sources and their six tables. That of `processed_objects_recent` states 7 days, not 24 h, and that of `station_stock_latest` explains the step through the lakehouse.
+- `pipeline/dbt/models/gold/gold.yml`: `latest_station_count`.
+- `pipeline/dbt/models/exposures.yml`: the published file.
+
+The descriptions of the unit tests do not change, since the site hides them.
+
+#### Reads
+
+- [D6](#d6-every-description-states-what-a-row-is-what-it-is-for-and-where-it-ends-up): the four answers, what a description leaves out, and the example.
+- `.claude/rules/code/sql.md` › Site documentation: the same as a rule.
+- `docs/lakehouse.md`, the entries of `station_stock` and `processed_objects`: what the two extracts come from.
+
+#### Do
+
+1. Rewrite the descriptions of `sources.yml`: each table answers D6 in order, and no column names a rule or an internal part.
+2. Rewrite those of `gold.yml`.
+3. Rewrite that of `exposures.yml`.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+- `grep -nE "(TR|DQR|REC)[0-9]|ADR-[0-9]|[ds]0[0-9]{2}|shell|core" pipeline/dbt/models/sources.yml pipeline/dbt/models/exposures.yml pipeline/dbt/models/gold/gold.yml` finds only comments and the unit tests.
+
+### Step 10 — Describe silver, the quality models and the data tests
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `docs: d015.s10 describe silver, its quality models and data tests for the site`
+- **R:** R9, R10, R11
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+Every description of two files, with those of the four data tests, which are new.
+
+- `pipeline/dbt/models/silver/silver.yml`: the two staging models, `station_stock`, their columns, `DQR1` and `DQR13`.
+- `pipeline/dbt/models/silver/quality/quality.yml`: `capture_volume` and `schema_drift`, their columns, `DQR12` and `DQR11`.
+
+Two descriptions of `capture_volume` are wrong today and follow its SQL: `captures_in_window` counts the captures of 7 days, not 24 h, and `status` is `drop` below 95% of the median, not 90%.
+
+#### Reads
+
+- [D6](#d6-every-description-states-what-a-row-is-what-it-is-for-and-where-it-ends-up): as in Step 9, and the example for `station_stock`.
+- `docs/data-quality.md`, rows DQR1, DQR11, DQR12 and DQR13: what each rule checks and its severity.
+- `docs/data-quality.md`, the paragraphs on severity before the rules: what happens when a rule of each severity fails.
+- `capture_volume.sql`, lines 70–105: the window and the thresholds.
+
+#### Do
+
+1. Rewrite the descriptions of `silver.yml`. The two staging models share the columns of one YAML anchor, so a column's text is true for both systems.
+2. Add a `description` next to the `name` of `DQR1` and `DQR13`: what it checks, and that a failure stops the batch, which is neither saved nor published.
+3. Rewrite the descriptions of `quality.yml`, with the two corrections.
+4. Add those of `DQR11` and `DQR12`: what it checks, and that a failure is logged as a warning and the data is published.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+- `grep -nE "(TR|DQR|REC)[0-9]|ADR-[0-9]|[ds]0[0-9]{2}|shell|core" pipeline/dbt/models/silver/silver.yml pipeline/dbt/models/silver/quality/quality.yml` finds only comments, the `name` of the data tests and the unit tests.
+
+### Step 11 — Write the front page
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `docs: d015.s11 write the front page of the dbt docs site`
+- **R:** R3, R4
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+- `pipeline/dbt/models/overview.md` (new): the six sections of D9, in a docs block named `__overview__`.
+
+#### Reads
+
+- [D3](#d3-the-front-page-is-a-guide-to-reading-the-site) and [D9](#d9-the-front-page-goes-from-the-general-to-the-detail-in-six-short-sections): the content, order and form of each section, and what it leaves out.
+- [D4](#d4-colours-and-tags-tell-the-layers-and-the-quality-checks-apart) and [D7](#d7-schemas-and-source-names-state-the-layer): the colours of the legend and the schemas of the Database view.
+- [Texts of the site](#texts-of-the-site): what the site renders.
+
+#### Do
+
+1. Write the page between `{% docs __overview__ %}` and `{% enddocs %}`, with no raw HTML. Its links are absolute, to `https://github.com/markciano/bikesharing` and its documents under `/blob/main/docs/`.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+- `wc -w pipeline/dbt/models/overview.md` gives between 350 and 450 words.
+- The six sections are in the order of D9, and the five links name documents that exist in `docs/`, or the repository.
+
+### Step 12 — Colour bronze and assemble the page
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d015.s12 colour bronze and assemble the dbt docs page`
+- **R:** R8
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+The two pure functions of the script, with their tests, and the configuration that lets the checks reach them.
+
+- `pipeline/scripts/generate_docs_site.py` (new): `colour_bronze` and `assemble_page`.
+- `pipeline/tests/unit/scripts/__init__.py` (new), `pipeline/tests/unit/scripts/test_generate_docs_site.py` (new): the tests of R8.
+- `pipeline/pyproject.toml`: pytest's `pythonpath` with `scripts`.
+- `pipeline/scripts/check-pipeline.sh`: mypy also checks the script.
+
+#### Reads
+
+- [`generate_docs_site.py`](#generate_docs_sitepy): the signatures and the errors.
+- [Generation of the site](#generation-of-the-site), steps 4 and 5: what each function does.
+- `pipeline/.venv/lib/python3.14/site-packages/dbt/task/docs/generate.py`, lines 320–338: how dbt assembles its own static page. The markers are `"MANIFEST.JSON INLINE DATA"` and `"CATALOG.JSON INLINE DATA"`, replaced with their quotes.
+
+#### Do
+
+1. Set `pythonpath = ["scripts"]` in `[tool.pytest.ini_options]`, with a comment that states why.
+2. Write the tests and run them: they fail on the import.
+   - `colour_bronze` gives `#b08d57` to each source tagged `bronze`, leaves the other sources as they were, and raises `ValueError` with none tagged.
+   - `assemble_page` puts each document in place of its marker, and raises `ValueError` with a marker missing and with one repeated.
+3. Write the two functions. The colour goes in `docs.node_color` of the source, where the site reads it for every node.
+4. Add `scripts/generate_docs_site.py` to mypy's command in `check-pipeline.sh`.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+
+### Step 13 — Generate the whole site
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d015.s13 generate the dbt docs site with one script`
+- **R:** R1, R5, R6, R12, R13, R17
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+The script that writes the site, and the tests of what the page shows.
+
+- `pipeline/scripts/generate_docs_site.py`: the command, steps 1–3 and 6 of the generation.
+- `pipeline/tests/integration/test_dbt_docs_site.py` (new): a module-scoped fixture that runs the script once and reads the manifest and the catalog inside the page, and one test for each of R1, R5, R6, R12 and R13.
+
+#### Reads
+
+- [Generation of the site](#generation-of-the-site) and [`generate_docs_site.py`](#generate_docs_sitepy): the steps and the contract.
+- `pipeline/scripts/dbt_check_vars.py`, `check_vars`: the variables that the script reuses.
+- `pipeline/scripts/check-pipeline.sh`, lines 10–19: the variables that dbt's profile reads.
+- [D4](#d4-colours-and-tags-tell-the-layers-and-the-quality-checks-apart), [D7](#d7-schemas-and-source-names-state-the-layer) and [D8](#d8-a-field-is-filled-in-only-when-it-tells-the-reader-something-true-and-useful): the values that the tests expect.
+
+#### Do
+
+1. Write the fixture, with a comment that states why it is not function-scoped: it runs dbt, and the tests only read its result.
+2. Write the five tests, each with its `Verifies d015 R<n>` comment, and run them: they fail because the script has no command.
+3. Write the command. The empty table of each source takes its schema, name and reading expression from the parsed manifest, so that a new source needs no change here.
+4. Run the script on a folder of the scratchpad and check that `index.html` is its only file.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+- The script, run with an output folder that does not exist, ends with 0 and writes only `index.html`.
+
+### Step 14 — Fail on an incomplete site
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `test: d015.s14 fail when the dbt docs site is incomplete`
+- **R:** R11, R20, R24
+- **Model:** opus · medium
+- **Review:** code
+
+#### Scope
+
+The completeness test: the six checks of the table, each run on the page and on a copy of its data that breaks it.
+
+- `pipeline/tests/integration/test_dbt_docs_site.py`: the checks and their tests.
+- `docs/testing-strategy.md`: the completeness test in the SQL in dbt section, and the folder `unit/scripts/` in the Python one.
+
+The review covers Steps 8–14.
+
+#### Reads
+
+- [Completeness test](#completeness-test): each check and how it is done.
+- [D12](#d12-a-pr-that-leaves-the-site-incomplete-fails): what each one protects.
+- `docs/testing-strategy.md`, lines 17–31: the two sections that change.
+
+#### Do
+
+1. Write, for each check, the test on a copy of the data that breaks it: it expects a message that names the field missing and the item. Run them: they fail.
+2. Write each check as a function that takes the manifest and the catalog and returns its messages.
+3. Write the test of each check on the page, which expects no message. If one fails, fix the YAML file, which then joins the commit.
+4. Update the two sections of `docs/testing-strategy.md`.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+
+### Step 15 — Read the site generated locally
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **Commit:** —
+- **R:** R3, R5, R9, R10
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+The owner's approval of the site before it is public ([Done when](#14-done-when)). It changes no file; a text to correct goes back to the step that wrote it, as one more commit.
+
+#### Reads
+
+- [D9](#d9-the-front-page-goes-from-the-general-to-the-detail-in-six-short-sections): what the first two sections must make clear.
+- [D4](#d4-colours-and-tags-tell-the-layers-and-the-quality-checks-apart): the colours and the tags.
+
+#### Do
+
+1. Run `uv run --directory pipeline python scripts/generate_docs_site.py /tmp/bikesharing-docs`.
+2. Open `/tmp/bikesharing-docs/index.html` in Chrome.
+3. Read the front page, then open the graph and filter it by each tag.
+4. Open the page of one source, `station_stock`, one quality model, one data test and the published file.
+
+#### Check
+
+- The first two sections show what the project does and how its data flows, and the front page is enough to follow the graph and the menus.
+- The graph shows the colours of D4, one path from bronze to the published file and no unit test, and each tag selects its nodes.
+- Each description read is clear without knowing the project.
+
+### Step 16 — Write the publishing workflow
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `ci: d015.s16 publish the dbt docs site on GitHub Pages`
+- **R:** R17, R18, R19, R21, R22, R25
+- **Model:** opus · medium
+- **Review:** security
+
+#### Scope
+
+- `.github/workflows/dbt-docs.yml` (new): the jobs `generate` and `publish`.
+- `docs/architecture.md`: in Deployment view, the site on GitHub Pages; in Cross-cutting concepts, the site in Lineage, and an item for its security.
+
+#### Reads
+
+- [Publishing workflow](#publishing-workflow): the jobs, permissions, concurrency and versions.
+- `.github/workflows/ci.yml`, lines 80–95: how the `pipeline` job installs uv and the dependencies; the same versions of the actions are used.
+- `docs/architecture.md`, lines 176–207: the two sections.
+- [D13](#d13-security-threats-of-the-site): the controls that the security item summarises.
+
+#### Do
+
+1. Write the workflow, with `timeout-minutes: 10` in both jobs, comments that state why the jobs are separate and why a publication is never cancelled, and the marker `TODO(T086)`.
+2. Update the two sections of `docs/architecture.md`, with their links to ADR-0055 and to this design.
+
+#### Check
+
+- `generate` has only `contents: read` and installs with `uv sync --locked`; the only step of `publish` is `actions/deploy-pages@v5`, with `pages: write` and `id-token: write`; the file names no secret.
+- `grep -rn "deploy-pages" .github/workflows` finds only `dbt-docs.yml`.
+
+### Step 17 — Publish the site and check it online
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **Commit:** `docs: d015.s17 record the checks on the published site`
+- **R:** R3, R18, R19, R23, R24
+- **Model:** sonnet · medium
+- **Review:** no
+- **Records:** the site's address; the links to the runs of the merge, of the run by hand and of the rejected one, each with its result; and what the network panel showed.
+
+#### Scope
+
+The second PR merged, the site online and its checks recorded. `docs/designs/d015-dbt-docs-site.md`: the record in 4.1 Implemented, in the last PR, with the rest of Close.
+
+#### Reads
+
+- [Publishing workflow](#publishing-workflow): the settings of the repository and how a publication is repaired.
+- [Delivery in two PRs](#delivery-in-two-prs): what the last PR carries.
+
+#### Do
+
+1. In the repository, set Settings › Pages › Source to GitHub Actions.
+2. In Settings › Environments › `github-pages`, creating it if it does not exist, set Deployment branches to selected branches, with only `main`.
+3. Open the second PR, `feat: publish the pipeline's dbt docs on GitHub Pages (T088)`, with `Refs #N`, wait for its checks and merge it by rebase.
+4. Open the run of `dbt-docs.yml` that the merge starts and, when it ends, the site's address.
+5. Start the workflow by hand from `main`.
+6. Create the branch `t088-dbt-docs` again from `main`, push it and start the workflow by hand from it.
+7. Open the site again, with Chrome's network panel open, and visit the front page, the graph and one model. Open the five links of the front page.
+8. Give Claude the links and results, to write the record.
+
+#### Check
+
+- The runs of Do 4 and Do 5 end as successful and the site shows the front page (R18).
+- The run of Do 6 ends as failed in `publish`, rejected by the environment's rule, and the site stays online as it was (R19, R23).
+- The network panel shows no request to a third party's tracker (R24), and each link opens its document in `main` (R3).
 
 ## 4. Close
 
