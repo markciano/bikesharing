@@ -3,7 +3,7 @@
 # dbt-duckdb formats each external_location with string.Template ($name), not
 # str.format, so that the braces of DuckDB's struct literals reach the SQL as written.
 sources:
-  - name: ambici
+  - name: bronze_ambici
     description: >-
       AMBici's bronze objects of the batch, as captured: GBFS 2.3, with POSIX times.
     tables:
@@ -30,7 +30,7 @@ sources:
             description: >-
               The object's local path, which ends with its bronze key, from which the
               staging model takes its system and capture instant.
-      - name: station_status_raw
+      - name: station_status_schemaless
         description: >-
           The same objects read with no schema, one JSON value each, so that the
           fields a station carries can be compared with the read schema (DQR11).
@@ -45,7 +45,7 @@ sources:
           - name: filename
             description: The object's local path, which ends with its bronze key.
 
-  - name: bicing
+  - name: bronze_bicing
     description: >-
       Bicing's bronze objects of the batch, as captured: GBFS 3.0, with RFC 3339
       times.
@@ -73,7 +73,7 @@ sources:
             description: >-
               The object's local path, which ends with its bronze key, from which the
               staging model takes its system and capture instant.
-      - name: station_status_raw
+      - name: station_status_schemaless
         description: >-
           The same objects read with no schema, one JSON value each, so that the
           fields a station carries can be compared with the read schema (DQR11).

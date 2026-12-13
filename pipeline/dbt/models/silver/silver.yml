@@ -63,8 +63,8 @@ models:
           name: DQR13
           arguments:
             sources:
-              - source('ambici', 'station_status')
-              - source('bicing', 'station_status')
+              - source('bronze_ambici', 'station_status')
+              - source('bronze_bicing', 'station_status')
             items: data.stations
           config:
             severity: error
@@ -213,7 +213,7 @@ unit_tests:
       `num_vehicles_available`, and null disabled counts.
     model: stg_ambici__station_status
     given:
-      - input: source('ambici', 'station_status')
+      - input: source('bronze_ambici', 'station_status')
         format: sql
         rows: |
           select
@@ -264,7 +264,7 @@ unit_tests:
       published, since TR9's null applies to Bicing only (TR10).
     model: stg_ambici__station_status
     given:
-      - input: source('ambici', 'station_status')
+      - input: source('bronze_ambici', 'station_status')
         format: sql
         rows: |
           select
@@ -298,7 +298,7 @@ unit_tests:
       disabled counts as published.
     model: stg_bicing__station_status
     given:
-      - input: source('bicing', 'station_status')
+      - input: source('bronze_bicing', 'station_status')
         format: sql
         rows: |
           select
@@ -338,7 +338,7 @@ unit_tests:
       available (TR9); a station with only one of them false keeps its count (TR10).
     model: stg_bicing__station_status
     given:
-      - input: source('bicing', 'station_status')
+      - input: source('bronze_bicing', 'station_status')
         format: sql
         rows: |
           select
@@ -474,7 +474,7 @@ unit_tests:
       the batch.
     model: capture_volume
     given:
-      - input: source('ambici', 'station_status')
+      - input: source('bronze_ambici', 'station_status')
         format: sql
         rows: |
           select
@@ -502,7 +502,7 @@ unit_tests:
               } as data,
               '/work/bronze/raw/ambici/station_status/2026-10-19/20261019T085845Z.json.gz'
                   as filename
-      - input: source('bicing', 'station_status')
+      - input: source('bronze_bicing', 'station_status')
         format: sql
         rows: &no_bicing_objects |
           select
@@ -540,7 +540,7 @@ unit_tests:
       exactly 95%, is `ok`: the window reaches back 7 days, not 24 h.
     model: capture_volume
     given:
-      - input: source('ambici', 'station_status')
+      - input: source('bronze_ambici', 'station_status')
         format: sql
         rows: |
           select
@@ -555,7 +555,7 @@ unit_tests:
               } as data,
               '/work/bronze/raw/ambici/station_status/2026-10-19/20261019T085745Z.json.gz'
                   as filename
-      - input: source('bicing', 'station_status')
+      - input: source('bronze_bicing', 'station_status')
         format: sql
         rows: *no_bicing_objects
       - input: source('lakehouse_extracts', 'processed_objects_recent')
@@ -585,7 +585,7 @@ unit_tests:
       median, though the other system has some.
     model: capture_volume
     given:
-      - input: source('ambici', 'station_status')
+      - input: source('bronze_ambici', 'station_status')
         format: sql
         rows: |
           select
@@ -595,7 +595,7 @@ unit_tests:
               {'stations': [{'station_id': '1'}]} as data,
               '/work/bronze/raw/ambici/station_status/2026-10-19/20261019T085745Z.json.gz'
                   as filename
-      - input: source('bicing', 'station_status')
+      - input: source('bronze_bicing', 'station_status')
         format: sql
         rows: |
           select
@@ -642,7 +642,7 @@ unit_tests:
       A capture whose list of stations is empty, or missing, counts 0 stations.
     model: capture_volume
     given:
-      - input: source('ambici', 'station_status')
+      - input: source('bronze_ambici', 'station_status')
         format: sql
         rows: |
           select
@@ -662,7 +662,7 @@ unit_tests:
               null::struct(stations struct(station_id varchar)[]) as data,
               '/work/bronze/raw/ambici/station_status/2026-10-19/20261019T085845Z.json.gz'
                   as filename
-      - input: source('bicing', 'station_status')
+      - input: source('bronze_bicing', 'station_status')
         format: sql
         rows: *no_bicing_objects
       - input: source('lakehouse_extracts', 'processed_objects_recent')
@@ -696,7 +696,7 @@ unit_tests:
           ambici: [is_renting, num_docks_available, station_id]
           bicing: [station_id]
     given:
-      - input: source('ambici', 'station_status_raw')
+      - input: source('bronze_ambici', 'station_status_schemaless')
         format: sql
         rows: |
           select
@@ -714,7 +714,7 @@ unit_tests:
               ]}}'::json as json,
               '/work/bronze/raw/ambici/station_status/2026-10-19/20261019T085845Z.json.gz'
                   as filename
-      - input: source('bicing', 'station_status_raw')
+      - input: source('bronze_bicing', 'station_status_schemaless')
         format: sql
         rows: &no_bicing_raw_objects |
           select
@@ -740,7 +740,7 @@ unit_tests:
           ambici: [is_renting, num_docks_available, station_id]
           bicing: [station_id]
     given:
-      - input: source('ambici', 'station_status_raw')
+      - input: source('bronze_ambici', 'station_status_schemaless')
         format: sql
         rows: |
           select
@@ -750,7 +750,7 @@ unit_tests:
               ]}}'::json as json,
               '/work/bronze/raw/ambici/station_status/2026-10-19/20261019T085745Z.json.gz'
                   as filename
-      - input: source('bicing', 'station_status_raw')
+      - input: source('bronze_bicing', 'station_status_schemaless')
         format: sql
         rows: *no_bicing_raw_objects
     expect:
@@ -768,14 +768,14 @@ unit_tests:
           ambici: [is_renting, num_docks_available, station_id]
           bicing: [station_id]
     given:
-      - input: source('ambici', 'station_status_raw')
+      - input: source('bronze_ambici', 'station_status_schemaless')
         format: sql
         rows: |
           select
               '{"data": {"stations": []}}'::json as json,
               '/work/bronze/raw/ambici/station_status/2026-10-19/20261019T085745Z.json.gz'
                   as filename
-      - input: source('bicing', 'station_status_raw')
+      - input: source('bronze_bicing', 'station_status_schemaless')
         format: sql
         rows: *no_bicing_raw_objects
     expect:

@@ -5,13 +5,13 @@ with
 
 ambici as (
 
-    select * from {{ source('ambici', 'station_status') }}
+    select * from {{ source('bronze_ambici', 'station_status') }}
 
 ),
 
 bicing as (
 
-    select * from {{ source('bicing', 'station_status') }}
+    select * from {{ source('bronze_bicing', 'station_status') }}
 
 ),
 

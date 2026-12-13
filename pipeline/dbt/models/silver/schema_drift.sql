@@ -6,13 +6,13 @@ with
 
 ambici as (
 
-    select * from {{ source('ambici', 'station_status_raw') }}
+    select * from {{ source('bronze_ambici', 'station_status_schemaless') }}
 
 ),
 
 bicing as (
 
-    select * from {{ source('bicing', 'station_status_raw') }}
+    select * from {{ source('bronze_bicing', 'station_status_schemaless') }}
 
 ),
 

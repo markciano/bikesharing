@@ -4,7 +4,7 @@ with
 
 source as (
 
-    select * from {{ source('ambici', 'station_status') }}
+    select * from {{ source('bronze_ambici', 'station_status') }}
 
 ),
 
