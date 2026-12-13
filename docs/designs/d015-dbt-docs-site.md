@@ -837,7 +837,7 @@ Covered by `test_duckdb_session.py` and by the whole batches of `test_run.py`, w
 - **Status:** 💤 todo
 - **Who:** Claude
 - **Commit:** `feat: d015.s6 join gold to silver in the lineage graph`
-- **R:** R1, R16
+- **R:** R1, R2, R16
 - **Model:** sonnet · medium
 - **Review:** code
 
@@ -865,6 +865,7 @@ Covered by the two unit tests of the model and by `test_run.py`; Step 13 tests t
 
 - `bash pipeline/scripts/check-pipeline.sh` passes, and its dbt unit tests report `PASS=16`.
 - `git diff origin/main -- pipeline/tests` shows only names, schemas and file names changed, and no expected result (R16).
+- `grep -rniE "capture_history|latest_captures|station_status_raw|source\('(ambici|bicing|lakehouse)'" pipeline docs .claude monitoring contracts --exclude-dir=.venv --exclude-dir=target --exclude-dir=designs --exclude-dir=spikes` finds nothing (R2).
 
 ### Step 7 — Deploy the names and check the first scheduled run
 
@@ -940,6 +941,7 @@ Step 13 tests the result in the page's data.
 #### Check
 
 - `bash pipeline/scripts/check-pipeline.sh` passes, and its dbt unit tests report `PASS=16`.
+- The diff adds no contract, constraint or data test to the sources and models that the table of D8 leaves without them (R14).
 
 ### Step 9 — Describe the sources, gold and the published file
 
@@ -976,6 +978,7 @@ The descriptions of the unit tests do not change, since the site hides them.
 
 - `bash pipeline/scripts/check-pipeline.sh` passes.
 - `grep -nE "(TR|DQR|REC)[0-9]|ADR-[0-9]|[ds]0[0-9]{2}|shell|core" pipeline/dbt/models/sources.yml pipeline/dbt/models/exposures.yml pipeline/dbt/models/gold/gold.yml` finds only comments and the unit tests.
+- Each description of a source, model and exposure, read one by one, gives the answers of D6 in its order (R9), and none, columns included, says how a table is calculated or links to a document of the repository (R11).
 
 ### Step 10 — Describe silver, the quality models and the data tests
 
@@ -1013,6 +1016,8 @@ Two descriptions of `capture_volume` are wrong today and follow its SQL: `captur
 
 - `bash pipeline/scripts/check-pipeline.sh` passes.
 - `grep -nE "(TR|DQR|REC)[0-9]|ADR-[0-9]|[ds]0[0-9]{2}|shell|core" pipeline/dbt/models/silver/silver.yml pipeline/dbt/models/silver/quality/quality.yml` finds only comments, the `name` of the data tests and the unit tests.
+- Each description of a model, read one by one, gives the answers of D6 in its order (R9), and none, columns included, says how a table is calculated or links to a document of the repository (R11).
+- Each description of a data test says what it checks and what happens when it fails, as its `severity` sets (R10).
 
 ### Step 11 — Write the front page
 
@@ -1041,7 +1046,8 @@ Two descriptions of `capture_volume` are wrong today and follow its SQL: `captur
 
 - `bash pipeline/scripts/check-pipeline.sh` passes.
 - `wc -w pipeline/dbt/models/overview.md` gives between 350 and 450 words.
-- The six sections are in the order of D9, and the five links name documents that exist in `docs/`, or the repository.
+- The six sections are in the order of D9, each with the content that D3 and D9 set for it, and the five links name documents that exist in `docs/`, or the repository (R3).
+- The page gives no figures, does not list every table and does not mention the fields that D8 leaves empty (R4).
 
 ### Step 12 — Colour bronze and assemble the page
 
@@ -1198,7 +1204,7 @@ The owner's approval of the site before it is public ([Done when](#14-done-when)
 #### Reads
 
 - [Publishing workflow](#publishing-workflow): the jobs, permissions, concurrency and versions.
-- `.github/workflows/ci.yml`, lines 80–95: how the `pipeline` job installs uv and the dependencies; the same versions of the actions are used.
+- `.github/workflows/ci.yml`, lines 1–12, 80–95 and 123 to the end: the permissions, how the `pipeline` job installs uv and the dependencies, and `ci-passed`; the same versions of the actions are used.
 - `docs/architecture.md`, lines 176–207: the two sections.
 - [D13](#d13-security-threats-of-the-site): the controls that the security item summarises.
 
@@ -1211,6 +1217,7 @@ The owner's approval of the site before it is public ([Done when](#14-done-when)
 
 - `generate` has only `contents: read` and installs with `uv sync --locked`; the only step of `publish` is `actions/deploy-pages@v5`, with `pages: write` and `id-token: write`; the file names no secret.
 - `grep -rn "deploy-pages" .github/workflows` finds only `dbt-docs.yml`.
+- In `ci.yml`, the `pipeline` job has only `contents: read`, installs with `uv sync --locked` and runs the suite, and `ci-passed` depends on it (R17, R21).
 
 ### Step 17 — Publish the site and check it online
 
