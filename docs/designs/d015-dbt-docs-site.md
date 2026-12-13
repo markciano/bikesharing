@@ -871,7 +871,7 @@ Covered by the two unit tests of the model and by `test_run.py`; Step 13 tests t
 - **Status:** 💤 todo
 - **Who:** Owner
 - **Commit:** `docs: d015.s7 record the first production run with the new names`
-- **R:** R7, R15
+- **R:** R15
 - **Model:** sonnet · medium
 - **Review:** no
 - **Records:** the run's ID, code version and end instant, its outcome, the rules it evaluated with their severity, the same of the last scheduled run before the deployment, and the instant of the published file.
@@ -888,16 +888,15 @@ The first PR merged and in production. `docs/designs/d015-dbt-docs-site.md`: the
 #### Do
 
 1. Open the first PR, `refactor: name dbt's sources, extracts and schemas after their layer (T088)`, with `Refs #N`, and wait for its checks.
-2. Check in the log of its `pipeline` job that dbt's unit tests report `PASS=16` (R7).
-3. Merge it by rebase and update the local `main`.
-4. Deploy with `bash pipeline/scripts/deploy.sh` from `main`. Its smoke test is one run, which does not count as the scheduled one.
-5. After the next scheduled run, open Grafana › Explore and run on the logs, over a range that holds that run and the last one before the deployment:
+2. Merge it by rebase and update the local `main`.
+3. Deploy with `bash pipeline/scripts/deploy.sh` from `main`. Its smoke test is one run, which does not count as the scheduled one.
+4. After the next scheduled run, open Grafana › Explore and run on the logs, over a range that holds that run and the last one before the deployment:
 
    ```text
    {service_name="pipeline"} | event=~"run_finished|batch_failed|rule_checked|file_built|page_deployed"
    ```
 
-6. Create the branch `t088-dbt-docs` again from `main`, and give Claude the events of both runs, to write the record.
+5. Create the branch `t088-dbt-docs` again from `main`, and give Claude the events of both runs, to write the record.
 
 #### Check
 
@@ -1218,7 +1217,7 @@ The owner's approval of the site before it is public ([Done when](#14-done-when)
 - **Status:** 💤 todo
 - **Who:** Owner
 - **Commit:** `docs: d015.s17 record the checks on the published site`
-- **R:** R3, R18, R19, R23, R24
+- **R:** R3, R7, R18, R19, R23, R24
 - **Model:** sonnet · medium
 - **Review:** no
 - **Records:** the site's address; the links to the runs of the merge, of the run by hand and of the rejected one, each with its result; and what the network panel showed.
@@ -1236,7 +1235,7 @@ The second PR merged, the site online and its checks recorded. `docs/designs/d01
 
 1. In the repository, set Settings › Pages › Source to GitHub Actions.
 2. In Settings › Environments › `github-pages`, creating it if it does not exist, set Deployment branches to selected branches, with only `main`.
-3. Open the second PR, `feat: publish the pipeline's dbt docs on GitHub Pages (T088)`, with `Refs #N`, wait for its checks and merge it by rebase.
+3. Open the second PR, `feat: publish the pipeline's dbt docs on GitHub Pages (T088)`, with `Refs #N`, and wait for its checks. In the log of its `pipeline` job, check that dbt's unit tests report `PASS=16`, then merge it by rebase.
 4. Open the run of `dbt-docs.yml` that the merge starts and, when it ends, the site's address.
 5. Start the workflow by hand from `main`.
 6. Create the branch `t088-dbt-docs` again from `main`, push it and start the workflow by hand from it.
@@ -1245,6 +1244,7 @@ The second PR merged, the site online and its checks recorded. `docs/designs/d01
 
 #### Check
 
+- The PR's run reports `PASS=16`, as many unit tests as the YAML files declare, with the variable that hides them from the site already in the project (R7).
 - The runs of Do 4 and Do 5 end as successful and the site shows the front page (R18).
 - The run of Do 6 ends as failed in `publish`, rejected by the environment's rule, and the site stays online as it was (R19, R23).
 - The network panel shows no request to a third party's tracker (R24), and each link opens its document in `main` (R3).
