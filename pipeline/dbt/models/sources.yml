@@ -88,18 +88,18 @@ sources:
           - name: filename
             description: The object's local path, which ends with its bronze key.
 
-  - name: lakehouse
+  - name: lakehouse_extracts
     description: >-
       Committed state of the lakehouse that a run needs in dbt, which the shell reads
       with deltalake and writes as Parquet files to the run's work folder.
     tables:
-      - name: capture_history
+      - name: processed_objects_recent
         description: >-
           The rows of `processed_objects` captured in the 24 h before the batch's first
           capture: the history of DQR12's median.
         config:
           meta:
-            external_location: "read_parquet('{{ var('capture_history_file') }}')"
+            external_location: "read_parquet('{{ var('processed_objects_recent_file') }}')"
             formatter: template
         columns:
           - name: key
@@ -118,13 +118,13 @@ sources:
             description: The ID of the run that processed the object.
           - name: code_version
             description: The commit SHA of the code that processed the object.
-      - name: latest_captures
+      - name: station_stock_latest
         description: >-
           The rows of `station_stock` of each system's latest committed capture, from
           which the published file is built.
         config:
           meta:
-            external_location: "read_parquet('{{ var('latest_captures_file') }}')"
+            external_location: "read_parquet('{{ var('station_stock_latest_file') }}')"
             formatter: template
         columns:
           - name: system

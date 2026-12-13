@@ -4,9 +4,9 @@
 -- this model selects columns and never decides which capture is the latest.
 with
 
-latest_captures as (
+station_stock_latest as (
 
-    select * from {{ source('lakehouse', 'latest_captures') }}
+    select * from {{ source('lakehouse_extracts', 'station_stock_latest') }}
 
 ),
 
@@ -21,7 +21,7 @@ final as (
         is_returning,
         last_reported,
         captured_at
-    from latest_captures
+    from station_stock_latest
 
 )
 

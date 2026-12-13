@@ -512,7 +512,7 @@ unit_tests:
               null::struct(stations struct(station_id varchar)[]) as data,
               null::varchar as filename
           limit 0
-      - input: source('lakehouse', 'capture_history')
+      - input: source('lakehouse_extracts', 'processed_objects_recent')
         format: sql
         rows: |
           select
@@ -558,7 +558,7 @@ unit_tests:
       - input: source('bicing', 'station_status')
         format: sql
         rows: *no_bicing_objects
-      - input: source('lakehouse', 'capture_history')
+      - input: source('lakehouse_extracts', 'processed_objects_recent')
         format: sql
         rows: |
           select
@@ -605,7 +605,7 @@ unit_tests:
               {'stations': [{'station_id': '1'}]} as data,
               '/work/bronze/raw/bicing/station_status/2026-10-22/20261022T074219Z.json.gz'
                   as filename
-      - input: source('lakehouse', 'capture_history')
+      - input: source('lakehouse_extracts', 'processed_objects_recent')
         format: sql
         rows: |
           select
@@ -665,7 +665,7 @@ unit_tests:
       - input: source('bicing', 'station_status')
         format: sql
         rows: *no_bicing_objects
-      - input: source('lakehouse', 'capture_history')
+      - input: source('lakehouse_extracts', 'processed_objects_recent')
         format: sql
         rows: |
           select

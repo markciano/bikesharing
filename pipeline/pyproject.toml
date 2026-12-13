@@ -110,8 +110,8 @@ profiles_dir = "dbt"
 [tool.sqlfluff.templater.dbt.context]
 run_id = "lint"
 code_version = "lint"
-capture_history_file = "capture_history.parquet"
-latest_captures_file = "latest_captures.parquet"
+processed_objects_recent_file = "processed_objects_recent.parquet"
+station_stock_latest_file = "station_stock_latest.parquet"
 
 [tool.sqlfluff.templater.dbt.context.bronze_files]
 ambici = ["ambici.json.gz"]

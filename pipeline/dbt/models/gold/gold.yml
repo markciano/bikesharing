@@ -41,7 +41,7 @@ unit_tests:
       each with the capture instant of its own system.
     model: latest_station_count
     given:
-      - input: source('lakehouse', 'latest_captures')
+      - input: source('lakehouse_extracts', 'station_stock_latest')
         format: sql
         rows: |
           select
@@ -97,7 +97,7 @@ unit_tests:
       in the file with a null count, never as 0.
     model: latest_station_count
     given:
-      - input: source('lakehouse', 'latest_captures')
+      - input: source('lakehouse_extracts', 'station_stock_latest')
         format: sql
         rows: |
           select

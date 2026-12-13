@@ -15,9 +15,9 @@ bicing as (
 
 ),
 
-history as (
+processed_objects_recent as (
 
-    select * from {{ source('lakehouse', 'capture_history') }}
+    select * from {{ source('lakehouse_extracts', 'processed_objects_recent') }}
 
 ),
 
@@ -56,11 +56,11 @@ captures as (
     from batch_captures
     union all
     select
-        history.system,
-        history.captured_at,
-        history.station_count,
+        processed_objects_recent.system,
+        processed_objects_recent.captured_at,
+        processed_objects_recent.station_count,
         false as is_in_batch
-    from history
+    from processed_objects_recent
 
 ),
 

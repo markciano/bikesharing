@@ -503,8 +503,8 @@ def run(config: RunConfig) -> Literal["succeeded", "failed"]:
         ),
         inputs=_Inputs(
             empty=work / "empty.json",
-            processed_objects_recent=work / "capture_history.parquet",
-            station_stock_latest=work / "latest_captures.parquet",
+            processed_objects_recent=work / "processed_objects_recent.parquet",
+            station_stock_latest=work / "station_stock_latest.parquet",
         ),
     )
     error: Exception | None = None
@@ -960,8 +960,8 @@ def _build(
         "station_fields": {
             system: sorted(fields) for system, fields in STATION_FIELDS.items()
         },
-        "capture_history_file": str(inputs.processed_objects_recent),
-        "latest_captures_file": str(inputs.station_stock_latest),
+        "processed_objects_recent_file": str(inputs.processed_objects_recent),
+        "station_stock_latest_file": str(inputs.station_stock_latest),
         "run_id": state.run_id,
         "code_version": state.config.version,
     }
