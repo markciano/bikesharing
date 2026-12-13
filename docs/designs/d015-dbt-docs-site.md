@@ -1194,7 +1194,7 @@ The owner's approval of the site before it is public ([Done when](#14-done-when)
 - **Commit:** `ci: d015.s16 publish the dbt docs site on GitHub Pages`
 - **R:** R17, R18, R19, R21, R22, R25
 - **Model:** opus · medium
-- **Review:** security
+- **Review:** code and security
 
 #### Scope
 
