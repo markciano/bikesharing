@@ -23,7 +23,7 @@ FIXTURES = Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "bron
 
 # The columns of processed_objects and of station_stock (d008, bikesharing.shell.delta
 # and dbt model contracts), with no rows: dbt needs only their names and types.
-CAPTURE_HISTORY_SQL = """
+PROCESSED_OBJECTS_RECENT_SQL = """
 select
     null::varchar as key,
     null::varchar as system,
@@ -36,7 +36,7 @@ select
 limit 0
 """
 
-LATEST_CAPTURES_SQL = """
+STATION_STOCK_LATEST_SQL = """
 select
     null::varchar as system,
     null::varchar as station_id,
@@ -127,11 +127,11 @@ def check_vars(work: Path) -> dict[str, object]:
         "station_fields": {
             system: sorted(fields) for system, fields in STATION_FIELDS.items()
         },
-        "capture_history_file": write_empty_parquet(
-            CAPTURE_HISTORY_SQL, work / "capture_history.parquet"
+        "processed_objects_recent_file": write_empty_parquet(
+            PROCESSED_OBJECTS_RECENT_SQL, work / "processed_objects_recent.parquet"
         ),
-        "latest_captures_file": write_empty_parquet(
-            LATEST_CAPTURES_SQL, work / "latest_captures.parquet"
+        "station_stock_latest_file": write_empty_parquet(
+            STATION_STOCK_LATEST_SQL, work / "station_stock_latest.parquet"
         ),
         "run_id": "check",
         "code_version": "check",

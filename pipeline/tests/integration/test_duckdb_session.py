@@ -332,7 +332,7 @@ def test_write_parquet_writes_stream_inside_allowed_directory(
     work: Path, scratch: duckdb.DuckDBPyConnection
 ) -> None:
     stream = Stream("select * from (values (1, 'a'), (2, 'b')) t(n, s)")
-    path = work / "inputs" / "capture_history.parquet"
+    path = work / "inputs" / "processed_objects_recent.parquet"
     path.parent.mkdir()
 
     write_parquet(scratch, stream, path)

@@ -17,7 +17,7 @@ from bikesharing.shell.duckdb_session import connect, station_stock_local_dates
 
 DBT_PROJECT = Path(__file__).resolve().parents[2] / "dbt"
 
-CAPTURE_HISTORY_COLUMNS = {
+PROCESSED_OBJECTS_RECENT_COLUMNS = {
     "key": "varchar",
     "system": "varchar",
     "feed": "varchar",
@@ -28,7 +28,7 @@ CAPTURE_HISTORY_COLUMNS = {
     "code_version": "varchar",
 }
 
-LATEST_CAPTURES_COLUMNS = {
+STATION_STOCK_LATEST_COLUMNS = {
     "system": "varchar",
     "station_id": "varchar",
     "captured_at": "timestamptz",
@@ -101,11 +101,12 @@ def batch_variables(tmp_path: Path, bronze_folder: Path) -> dict[str, Any]:
         "station_fields": {
             system: sorted(fields) for system, fields in STATION_FIELDS.items()
         },
-        "capture_history_file": write_empty_parquet(
-            tmp_path / "capture_history.parquet", CAPTURE_HISTORY_COLUMNS
+        "processed_objects_recent_file": write_empty_parquet(
+            tmp_path / "processed_objects_recent.parquet",
+            PROCESSED_OBJECTS_RECENT_COLUMNS,
         ),
-        "latest_captures_file": write_empty_parquet(
-            tmp_path / "latest_captures.parquet", LATEST_CAPTURES_COLUMNS
+        "station_stock_latest_file": write_empty_parquet(
+            tmp_path / "station_stock_latest.parquet", STATION_STOCK_LATEST_COLUMNS
         ),
         "run_id": "test",
         "code_version": "test",
