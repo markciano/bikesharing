@@ -781,7 +781,7 @@ Covered by `test_dbt_runner.py`, which lists the nodes that each selection runs.
 #### Reads
 
 - [Schemas and folders](#schemas-and-folders): why the folder is inside `silver/`.
-- `silver.yml`, lines 1–3, 139–208 and 470 to the end: the entries that move, with the comments above each unit test.
+- `silver.yml`, lines 1–3, 139–206 and 469 to the end: the entries that move, with the comments above each unit test.
 - `docs/testing-strategy.md`, line 30: where the dbt tests live.
 
 #### Do
@@ -1060,7 +1060,7 @@ Two descriptions of `capture_volume` are wrong today and follow its SQL: `captur
 
 #### Scope
 
-The two pure functions of the script, with their tests, and the configuration that lets the checks reach them.
+The two pure functions of the script, with their tests, and the configuration that lets the checks reach them. It touches five files, since the tests cannot import the script without that configuration.
 
 - `pipeline/scripts/generate_docs_site.py` (new): `colour_bronze` and `assemble_page`.
 - `pipeline/tests/unit/scripts/__init__.py` (new), `pipeline/tests/unit/scripts/test_generate_docs_site.py` (new): the tests of R8.
