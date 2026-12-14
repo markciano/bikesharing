@@ -20,16 +20,16 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, concern C10.
+- Current: Plan, concern C11.
   - **Concerns left,** in dependency order, each removed once decided. A settled part is explained to the owner, who validates it, and is never put as a question; an asked part that turns out to have one sound option is treated as settled:
-    - **C10.** Gold tables, one by one: System captures (Q2), Daily fleet (Q5), Episodes (Q3) and Network changes (Q8) — asked. The owner has validated neither their columns nor their names; `has_volume_drop` ([Captures with a volume drop](#captures-with-a-volume-drop)) moves with System captures if that table changes.
     - **C11.** Published file: the new fields and the list of absent stations in its contract — settled (D8, D10, R33–R35).
-    - **C12.** Documentation: one worksheet per table; the exception of DQR2 ([Station stock](#station-stock)); the TR rules moved to them; the Built in column of the [quality indicators](../data-quality.md#quality-indicators), which still names other tables than System captures; and two rows out of date in [data-model › Business processes](../data-model.md#business-processes): Q5 still uses the latest count, not complete days (D4), and Q8 still lists name and capacity as changes (D6) — settled.
+    - **C12.** Documentation: one worksheet per table, and whether they are written in the Plan or with each table's build; the exception of DQR2 ([Station stock](#station-stock)); the TR rules moved to them; the values the model defines, such as `Empty` and `Full` ([Episodes](#episodes)), which TR50 does not list yet, each with its table, column and meaning; the Built in column of the [quality indicators](../data-quality.md#quality-indicators), which still names other tables than System captures; and two rows out of date in [data-model › Business processes](../data-model.md#business-processes): Q5 still uses the latest count, not complete days (D4), and Q8 still lists name and capacity as changes (D6) — settled.
     - **C13.** Tests and deployment: fixtures and acceptance queries are settled (ADR-0037, ADR-0014); the order of the deployment, with the moment of the pause and the link of [Counts already stored](#counts-already-stored) — asked.
   - **To check before the Plan approval:**
     - the holiday rules of [Date, Time of day and System](#date-time-of-day-and-system) against the official calendars published for Catalonia, since they were written from general knowledge;
     - whether restoring a table with the pinned `deltalake` also takes away the columns added after the version restored ([Counts already stored](#counts-already-stored)).
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal. One name per table, the one in the Table map.
+  - **When the owner asks something:** answer it and say in which concern it is handled; a question does not open that decision before its turn.
   - **How to ask:** start by recalling which guiding question it answers, for whom, and how the answer could look on the page, as orientation only. Then explain the problem in plain words, with an example, before the options.
   - **How to write a decision:** in the form that reads best (paragraph, list or table).
   - **What the owner prefers:** not to estimate what was not observed, nor to add rules for cases no capture has shown; an alert may be added or changed if it uses few logs and metrics, so that consumption is never a worry; retries always have a limit.
@@ -373,6 +373,10 @@ In the lakehouse, a new fact table takes the prefix `fct_` and a dimension `dim_
 | Station | `dim_station` |
 | +P list | `plus_p_list` |
 | Latest station count | `latest_station_count` |
+| System captures | `fct_system_capture` |
+| Daily fleet | `fct_daily_fleet` |
+| Episodes | `fct_episode` |
+| Network changes | `fct_network_change` |
 
 Options considered for Q2 and Q5:
 
@@ -479,6 +483,27 @@ The counts stored before this task are linked once, in the same table, after all
 
 It is rehearsed first on a copy of the table, which also measures how long the pause lasts.
 
+#### System captures
+
+`fct_system_capture` holds one row per system and capture, the station stock summed to the response of the system. It answers Q2 with the four indicators of D5, and gives Q5 the vehicles at stations of each capture. Its columns, besides the lineage ones of [ADR-0043](../decisions/0043-lineage-at-four-levels.md):
+
+| Column | Content |
+|---|---|
+| `system`, `captured_at` | The capture (key) |
+| `local_date`, `local_minute` | Its local day and minute, which link to `dim_date` and `dim_time_of_day` |
+| `num_stations` | The stations the capture lists |
+| `num_stations_frozen` | Those whose count is frozen (R5, DQM5); null for AMBici, whose feed cannot tell (TR54) |
+| `num_stations_compared` | Those whose count can be compared with their capacity (DQM9): without +P, with a known capacity and a known number of vehicles |
+| `num_stations_over_capacity` | Of those compared, the ones whose vehicles and docks, available and disabled, exceed the capacity (DQM9) |
+| `lateness_seconds` | `captured_at` minus `last_updated` (DQM8); close to 0 for Bicing, whose `last_updated` is the request time |
+| `num_vehicles_at_stations` | The vehicles at stations (R14) |
+| `has_volume_drop` | Whether the capture has a volume drop ([Captures with a volume drop](#captures-with-a-volume-drop)) |
+| `is_from_archive` | As in the station stock, since DQM7 counts only real-time captures |
+
+- **It stores counts, not shares,** following Kimball's rule for ratios: the share of a month is the sum of one count over the sum of the other, while the mean of each capture's share would give another result.
+- **A Bicing station out of service is not compared,** since its number of vehicles is null (TR9). DQM9's target for Bicing was also measured on in-service stations only ([Bicing › `station_status`](../sources/bicing.md#station_status)).
+- **A minute with no capture has no row.** DQM7 is computed when queried, as the distinct UTC minutes of `captured_at` over the minutes of the period.
+
 #### Captures with a volume drop
 
 System captures marks each capture with a volume drop in a column of its own, `has_volume_drop`, never null. The capture stays in the table, and only the measures of Q5 leave it out (R18).
@@ -487,6 +512,57 @@ System captures marks each capture with a volume drop in a column of its own, `h
 - **The captures already stored** are marked by the same rule with no new read of bronze: `processed_objects` holds the number of stations of every capture, and has no retention ([d010 › D4](d010-delta-maintenance-and-access.md#d4-silver-keeps-the-current-local-month-and-the-12-whole-months-before-it)).
 - **A capture that DQR12 does not evaluate,** with fewer than 60 captures in the 7 days before it, is not marked, since no drop was seen in it.
 - **A mark is not computed again** when an earlier capture arrives late: one more among thousands barely moves the median.
+
+#### Daily fleet
+
+`fct_daily_fleet` holds one row per system and closed local day, computed from System captures without those that have a volume drop (R18). It answers Q5. Its columns, besides the lineage ones of [ADR-0043](../decisions/0043-lineage-at-four-levels.md):
+
+| Column | Content |
+|---|---|
+| `system`, `local_date` | The system and the day (key); the day links to `dim_date` |
+| `is_complete` | Whether the day is complete (R19) |
+| `estimated_fleet` | The estimated fleet (R15) |
+| `peak_use_captured_at` | The capture of the moment of most use (R17), in UTC |
+| `peak_num_vehicles_in_use` | The vehicles in use at that capture (R16) |
+
+- **An incomplete day has its row,** with the three measures null (R20): it records that the day was computed, so the daily update does not take it as missing and try it again every day.
+- **The latest complete day** stands in for yesterday (R21): the answer takes the last row with `is_complete` true, with its date.
+- **The share in use is not stored,** as in [System captures](#system-captures), since its two terms are in the row.
+- **The use at each capture** (R16) is computed when queried, joining the two tables by system and day: the day's estimated fleet minus the capture's `num_vehicles_at_stations`. Storing it would repeat a row per minute for one subtraction.
+
+#### Episodes
+
+`fct_episode` holds one row per empty or full episode of a station (D3). It answers Q3. Its columns, besides the lineage ones of [ADR-0043](../decisions/0043-lineage-at-four-levels.md):
+
+| Column | Content |
+|---|---|
+| `system`, `station_id`, `episode_type`, `started_at` | The episode (key); `episode_type` is `Empty` or `Full`, and `started_at` its first count, in UTC |
+| `station_key` | The version of the station in force at the start, in `dim_station` |
+| `local_date`, `local_minute` | The local day and minute of the start, which link to `dim_date` and `dim_time_of_day` |
+| `ended_at` | The count that ends the episode or, if it was cut or is still running, its last count (R12), in UTC |
+| `duration_minutes` | `ended_at` minus `started_at` (R12) |
+| `is_duration_minimum` | Whether the duration is a minimum (R13) |
+| `is_running` | Whether the episode was still running at the last count computed |
+
+- **An episode that goes on the next day keeps its row,** which the daily update extends until the episode ends or is cut, as Kimball's accumulating snapshot. `is_running` tells the update which rows to go on with.
+- **A station can be empty and full at once,** with no vehicles and every dock disabled. They are two episodes, so the type is part of the key.
+
+#### Network changes
+
+`fct_network_change` holds one row per change to the station network (D6). It answers Q8. Its columns, besides the lineage ones of [ADR-0043](../decisions/0043-lineage-at-four-levels.md):
+
+| Column | Content |
+|---|---|
+| `system`, `station_id`, `change_type`, `changed_at` | The change (key); `change_type` is `Added` (R22), `Removed` (R23), `Reopened` (R24) or `Relocated` (R25), and `changed_at` the date that requirement sets, in UTC |
+| `station_key` | The version of the station in force at `changed_at`, in `dim_station`; for a relocation, the one with the new location |
+| `local_date`, `local_minute` | The local day and minute of `changed_at`, which link to `dim_date` and `dim_time_of_day` |
+| `previous_latitude`, `previous_longitude` | The reference location before a relocation; null in the other changes |
+| `distance_m` | The metres between that location and the new one; null in the other changes |
+
+- **A removal is written 90 days after its date,** once confirmed (R23), so the first ones can appear in January 2027, as capture began in October 2026.
+- **A row is never corrected by a later change:** a station that comes back adds its `Reopened` row and keeps the `Removed` one (R24).
+- **The stations of each system's first capture have no row,** since they are the starting point (D6).
+- **The previous location is stored** because it may not be that of the version just before: several small corrections count only once together they reach 50 m (R25).
 
 #### When gold is updated
 
