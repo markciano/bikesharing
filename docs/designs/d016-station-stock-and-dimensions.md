@@ -20,16 +20,17 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, concern C7.
+- Current: Plan, concern C8.
   - **Concerns left,** in dependency order, each removed once decided. A settled part is explained to the owner, who validates it, and is never put as a question; an asked part that turns out to have one sound option is treated as settled:
-    - **C7.** Counts already stored: they are linked by the key of [Station](#station), in the same table, once the `station_information` captured so far has been loaded — settled; how they are compared before and after, and restored (R37, R38) — asked.
     - **C8.** Volume drops: how the captures to leave out are known, those already stored included, since DQR12 only logs the drop during the run (R18) — asked.
     - **C9.** Gold across runs: how what spans several batches is updated, such as an open episode or a complete day, and its cost in Modal and R2 — asked.
     - **C10.** Gold tables, one by one: System captures (Q2), Daily fleet (Q5), Episodes (Q3) and Network changes (Q8) — asked.
     - **C11.** Published file: the new fields and the list of absent stations in its contract — settled (D8, D10, R33–R35).
     - **C12.** Documentation: one worksheet per table; the exception of DQR2 ([Station stock](#station-stock)); the TR rules moved to them; the Built in column of the [quality indicators](../data-quality.md#quality-indicators), which still names other tables than System captures; and two rows out of date in [data-model › Business processes](../data-model.md#business-processes): Q5 still uses the latest count, not complete days (D4), and Q8 still lists name and capacity as changes (D6) — settled.
-    - **C13.** Tests and deployment: fixtures and acceptance queries are settled (ADR-0037, ADR-0014); the order of the deployment — asked.
-  - **To check before the Plan approval:** the holiday rules of [Date, Time of day and System](#date-time-of-day-and-system) against the official calendars published for Catalonia, since they were written from general knowledge.
+    - **C13.** Tests and deployment: fixtures and acceptance queries are settled (ADR-0037, ADR-0014); the order of the deployment, with the moment of the pause and the link of [Counts already stored](#counts-already-stored) — asked.
+  - **To check before the Plan approval:**
+    - the holiday rules of [Date, Time of day and System](#date-time-of-day-and-system) against the official calendars published for Catalonia, since they were written from general knowledge;
+    - whether restoring a table with the pinned `deltalake` also takes away the columns added after the version restored ([Counts already stored](#counts-already-stored)).
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly. One name per table, the one in the Table map.
   - **How to ask:** start by recalling which guiding question it answers, for whom, and how the answer could look on the page, as orientation only. Then explain the problem in plain words, with an example, before the options.
   - **How to write a decision:** in the form that reads best (paragraph, list or table).
@@ -464,6 +465,19 @@ Options considered:
 Its links to the other dimensions are columns it already has: `local_date`, `local_minute` and `system`. A frozen count has no column (RDM1): it follows from `last_reported` and `captured_at` (R5).
 
 [DQR2](../data-quality.md), by which a row of the station stock is never updated or deleted once written, gains one exception, `station_key`: it is a link the pipeline computes, not an observed value, and it is corrected when a change is processed late ([Station](#station)) and filled in the counts already stored (R37). An update of any other column still breaks the rule.
+
+#### Counts already stored
+
+The counts stored before this task are linked once, in the same table, after all the `station_information` captured so far has been loaded, so that each one finds the version of its station in force at its capture (R37). Delta rewrites whole files to fill a column, so the link rewrites the whole history, and it is checked against the state before it (R38):
+
+1. **The scheduled runs are paused** until the end, since restoring the table would also undo the counts that a run wrote meanwhile. The capture goes on, and the pipeline catches up afterwards ([ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md)); until then, the published file keeps its last counts, with their capture time.
+2. **The table's version is noted.** Delta keeps the earlier versions for 7 days ([ADR-0021](../decisions/0021-retention-per-layer.md)), so no separate copy is made.
+3. **The counts are linked one local day at a time,** the table's partition, so that the memory needed does not depend on the length of the history.
+4. **Every row is compared with the noted version,** not a summary, in which two errors could cancel out: each earlier row is there exactly once, with the same value in every column it had, `run_id` and `code_version` included, and there is no other row.
+5. **The link is checked:** no count lacks a `station_key`, and each key is that of the version of its station in force at the capture.
+6. **If any check fails, the whole table is restored** to the noted version, not only the day that failed, so it is never left half linked and the link can be repeated from the start.
+
+It is rehearsed first on a copy of the table, which also measures how long the pause lasts.
 
 #### Carried-over inputs
 
