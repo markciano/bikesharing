@@ -5,15 +5,24 @@
 sources:
   - name: bronze_ambici
     description: >-
-      AMBici's bronze objects of the batch, as captured: GBFS 2.3, with POSIX times.
+      The raw data of AMBici, the bike sharing system of Barcelona's metropolitan
+      area: the responses of its public feed, saved as they were published. Each run
+      of the pipeline reads a batch of them, those not processed yet. They are the
+      start of the main flow, which silver cleans, and of the quality checks. The feed
+      follows version 2.3 of GBFS, the open standard for bike sharing data, and gives
+      its times in seconds since 1970.
     loader: Capture Worker
     config:
       tags: [bronze]
     tables:
       - name: station_status
         description: >-
-          One row per `station_status` object of the batch, read with AMBici's declared
-          read schema, so that a field of another type fails the batch.
+          One row per capture of the batch: one response of AMBici's feed, with the
+          state of all its stations in a nested list. It carries the main flow:
+          `stg_ambici__station_status` turns it into one row per station, and
+          `capture_volume` checks how many stations it lists. It is read with a
+          declared list of fields and types, so a field that changes type stops the
+          batch, and a new field is not seen here but in `station_status_schemaless`.
         config:
           meta:
             external_location: >-
@@ -22,21 +31,27 @@ sources:
             formatter: template
         columns:
           - name: last_updated
-            description: The response's publication instant, in POSIX seconds.
+            description: >-
+              When the system published the response, in seconds since 1970-01-01 UTC.
           - name: ttl
             description: The seconds the response is valid for.
           - name: version
-            description: The GBFS version of the response.
+            description: The version of the GBFS standard the response follows.
           - name: data
-            description: The list of stations, each a struct of its declared fields.
+            description: >-
+              The list of stations, each with its ID, its counts of vehicles and docks
+              and its state.
           - name: filename
             description: >-
-              The object's local path, which ends with its bronze key, from which the
-              staging model takes its system and capture instant.
+              The path of the file that holds the response, which carries the system and
+              the instant of the capture.
       - name: station_status_schemaless
         description: >-
-          The same objects read with no schema, one JSON value each, so that the
-          fields a station carries can be compared with the read schema (DQR11).
+          One row per capture of the batch: the same responses as `station_status`, each
+          as a single JSON value with every field the system published. It supports a
+          quality check: `schema_drift` reads it to find the fields that appear in the
+          feed or disappear from it, which `station_status` cannot show because it holds
+          only the declared fields.
         config:
           meta:
             external_location: >-
@@ -44,22 +59,32 @@ sources:
             formatter: template
         columns:
           - name: json
-            description: The object as published.
+            description: The whole response, as published.
           - name: filename
-            description: The object's local path, which ends with its bronze key.
+            description: >-
+              The path of the file that holds the response, which carries the system and
+              the instant of the capture.
 
   - name: bronze_bicing
     description: >-
-      Bicing's bronze objects of the batch, as captured: GBFS 3.0, with RFC 3339
-      times.
+      The raw data of Bicing, the bike sharing system of the city of Barcelona: the
+      responses of its public feed, saved as they were published. Each run of the
+      pipeline reads a batch of them, those not processed yet. They are the start of
+      the main flow, which silver cleans, and of the quality checks. The feed follows
+      version 3.0 of GBFS, the open standard for bike sharing data, and gives its times
+      as text with their time zone.
     loader: Capture Worker
     config:
       tags: [bronze]
     tables:
       - name: station_status
         description: >-
-          One row per `station_status` object of the batch, read with Bicing's declared
-          read schema, so that a field of another type fails the batch.
+          One row per capture of the batch: one response of Bicing's feed, with the
+          state of all its stations in a nested list. It carries the main flow:
+          `stg_bicing__station_status` turns it into one row per station, and
+          `capture_volume` checks how many stations it lists. It is read with a
+          declared list of fields and types, so a field that changes type stops the
+          batch, and a new field is not seen here but in `station_status_schemaless`.
         config:
           meta:
             external_location: >-
@@ -68,21 +93,28 @@ sources:
             formatter: template
         columns:
           - name: last_updated
-            description: The response's publication instant, as an RFC 3339 string.
+            description: >-
+              When the system published the response, as text with its time zone
+              (RFC 3339).
           - name: ttl
             description: The seconds the response is valid for.
           - name: version
-            description: The GBFS version of the response.
+            description: The version of the GBFS standard the response follows.
           - name: data
-            description: The list of stations, each a struct of its declared fields.
+            description: >-
+              The list of stations, each with its ID, its counts of vehicles and docks
+              and its state.
           - name: filename
             description: >-
-              The object's local path, which ends with its bronze key, from which the
-              staging model takes its system and capture instant.
+              The path of the file that holds the response, which carries the system and
+              the instant of the capture.
       - name: station_status_schemaless
         description: >-
-          The same objects read with no schema, one JSON value each, so that the
-          fields a station carries can be compared with the read schema (DQR11).
+          One row per capture of the batch: the same responses as `station_status`, each
+          as a single JSON value with every field the system published. It supports a
+          quality check: `schema_drift` reads it to find the fields that appear in the
+          feed or disappear from it, which `station_status` cannot show because it holds
+          only the declared fields.
         config:
           meta:
             external_location: >-
@@ -90,47 +122,60 @@ sources:
             formatter: template
         columns:
           - name: json
-            description: The object as published.
+            description: The whole response, as published.
           - name: filename
-            description: The object's local path, which ends with its bronze key.
+            description: >-
+              The path of the file that holds the response, which carries the system and
+              the instant of the capture.
 
   - name: lakehouse_extracts
     description: >-
-      Committed state of the lakehouse that a run needs in dbt, which the shell reads
-      with deltalake and writes as Parquet files to the run's work folder.
+      Parts of the lakehouse, the storage where each run saves its results, that the
+      models need to read back. The database that runs the models is temporary
+      and starts empty, so whatever an earlier run saved has to be brought in. One
+      extract feeds gold and the other a quality check.
     loader: Pipeline
     config:
       tags: [extract]
     tables:
       - name: processed_objects_recent
         description: >-
-          The rows of `processed_objects` captured in the 7 days before the batch's first
-          capture: the history of DQR12's median.
+          One row per capture already processed, from the 7 days before the first
+          capture of the batch, with how many stations it listed. It supports a quality
+          check: `capture_volume` compares the captures of the batch with it, to notice
+          when a system suddenly lists fewer stations than usual. It is a part of the
+          lakehouse table `processed_objects`, the record of every capture the pipeline
+          has processed.
         config:
           meta:
             external_location: "read_parquet('{{ var('processed_objects_recent_file') }}')"
             formatter: template
         columns:
           - name: key
-            description: The object's bronze key.
+            description: The name of the raw file of the capture in the bronze storage.
           - name: system
             description: The bike sharing system, `ambici` or `bicing`.
           - name: feed
-            description: The GBFS feed of the object.
+            description: The feed the capture comes from, such as `station_status`.
           - name: captured_at
-            description: The object's capture instant, in UTC.
+            description: The instant of the capture, in UTC.
           - name: station_count
-            description: The number of stations the object lists; 0 if none.
+            description: The number of stations the capture lists; 0 if none.
           - name: status
-            description: The object's processing status.
+            description: The result of processing the capture.
           - name: run_id
-            description: The ID of the run that processed the object.
+            description: The ID of the pipeline run that processed the capture.
           - name: code_version
-            description: The commit SHA of the code that processed the object.
+            description: The version of the code that processed the capture, a Git commit.
       - name: station_stock_latest
         description: >-
-          The rows of `station_stock` of each system's latest committed capture, from
-          which the published file is built.
+          One row per station in the latest capture of each system: how many vehicles
+          and docks it had at that moment. It carries the main flow from silver to gold:
+          `latest_station_count` reads it to build the published file. It is a part of
+          the lakehouse table `silver/station_stock`, where the model `station_stock` is
+          saved. Gold reads the saved table and not the model because the model holds
+          only the captures of the current batch, which may have none of one of the
+          systems.
         config:
           meta:
             external_location: "read_parquet('{{ var('station_stock_latest_file') }}')"
@@ -139,13 +184,14 @@ sources:
           - name: system
             description: The bike sharing system, `ambici` or `bicing`.
           - name: station_id
-            description: The station's ID in its system.
+            description: The station's ID in its system; both systems can use the same ID.
           - name: captured_at
-            description: The capture instant, in UTC.
+            description: The instant of the capture, in UTC.
           - name: local_date
-            description: The capture's calendar date in `Europe/Madrid`.
+            description: The date of the capture in Barcelona's local time.
           - name: local_minute
-            description: The capture's minute of the day in `Europe/Madrid`, 0 to 1439.
+            description: >-
+              The minute of the day of the capture in Barcelona's local time, 0 to 1439.
           - name: num_vehicles_available
             description: Vehicles available to rent; null at an out-of-service Bicing station.
           - name: num_docks_available
@@ -161,10 +207,10 @@ sources:
           - name: is_returning
             description: Whether the station accepts returns, as published.
           - name: last_reported
-            description: The station's last report instant, in UTC, as published.
+            description: When the station last reported its state, in UTC, as published.
           - name: last_updated
-            description: The response's publication instant, in UTC.
+            description: When the system published the response, in UTC.
           - name: run_id
-            description: The ID of the run that wrote the row.
+            description: The ID of the pipeline run that wrote the row.
           - name: code_version
-            description: The commit SHA of the code that wrote the row.
+            description: The version of the code that wrote the row, a Git commit.
