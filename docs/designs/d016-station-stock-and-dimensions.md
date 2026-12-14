@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Spec, failure cases over D1–D10; no open question is left.
+- Current: Spec, security threats over D1–D10; no open question is left.
   - **How to ask:** start by recalling which guiding question it answers, for whom, and how the answer could look on the page, as orientation only. Then explain the problem in plain words, with an example, before the options.
   - **How to write a decision:** in the form that reads best (paragraph, list or table).
   - **What the owner prefers:** not to estimate what was not observed, nor to add rules for cases no capture has shown.
@@ -59,6 +59,7 @@ A security decision lists its threats in this table, with IDs `TH1`, `TH2`… pe
 A station's current count is its row in the latest capture of its system, as the published file of [d008 › D2](d008-pipeline-platform-and-walking-skeleton.md#d2-published-file-the-latest-count-of-each-station) already takes it. It answers Q1:
 
 - **A station missing from that capture** has no current count: showing an earlier one would present old data as current, against [d002 › R7](d002-requirements.md#requirements). It is still shown, without a count and with the time it was last seen, since its absence affects whoever wants to use it. It gets a count again with the first capture that lists it, and leaves the answer once its removal is confirmed (D6).
+- **A station whose attributes have not arrived yet** has its current count, with its name, position and capacity unknown: `station_status` is captured every minute and `station_information` every hour, and the first can list a station before the second does ([s002](../spikes/s002-bicing-realtime-capture.md)). Its attributes are completed when they arrive, and its earlier counts belong to the same station, following Kimball's late-arriving dimension.
 - **A station out of service** keeps its current count, with `is_renting` and `is_returning` telling why it rents or accepts nothing; a Bicing one has no vehicle count ([data-model › TR9](../data-model.md#station-stock)).
 - **A system with no recent capture** keeps its latest one, whose capture time tells the age of the data.
 
@@ -110,7 +111,8 @@ What counts in them:
 - **Vehicles at stations** are the available ones plus the disabled ones, which are not in use. AMBici does not publish its disabled vehicles ([d005 › D15](d005-data-model.md#d15-disabled-vehicles-and-docks)), so one that breaks down during the day looks in use.
 - **A Bicing station out of service** gives no count of its available vehicles ([data-model › TR9](../data-model.md#station-stock)), which look in use while it is closed. This is not corrected: about 5 stations are closed at a time, with about 10 vehicles each, under 1% of those at stations.
 - **A frozen count** (D2) enters as published, since it is the last one known.
-- **A day is complete** for a system when each of its local hours has at least one capture. Lost minutes barely move the result, but an outage in the early hours or at the peak would. An incomplete day has no estimated fleet and no share in use: the series shows a gap, and the latest complete day stands in for yesterday, with its date.
+- **A capture with a volume drop,** which lists fewer than 95% of its system's usual stations as [DQR12](../data-quality.md#runs-and-published-files) defines it, is left out of the three measures, since the vehicles at the missing stations would look in use. Bicing's feed lost 5.5% of its stations for about 20 h and 7.5% for about 38 h in its first weeks of capture ([d009 › D6](d009-monitoring.md#d6-volume-drop-at-95-of-a-7-day-median)). A smaller drop is not corrected, and raises the share slightly.
+- **A day is complete** for a system when each of its local hours has at least one capture that is not left out. Lost minutes barely move the result, but an outage in the early hours or at the peak would. An incomplete day has no estimated fleet and no share in use: the series shows a gap, and the latest complete day stands in for yesterday, with its date.
 
 The share is an estimate: the vehicles in use or in the workshop at the fullest capture are not seen, which lowers it, while the first two cases above raise it.
 
@@ -122,6 +124,7 @@ Rejected:
 - The fleet size each operator announces, kept by hand, since it goes out of date with no sign and may include vehicles in storage, which would count as in use.
 - Carrying over the last count of a station that closes, since only 63 of 157 closings reopened within 2 vehicles of it ([Bicing › `station_status`](../sources/bicing.md#station_status)).
 - Showing an incomplete day with a mark, since its series would still show a drop in the fleet that did not happen.
+- Keeping the captures with a volume drop and documenting the error, with no gaps in the series, since a peak of use or a drop in the fleet that did not happen would look like a real one.
 
 **refines [d002 › Q5](d002-requirements.md#guiding-questions)**
 
@@ -152,7 +155,11 @@ The project does not operate the systems, so it presents as a change to the netw
 
 Until those 90 days pass, an absence is an effect on the service, not a change to the network, and Q1 shows it from the first capture (D1). In Bicing's archive, 2 of the 5 stations that disappeared between March and June 2026 came back after at least one whole calendar month ([summary › 6a](../../spikes/bicing-spike/historical-data/analysis/summary.md)).
 
-What would change it: a source where the operator announces its changes to the network; they are then taken from it.
+What would change it:
+
+- A source where the operator announces its changes to the network; they are then taken from it.
+- A relocation that is undone soon after, which would point to a wrong position in the feed; a new position then has to last before it counts. None has been seen: the three moves of 50 m or more in Bicing's archive were not undone in it.
+- A system that renumbers its stations, which would show the whole network as added and, 90 days later, as removed, and would split each station's history in two; how to link the old identifiers to the new ones is then decided on the real data. None has been seen: 541 of Bicing's 543 stations kept their identifier between its archive of August 2026 and the feed of October ([s004 › 6d](../spikes/s004-bicing-historical-data.md)).
 
 Rejected:
 
