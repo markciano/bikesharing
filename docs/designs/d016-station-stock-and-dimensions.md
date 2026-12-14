@@ -20,11 +20,10 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, concern C11.
+- Current: Plan, concern C12.
   - **Concerns left,** in dependency order, each removed once decided. A settled part is explained to the owner, who validates it, and is never put as a question; an asked part that turns out to have one sound option is treated as settled:
-    - **C11.** Published file: the new fields and the list of absent stations in its contract — settled (D8, D10, R33–R35).
     - **C12.** Documentation: one worksheet per table, and whether they are written in the Plan or with each table's build; the exception of DQR2 ([Station stock](#station-stock)); the TR rules moved to them; the values the model defines, such as `Empty` and `Full` ([Episodes](#episodes)), which TR50 does not list yet, each with its table, column and meaning; the Built in column of the [quality indicators](../data-quality.md#quality-indicators), which still names other tables than System captures; and two rows out of date in [data-model › Business processes](../data-model.md#business-processes): Q5 still uses the latest count, not complete days (D4), and Q8 still lists name and capacity as changes (D6) — settled.
-    - **C13.** Tests and deployment: fixtures and acceptance queries are settled (ADR-0037, ADR-0014); the order of the deployment, with the moment of the pause and the link of [Counts already stored](#counts-already-stored) — asked.
+    - **C13.** Tests and deployment: fixtures and acceptance queries are settled (ADR-0037, ADR-0014); the order of the deployment, with the moment of the pause, the link of [Counts already stored](#counts-already-stored) and the first load of [Latest station count](#latest-station-count) — asked.
   - **To check before the Plan approval:**
     - the holiday rules of [Date, Time of day and System](#date-time-of-day-and-system) against the official calendars published for Catalonia, since they were written from general knowledge;
     - whether restoring a table with the pinned `deltalake` also takes away the columns added after the version restored ([Counts already stored](#counts-already-stored)).
@@ -563,6 +562,50 @@ System captures marks each capture with a volume drop in a column of its own, `h
 - **A row is never corrected by a later change:** a station that comes back adds its `Reopened` row and keeps the `Removed` one (R24).
 - **The stations of each system's first capture have no row,** since they are the starting point (D6).
 - **The previous location is stored** because it may not be that of the version just before: several small corrections count only once together they reach 50 m (R25).
+
+#### Latest station count
+
+`latest_station_count` holds one row per station, with the last count seen of it. It answers Q1. It is now kept in the lakehouse instead of being built again in each run from the latest capture alone, so that a station missing from that capture keeps its row, which tells when it was last seen (R2). Its columns, besides the lineage ones of [ADR-0043](../decisions/0043-lineage-at-four-levels.md):
+
+| Column | Content |
+|---|---|
+| `system`, `station_id` | The station (key) |
+| `num_vehicles_available`, `num_docks_available`, `is_renting`, `is_returning`, `last_reported` | Its last count, as in the station stock |
+| `captured_at` | The capture of that count, in UTC |
+
+- **Each batch updates the stations it brings,** and an earlier count never replaces a later one, so a batch processed twice gives the same result. The update comes before the batch is recorded as processed, so one interrupted halfway is repeated whole.
+- **A station is absent** when its `captured_at` is earlier than the latest capture of its system. It has no mark of its own, since it follows from the two times.
+- **The attributes and the frozen mark are not stored:** when the file is built, the attributes are read from the version in force in `dim_station`, and the mark is computed from `last_reported` and `captured_at` (R5).
+- **The count of an absent station is not published,** only the time it was last seen (D1).
+- **A station whose removal is confirmed** is no longer published (D6), but keeps its row, which is updated if it comes back.
+- **Network changes reads it too,** to know how long a station has been absent (R23).
+- **The first load** comes from the whole station stock, once; the table can be built again in the same way if it is ever lost.
+
+Options considered for the time a station was last seen:
+
+| Option | Pros | Cons |
+|---|---|---|
+| Keep the table, updated with each batch (chosen) | Its cost does not depend on how long an absence lasts; one row per station; it follows the usual upsert of a current-state table | One more table to maintain in the lakehouse, with a write per batch and a first load |
+| Look for it in the station stock in each run | Nothing new is stored | One station absent for 80 days means reading about 80 days of history, 96 times a day |
+| A column in `dim_station` | No new table | A value that changes every minute in a dimension that rarely changes, which would be rewritten with each batch |
+
+#### Published file
+
+`latest-station-count.json` answers Q1 (D8). It keeps the fields it has, with their name and meaning, and gains the ones below, a backward-compatible change of its contract. Each station of `stations` gains:
+
+| Field | Content |
+|---|---|
+| `name` | As in `dim_station`: `Unknown` until it arrives, never null |
+| `latitude`, `longitude`, `capacity` | As in `dim_station`: null until they arrive |
+| `has_plus_p` | Whether the station has +P, never null |
+| `is_frozen` | Whether the count is frozen (R5), never null; always false for AMBici |
+
+`stations_absent_from_latest_capture` is a new list with the stations of R2. Each one has its `system` and `station_id`, the same five attributes, and `last_seen_at`, the capture time of its last count, in UTC.
+
+- **`Unknown` is published as it is,** since the page translates the values the model defines ([d005 › D13](d005-data-model.md#d13-model-labels)).
+- **The list of absent stations is always present,** empty when none is absent, so the page does not have to check whether it exists.
+- **`data_instant` still comes from `stations` alone,** since an absent station brings no recent data.
+- **The coordinates are checked as numbers, with no range.** A file that breaks its schema is not published at all, and a wrong position of one station must not hold back the counts of the rest.
 
 #### When gold is updated
 
