@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: the code review of Steps 8–14, then Step 15. Steps 1–14 are committed; the first PR is merged and in production. Steps 1–6 are reviewed. The owner is new to dbt docs and has not read the steps in full: bring up only what needs a decision, explained first in plain words, with what is being done and why, and offer options only when real alternatives remain.
+- Current: Step 16. Steps 1–15 are done; the first PR is merged and in production. Steps 1–6 and 8–14 are reviewed, the latter with no findings. The owner is new to dbt docs and has not read the steps in full: bring up only what needs a decision, explained first in plain words, with what is being done and why, and offer options only when real alternatives remain.
 
 ## 1. Spec — what and why
 
@@ -1158,7 +1158,7 @@ The review covers Steps 8–14.
 
 ### Step 15 — Read the site generated locally
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Owner
 - **Commit:** —
 - **R:** R3, R5, R9, R10
