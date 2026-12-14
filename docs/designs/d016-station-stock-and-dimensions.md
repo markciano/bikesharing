@@ -71,6 +71,23 @@ What would change it: Bicing's stations reporting at another interval; the thres
 
 Rejected: 24 h, with almost no false positives, since a count up to a day old would be shown as current.
 
+#### D3. Empty and full episodes
+
+A station is empty in a count with no vehicles available, and full in one with no docks available. An episode is a run of consecutive counts of a station in that state, and it measures only what was observed: it ends at the first count that shows a vehicle, or a free dock, and is cut where the counts stop telling the station's state. It answers Q3. Three things cut it:
+
+- **Lack of service:** an empty episode needs `is_renting` true and a full one `is_returning` true, since a closed station has not run out of vehicles or docks, and its closed time is already measured as service ([data-model › TR52](../data-model.md#drill-across-service-and-timeliness)). The flags are read apart because Bicing can suspend rentals and still accept returns ([Bicing › `station_status`](../sources/bicing.md#station_status)).
+- **A gap of more than 10 min** between two consecutive counts of the station, whether the whole capture is missing or only the station. A shorter one is bridged, since Bicing misses about 2% of the minutes ([d004 › Known gaps at close](d004-bronze-data-capture.md#42-known-gaps-at-close)) and each would split an episode. The threshold is twice the 5-minute interval of Bicing's archive, as [s004 › 5b](../spikes/s004-bicing-historical-data.md) takes its gaps, so one rule serves both real-time capture and the archive.
+- **A frozen count** (D2), whose number is published but no longer known to hold.
+
+A cut episode lasts until its last valid count, and its duration is a minimum, marked as such; so is that of an episode whose start was not seen, such as one that begins right after a cut. This is how duration analysis treats censored observations. The time between a cut and the next valid count is neither empty nor full, and if the station is still in that state then, a new episode starts.
+
+What would change it: counts captured or archived at an interval longer than 5 min; the gap threshold is set again to twice that interval.
+
+Rejected:
+
+- Joining the episodes on both sides of a closing or a gap, closer to how long a visitor goes without a vehicle, since it takes as empty a time nobody observed, and one outage of capture would create episodes of hours.
+- Keeping frozen counts in the episode with a mark, since a few disconnected stations would lead the longest episodes unless every query filtered them.
+
 ### 1.3 Requirements
 
 <!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
@@ -102,12 +119,11 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| `OQ3` | Q3: when is a station empty or full, and when does an episode start and end, across gaps in capture, lack of service and frozen counts? | D2 | |
 | `OQ4` | Q5: how is the size of each fleet estimated, so that the share in use can be computed? | D1 | The feeds count only the vehicles at stations |
 | `OQ5` | Q2: which measures answer it, and which invariants must a record keep? | D2 | DQM5, DQM7, DQM8 and DQM9 exist; d002 also names records that break invariants |
 | `OQ6` | Q8: which changes count as a change to the network, and how is a removed station told from one briefly missing? | — | |
 | `OQ7` | How does the +P list stay up to date, and what happens when a station in it disappears or a new one opens? | OQ6 | |
-| `OQ8` | Which answers are published as a file, and which are only queried in gold? | OQ3–OQ6 | Each slice ends at a published file ([d007 › D2](d007-pipeline-design.md#d2-visualization-after-all-slices)) |
+| `OQ8` | Which answers are published as a file, and which are only queried in gold? | D3, OQ4–OQ6 | Each slice ends at a published file ([d007 › D2](d007-pipeline-design.md#d2-visualization-after-all-slices)) |
 | `OQ9` | Which indicators alert the owner when they miss their target, and which are only followed? | OQ5 | |
 | `OQ10` | What already running in production must not break: the skeleton's rows, its published file, its alerts? | OQ8, OQ9 | |
 | `OQ11` | How does a reader of the portfolio follow each question to its answer when this task closes? | OQ8 | The public page comes later, in T041 |
