@@ -8,7 +8,7 @@ Kind: a build task builds code or configuration and has every block. A document-
 # Design: Station stock and its dimensions
 
 - **Task:** T060.8
-- **Kind:** `<build | document-only | parent>`
+- **Kind:** build
 - **ADRs:** `<ADRs this design must respect, or "none">`
 - **New ADRs from this doc:** `<ADRs created during this design, or "none">`
 
@@ -29,6 +29,10 @@ Current: where work resumes (the step being implemented, or the block and sectio
 ### 1.1 Context
 
 <!-- 2–4 sentences for a reader with no prior context: the problem or need and why it matters now; who or what uses the result; where things stand today, including any design or spike this builds on. No solution here: it starts in Decided at framing. For a correction: current vs expected behaviour and how to reproduce it. -->
+
+The station stock, the count of vehicles and free docks at every AMBici and Bicing station in each capture, is the base fact of the model, but today it exists only in the first version that the walking skeleton of T060.1 built, so the project captures data around the clock and cannot yet answer its [guiding questions](d002-requirements.md#guiding-questions). This task is the first slice after the skeleton to answer them: Q1 without the split by type, Q2, Q3, Q5 and Q8, as [d007 › Children](d007-pipeline-design.md#16-children) sets. T060.3, T060.4 and T060.6 build on its result, and so will the public page of T041.
+
+Since the skeleton, the project has gained its catalogs, among them the [data model](../data-model.md) and the [quality catalog](../data-quality.md), a published dbt docs site ([d015](d015-dbt-docs-site.md)) and monitoring in Grafana ([d012](d012-metrics-based-monitoring.md)). This is the first slice built with all of them in place, so it must fit them and fill in what they expect of it. The project is also a portfolio piece, so a reader should be able to follow it from a question to the data that answers it.
 
 ### 1.2 Decided at framing
 
@@ -72,21 +76,23 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 - `<item>` — TNNN
 
-### 1.6 Children
-
-<!-- Parent only. The child map, in build order: each child's scope (e.g. the business process it builds), the questions or requirements it closes, the children it depends on, and the condition that closes it. Each child has its own working document, which cites the parent's decisions instead of repeating them. Every open question and requirement of the parent is closed by the parent or by one child. The parent's Done when: its Open questions closed and its children created. -->
-
-| Child | Scope | Closes | Depends on | Done when |
-|---|---|---|---|---|
-| `TNNN.1` | | | — | |
-
-### 1.7 Open questions
+### 1.6 Open questions
 
 <!-- Optional. The decisions still to take about the what, in dependency order. Each one closes as a decision in Decided at framing and leaves the table, so it is empty at Spec approval. Questions about the how are Plan decisions. -->
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| `OQ1` | | | |
+| `OQ1` | Q1: what is a station's current count when it is missing from its system's latest capture, or out of service? | — | Also the base of Q5 |
+| `OQ2` | From what age of `last_reported` is a Bicing count frozen? | OQ1 | Threshold of DQM5, left to this design by [data-quality › Quality indicators](../data-quality.md#quality-indicators) |
+| `OQ3` | Q3: when is a station empty or full, and when does an episode start and end, across gaps in capture, lack of service and frozen counts? | OQ2 | |
+| `OQ4` | Q5: how is the size of each fleet estimated, so that the share in use can be computed? | OQ1 | The feeds count only the vehicles at stations |
+| `OQ5` | Q2: which measures answer it, and which invariants must a record keep? | OQ2 | DQM5, DQM7, DQM8 and DQM9 exist; d002 also names records that break invariants |
+| `OQ6` | Q8: which changes count as a change to the network, and how is a removed station told from one briefly missing? | — | |
+| `OQ7` | How does the +P list stay up to date, and what happens when a station in it disappears or a new one opens? | OQ6 | |
+| `OQ8` | Which answers are published as a file, and which are only queried in gold? | OQ1–OQ6 | Each slice ends at a published file ([d007 › D2](d007-pipeline-design.md#d2-visualization-after-all-slices)) |
+| `OQ9` | Which indicators alert the owner when they miss their target, and which are only followed? | OQ5 | |
+| `OQ10` | What already running in production must not break: the skeleton's rows, its published file, its alerts? | OQ8, OQ9 | |
+| `OQ11` | How does a reader of the portfolio follow each question to its answer when this task closes? | OQ8 | The public page comes later, in T041 |
 
 ## 2. Plan — how
 
