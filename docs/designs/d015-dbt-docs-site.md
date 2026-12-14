@@ -18,9 +18,9 @@ Kind: a build task builds code or configuration and has every block. A document-
 Phase: the blocks and reviews completed. A document-only task shows only Spec · Plan · Plan review.
 Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
 
-- State: In progress 🔄
+- State: Complete ✅
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Close (4.2 and 4.3), then State Complete ✅. All steps are done; the second PR is merged and the site is online. The last PR, of documents only, carries the record of Step 17 and `Closes #156`. The owner is new to dbt docs and has not read the steps in full: bring up only what needs a decision, explained first in plain words, with what is being done and why, and offer options only when real alternatives remain.
+- Current: — (the last PR, of documents only, carries the Close and `Closes #156`)
 
 ## 1. Spec — what and why
 
@@ -1264,6 +1264,11 @@ The second PR merged, the site online and its checks recorded. `docs/designs/d01
 
 <!-- Component — what was delivered; tests passing. In a document-only task: Deliverable — what it holds. A parent also names the children's issues created at its close; this block is not updated as they progress, since their state lives in their issues and their own working documents. The results of steps with Records are written here by those steps, when they run. -->
 
+- Pipeline (dbt and Python) — the extracts, sources, quality models and schemas carry the name of their layer, and gold declares its dependency on silver; the nodes have colours, tags, loaders and descriptions; the front page `overview.md` guides the reader. Production behaviour is unchanged (first scheduled run below).
+- Site generation — `generate_docs_site.py` builds the whole site from the test fixtures and colours bronze; the completeness test fails a PR that leaves the site incomplete. The 16 dbt unit tests pass in the `pipeline` job (R7).
+- Publishing — `.github/workflows/dbt-docs.yml` generates the site and publishes it on GitHub Pages at <https://markciano.github.io/bikesharing>, from `main` only (checks below).
+- Documents — `docs/architecture.md`, `docs/lakehouse.md` and `docs/testing-strategy.md` describe the site, the new names and the new tests.
+
 #### First production run with the new names (Step 7)
 
 Source: Grafana logs of the `pipeline` service, 2026-12-14. The deployment's smoke test (`01a271e5-b15e-7089-8077-83cf887d6861`, 00:13:53Z) does not count as the scheduled run.
@@ -1296,7 +1301,9 @@ Site: <https://markciano.github.io/bikesharing>. Pages source set to GitHub Acti
 
 <!-- What the task leaves undone or imperfect, each with its `TODO(TNNN)` marker, which names the task that covers it (CLAUDE.md › Pending items): requirements not fully met, File layout items not delivered, TODOs citing this task. "None" is valid. -->
 
-- `<gap>` — TNNN
+- The README does not yet link to the published site; it was set out of scope in [Out of scope](#15-out-of-scope). `TODO(T010)`
+
+No requirement or item of the File layout is left undelivered.
 
 ### 4.3 Decisions taken during implementation
 
