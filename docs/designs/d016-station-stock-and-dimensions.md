@@ -90,7 +90,17 @@ Rejected:
 
 #### D4. Estimated fleet and its share in use
 
-Q5 is answered per system and complete local day, up to yesterday, and no longer for the current moment. The feeds count only the vehicles at stations, so the fleet is estimated from them: the estimated fleet of a day is the most vehicles seen at the system's stations in one capture of that day, usually in the early hours, when almost none is in use. The vehicles in use at a capture are that fleet minus the vehicles at stations in it, and the day's moment of most use is the capture with the fewest. Taking both from the same day keeps the share from going below zero, assumes nothing about today's fleet, and gives every past day its value, so the fleet and its use can be followed over time.
+Q5 is answered per system and complete local day, up to yesterday, and no longer for the current moment. The feeds count only the vehicles at stations, so the fleet is estimated from them, with three measures per system and day:
+
+| Measure | Definition |
+|---|---|
+| Estimated fleet | The most vehicles at stations in one capture of the day, usually in the early hours, when almost none is in use |
+| Vehicles in use at a capture | The day's estimated fleet minus the vehicles at stations in that capture; their share is over the same fleet |
+| Moment of most use | The capture of the day with the fewest vehicles at stations |
+
+Taking them all from the same day has three advantages: the share never goes below zero, nothing is assumed about today's fleet, and every past day has its value, so the fleet and its use can be followed over time.
+
+What counts in them:
 
 - **Vehicles at stations** are the available ones plus the disabled ones, which are not in use. AMBici does not publish its disabled vehicles ([d005 › D15](d005-data-model.md#d15-disabled-vehicles-and-docks)), so one that breaks down during the day looks in use.
 - **A Bicing station out of service** gives no count of its available vehicles ([data-model › TR9](../data-model.md#station-stock)), which look in use while it is closed. This is not corrected: about 5 stations are closed at a time, with about 10 vehicles each, under 1% of those at stations.
@@ -109,6 +119,23 @@ Rejected:
 - Showing an incomplete day with a mark, since its series would still show a drop in the fleet that did not happen.
 
 **refines [d002 › Q5](d002-requirements.md#guiding-questions)**
+
+#### D5. Measures of the feeds' quality
+
+Q2 is answered by four indicators that the [quality catalog](../data-quality.md) already defines, one per measure it asks for, with no new rule or indicator:
+
+| Measure of Q2 | Indicator | What it tells |
+|---|---|---|
+| Age of the latest data | DQM8 | How late each capture is against the time of the feed's data |
+| Minutes without capture | DQM7 | The share of minutes with at least one capture |
+| Frozen stations | DQM5 | The counts that D2 takes as frozen |
+| Records that break invariants | DQM9 | The share of counts whose vehicles and docks exceed the station's capacity |
+
+The only invariant measured is the one that real captures break. Impossible values, such as a negative count, have not been seen in Bicing's captures ([s002 › 8. Quality](../spikes/s002-bicing-realtime-capture.md#8-quality)), and the published file already rejects a negative current count through its schema (DQR14).
+
+What would change it: an impossible value seen in silver or gold, or stopped by DQR14; a runtime rule is then added for it.
+
+Rejected: a runtime rule for impossible values from the start, since it guards against a case no capture has shown.
 
 ### 1.3 Requirements
 
@@ -142,11 +169,10 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| `OQ5` | Q2: which measures answer it, and which invariants must a record keep? | D2 | DQM5, DQM7, DQM8 and DQM9 exist; d002 also names records that break invariants |
 | `OQ6` | Q8: which changes count as a change to the network, and how is a removed station told from one briefly missing? | — | |
 | `OQ7` | How does the +P list stay up to date, and what happens when a station in it disappears or a new one opens? | OQ6 | |
-| `OQ8` | Which answers are published as a file, and which are only queried in gold? | D3, D4, OQ5, OQ6 | Each slice ends at a published file ([d007 › D2](d007-pipeline-design.md#d2-visualization-after-all-slices)) |
-| `OQ9` | Which indicators alert the owner when they miss their target, and which are only followed? | OQ5 | |
+| `OQ8` | Which answers are published as a file, and which are only queried in gold? | D3, D4, D5, OQ6 | Each slice ends at a published file ([d007 › D2](d007-pipeline-design.md#d2-visualization-after-all-slices)) |
+| `OQ9` | Which indicators alert the owner when they miss their target, and which are only followed? | D5 | DQM5's target was measured with 24 h, so it is measured again with the 1 h of D2 |
 | `OQ10` | What already running in production must not break: the skeleton's rows, its published file, its alerts? | OQ8, OQ9 | |
 | `OQ11` | How does a reader of the portfolio follow each question to its answer when this task closes? | OQ8 | The public page comes later, in T041 |
 
