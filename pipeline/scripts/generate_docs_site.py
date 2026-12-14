@@ -1,14 +1,32 @@
 """Generate the dbt docs site as one self-contained page.
 
-The site is built from the dbt project and the bronze fixtures (d015, dbt docs
-site). This module holds, for now, the two pure steps of the generation: the colour
-of bronze and the assembly of the page, so that their failures are tested without
-running dbt.
+The site is built from the dbt project and the bronze fixtures, with no network,
+credentials or access to production (d015, Generation of the site). It is the only
+way to generate it, so that a PR, the publication and a personal computer give the
+same page. Everything dbt writes goes to a temporary folder, deleted at the end.
+
+The colour of bronze and the assembly of the page are pure functions, so that their
+failures are tested without running dbt.
+
+Usage: ``uv run python scripts/generate_docs_site.py <output folder>``, from
+``pipeline/``.
 """
 
+import argparse
 import copy
 import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from string import Template
 from typing import Any
+
+import duckdb
+from dbt_check_vars import check_vars
+
+DBT_PROJECT = Path(__file__).resolve().parent.parent / "dbt"
 
 BRONZE_TAG = "bronze"
 BRONZE_COLOUR = "#b08d57"
@@ -85,3 +103,120 @@ def assemble_page(
     return template.replace(MANIFEST_MARKER, json.dumps(manifest)).replace(
         CATALOG_MARKER, json.dumps(catalog)
     )
+
+
+def run_dbt(command: list[str], work: Path, variables: dict[str, object]) -> None:
+    """Run a dbt command over the project, with everything it writes in ``work``.
+
+    dbt runs in its own process: inside this one it would keep the scratch database
+    open, and the sources' tables could not be created between two commands.
+
+    Parameters
+    ----------
+    command : list[str]
+        The dbt command and its own flags, such as ``["run", "--empty"]``.
+    work : Path
+        The temporary work folder, which holds the scratch database.
+    variables : dict[str, object]
+        The dbt variables, as JSON-serialisable values.
+
+    Raises
+    ------
+    SystemExit
+        If dbt fails, with its output, so that the cause reaches stderr.
+    """
+    completed = subprocess.run(
+        [
+            str(Path(sys.executable).parent / "dbt"),
+            "--no-use-colors",
+            *command,
+            "--project-dir",
+            str(DBT_PROJECT),
+            "--profiles-dir",
+            str(DBT_PROJECT),
+            "--target-path",
+            str(work / "target"),
+            "--log-path",
+            str(work / "logs"),
+            "--vars",
+            json.dumps(variables),
+        ],
+        env=os.environ
+        | {
+            "BIKESHARING_ALLOWED_DIRECTORY": str(work),
+            "BIKESHARING_SCRATCH_DATABASE": str(work / "scratch.duckdb"),
+            "BIKESHARING_TEMP_DIRECTORY": str(work / "spill"),
+            "BIKESHARING_MEMORY_LIMIT": "1GiB",
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        raise SystemExit(
+            f"dbt {' '.join(command)} failed:\n{completed.stdout}{completed.stderr}"
+        )
+
+
+def create_source_tables(manifest: dict[str, Any], database: Path) -> None:
+    """Create an empty table per source, with its schema, name and columns.
+
+    The sources are files, and dbt reads the column types that the site shows only
+    from the tables of its database. Each table comes from the source's own reading
+    expression, so a new source needs no change here.
+
+    Parameters
+    ----------
+    manifest : dict[str, Any]
+        dbt's ``manifest.json``, with the sources' ``external_location`` rendered.
+    database : Path
+        The scratch database that dbt reads the types from.
+    """
+    with duckdb.connect(str(database)) as con:
+        for source in manifest["sources"].values():
+            # The sources set dbt-duckdb's `template` formatter, which fills in $name.
+            location = Template(source["meta"]["external_location"]).substitute(source)
+            con.execute(f'create schema if not exists "{source["schema"]}"')
+            con.execute(
+                f'create table "{source["schema"]}"."{source["identifier"]}" as '
+                f"select * from {location} limit 0"
+            )
+
+
+def generate_site(output: Path) -> None:
+    """Generate the site and write it as ``index.html``, its only file.
+
+    Parameters
+    ----------
+    output : Path
+        The output folder, created if it does not exist. An earlier ``index.html``
+        is replaced, and only once the new page is complete.
+    """
+    with tempfile.TemporaryDirectory() as folder:
+        work = Path(folder)
+        target = work / "target"
+        # The site hides the unit tests, which dbt would draw as tables (d015 D4,
+        # Colours and tags tell the layers and the quality checks apart).
+        variables = check_vars(work) | {"unit_tests_enabled": False}
+
+        run_dbt(["parse"], work, variables)
+        parsed = json.loads((target / "manifest.json").read_text(encoding="utf-8"))
+        create_source_tables(parsed, work / "scratch.duckdb")
+        run_dbt(["run", "--empty"], work, variables)
+        run_dbt(["docs", "generate"], work, variables)
+
+        page = assemble_page(
+            (target / "index.html").read_text(encoding="utf-8"),
+            colour_bronze(
+                json.loads((target / "manifest.json").read_text(encoding="utf-8"))
+            ),
+            json.loads((target / "catalog.json").read_text(encoding="utf-8")),
+        )
+    output.mkdir(parents=True, exist_ok=True)
+    (output / "index.html").write_text(page, encoding="utf-8")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Generate the dbt docs site.")
+    parser.add_argument("output", type=Path, help="folder to write index.html to")
+    generate_site(parser.parse_args().output)
