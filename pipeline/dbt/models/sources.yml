@@ -40,7 +40,8 @@ sources:
           - name: data
             description: >-
               The list of stations, each with its ID, its counts of vehicles and docks
-              and its state.
+              and its state. It is nested, as the system's API sends it, so its type
+              lists the fields of a station; silver turns each station into a row.
           - name: filename
             description: >-
               The path of the file that holds the response, which carries the system and
@@ -103,7 +104,8 @@ sources:
           - name: data
             description: >-
               The list of stations, each with its ID, its counts of vehicles and docks
-              and its state.
+              and its state. It is nested, as the system's API sends it, so its type
+              lists the fields of a station; silver turns each station into a row.
           - name: filename
             description: >-
               The path of the file that holds the response, which carries the system and
