@@ -6,6 +6,9 @@ sources:
   - name: bronze_ambici
     description: >-
       AMBici's bronze objects of the batch, as captured: GBFS 2.3, with POSIX times.
+    loader: Capture Worker
+    config:
+      tags: [bronze]
     tables:
       - name: station_status
         description: >-
@@ -49,6 +52,9 @@ sources:
     description: >-
       Bicing's bronze objects of the batch, as captured: GBFS 3.0, with RFC 3339
       times.
+    loader: Capture Worker
+    config:
+      tags: [bronze]
     tables:
       - name: station_status
         description: >-
@@ -92,6 +98,9 @@ sources:
     description: >-
       Committed state of the lakehouse that a run needs in dbt, which the shell reads
       with deltalake and writes as Parquet files to the run's work folder.
+    loader: Pipeline
+    config:
+      tags: [extract]
     tables:
       - name: processed_objects_recent
         description: >-

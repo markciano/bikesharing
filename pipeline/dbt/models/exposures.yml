@@ -7,6 +7,8 @@ exposures:
       systems, deployed with the public page. Its contract is the JSON Schema
       `contracts/latest-station-count.schema.json`, which the core validates the
       file against before the shell deploys it (d008, Publishing).
+    config:
+      tags: [published]
     owner:
       name: bikesharing pipeline
     depends_on:
