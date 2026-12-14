@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 17. Steps 1–16 are done and reviewed; the first PR is merged and in production. The owner is new to dbt docs and has not read the steps in full: bring up only what needs a decision, explained first in plain words, with what is being done and why, and offer options only when real alternatives remain.
+- Current: Close (4.2 and 4.3), then State Complete ✅. All steps are done; the second PR is merged and the site is online. The last PR, of documents only, carries the record of Step 17 and `Closes #156`. The owner is new to dbt docs and has not read the steps in full: bring up only what needs a decision, explained first in plain words, with what is being done and why, and offer options only when real alternatives remain.
 
 ## 1. Spec — what and why
 
@@ -1221,7 +1221,7 @@ The owner's approval of the site before it is public ([Done when](#14-done-when)
 
 ### Step 17 — Publish the site and check it online
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Owner
 - **Commit:** `docs: d015.s17 record the checks on the published site`
 - **R:** R3, R7, R18, R19, R23, R24
@@ -1278,6 +1278,19 @@ Source: Grafana logs of the `pipeline` service, 2026-12-14. The deployment's smo
 | Rules evaluated | DQR1 `error`, DQR2 `error`, DQR11 `warn`, DQR12 `warn`, DQR13 `error`, DQR14 `error`; all `pass` with 0 failures | the same six rules, with the same severities; all `pass` with 0 failures |
 | `file_built` data instant | 2026-12-13 23:59:38Z | 2026-12-14 00:14:39Z |
 | `page_deployed` | present | present, tag `93fed09a0fffb361a925fb78af37f71f81aa6b31` |
+
+#### Checks on the published site (Step 17)
+
+Site: <https://markciano.github.io/bikesharing>. Pages source set to GitHub Actions; environment `github-pages` with deployment branches limited to `main`.
+
+| Check | Run or result | Outcome |
+| --- | --- | --- |
+| dbt unit tests in the `pipeline` job of the PR | `PASS=16` (R7) | passed |
+| Run started by the merge | [49192960821](https://github.com/markciano/bikesharing/actions/runs/49192960821) | `generate` and `publish` succeeded; the site shows the front page (R18) |
+| Run by hand from `main` | [49194130011](https://github.com/markciano/bikesharing/actions/runs/49194130011) | `generate` and `publish` succeeded; the site stays online (R18) |
+| Run by hand from `t088-dbt-docs` | [49194708351](https://github.com/markciano/bikesharing/actions/runs/49194708351) | `generate` succeeded, `publish` failed with `Branch "t088-dbt-docs" is not allowed to deploy to github-pages due to environment protection rules.`; the site stayed online as it was (R19, R23) |
+| Network panel on the front page, the graph and a model | Only GitHub's own domains (`github.com`, `github.githubassets.com`, `viewscreen.githubusercontent.com`), no third party's tracker; telemetry flag off | passed (R24) |
+| Five links of the front page | Each opens its document in `main` | passed (R3) |
 
 ### 4.2 Known gaps at close
 
