@@ -20,9 +20,8 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, concern C2.
+- Current: Plan, concern C3.
   - **Concerns left,** in dependency order, each removed once decided. The marks of C5, C7 and C9 are provisional until ADR-0045 and ADR-0052 are read:
-    - **C2.** Date, time of day and system: their columns and rows — asked; the local day and minute are settled (ADR-0041).
     - **C3.** Station, versions and key: how a count links to its version, and how completing the attributes of R4 avoids adding a version of the station (TR28) — asked.
     - **C4.** Station, columns and +P list: the attributes and their source, and what a change of the list does — asked; the name and the value of +P are settled (TR32, TR44).
     - **C5.** Reading `station_information`: how an hourly feed enters the batches of a feed captured every minute, and in what order — asked.
@@ -34,6 +33,8 @@ Current: where work resumes (the step being implemented, or the block and sectio
     - **C11.** Published file: the new fields and the list of absent stations in its contract — settled (D8, D10, R33–R35).
     - **C12.** Documentation: one worksheet per table; the TR rules moved to them; the Built in column of the [quality indicators](../data-quality.md#quality-indicators), which still names other tables than System captures; and two rows out of date in [data-model › Business processes](../data-model.md#business-processes): Q5 still uses the latest count, not complete days (D4), and Q8 still lists name and capacity as changes (D6) — settled.
     - **C13.** Tests and deployment: fixtures and acceptance queries are settled (ADR-0037, ADR-0014); the order of the deployment — asked.
+  - **To check before the Plan approval:** the holiday rules of [Date, Time of day and System](#date-time-of-day-and-system) against the official calendars published for Catalonia, since they were written from general knowledge.
+  - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly. One name per table, the one in the Table map.
   - **How to ask:** start by recalling which guiding question it answers, for whom, and how the answer could look on the page, as orientation only. Then explain the problem in plain words, with an example, before the options.
   - **How to write a decision:** in the form that reads best (paragraph, list or table).
   - **What the owner prefers:** not to estimate what was not observed, nor to add rules for cases no capture has shown.
@@ -370,6 +371,31 @@ Options considered for Q2 and Q5:
 |---|---|---|
 | System captures, read by both (chosen) | The counts are summed once; each result can be traced to its minute; the detail per minute outlives silver's 12 months ([ADR-0021](../decisions/0021-retention-per-layer.md)) | One table is an intermediate step for Q5; Q2's monthly shares are computed when queried |
 | One table per result, each read from the station stock | Each table is read with no further calculation | The same sums are repeated in several tables and must agree; a new period or threshold means computing again from silver |
+
+#### Date, Time of day and System
+
+Three fixed dimensions, filled once and with no upkeep. Their keys are the local day, the local minute and the system that every count already holds ([ADR-0041](../decisions/0041-utc-timestamps-local-calendar-keys.md)), so the counts already stored link to them with no change.
+
+| Dimension | Rows | Columns |
+|---|---|---|
+| Date | One per day, from 2025-12-01, where the status archive starts (TR2), to 2035-12-31 | `local_date` (key), `year`, `month`, `day`, `iso_weekday` (1 is Monday), `is_weekend`, `is_holiday`, `hours_in_day` |
+| Time of day | One per minute of the day, 1,440 | `local_minute` (key, 0 to 1439), `hour`, `minute` |
+| System | One per system, 2 | `system` (key, `ambici` or `bicing`), `name` (AMBici or Bicing) |
+
+- **`hours_in_day`** is 23 or 25 on the days of a clock change and 24 on the rest, so that R19 can tell a complete day.
+- **Months and weekdays** are numbers, since the page translates its labels ([d005 › D13](d005-data-model.md#d13-model-labels)).
+- **`is_holiday`** is true on the holidays of Spain and Catalonia, which two rules give for any year:
+  - fixed dates: 1 and 6 January, 1 May, 24 June, 15 August, 11 September, 12 October, 1 November, and 6, 8, 25 and 26 December;
+  - from the date of Easter: Good Friday and Easter Monday.
+- **Local holidays are not marked,** Barcelona's included, and a year's official calendar may differ from the rules on some day.
+- **Time bands** are left to T060.3, whose Q7 is the only question that groups by them.
+
+Options considered for the holidays:
+
+| Option | Pros | Cons |
+|---|---|---|
+| Holidays of Spain and Catalonia, from rules (chosen) | Known for every year; no upkeep; valid for every station of both systems | No local holidays; may differ from the official calendar on some day |
+| Official calendar of each year, with Barcelona's local holidays | Exact for Barcelona | A list to extend by hand every year; the local holidays do not hold for AMBici's other municipalities |
 
 #### Carried-over inputs
 
