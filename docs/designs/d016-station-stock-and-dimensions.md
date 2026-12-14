@@ -20,20 +20,19 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, concern C9.
+- Current: Plan, concern C10.
   - **Concerns left,** in dependency order, each removed once decided. A settled part is explained to the owner, who validates it, and is never put as a question; an asked part that turns out to have one sound option is treated as settled:
-    - **C9.** Gold across runs: how what spans several batches is updated, such as an open episode or a complete day, and its cost in Modal and R2 — asked.
-    - **C10.** Gold tables, one by one: System captures (Q2), Daily fleet (Q5), Episodes (Q3) and Network changes (Q8) — asked.
+    - **C10.** Gold tables, one by one: System captures (Q2), Daily fleet (Q5), Episodes (Q3) and Network changes (Q8) — asked. The owner has validated neither their columns nor their names; `has_volume_drop` ([Captures with a volume drop](#captures-with-a-volume-drop)) moves with System captures if that table changes.
     - **C11.** Published file: the new fields and the list of absent stations in its contract — settled (D8, D10, R33–R35).
     - **C12.** Documentation: one worksheet per table; the exception of DQR2 ([Station stock](#station-stock)); the TR rules moved to them; the Built in column of the [quality indicators](../data-quality.md#quality-indicators), which still names other tables than System captures; and two rows out of date in [data-model › Business processes](../data-model.md#business-processes): Q5 still uses the latest count, not complete days (D4), and Q8 still lists name and capacity as changes (D6) — settled.
     - **C13.** Tests and deployment: fixtures and acceptance queries are settled (ADR-0037, ADR-0014); the order of the deployment, with the moment of the pause and the link of [Counts already stored](#counts-already-stored) — asked.
   - **To check before the Plan approval:**
     - the holiday rules of [Date, Time of day and System](#date-time-of-day-and-system) against the official calendars published for Catalonia, since they were written from general knowledge;
     - whether restoring a table with the pinned `deltalake` also takes away the columns added after the version restored ([Counts already stored](#counts-already-stored)).
-  - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly. One name per table, the one in the Table map.
+  - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal. One name per table, the one in the Table map.
   - **How to ask:** start by recalling which guiding question it answers, for whom, and how the answer could look on the page, as orientation only. Then explain the problem in plain words, with an example, before the options.
   - **How to write a decision:** in the form that reads best (paragraph, list or table).
-  - **What the owner prefers:** not to estimate what was not observed, nor to add rules for cases no capture has shown.
+  - **What the owner prefers:** not to estimate what was not observed, nor to add rules for cases no capture has shown; an alert may be added or changed if it uses few logs and metrics, so that consumption is never a worry; retries always have a limit.
   - **Data model:** nothing is decided until the owner has understood and approved it. In the Plan, each table is presented on its own, with its columns and example rows.
 
 ## 1. Spec — what and why
@@ -328,6 +327,8 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 - Use by neighbourhood or post code — T060.3, which measures it with movements ([d002 › Q4, Q7](d002-requirements.md#guiding-questions)). The share of the fleet in use holds only for a whole system: a bike that leaves a zone may be parked in another, not in use.
   - TODO(T060.3): decide which measures of Q4, Q6 and Q7 are also given relative to size, so that zones and stations of different size compare: per dock, as Q4's trips per dock already are, or per vehicle usually at the zone's stations (departures over the mean stock, the inventory turnover).
 - TODO(T060.3): answer the part of [d002 › Q3](d002-requirements.md#guiding-questions) that the episodes of D3 leave out, the occupancy of each station by hour over 12 months, with the formula of [data-model › TR12](../data-model.md#station-stock). It can be built later with no loss of history, from the station stock or from bronze. **#1**
+- TODO(T060.5): when a batch set aside returns with captures of a day already computed, compute Daily fleet, Episodes and Network changes again from that day to the last closed one, since an episode may go on in the days after ([When gold is updated](#when-gold-is-updated)).
+- TODO(T060.4): compute the same three tables again after loading Bicing's archive, whose days come before those already computed, with the recomputation of T060.5 if it exists by then.
 - TODO(T060.6): add the station's places, such as its neighbourhood, to the published file, once it builds them (D8).
 - TODO(T041): define and publish the files that answer Q2, Q3, Q5 and Q8, with the screens that read them (D8).
 - TODO(T041): give the reader a guided path from each question to its answer, since the page is what shows the answers.
@@ -487,6 +488,37 @@ System captures marks each capture with a volume drop in a column of its own, `h
 - **A capture that DQR12 does not evaluate,** with fewer than 60 captures in the 7 days before it, is not marked, since no drop was seen in it.
 - **A mark is not computed again** when an earlier capture arrives late: one more among thousands barely moves the median.
 
+#### When gold is updated
+
+Each table of gold is updated as often as its answer needs:
+
+| Table | When | Why |
+|---|---|---|
+| Latest station count, System captures | Every run | Each row comes from a single capture, and Q1 and Q2 have the freshness of the pipeline's cadence |
+| Daily fleet, Episodes, Network changes | Once a day, with the local day closed | Their rows span many runs, and Q3, Q5 and Q8 look at whole days or months |
+
+The daily update runs inside a scheduled run, after its batches, with no schedule of its own:
+
+- **At 05:00 local time,** one hour after the [daily maintenance](d010-delta-maintenance-and-access.md#daily-maintenance), which leaves 5 h for the captures of the day before that arrive late or wait in a backlog. No clock change falls on that hour.
+- **It computes every closed day still missing,** the oldest first, so that a day left pending is completed later. An episode still open at the end of a day goes on in the next one.
+- **At most four attempts a day:** only the runs that start from 05:00 to 05:45 try it, and only while a closed day is missing. The limit follows from the run's start time, as in the daily maintenance, so no counter is stored. After the fourth, it waits for the next day: a failure that does not pass on its own is not repeated in every run.
+- **A failure touches nothing else:** the run logs it and goes on to publish the page, following the bulkhead pattern. Each table is written in one commit or not at all, and the next attempt computes only what is missing.
+
+The owner learns of it through [ALR1](../observability.md#alerts), extended rather than joined by a new alert (R30), since the action is the one it already asks for: read the error and open a task.
+
+- **What it reads:** a new event of the pipeline, whose entry in the event registry lists ALR1. REC4 already counts every event of the pipeline, so neither it nor the number of queries changes.
+- **When it fires:** only after the fourth failed attempt of the day, when nothing is left to fix it on its own. The first three failures are logged so that ALR1 does not count them. A pipeline that does not run at all is reported by its heartbeat check.
+- **What it says:** ALR1 also groups by event, and its summary names the event that raised it, for all its causes. Two causes at once thus give one notice each.
+
+A day already computed is not computed again: today no capture can reach silver after its day, since discovery looks back only 15 min, a failed batch halts the pipeline and a day counts as closed only once all its captures are processed. T060.5 and T060.4 will bring such captures, and recompute the days they affect ([Out of scope](#15-out-of-scope)).
+
+Options considered for the last three tables:
+
+| Option | Pros | Cons |
+|---|---|---|
+| Once a day, with the day closed (chosen) | A day is computed whole, and gives the same result if repeated; one write per table and day; no answer needs them sooner | An episode or a change of today is not in gold until the next day |
+| In every batch | In gold within about 15 min | Each run corrects the rows of the one before, up to 96 writes per table and day; a late capture means amending episodes already written |
+
 #### Carried-over inputs
 
 Rules of the data model that move to the worksheet of the table they describe, keeping their IDs:
@@ -510,6 +542,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 | # | Applies to | Decision | Reason | R | Decided at |
 |---|---|---|---|---|---|
 | 1 | [Out of scope](#15-out-of-scope), [D3](#d3-empty-and-full-episodes) | The occupancy by hour of Q3 moves to T060.3; this task answers Q3 with the episodes only; following story splitting, **refines [d007 › Children](d007-pipeline-design.md#16-children)** | It adds a table to a task that already builds several, and waiting loses no history | — | Plan |
+| 2 | [When gold is updated](#when-gold-is-updated) | Daily fleet, Episodes and Network changes are updated once a day, with the local day closed, instead of with each batch; following the recomputation of whole partitions in incremental models, **refines [d007 › D7, R16](d007-pipeline-design.md#d7-catch-up-in-bounded-batches)** | Their rows span many runs, and no answer needs them sooner | — | Plan |
 
 ### 2.3 Architecture
 
