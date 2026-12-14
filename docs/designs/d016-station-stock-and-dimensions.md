@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Spec › Context
+- Current: Spec › Open questions, OQ3, starting with lack of service during an episode, then gaps in capture, then frozen counts. The owner asks that each decision first explains the problem in plain words, with an example, and only then the options.
 
 ## 1. Spec — what and why
 
@@ -49,7 +49,27 @@ A security decision lists its threats in this table, with IDs `TH1`, `TH2`… pe
 | `TH1` | | | | |
 -->
 
-#### D`<N>`. `<Title of decision N>`
+#### D1. Current count of a station
+
+A station's current count is its row in the latest capture of its system, as the published file of [d008 › D2](d008-pipeline-platform-and-walking-skeleton.md#d2-published-file-the-latest-count-of-each-station) already takes it. It answers Q1 and is the base of Q5:
+
+- **A station missing from that capture** has no current count: showing an earlier one would present old data as current, against [d002 › R7](d002-requirements.md#requirements). It returns with the first capture that lists it again.
+- **A station out of service** keeps its current count, with `is_renting` and `is_returning` telling why it rents or accepts nothing; a Bicing one has no vehicle count ([data-model › TR9](../data-model.md#station-stock)).
+- **A system with no recent capture** keeps its latest one, whose capture time tells the age of the data.
+
+#### D2. Frozen count
+
+A Bicing count is frozen when its station's `last_reported` is more than 1 h older than the capture. A station sends that sign of life about every 3 min, even with no movement ([s002 › 3b](../spikes/s002-bicing-realtime-capture.md#3-freshness)), so 1 h is about 20 missed in a row, a wide multiple of the expected interval, as heartbeat checks usually set. It is judged count by count:
+
+- **The mark says that the station has not reported since that time,** not that its number is wrong: the evidence is indirect, since counts whose `last_reported` is 1 h old or more change in 0.4% of cases, against 16.1% under 10 min ([last_reported_by_age.csv](../../spikes/d005-data-model/last-reported/last_reported_by_age.csv)).
+- **The count is kept as published.** When the station reports again, its next counts are not frozen, and the earlier ones stay so.
+- **AMBici has no frozen counts,** since its `last_reported` is the feed time ([data-model › TR54](../data-model.md#drill-across-service-and-timeliness)).
+
+The threshold is DQM5's and that of the mark in the published file ([d007 › R8](d007-pipeline-design.md#13-requirements)).
+
+What would change it: Bicing's stations reporting at another interval; the threshold is set again from a new measure of the change rate by age.
+
+Rejected: 24 h, with almost no false positives, since a count up to a day old would be shown as current.
 
 ### 1.3 Requirements
 
@@ -82,14 +102,12 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| `OQ1` | Q1: what is a station's current count when it is missing from its system's latest capture, or out of service? | — | Also the base of Q5 |
-| `OQ2` | From what age of `last_reported` is a Bicing count frozen? | OQ1 | Threshold of DQM5, left to this design by [data-quality › Quality indicators](../data-quality.md#quality-indicators) |
-| `OQ3` | Q3: when is a station empty or full, and when does an episode start and end, across gaps in capture, lack of service and frozen counts? | OQ2 | |
-| `OQ4` | Q5: how is the size of each fleet estimated, so that the share in use can be computed? | OQ1 | The feeds count only the vehicles at stations |
-| `OQ5` | Q2: which measures answer it, and which invariants must a record keep? | OQ2 | DQM5, DQM7, DQM8 and DQM9 exist; d002 also names records that break invariants |
+| `OQ3` | Q3: when is a station empty or full, and when does an episode start and end, across gaps in capture, lack of service and frozen counts? | D2 | |
+| `OQ4` | Q5: how is the size of each fleet estimated, so that the share in use can be computed? | D1 | The feeds count only the vehicles at stations |
+| `OQ5` | Q2: which measures answer it, and which invariants must a record keep? | D2 | DQM5, DQM7, DQM8 and DQM9 exist; d002 also names records that break invariants |
 | `OQ6` | Q8: which changes count as a change to the network, and how is a removed station told from one briefly missing? | — | |
 | `OQ7` | How does the +P list stay up to date, and what happens when a station in it disappears or a new one opens? | OQ6 | |
-| `OQ8` | Which answers are published as a file, and which are only queried in gold? | OQ1–OQ6 | Each slice ends at a published file ([d007 › D2](d007-pipeline-design.md#d2-visualization-after-all-slices)) |
+| `OQ8` | Which answers are published as a file, and which are only queried in gold? | OQ3–OQ6 | Each slice ends at a published file ([d007 › D2](d007-pipeline-design.md#d2-visualization-after-all-slices)) |
 | `OQ9` | Which indicators alert the owner when they miss their target, and which are only followed? | OQ5 | |
 | `OQ10` | What already running in production must not break: the skeleton's rows, its published file, its alerts? | OQ8, OQ9 | |
 | `OQ11` | How does a reader of the portfolio follow each question to its answer when this task closes? | OQ8 | The public page comes later, in T041 |
