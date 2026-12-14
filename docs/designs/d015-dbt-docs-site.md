@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 7. Steps 1–6 are committed and reviewed. The owner is new to dbt docs and has not read the steps in full: bring up only what needs a decision, explained first in plain words, with what is being done and why, and offer options only when real alternatives remain.
+- Current: Step 8. Steps 1–7 are committed; the first PR is merged and in production. Steps 1–6 are reviewed. The owner is new to dbt docs and has not read the steps in full: bring up only what needs a decision, explained first in plain words, with what is being done and why, and offer options only when real alternatives remain.
 
 ## 1. Spec — what and why
 
@@ -869,7 +869,7 @@ Covered by the two unit tests of the model and by `test_run.py`; Step 13 tests t
 
 ### Step 7 — Deploy the names and check the first scheduled run
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Owner
 - **Commit:** `docs: d015.s7 record the first production run with the new names`
 - **R:** R15
@@ -1263,6 +1263,21 @@ The second PR merged, the site online and its checks recorded. `docs/designs/d01
 ### 4.1 Implemented
 
 <!-- Component — what was delivered; tests passing. In a document-only task: Deliverable — what it holds. A parent also names the children's issues created at its close; this block is not updated as they progress, since their state lives in their issues and their own working documents. The results of steps with Records are written here by those steps, when they run. -->
+
+#### First production run with the new names (Step 7)
+
+Source: Grafana logs of the `pipeline` service, 2026-12-14. The deployment's smoke test (`01a271e5-b15e-7089-8077-83cf887d6861`, 00:13:53Z) does not count as the scheduled run.
+
+| | Last scheduled run before the deployment | First scheduled run after it |
+| --- | --- | --- |
+| Run ID | `01a271d9-b4dd-7241-978f-3ec8c3fdd99c` | `01a271e7-7021-74e6-b8c3-4a39894f63f7` |
+| Code version | `f88bc3b31120b34551de2e9a4578453d870ac094` | `93fed09a0fffb361a925fb78af37f71f81aa6b31` |
+| `run_finished` instant (UTC) | 2026-12-14 00:00:47Z | 2026-12-14 00:15:51Z |
+| Outcome | `succeeded` | `succeeded` |
+| `batch_failed` | none | none |
+| Rules evaluated | DQR1 `error`, DQR2 `error`, DQR11 `warn`, DQR12 `warn`, DQR13 `error`, DQR14 `error`; all `pass` with 0 failures | the same six rules, with the same severities; all `pass` with 0 failures |
+| `file_built` data instant | 2026-12-13 23:59:38Z | 2026-12-14 00:14:39Z |
+| `page_deployed` | present | present, tag `93fed09a0fffb361a925fb78af37f71f81aa6b31` |
 
 ### 4.2 Known gaps at close
 
