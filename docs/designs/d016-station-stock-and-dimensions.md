@@ -20,13 +20,11 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, concern C3.
-  - **Concerns left,** in dependency order, each removed once decided. The marks of C5, C7 and C9 are provisional until ADR-0045 and ADR-0052 are read:
-    - **C3.** Station, versions and key: how a count links to its version, and how completing the attributes of R4 avoids adding a version of the station (TR28) — asked.
-    - **C4.** Station, columns and +P list: the attributes and their source, and what a change of the list does — asked; the name and the value of +P are settled (TR32, TR44).
-    - **C5.** Reading `station_information`: how an hourly feed enters the batches of a feed captured every minute, and in what order — asked.
+- Current: Plan, concern C5.
+  - **Concerns left,** in dependency order, each removed once decided. A settled part is explained to the owner, who validates it, and is never put as a question; an asked part that turns out to have one sound option is treated as settled:
+    - **C5.** Reading `station_information`: the dimensions are loaded before the counts (Kimball) — settled; how an hourly feed enters the batches of a feed captured every minute — asked.
     - **C6.** New columns of the station stock: the links to the dimensions and the origin of the row — settled (TR3); no column for a frozen count (RDM1).
-    - **C7.** Counts already stored: how they are linked, compared before and after, and restored (R37, R38) — asked.
+    - **C7.** Counts already stored: they are linked by the key of [Station](#station) — settled; how they are compared before and after, and restored (R37, R38) — asked.
     - **C8.** Volume drops: how the captures to leave out are known, those already stored included, since DQR12 only logs the drop during the run (R18) — asked.
     - **C9.** Gold across runs: how what spans several batches is updated, such as an open episode or a complete day, and its cost in Modal and R2 — asked.
     - **C10.** Gold tables, one by one: System captures (Q2), Daily fleet (Q5), Episodes (Q3) and Network changes (Q8) — asked.
@@ -365,6 +363,18 @@ Silver gains the conformed dimensions of [d005 › D5](d005-data-model.md#d5-con
 
 System captures is an aggregate fact table, as Kimball names it: the station stock summed once to the grain that Q2 and Q5 share.
 
+In the lakehouse, a new fact table takes the prefix `fct_` and a dimension `dim_`, as is usual in dbt projects; a table that is neither has no prefix. `station_stock`, already in production, keeps its name.
+
+| Table | Name |
+|---|---|
+| Station stock | `station_stock` |
+| Date | `dim_date` |
+| Time of day | `dim_time_of_day` |
+| System | `dim_system` |
+| Station | `dim_station` |
+| +P list | `plus_p_list` |
+| Latest station count | `latest_station_count` |
+
 Options considered for Q2 and Q5:
 
 | Option | Pros | Cons |
@@ -396,6 +406,40 @@ Options considered for the holidays:
 |---|---|---|
 | Holidays of Spain and Catalonia, from rules (chosen) | Known for every year; no upkeep; valid for every station of both systems | No local holidays; may differ from the official calendar on some day |
 | Official calendar of each year, with Barcelona's local holidays | Exact for Barcelona | A list to extend by hand every year; the local holidays do not hold for AMBici's other municipalities |
+
+#### Station
+
+Station holds one row per version of a station, with its validity period (TR28). Each version has a surrogate key, `station_key`, and each count stores the key of the version in force at its capture, following Kimball. A count thus reads the station as it was then, such as the capacity that DQM9 compares it with, through the same simple join in every table of gold.
+
+- **The validity period** serves the load: the capture time of a count picks the version in force, whose key the count stores. Queries join by the key alone.
+- **The key** is a hash of the system, the `station_id` and the start of validity, computed when the version is created and never again, so a batch processed twice ([ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md)) gives the same version the same key.
+- **The first version** is valid from the first time the station is seen, in `station_status` or `station_information`, so no count is left without a version.
+- **A station whose attributes have not arrived** (R3) gets a first version with them unknown, Kimball's inferred member. When they arrive, that same row is completed, with its key and its start of validity (R4): the station has not changed, so no version is added, and its earlier counts gain the attributes. Any later change adds a version.
+- **A change processed late,** such as one in a capture that was set aside and returned, takes its place in the history: the validity periods around it are corrected, with the keys of the existing versions kept, and the counts it affects get the key of their right version. Only that link is rewritten, within the capture dates affected ([ADR-0052](../decisions/0052-delta-maintenance-and-access-pattern.md)).
+
+Its columns, besides the lineage ones of [ADR-0043](../decisions/0043-lineage-at-four-levels.md):
+
+| Column | Content |
+|---|---|
+| `station_key` | The key of the version |
+| `system`, `station_id` | The station, as its source identifies it |
+| `name` | As published, trimmed, in Catalan for Bicing (TR32); `Unknown` until it arrives (TR31) |
+| `latitude`, `longitude`, `capacity` | As published; null until they arrive (TR31) |
+| `has_plus_p` | Whether the station is in the +P list, never null (TR44) |
+| `is_inferred` | True while the attributes have not arrived; it tells the load whether to complete the row or add a version |
+| `valid_from`, `valid_to` | The validity period, in UTC; `valid_to` is null in the version in force, and the instant of a change belongs to the new version |
+
+- **The attributes are the five of D8,** which both systems publish or the project's list gives. A field that answers no question, such as Bicing's address, would add versions with no use; the places are added by T060.6.
+- **A station that leaves the feed** keeps its last version in force, since its removal is recorded in Network changes.
+
+#### +P list
+
+The CSV of [d005 › D18](d005-data-model.md#d18-ambicis-p-stations), loaded as a table with two columns: `station_id`, and `name`, which only lets a reader check the list (TR46).
+
+A change of the list adds a version to each station it affects, and the earlier counts keep the +P they had ([d005 › D5](d005-data-model.md#d5-conformed-dimensions)). Two limits follow from the source, which publishes no date for +P:
+
+- The new version is valid from the first capture processed with the new list, not from the day the station gained or lost its +P.
+- The first load applies the current list to the whole history since October 2026, as no earlier list exists.
 
 #### Carried-over inputs
 
