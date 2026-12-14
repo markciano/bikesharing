@@ -1,0 +1,54 @@
+# Generates the pipeline's dbt docs site and publishes it on GitHub Pages.
+# TODO(T086): the upgrade to dbt v2 reviews the published file list and the site's configuration.
+name: dbt docs
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One publication at a time, never cancelled, so that the one in progress always
+# completes. Of the runs waiting, GitHub keeps only the latest.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+# Two jobs, so that the project's code and its dependencies never run with the
+# permission to publish: `generate` runs them and can only read; `publish` can
+# publish and runs none of them.
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: pipeline
+    steps:
+      - uses: actions/checkout@v7
+      # uv installs the Python of pipeline/.python-version.
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run python scripts/generate_docs_site.py "$RUNNER_TEMP/dbt-docs"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/dbt-docs
+
+  publish:
+    needs: generate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    # Accepts deployments only from `main`, as set in the repository's settings.
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
