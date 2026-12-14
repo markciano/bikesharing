@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 12. Steps 1–11 are committed; the first PR is merged and in production. Steps 1–6 are reviewed. The owner is new to dbt docs and has not read the steps in full: bring up only what needs a decision, explained first in plain words, with what is being done and why, and offer options only when real alternatives remain.
+- Current: Step 13. Steps 1–12 are committed; the first PR is merged and in production. Steps 1–6 are reviewed. The owner is new to dbt docs and has not read the steps in full: bring up only what needs a decision, explained first in plain words, with what is being done and why, and offer options only when real alternatives remain.
 
 ## 1. Spec — what and why
 
@@ -1051,7 +1051,7 @@ Two descriptions of `capture_volume` are wrong today and follow its SQL: `captur
 
 ### Step 12 — Colour bronze and assemble the page
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d015.s12 colour bronze and assemble the dbt docs page`
 - **R:** R8
