@@ -3,56 +3,65 @@
 models:
   - name: stg_ambici__station_status
     description: >-
-      AMBici's station status, one row per station and capture: its fields cast,
-      its instants converted from POSIX seconds to UTC, its measures named as GBFS
-      3.0 names them, and null as the disabled counts AMBici does not publish
-      (TR5–TR8, TR53).
+      One row per AMBici station and capture: how many vehicles and docks the station
+      had at that moment and whether it was in service. It is a step of the main flow:
+      it puts AMBici's data in the same columns, names and units as Bicing's, so that
+      `station_stock` can join the two systems. AMBici does not publish how many
+      vehicles and docks are out of use, so those two counts are always null, which
+      means unknown and not zero.
     columns: &staging_columns
       - name: system
-        description: The bike sharing system, taken from the object's bronze key.
+        description: The bike sharing system, `ambici` or `bicing`.
       - name: station_id
-        description: The station's ID in its system.
+        description: The station's ID in its system; both systems can use the same ID.
       - name: captured_at
-        description: The capture instant, in UTC, taken from the object's bronze key.
+        description: The instant of the capture, in UTC.
       - name: num_vehicles_available
-        description: >-
-          Vehicles available to rent, as published (TR10); null at an out-of-service
-          Bicing station (TR9).
+        description: Vehicles available to rent; null at an out-of-service Bicing station.
       - name: num_docks_available
-        description: Docks available to return a vehicle, as published.
+        description: Docks available to return a vehicle.
       - name: num_vehicles_disabled
-        description: Vehicles that cannot be rented, as published; null for AMBici (TR8).
+        description: Vehicles at the station that cannot be rented; null for AMBici.
       - name: num_docks_disabled
-        description: Docks that cannot be used, as published; null for AMBici (TR8).
+        description: Docks at the station that cannot be used; null for AMBici.
       - name: is_installed
-        description: Whether the station is installed, as published (TR6).
+        description: Whether the station is installed, as published.
       - name: is_renting
-        description: Whether the station rents vehicles, as published (TR6).
+        description: Whether the station rents vehicles, as published.
       - name: is_returning
-        description: Whether the station accepts returns, as published (TR6).
+        description: Whether the station accepts returns, as published.
       - name: last_reported
-        description: The station's last report instant, in UTC, as published (TR7).
+        description: When the station last reported its state, in UTC, as published.
       - name: last_updated
-        description: The response's publication instant, in UTC (TR53).
+        description: When the system published the response, in UTC.
 
   - name: stg_bicing__station_status
     description: >-
-      Bicing's station status, one row per station and capture: its fields cast, its
-      RFC 3339 instants converted to UTC, and null as the vehicles available at a
-      station out of service (TR6–TR10, TR53).
+      One row per Bicing station and capture: how many vehicles and docks the station
+      had at that moment and whether it was in service. It is a step of the main flow:
+      it puts Bicing's data in the same columns, names and units as AMBici's, so that
+      `station_stock` can join the two systems. At a station out of service, one that
+      neither rents vehicles nor accepts returns, the vehicles available are null:
+      Bicing may still list some, but nobody can rent them.
     columns: *staging_columns
 
   - name: station_stock
     description: >-
-      The station stock of both systems, one row per station and capture (TR1), with
-      its measures and flags as each system's staging model holds them, its local
-      calendar keys and the run's ID and code version as lineage.
+      One row per station and capture, for AMBici and Bicing together: how many
+      vehicles and docks the station had at that moment. It is the main table of
+      silver: each run saves its rows in the lakehouse table `silver/station_stock`,
+      from which gold is built. Here it holds only the captures of the current batch;
+      the history is in the lakehouse. A null count means unknown, not zero.
     config:
       materialized: table
       contract: {enforced: true}
     data_tests:
       - unique_combination_of_columns:
           name: DQR1
+          description: >-
+            Checks that each station has a single row per capture, with none repeated.
+            If it fails, the batch stops: none of its data is saved in the lakehouse or
+            published.
           arguments:
             combination_of_columns: [system, station_id, captured_at]
           config:
@@ -61,6 +70,10 @@ models:
               catalog_entry: docs/data-quality.md#facts
       - count_matches_listed_items:
           name: DQR13
+          description: >-
+            Checks that the table has as many rows as stations the captures of the batch
+            list, so that none is lost or added on the way from bronze. If it fails, the
+            batch stops: none of its data is saved in the lakehouse or published.
           arguments:
             sources:
               - source('bronze_ambici', 'station_status')
@@ -72,67 +85,64 @@ models:
               catalog_entry: docs/data-quality.md#runs-and-published-files
     columns:
       - name: system
-        description: The bike sharing system, taken from the object's bronze key.
+        description: The bike sharing system, `ambici` or `bicing`.
         data_type: varchar
         constraints: [{type: not_null}]
       - name: station_id
-        description: The station's ID in its system.
+        description: The station's ID in its system; both systems can use the same ID.
         data_type: varchar
         constraints: [{type: not_null}]
       - name: captured_at
-        description: The capture instant, in UTC, taken from the object's bronze key.
+        description: The instant of the capture, in UTC.
         data_type: timestamp with time zone
         constraints: [{type: not_null}]
       - name: local_date
-        description: The date of `captured_at` in `Europe/Madrid` (ADR-0041).
+        description: The date of the capture in Barcelona's local time.
         data_type: date
         constraints: [{type: not_null}]
       - name: local_minute
         description: >-
-          The minute of the day, 0 to 1439, of `captured_at` in `Europe/Madrid`
-          (ADR-0041).
+          The minute of the day of the capture in Barcelona's local time, 0 to 1439.
         data_type: smallint
         constraints: [{type: not_null}]
       - name: num_vehicles_available
-        description: >-
-          Vehicles available to rent, as published (TR10); null at an out-of-service
-          Bicing station (TR9).
+        description: Vehicles available to rent; null at an out-of-service Bicing station.
         data_type: integer
       - name: num_docks_available
-        description: Docks available to return a vehicle, as published.
+        description: Docks available to return a vehicle.
         data_type: integer
       - name: num_vehicles_disabled
-        description: Vehicles that cannot be rented, as published; null for AMBici (TR8).
+        description: Vehicles at the station that cannot be rented; null for AMBici.
         data_type: integer
       - name: num_docks_disabled
-        description: Docks that cannot be used, as published; null for AMBici (TR8).
+        description: Docks at the station that cannot be used; null for AMBici.
         data_type: integer
       - name: is_installed
-        description: Whether the station is installed, as published (TR6).
+        description: Whether the station is installed, as published.
         data_type: boolean
         constraints: [{type: not_null}]
       - name: is_renting
-        description: Whether the station rents vehicles, as published (TR6).
+        description: Whether the station rents vehicles, as published.
         data_type: boolean
         constraints: [{type: not_null}]
       - name: is_returning
-        description: Whether the station accepts returns, as published (TR6).
+        description: Whether the station accepts returns, as published.
         data_type: boolean
         constraints: [{type: not_null}]
       - name: last_reported
-        description: The station's last report instant, in UTC, as published (TR7).
+        description: When the station last reported its state, in UTC, as published.
         data_type: timestamp with time zone
         constraints: [{type: not_null}]
       - name: last_updated
-        description: The response's publication instant, in UTC (TR53).
+        description: When the system published the response, in UTC.
         data_type: timestamp with time zone
         constraints: [{type: not_null}]
       - name: run_id
-        description: The ID of the run that wrote the row (ADR-0043).
+        description: The ID of the pipeline run that wrote the row.
         data_type: varchar
         constraints: [{type: not_null}]
       - name: code_version
-        description: The code version of the run that wrote the row (ADR-0043).
+        description: The version of the code that wrote the row, a Git commit.
         data_type: varchar
         constraints: [{type: not_null}]
 

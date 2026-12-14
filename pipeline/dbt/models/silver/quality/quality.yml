@@ -3,15 +3,22 @@
 models:
   - name: capture_volume
     description: >-
-      Each capture of the batch against the median number of stations of its system's
-      captures in the 7 days before it, from the history and the batch's own earlier
-      captures: the audit of DQR12, and the station count the shell records per
-      object.
+      One row per capture of the batch: how many stations it lists, next to the usual
+      number for its system in the 7 days before. It checks quality: a capture that
+      lists far fewer stations than usual is a sign that the system published an
+      incomplete response. The number of stations of each capture is saved in the
+      lakehouse table `processed_objects`, against which later runs compare theirs. A
+      system with little recent history is not evaluated.
     config:
       contract: {enforced: true}
     data_tests:
       - has_no_rows:
           name: DQR12
+          description: >-
+            Checks that no capture lists fewer than 95% of the stations its system
+            usually lists, the median of the 7 days before. If it fails, the run logs a
+            warning, and the data is saved and published all the same, since the cause is
+            in the system's feed and not in the pipeline.
           config:
             severity: warn
             where: "status = 'drop'"
@@ -19,54 +26,65 @@ models:
               catalog_entry: docs/data-quality.md#runs-and-published-files
     columns:
       - name: system
-        description: The bike sharing system, taken from the object's bronze key.
+        description: The bike sharing system, `ambici` or `bicing`.
         data_type: varchar
       - name: captured_at
-        description: The capture instant, in UTC, taken from the object's bronze key.
+        description: The instant of the capture, in UTC.
         data_type: timestamp with time zone
       - name: station_count
         description: The number of stations the capture lists; 0 if none.
         data_type: integer
       - name: captures_in_window
-        description: The captures of its system in the 7 days before the capture.
+        description: >-
+          How many captures of the same system there are in the 7 days before this one.
         data_type: integer
       - name: median_station_count
         description: >-
-          The median `station_count` of those captures; null if there are none.
+          The usual number of stations of the system: the median of those captures; null
+          if there are none.
         data_type: double
       - name: status
         description: >-
-          `drop` below 90% of the median, `not_evaluated` with fewer than 60 captures
-          in the window, `ok` otherwise.
+          The result of the check: `drop` if the capture lists fewer than 95% of the
+          median, `not_evaluated` if there are fewer than 60 captures in the 7 days
+          before, `ok` otherwise.
         data_type: varchar
 
   - name: schema_drift
     description: >-
-      The fields each bronze object of the batch adds to or drops from its system's
-      read schema, one row per field: the audit of DQR11.
+      One row per capture of the batch and field that has changed: a field the system
+      has started to publish for its stations, or one the pipeline expects and the
+      system has stopped publishing. It checks quality: it shows that a provider has
+      changed its feed, which the main flow would not notice. The changes found go to
+      the log of the run. The table is normally empty, since feeds rarely change.
     config:
       contract: {enforced: true}
     data_tests:
       - has_no_rows:
           name: DQR11
+          description: >-
+            Checks that the stations of each capture have the fields the pipeline
+            expects, with none new and none missing. If it fails, the run logs a warning
+            with each field, and the data is saved and published all the same, since the
+            cause is in the system's feed and not in the pipeline.
           config:
             severity: warn
             meta:
               catalog_entry: docs/data-quality.md#runs-and-published-files
     columns:
       - name: system
-        description: The bike sharing system, taken from the object's bronze key.
+        description: The bike sharing system, `ambici` or `bicing`.
         data_type: varchar
       - name: captured_at
-        description: The capture instant, in UTC, taken from the object's bronze key.
+        description: The instant of the capture, in UTC.
         data_type: timestamp with time zone
       - name: field
-        description: The station field added or dropped.
+        description: The name of the field that appeared or disappeared.
         data_type: varchar
       - name: change
         description: >-
-          `added` for a field some station carries that the read schema does not
-          declare, `dropped` for a declared field no station carries.
+          `added` if at least one station has the field and the pipeline does not expect
+          it, `dropped` if the pipeline expects it and no station has it.
         data_type: varchar
 unit_tests:
   # Verifies DQR12

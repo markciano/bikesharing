@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 10. Steps 1–9 are committed; the first PR is merged and in production. Steps 1–6 are reviewed. The owner is new to dbt docs and has not read the steps in full: bring up only what needs a decision, explained first in plain words, with what is being done and why, and offer options only when real alternatives remain.
+- Current: Step 11. Steps 1–10 are committed; the first PR is merged and in production. Steps 1–6 are reviewed. The owner is new to dbt docs and has not read the steps in full: bring up only what needs a decision, explained first in plain words, with what is being done and why, and offer options only when real alternatives remain.
 
 ## 1. Spec — what and why
 
@@ -982,7 +982,7 @@ The descriptions of the unit tests do not change, since the site hides them.
 
 ### Step 10 — Describe silver, the quality models and the data tests
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `docs: d015.s10 describe silver, its quality models and data tests for the site`
 - **R:** R9, R10, R11
