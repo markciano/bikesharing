@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 16. Steps 1–15 are done; the first PR is merged and in production. Steps 1–6 and 8–14 are reviewed, the latter with no findings. The owner is new to dbt docs and has not read the steps in full: bring up only what needs a decision, explained first in plain words, with what is being done and why, and offer options only when real alternatives remain.
+- Current: Step 17, once the code and security reviews of Step 16 are done. Steps 1–16 are done; the first PR is merged and in production. Steps 1–6 and 8–14 are reviewed, the latter with no findings. The owner is new to dbt docs and has not read the steps in full: bring up only what needs a decision, explained first in plain words, with what is being done and why, and offer options only when real alternatives remain.
 
 ## 1. Spec — what and why
 
@@ -1189,7 +1189,7 @@ The owner's approval of the site before it is public ([Done when](#14-done-when)
 
 ### Step 16 — Write the publishing workflow
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `ci: d015.s16 publish the dbt docs site on GitHub Pages`
 - **R:** R17, R18, R19, R21, R22, R25
