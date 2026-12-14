@@ -22,17 +22,16 @@ Current: where work resumes (the step being implemented, or the block and sectio
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
 - Current: Plan, concern C13.
   - **Concerns left,** in dependency order, each removed once decided. A settled part is explained to the owner, who validates it, and is never put as a question; an asked part that turns out to have one sound option is treated as settled:
-    - **C13.** Tests and deployment: fixtures and acceptance queries are settled (ADR-0037, ADR-0014); the order of the deployment, with the moment of the pause, the link of [Counts already stored](#counts-already-stored) and the first load of [Latest station count](#latest-station-count) — asked.
+    - **C13.** Tests and deployment: fixtures and acceptance queries are settled (ADR-0037, ADR-0014); who runs the link of [Counts already stored](#counts-already-stored) and with which credentials, since the one-off function only reads bronze; and which first loads of gold, such as that of [Latest station count](#latest-station-count), happen in the pause of the [Deployment](#deployment) — asked.
   - **After C13,** as agreed with the owner: File layout, the corrections of the catalogs and the worksheets ([Model documents](#model-documents)), in four batches of one commit each, with the TR rules each one moves:
     1. Station stock, as a pilot: what the owner corrects in it applies to the rest, and to the worksheet rule if it affects the template;
-    2. Date, Time of day, System, Station and +P list;
+    2. Date, Time of day, System, Station and +P list; TR31, marked for T060.4, sets the values of a station whose attributes have not arrived, which this task already builds (R3), so decide which part of it moves now;
     3. Latest station count, System captures and Daily fleet;
     4. Episodes and Network changes.
 
     Before showing a batch, Claude checks it against this design (columns, rules, source fields), against real data (examples) and, for the tables that exist, against the code (types), and gives the owner the result, the doubts and the parts that need their judgement.
   - **To check before the Plan approval:**
-    - the holiday rules of [Date, Time of day and System](#date-time-of-day-and-system) against the official calendars published for Catalonia, since they were written from general knowledge;
-    - whether restoring a table with the pinned `deltalake` also takes away the columns added after the version restored ([Counts already stored](#counts-already-stored)).
+    - the holiday rules of [Date, Time of day and System](#date-time-of-day-and-system) against the official calendars published for Catalonia, since they were written from general knowledge.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal. One name per table, the one in the Table map.
   - **When the owner asks something:** answer it and say in which concern it is handled; a question does not open that decision before its turn.
   - **How to ask:** start by recalling which guiding question it answers, for whom, and how the answer could look on the page, as orientation only. Then explain the problem in plain words, with an example, before the options.
@@ -471,6 +470,8 @@ Options considered:
 | `station_key` | The version of the station in force at the capture, in `dim_station` |
 | `is_from_archive` | Whether the count comes from Bicing's archive or from real-time capture (TR3); false in every row until T060.4 loads the archive. It is a boolean, since TR50 closes the texts the model defines |
 
+In Delta, both columns are declared nullable, since `deltalake` cannot turn a column added to a table with rows into a mandatory one. That they are never null is enforced by the model's dbt contract in each batch, as for the columns the table already has, and by the check of the link in the counts already stored ([Counts already stored](#counts-already-stored)).
+
 Its links to the other dimensions are columns it already has: `local_date`, `local_minute` and `system`. A frozen count has no column (RDM1): it follows from `last_reported` and `captured_at` (R5).
 
 [DQR2](../data-quality.md), by which a row of the station stock is never updated or deleted once written, gains one exception, `station_key`: it is a link the pipeline computes, not an observed value, and it is corrected when a change is processed late ([Station](#station)) and filled in the counts already stored (R37). An update of any other column still breaks the rule.
@@ -479,14 +480,14 @@ Its links to the other dimensions are columns it already has: `local_date`, `loc
 
 The counts stored before this task are linked once, in the same table, after all the `station_information` captured so far has been loaded, so that each one finds the version of its station in force at its capture (R37). Delta rewrites whole files to fill a column, so the link rewrites the whole history, and it is checked against the state before it (R38):
 
-1. **The scheduled runs are paused** until the end, since restoring the table would also undo the counts that a run wrote meanwhile. The capture goes on, and the pipeline catches up afterwards ([ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md)); until then, the published file keeps its last counts, with their capture time.
+1. **The scheduled runs are paused** until the end ([Deployment](#deployment)), since restoring the table would also undo the counts that a run wrote meanwhile, and fails if a run writes at the same time. The capture goes on, and the pipeline catches up afterwards ([ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md)); until then, the published file keeps its last counts, with their capture time.
 2. **The table's version is noted.** Delta keeps the earlier versions for 7 days ([ADR-0021](../decisions/0021-retention-per-layer.md)), so no separate copy is made.
 3. **The counts are linked one local day at a time,** the table's partition, so that the memory needed does not depend on the length of the history.
 4. **Every row is compared with the noted version,** not a summary, in which two errors could cancel out: each earlier row is there exactly once, with the same value in every column it had, `run_id` and `code_version` included, and there is no other row.
-5. **The link is checked:** no count lacks a `station_key`, and each key is that of the version of its station in force at the capture.
-6. **If any check fails, the whole table is restored** to the noted version, not only the day that failed, so it is never left half linked and the link can be repeated from the start.
+5. **The link is checked:** no count lacks a `station_key` or an `is_from_archive`, and each key is that of the version of its station in force at the capture.
+6. **If any check fails, the whole table is restored** to the noted version, not only the day that failed, so it is never left half linked and the link can be repeated from the start. The restore also takes away the columns added since that version.
 
-It is rehearsed first on a copy of the table, which also measures how long the pause lasts.
+It is rehearsed first on a copy of the table, the restore included, which also measures how long the pause lasts.
 
 #### System captures
 
@@ -643,6 +644,31 @@ Options considered for the last three tables:
 |---|---|---|
 | Once a day, with the day closed (chosen) | A day is computed whole, and gives the same result if repeated; one write per table and day; no answer needs them sooner | An episode or a change of today is not in gold until the next day |
 | In every batch | In gold within about 15 min | Each run corrects the rows of the one before, up to 96 writes per table and day; a late capture means amending episodes already written |
+
+#### Deployment
+
+The task reaches production in two deployments with a pause between them, following expand and contract: what is new is added and checked before anything in use depends on it.
+
+1. **First deployment: the dimensions.** They load the `station_information` captured since October 2026 in scheduled runs, with the pipeline in service and no table in use reading them, and are checked on production data. A fault in them is fixed with no pause and before any stored count is touched.
+2. **Pause.** A PR removes the schedule from the Modal app and is deployed, since Modal cannot pause a schedule and gives this as the way to stop it. A run in progress ends normally. The pause starts once the run that the deployment script launches has ended and no other starts at the next scheduled time.
+3. **Link.** The counts already stored are linked and checked ([Counts already stored](#counts-already-stored)).
+4. **Second deployment: what reads the dimensions,** that is, the new columns of the station stock, gold and the published file, with the schedule back.
+
+If the link fails, the table is restored and a PR that returns the schedule is deployed, so the pipeline goes on as after the first deployment until the link is repeated. During the pause, the heartbeat check and ALR4 may notify the owner, which is expected.
+
+Options considered for the number of deployments:
+
+| Option | Pros | Cons |
+|---|---|---|
+| Two, the dimensions first (chosen) | Station is proven on production data before the link depends on it; the pause holds only the link and what follows from it | Two deployments; the dimensions are not used between them |
+| One | A single deployment | Code that has never run in production loads every table during the pause, and a fault in Station is found with the pipeline stopped |
+
+Options considered for the pause:
+
+| Option | Pros | Cons |
+|---|---|---|
+| Deploy the app with no schedule (chosen) | The way Modal documents; no run is cut | One more PR, and another if the link fails |
+| Stop the app with `modal app stop` | One command, with no PR | Cuts a run in progress; Modal describes it as irreversible and does not state whether the app's name can be used again |
 
 #### Model documents
 
