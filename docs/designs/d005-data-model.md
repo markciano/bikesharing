@@ -243,6 +243,8 @@ What would change it: AMBici publishing +P in its GBFS feed; the model then take
 
 Rejected: capturing nextbike's feed in the pipeline, since it adds a non-GBFS feed with no stated licence for a list that rarely changes; editing the list by hand, since the script also finds the stations that stop being +P.
 
+**→ [d016 › D7](d016-station-stock-and-dimensions.md#d7-upkeep-of-the-p-list)**
+
 #### D19. Last reported time in the stock
 
 Each row of the station stock keeps the station's `last_reported`, with its GBFS 3.0 name and definition ([D14](#d14-vocabulary-of-the-measures)): the last time the station reported its status to the operator's backend. The sources differ in what it carries:
