@@ -85,7 +85,7 @@ A station is empty in a count with no vehicles available, and full in one with n
 - **A gap of more than 10 min** between two consecutive counts of the station, whether the whole capture is missing or only the station. A shorter one is bridged, since Bicing misses about 2% of the minutes ([d004 › Known gaps at close](d004-bronze-data-capture.md#42-known-gaps-at-close)) and each would split an episode. The threshold is twice the 5-minute interval of Bicing's archive, as [s004 › 5b](../spikes/s004-bicing-historical-data.md) takes its gaps, so one rule serves both real-time capture and the archive.
 - **A frozen count** (D2), whose number is published but no longer known to hold.
 
-A cut episode lasts until its last valid count, and its duration is a minimum, marked as such; so is that of an episode whose start was not seen, such as one that begins right after a cut. This is how duration analysis treats censored observations. The time between a cut and the next valid count is neither empty nor full, and if the station is still in that state then, a new episode starts.
+A cut episode lasts until its last valid count, and its duration is a minimum, marked as such; so is that of an episode whose start was not seen, such as one that begins right after a cut, and that of one still running at the latest count, until its end is seen. This is how duration analysis treats censored observations. The time between a cut and the next valid count is neither empty nor full, and if the station is still in that state then, a new episode starts.
 
 What would change it: counts captured or archived at an interval longer than 5 min; the gap threshold is set again to twice that interval.
 
@@ -189,9 +189,9 @@ Only the answer to Q1 is published as a file; those to Q2, Q3, Q5 and Q8 are kep
 
 Q1's file already has its shape, set by [d008 › D2](d008-pipeline-platform-and-walking-skeleton.md#d2-published-file-the-latest-count-of-each-station). This task adds to it:
 
-- the station's attributes;
+- five attributes of the station: its name, latitude, longitude, capacity and whether it has +P, which explains why a full AMBici station may still take bikes (D7). The first four are unknown until they arrive (D1); +P always has a value, since it comes from the project's own list. The places, such as the neighbourhood, are added by T060.6, which builds them;
 - the mark of a frozen count (D2);
-- the stations missing from the latest capture, without a count and with the time they were last seen (D1).
+- the stations missing from the latest capture, without a count and with the same five attributes and the time they were last seen (D1).
 
 Rejected: publishing Q5 and Q8 too, small and with a fairly predictable shape, since each adds a contract that nobody reads until T041, and their daily data would need its own limit in the alert on the age of published files (DQM10).
 
@@ -247,7 +247,19 @@ One behaviour per requirement, verifiable, with a measurable threshold where one
 - Optional: Where <feature is included>, the <system> shall <response>.
 Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) are not repeated. -->
 
-- **R1** `<EARS statement>` (D`<N>`)
+- **R1** The pipeline shall take as a station's current count its row in the latest capture of its system, however old that capture is and whether or not the station is in service, and publish it with its capture time, `is_renting` and `is_returning`. (D1)
+- **R2** Only while a station is missing from the latest capture of its system and its removal is not confirmed, the pipeline shall publish it without a count and with the time it was last seen. (D1, D6)
+- **R3** While a station's attributes have not arrived, the pipeline shall store its counts and publish its current one, with its name, latitude, longitude and capacity as unknown. (D1)
+- **R4** When the attributes of a station that lacked them arrive, the pipeline shall complete them for that same station, so that its earlier counts have them too. (D1)
+- **R5** The pipeline shall mark a count as frozen only when it is a Bicing one and its `last_reported` is more than 1 h older than its capture time, judging each count on its own. (D2)
+- **R6** The pipeline shall not change the values of a count because it is frozen. (D2)
+- **R7** The pipeline shall record as an empty episode each run of consecutive counts of a station with no vehicles available, `is_renting` true and not frozen. (D3)
+- **R8** The pipeline shall record as a full episode each run of consecutive counts of a station with no docks available, `is_returning` true and not frozen. (D3)
+- **R9** When the count that follows an episode's last one shows a vehicle available, for an empty episode, or a dock available, for a full one, and does not cut it (R10), the pipeline shall end the episode at that count. (D3)
+- **R10** If the count that follows an episode's last one comes more than 10 min after it, lacks the service flag the episode needs or is frozen, then the pipeline shall cut the episode at its last count, whatever the following one shows; 10 min or less, even with captures missing in between, shall not cut it. (D3)
+- **R11** When a station is still empty or full at the first valid count after a cut, the pipeline shall start a new episode at that count. (D3)
+- **R12** The pipeline shall measure an episode's duration from its first count to the count that ends it (R9) or, if it was cut or is still running, to its last count. (D3)
+- **R13** The pipeline shall mark an episode's duration as a minimum unless both its end and its start were seen: its end, when a count ends it (R9); its start, when the station's previous count came 10 min or less before the episode's first one, had the service flag the episode needs, was not frozen and showed a vehicle available, for an empty episode, or a dock available, for a full one. (D3)
 
 ### 1.4 Done when
 
@@ -261,9 +273,10 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 - Use by neighbourhood or post code — T060.3, which measures it with movements ([d002 › Q4, Q7](d002-requirements.md#guiding-questions)). The share of the fleet in use holds only for a whole system: a bike that leaves a zone may be parked in another, not in use.
   - TODO(T060.3): decide which measures of Q4, Q6 and Q7 are also given relative to size, so that zones and stations of different size compare: per dock, as Q4's trips per dock already are, or per vehicle usually at the zone's stations (departures over the mean stock, the inventory turnover).
-- The published files that answer Q2, Q3, Q5 and Q8 — T041, which defines them with the page (D8).
-- A guided path for the reader from each question to its answer — T041, since the page is what shows the answers.
-- Escaping the feeds' texts, such as station names, when the page shows them — T041 (D11, `TH1`).
+- TODO(T060.6): add the station's places, such as its neighbourhood, to the published file, once it builds them (D8).
+- TODO(T041): define and publish the files that answer Q2, Q3, Q5 and Q8, with the screens that read them (D8).
+- TODO(T041): give the reader a guided path from each question to its answer, since the page is what shows the answers.
+- TODO(T041): escape the feeds' texts, such as station names, when the page shows them (D11, `TH1`).
 
 ### 1.6 Open questions
 
