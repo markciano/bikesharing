@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Spec › Open questions, OQ7. The owner asks that each open question starts by recalling which guiding question it answers, for whom, and how the answer could look on the page, as orientation only; that each decision then explains the problem in plain words, with an example, before the options; and that each decision is written in the form that reads best (paragraph, list or table). The owner prefers not to estimate what was not observed, nor to add rules for cases no capture has shown.
+- Current: Spec › Open questions, OQ8. The owner asks that each open question starts by recalling which guiding question it answers, for whom, and how the answer could look on the page, as orientation only; that each decision then explains the problem in plain words, with an example, before the options; and that each decision is written in the form that reads best (paragraph, list or table). The owner prefers not to estimate what was not observed, nor to add rules for cases no capture has shown.
 
 ## 1. Spec — what and why
 
@@ -158,6 +158,19 @@ Rejected:
 
 **refines [d002 › Q8](d002-requirements.md#guiding-questions)**
 
+#### D7. Upkeep of the +P list
+
+The list of AMBici's +P stations is rebuilt by hand with the script of [d005 › D18](d005-data-model.md#d18-ambicis-p-stations) every 3 months, and whenever Q8 shows an added AMBici station (D6). It needs a fixed interval because a station that already exists can gain +P with no change in the GBFS feed: the operator counted 14 +P stations in July 2024 and 57 later ([AMBici › `station_status`](../sources/ambici.md#station_status)). Until the next rebuild, such a station shows as full with no mention of its +P spaces, and DQM9 counts the bikes in them as errors.
+
+- **An added station** has no +P until the list is rebuilt.
+- **A station that disappears** keeps its row until then, with no effect, since no current count matches it.
+
+What would change it: rebuilds that often find changes; the interval is then shortened, or the rebuild automated.
+
+Rejected: a scheduled job that rebuilds the list and opens a pull request, since it adds a workflow to maintain, with permission to open pull requests, and automatic reads of a feed with no stated licence, for a list that rarely changes.
+
+**extends [d005 › D18](d005-data-model.md#d18-ambicis-p-stations)**
+
 ### 1.3 Requirements
 
 <!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
@@ -190,7 +203,6 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| `OQ7` | How does the +P list stay up to date, and what happens when a station in it disappears or a new one opens? | D6 | |
 | `OQ8` | Which answers are published as a file, and which are only queried in gold? | D3, D4, D5, D6 | Each slice ends at a published file ([d007 › D2](d007-pipeline-design.md#d2-visualization-after-all-slices)) |
 | `OQ9` | Which indicators alert the owner when they miss their target, and which are only followed? | D5 | DQM5's target was measured with 24 h, so it is measured again with the 1 h of D2 |
 | `OQ10` | What already running in production must not break: the skeleton's rows, its published file, its alerts? | OQ8, OQ9 | |
