@@ -22,7 +22,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
 - Current: Plan, concern C13.
   - **Concerns left,** in dependency order, each removed once decided. A settled part is explained to the owner, who validates it, and is never put as a question; an asked part that turns out to have one sound option is treated as settled:
-    - **C13.** Tests and deployment: fixtures and acceptance queries are settled (ADR-0037, ADR-0014); who runs the link of [Counts already stored](#counts-already-stored) and with which credentials, since the one-off function only reads bronze; and which first loads of gold, such as that of [Latest station count](#latest-station-count), happen in the pause of the [Deployment](#deployment) — asked.
+    - **C13.** Tests and deployment: fixtures and acceptance queries are settled (ADR-0037, ADR-0014); which first loads of gold, such as that of [Latest station count](#latest-station-count), happen in the pause of the [Deployment](#deployment) — asked.
   - **After C13,** as agreed with the owner: File layout, the corrections of the catalogs and the worksheets ([Model documents](#model-documents)), in four batches of one commit each, with the TR rules each one moves:
     1. Station stock, as a pilot: what the owner corrects in it applies to the rest, and to the worksheet rule if it affects the template;
     2. Date, Time of day, System, Station and +P list; TR31, marked for T060.4, sets the values of a station whose attributes have not arrived, which this task already builds (R3), so decide which part of it moves now;
@@ -238,15 +238,16 @@ Rejected: the absent stations in the same list as the rest, with unknown values 
 
 #### D11. Security threats
 
-This task adds no credential, service or permission, so the controls of [d008 › D10](d008-pipeline-platform-and-walking-skeleton.md#d10-security-of-the-skeleton) and [d007 › D8](d007-pipeline-design.md#d8-pipeline-security-threats) apply as they stand and are not repeated. One STRIDE pass over D1–D10 leaves the threats below, which come from what is new: text written by the provider in the published file, a file that also reads the dimensions, and stored counts that are linked to them.
+This task adds no service, and no credential but the one-day token that links the stored counts (`TH4`), so the controls of [d008 › D10](d008-pipeline-platform-and-walking-skeleton.md#d10-security-of-the-skeleton) and [d007 › D8](d007-pipeline-design.md#d8-pipeline-security-threats) apply as they stand and are not repeated. One STRIDE pass over D1–D10 leaves the threats below, which come from what is new: text written by the provider in the published file, a file that also reads the dimensions, and stored counts that are linked to them.
 
 | # | Threat (STRIDE) | Impact | Control | Requirement |
 |---|---|---|---|---|
 | `TH1` | Tampering: a text of the feed, such as a station's name, holds markup or SQL | A script runs in the visitor's browser, or a query changes the tables | The text is stored and published as it comes, always as data and never as part of a query; following OWASP's output encoding, the page escapes it when it shows it (Out of scope) | R36, [d008 › R25](d008-pipeline-platform-and-walking-skeleton.md#13-requirements) |
 | `TH2` | Information disclosure: the published file shows internal columns of the dimensions, such as their keys or lineage | The internal structure is revealed | The file is built only from an explicit list of fields, in `stations` and in `stations_absent_from_latest_capture` (D10) | R35 |
 | `TH3` | Tampering: linking the stored counts to the dimensions (D10) changes, loses or duplicates some of them | The history in production is wrong, with no sign of it | The stored counts are compared before and after the link: the same rows with the same values, and only the link is new; otherwise, the previous state is restored | R38 |
+| `TH4` | Tampering, Elevation of privilege: the link writes to the production lakehouse from outside the scheduled function | Counts rewritten by unreviewed code, or a lasting write credential outside Modal | As in [d010 › D5](d010-delta-maintenance-and-access.md#d5-security-of-the-migration-and-of-retention): it is run from the merged `main`, with a token that writes only to `bikesharing-lakehouse`, expires after one day and is revoked after the link | [Done when](#14-done-when) |
 
-A false value from the provider, such as a wrong position, is a matter of data quality, not of security (D5, D6).
+A false value from the provider, such as a wrong position, is a matter of data quality, not of security (D5, D6). **#3**
 
 ### 1.3 Requirements
 
@@ -322,6 +323,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 - The targets of DQM5, DQM7, DQM8 and DQM9 are reviewed right after the deployment, with no waiting period, against the counts already stored since October 2026. DQM5's was measured with 24 h instead of the 1 h of D2, and DQM9's for AMBici with its +P stations included.
 - The acceptance queries of Q1, Q2, Q3, Q5 and Q8, one per question, give their answer on production data (D8).
 - The upkeep of the +P list is documented for the owner: rebuilt by hand every 3 months and whenever Q8 shows an added AMBici station (D7).
+- The stored counts are linked from the merged `main`, with the token of D11, revoked once the link has passed its checks (D10, D11, TH4). **#3**
 - ALR19 and ALR20 are checked after the deployment, and if either fires because each run does more work, its baseline is set again as its runbook says (D10).
 
 ### 1.5 Out of scope
@@ -487,7 +489,20 @@ The counts stored before this task are linked once, in the same table, after all
 5. **The link is checked:** no count lacks a `station_key` or an `is_from_archive`, and each key is that of the version of its station in force at the capture.
 6. **If any check fails, the whole table is restored** to the noted version, not only the day that failed, so it is never left half linked and the link can be repeated from the start. The restore also takes away the columns added since that version.
 
-It is rehearsed first on a copy of the table, the restore included, which also measures how long the pause lasts.
+The owner runs the link from their own machine, with a script of a single use, following the migration of [d010](d010-delta-maintenance-and-access.md#migration):
+
+- **The script** runs only from the merged `main`, records its code version in each commit it writes to the table, checks and restores by itself, and names the check that failed. It is removed from the repository once the link has passed.
+- **Its token** writes only to `bikesharing-lakehouse`, expires after one day and is revoked after the link (D11, `TH4`).
+- **If it is cut halfway,** such as by a lost connection, each day is linked whole or not at all. The script shows the noted version when it starts, so the table is restored to it and the link repeated.
+
+It is rehearsed first, the restore included, on a copy of the table on the owner's disk, downloaded with the lakehouse's read-only token. The rehearsal also measures how long the pause lasts.
+
+Options considered for where the link runs:
+
+| Option | Pros | Cons |
+|---|---|---|
+| The owner's machine, with a one-day token (chosen) | The permission to write to production ends with the link; the method has already been used in production | It depends on the owner's connection; the history is downloaded and uploaded again |
+| A Modal function of its own | It does not depend on the owner's machine | One more app with production's lasting credential, for a single use |
 
 #### System captures
 
@@ -667,8 +682,8 @@ Options considered for the pause:
 
 | Option | Pros | Cons |
 |---|---|---|
-| Deploy the app with no schedule (chosen) | The way Modal documents; no run is cut | One more PR, and another if the link fails |
-| Stop the app with `modal app stop` | One command, with no PR | Cuts a run in progress; Modal describes it as irreversible and does not state whether the app's name can be used again |
+| Deploy the app with no schedule (chosen) | The way Modal documents; no run is cut; the app keeps its statistics in Modal, so the runs before and after can be compared | One more PR, and another if the link fails |
+| Stop the app with `modal app stop`, as in [d010 › D2](d010-delta-maintenance-and-access.md#d2-existing-data-moves-to-the-new-layout-in-a-one-off-migration) | One command, with no PR | The next deployment creates another app, whose statistics start from zero; a run in progress is cut unless it is waited for |
 
 #### Model documents
 
@@ -716,6 +731,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 |---|---|---|---|---|---|
 | 1 | [Out of scope](#15-out-of-scope), [D3](#d3-empty-and-full-episodes) | The occupancy by hour of Q3 moves to T060.3; this task answers Q3 with the episodes only; following story splitting, **refines [d007 › Children](d007-pipeline-design.md#16-children)** | It adds a table to a task that already builds several, and waiting loses no history | — | Plan |
 | 2 | [When gold is updated](#when-gold-is-updated) | Daily fleet, Episodes and Network changes are updated once a day, with the local day closed, instead of with each batch; following the recomputation of whole partitions in incremental models, **refines [d007 › D7, R16](d007-pipeline-design.md#d7-catch-up-in-bounded-batches)** | Their rows span many runs, and no answer needs them sooner | — | Plan |
+| 3 | [D11](#d11-security-threats), [Done when](#14-done-when), [Counts already stored](#counts-already-stored) | The owner links the stored counts from their own machine, with a token that writes only to the lakehouse and expires after one day; following least privilege with a short-lived credential | The permission to write to production ends with the link, and the method has already been used in d010 | — | Plan |
 
 ### 2.3 Architecture
 
