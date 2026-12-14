@@ -171,6 +171,18 @@ Rejected: a scheduled job that rebuilds the list and opens a pull request, since
 
 **extends [d005 › D18](d005-data-model.md#d18-ambicis-p-stations)**
 
+#### D8. Published answers
+
+Only the answer to Q1 is published as a file; those to Q2, Q3, Q5 and Q8 are kept in gold, where one acceptance query per question checks them on real data ([d007 › D2](d007-pipeline-design.md#d2-visualization-after-all-slices)). A published file has a contract to maintain, and its shape depends on the screen that reads it: Q3 alone could need the list of episodes, a summary per station and hour, or a ranking of stations. Following consumer-driven contracts, T041 defines each of those files when it designs its screen. Nothing is lost by waiting, since gold keeps the history from now on.
+
+Q1's file already has its shape, set by [d008 › D2](d008-pipeline-platform-and-walking-skeleton.md#d2-published-file-the-latest-count-of-each-station). This task adds to it:
+
+- the station's attributes;
+- the mark of a frozen count (D2);
+- the stations missing from the latest capture, without a count and with the time they were last seen (D1).
+
+Rejected: publishing Q5 and Q8 too, small and with a fairly predictable shape, since each adds a contract that nobody reads until T041, and their daily data would need its own limit in the alert on the age of published files (DQM10).
+
 ### 1.3 Requirements
 
 <!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
@@ -196,6 +208,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 - Use by neighbourhood or post code — T060.3, which measures it with movements ([d002 › Q4, Q7](d002-requirements.md#guiding-questions)). The share of the fleet in use holds only for a whole system: a bike that leaves a zone may be parked in another, not in use.
   - TODO(T060.3): decide which measures of Q4, Q6 and Q7 are also given relative to size, so that zones and stations of different size compare: per dock, as Q4's trips per dock already are, or per vehicle usually at the zone's stations (departures over the mean stock, the inventory turnover).
+- The published files that answer Q2, Q3, Q5 and Q8 — T041, which defines them with the page (D8).
 
 ### 1.6 Open questions
 
@@ -203,10 +216,9 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| `OQ8` | Which answers are published as a file, and which are only queried in gold? | D3, D4, D5, D6 | Each slice ends at a published file ([d007 › D2](d007-pipeline-design.md#d2-visualization-after-all-slices)) |
 | `OQ9` | Which indicators alert the owner when they miss their target, and which are only followed? | D5 | DQM5's target was measured with 24 h, so it is measured again with the 1 h of D2 |
-| `OQ10` | What already running in production must not break: the skeleton's rows, its published file, its alerts? | OQ8, OQ9 | |
-| `OQ11` | How does a reader of the portfolio follow each question to its answer when this task closes? | OQ8 | The public page comes later, in T041 |
+| `OQ10` | What already running in production must not break: the skeleton's rows, its published file, its alerts? | D8, OQ9 | |
+| `OQ11` | How does a reader of the portfolio follow each question to its answer when this task closes? | D8 | The public page comes later, in T041 |
 
 ## 2. Plan — how
 
