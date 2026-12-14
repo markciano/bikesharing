@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 14. Steps 1–13 are committed; the first PR is merged and in production. Steps 1–6 are reviewed. The owner is new to dbt docs and has not read the steps in full: bring up only what needs a decision, explained first in plain words, with what is being done and why, and offer options only when real alternatives remain.
+- Current: the code review of Steps 8–14, then Step 15. Steps 1–14 are committed; the first PR is merged and in production. Steps 1–6 are reviewed. The owner is new to dbt docs and has not read the steps in full: bring up only what needs a decision, explained first in plain words, with what is being done and why, and offer options only when real alternatives remain.
 
 ## 1. Spec — what and why
 
@@ -1123,7 +1123,7 @@ The script that writes the site, and the tests of what the page shows.
 
 ### Step 14 — Fail on an incomplete site
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `test: d015.s14 fail when the dbt docs site is incomplete`
 - **R:** R11, R20, R24
