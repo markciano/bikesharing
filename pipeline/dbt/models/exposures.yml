@@ -3,10 +3,12 @@ exposures:
     label: latest-station-count.json
     type: application
     description: >-
-      The file the run publishes with the latest count of each station of both
-      systems, deployed with the public page. Its contract is the JSON Schema
-      `contracts/latest-station-count.schema.json`, which the core validates the
-      file against before the shell deploys it (d008, Publishing).
+      The JSON file with the latest count of vehicles and docks of every station of
+      AMBici and Bicing, and the instant of the most recent capture in it. It is the
+      result of the main flow: the project's public page reads it to show the state of
+      the stations. Each run that builds it publishes it on the web together with the
+      page. Its format is checked first, and a file that fails the check is not
+      published, so the previous one stays online.
     config:
       tags: [published]
     owner:
