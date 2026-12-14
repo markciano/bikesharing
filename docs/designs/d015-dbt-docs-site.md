@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 17, once the code and security reviews of Step 16 are done. Steps 1–16 are done; the first PR is merged and in production. Steps 1–6 and 8–14 are reviewed, the latter with no findings. The owner is new to dbt docs and has not read the steps in full: bring up only what needs a decision, explained first in plain words, with what is being done and why, and offer options only when real alternatives remain.
+- Current: Step 17. Steps 1–16 are done and reviewed; the first PR is merged and in production. The owner is new to dbt docs and has not read the steps in full: bring up only what needs a decision, explained first in plain words, with what is being done and why, and offer options only when real alternatives remain.
 
 ## 1. Spec — what and why
 
@@ -421,7 +421,7 @@ The publishing workflow stays out of the filter, since the job does not read it:
 | `publish` | Runs only `actions/deploy-pages@v5`, in the environment `github-pages` | `pages: write`, `id-token: write` |
 
 - **Permissions:** the workflow's default is `contents: read`, and `publish` replaces it with its own two. No secret is stored or read.
-- **Runs at the same time:** `concurrency` with the group `pages` and `cancel-in-progress: false`, as in GitHub's starter workflow: one publication runs at a time and is never cut short; of those waiting, only the latest runs ([GitHub's documentation](https://docs.github.com/en/actions/using-jobs/using-concurrency)).
+- **Runs at the same time:** `concurrency` with one group per branch, `pages-${{ github.ref }}`, and `cancel-in-progress: false`, adapted from GitHub's starter workflow, which uses a single group: one publication of `main` runs at a time and is never cut short; of those waiting, only the latest runs ([GitHub's documentation](https://docs.github.com/en/actions/using-jobs/using-concurrency)). A run by hand from another branch, which cannot publish, does not replace a waiting one of `main`. **DI1**
 - **Versions of the actions:** `deploy-pages` from v4 on takes the artifacts of `upload-pages-artifact` from v3 on ([deploy-pages](https://github.com/actions/deploy-pages/releases), [upload-pages-artifact](https://github.com/actions/upload-pages-artifact/releases)). GitHub does not name the pair of v5 used here, so the first publication confirms it (R18).
 - **Commit of each publication:** GitHub records it in the repository's deployments, so no tag of its own is needed (ADR-0044).
 - **Repairing a failed publication:** the next merge does it, or a new run started by hand from `main`. Running an old run again is not a way to repair, since it publishes the commit of that run.
@@ -1296,4 +1296,4 @@ Source: Grafana logs of the `pipeline` service, 2026-12-14. The deployment's smo
 
 | # | Applies to | Decision | Reason | Decided at |
 |---|---|---|---|---|
-| | | | | |
+| DI1 | [Publishing workflow](#publishing-workflow), `.github/workflows/dbt-docs.yml` | The concurrency group is one per branch, instead of the single `pages` of GitHub's starter workflow | With a single group, a run by hand from another branch cancels a waiting publication of `main` and is then rejected, which leaves the site out of date | Step 16 |

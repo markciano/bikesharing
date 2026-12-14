@@ -11,9 +11,10 @@ permissions:
   contents: read
 
 # One publication at a time, never cancelled, so that the one in progress always
-# completes. Of the runs waiting, GitHub keeps only the latest.
+# completes. Of the runs waiting, GitHub keeps only the latest, so each branch has
+# its own group: a run by hand from another one cannot take the place of `main`'s.
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
 # Two jobs, so that the project's code and its dependencies never run with the
