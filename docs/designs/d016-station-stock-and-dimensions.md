@@ -200,6 +200,8 @@ What would change it: an indicator whose miss calls for an action that cannot wa
 
 Rejected: a ticket when AMBici misses DQM9's target, to rebuild the +P list sooner, since one station that gains +P barely moves the share of the whole network, so the ticket could miss the very case it is for, and it would need a new event from the pipeline, because Grafana does not read gold.
 
+**refines [d007 › Children](d007-pipeline-design.md#16-children)**
+
 ### 1.3 Requirements
 
 <!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
@@ -217,7 +219,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 <!-- Optional. Only what closes this task and Requirements cannot express: operational actions, checks on real data, understanding. The general closing rule is checked in `.claude/skills/implement/review.md`. -->
 
-- The targets of DQM5, DQM8 and DQM9 are reviewed against weeks of production indicators, as the [quality catalog](../data-quality.md#quality-indicators) asks: DQM5's was measured with 24 h instead of the 1 h of D2, and DQM9's for AMBici with its +P stations included.
+- The targets of DQM5, DQM7, DQM8 and DQM9 are reviewed right after the deployment, with no waiting period, against the counts already stored since October 2026. DQM5's was measured with 24 h instead of the 1 h of D2, and DQM9's for AMBici with its +P stations included.
 
 ### 1.5 Out of scope
 
@@ -233,7 +235,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| `OQ10` | What already running in production must not break: the skeleton's rows, its published file, its alerts? | D8, D9 | Whether the file's contract admits a station without a count (D1, D8) |
+| `OQ10` | What already running in production must not break: the skeleton's rows, its published file, its alerts? | D8, D9 | Whether the file's contract admits a station without a count (D1, D8); whether the rows already stored get the new columns, which the review of the targets needs (Done when) |
 | `OQ11` | How does a reader of the portfolio follow each question to its answer when this task closes? | D8 | The public page comes later, in T041 |
 
 ## 2. Plan — how
