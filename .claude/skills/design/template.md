@@ -50,6 +50,7 @@ A security decision lists its threats in this table, with IDs `TH1`, `TH2`… pe
 ### 1.3 Requirements
 
 <!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
+Group them by theme under `####` headings, normally 3 to 6, numbered in one sequence across groups.
 One behaviour per requirement, verifiable, with a measurable threshold where one applies. Written in EARS:
 - Ubiquitous: The <system> shall <response>.
 - Event: When <trigger>, the <system> shall <response>.
