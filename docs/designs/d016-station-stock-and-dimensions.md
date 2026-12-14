@@ -20,16 +20,14 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, concern C5.
+- Current: Plan, concern C7.
   - **Concerns left,** in dependency order, each removed once decided. A settled part is explained to the owner, who validates it, and is never put as a question; an asked part that turns out to have one sound option is treated as settled:
-    - **C5.** Reading `station_information`: the dimensions are loaded before the counts (Kimball) — settled; how an hourly feed enters the batches of a feed captured every minute — asked.
-    - **C6.** New columns of the station stock: the links to the dimensions and the origin of the row — settled (TR3); no column for a frozen count (RDM1).
-    - **C7.** Counts already stored: they are linked by the key of [Station](#station) — settled; how they are compared before and after, and restored (R37, R38) — asked.
+    - **C7.** Counts already stored: they are linked by the key of [Station](#station), in the same table, once the `station_information` captured so far has been loaded — settled; how they are compared before and after, and restored (R37, R38) — asked.
     - **C8.** Volume drops: how the captures to leave out are known, those already stored included, since DQR12 only logs the drop during the run (R18) — asked.
     - **C9.** Gold across runs: how what spans several batches is updated, such as an open episode or a complete day, and its cost in Modal and R2 — asked.
     - **C10.** Gold tables, one by one: System captures (Q2), Daily fleet (Q5), Episodes (Q3) and Network changes (Q8) — asked.
     - **C11.** Published file: the new fields and the list of absent stations in its contract — settled (D8, D10, R33–R35).
-    - **C12.** Documentation: one worksheet per table; the TR rules moved to them; the Built in column of the [quality indicators](../data-quality.md#quality-indicators), which still names other tables than System captures; and two rows out of date in [data-model › Business processes](../data-model.md#business-processes): Q5 still uses the latest count, not complete days (D4), and Q8 still lists name and capacity as changes (D6) — settled.
+    - **C12.** Documentation: one worksheet per table; the exception of DQR2 ([Station stock](#station-stock)); the TR rules moved to them; the Built in column of the [quality indicators](../data-quality.md#quality-indicators), which still names other tables than System captures; and two rows out of date in [data-model › Business processes](../data-model.md#business-processes): Q5 still uses the latest count, not complete days (D4), and Q8 still lists name and capacity as changes (D6) — settled.
     - **C13.** Tests and deployment: fixtures and acceptance queries are settled (ADR-0037, ADR-0014); the order of the deployment — asked.
   - **To check before the Plan approval:** the holiday rules of [Date, Time of day and System](#date-time-of-day-and-system) against the official calendars published for Catalonia, since they were written from general knowledge.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly. One name per table, the one in the Table map.
@@ -440,6 +438,32 @@ A change of the list adds a version to each station it affects, and the earlier 
 
 - The new version is valid from the first capture processed with the new list, not from the day the station gained or lost its +P.
 - The first load applies the current list to the whole history since October 2026, as no earlier list exists.
+
+#### Reading `station_information`
+
+`station_information`, captured every hour, is discovered and recorded as processed like `station_status`, by system and feed. Each run takes its pending objects first, in batches of their own, and then those of `station_status`, since a count looks up its version in Station when it is loaded (Kimball loads dimensions before facts).
+
+If a batch of `station_information` fails, the run reports the failure, takes no more batches of that feed and goes on with the counts, which keep the latest attributes known. The failed objects stay pending, and once they are processed, the history is corrected as a change processed late ([Station](#station)). A failed batch of `station_status` still halts the pipeline until T060.5 ([d008 › D9](d008-pipeline-platform-and-walking-skeleton.md#d9-a-failed-batch-halts-the-pipeline-until-t0605)).
+
+Options considered:
+
+| Option | Pros | Cons |
+|---|---|---|
+| Batches of its own, before the counts (chosen) | A fault in the attributes, which rarely change, does not stop the counts or the page, following the bulkhead pattern | One more batch in up to half of the runs; a failure of this feed is handled apart |
+| Both feeds in the same batch | One batch per run; the simplest code | A faulty hourly object holds back every count until it is fixed |
+
+#### Station stock
+
+`station_stock` gains two columns, both never null:
+
+| Column | Content |
+|---|---|
+| `station_key` | The version of the station in force at the capture, in `dim_station` |
+| `is_from_archive` | Whether the count comes from Bicing's archive or from real-time capture (TR3); false in every row until T060.4 loads the archive. It is a boolean, since TR50 closes the texts the model defines |
+
+Its links to the other dimensions are columns it already has: `local_date`, `local_minute` and `system`. A frozen count has no column (RDM1): it follows from `last_reported` and `captured_at` (R5).
+
+[DQR2](../data-quality.md), by which a row of the station stock is never updated or deleted once written, gains one exception, `station_key`: it is a link the pipeline computes, not an observed value, and it is corrected when a change is processed late ([Station](#station)) and filled in the counts already stored (R37). An update of any other column still breaks the rule.
 
 #### Carried-over inputs
 
