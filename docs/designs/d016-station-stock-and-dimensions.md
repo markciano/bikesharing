@@ -19,13 +19,14 @@ Phase: the blocks and reviews completed. A document-only task shows only Spec ·
 Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
 
 - State: Draft 📝
-- Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Spec, requirements over D1–D11; no open question is left.
+- Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
+- Current: Plan, the list of concerns to decide.
   - **How to ask:** start by recalling which guiding question it answers, for whom, and how the answer could look on the page, as orientation only. Then explain the problem in plain words, with an example, before the options.
   - **How to write a decision:** in the form that reads best (paragraph, list or table).
   - **What the owner prefers:** not to estimate what was not observed, nor to add rules for cases no capture has shown.
   - **Data model:** nothing is decided until the owner has understood and approved it. In the Plan, each table is presented on its own, with its columns and example rows.
   - **To correct in the Plan:** two rows of the table in [data-model › Business processes](../data-model.md#business-processes) are out of date. Q5 still uses the latest count, not complete days (D4), and Q8 still lists name and capacity as changes (D6).
+  - **To check in the Plan:** whether the volume drop of R18 can be known for the captures already stored, since DQR12 only logs it during the run; and how completing the attributes of R4 avoids adding a version of the station (TR28).
 
 ## 1. Spec — what and why
 
@@ -102,7 +103,7 @@ Q5 is answered per system and complete local day, up to yesterday, and no longer
 |---|---|
 | Estimated fleet | The most vehicles at stations in one capture of the day, usually in the early hours, when almost none is in use |
 | Vehicles in use at a capture | The day's estimated fleet minus the vehicles at stations in that capture; their share is over the same fleet |
-| Moment of most use | The capture of the day with the fewest vehicles at stations |
+| Moment of most use | The capture of the day with the fewest vehicles at stations, the earliest one if several tie |
 
 Taking them all from the same day has three advantages: the share never goes below zero, nothing is assumed about today's fleet, and every past day has its value, so the fleet and its use can be followed over time.
 
@@ -150,8 +151,8 @@ Rejected: a runtime rule for impossible values from the start, since it guards a
 The project does not operate the systems, so it presents as a change to the network only what the feed shows with a clear signal, and in doubt presents nothing: a false change is worse than a missed one. The station dimension still keeps every change as published ([data-model › TR28](../data-model.md#dimensions)). Q8 is answered by three kinds of change:
 
 - **An added station:** one seen for the first time, dated by its first count with `is_installed` true. It is called added, not new, since it may be an old one that closed before capture began and reopens; the network gains a station either way. The stations of the first capture of each system are the starting point, not additions.
-- **A removed station:** one absent from the feed for 90 days in a row, counting only the days on which its system was captured. It is dated by the last time it was seen. If it comes back later, it is shown as reopened, and its removal stays, since both were observed.
-- **A relocated station:** one whose coordinates are 50 m or more from its reference location, which is the first one seen and, after each relocation, the new one. Small corrections of the position stay out, and several of them count only if together they reach 50 m. In Bicing's archive, four stations changed position within 5 min, by up to about 35 m, which looks like a correction in bulk ([station_changes.csv](../../spikes/bicing-spike/historical-data/analysis/station_changes.csv)).
+- **A removed station:** one absent from the feed for 90 days in a row, counting only the days on which its system was captured. It is dated by the last time it was seen. If it comes back later, it is shown as reopened, dated, like an addition, by its first count with `is_installed` true, and its removal stays, since both were observed.
+- **A relocated station:** one whose coordinates are 50 m or more from its reference location, which is the first one seen and, after each relocation, the new one. It is dated by the first capture that shows the new location. Small corrections of the position stay out, and several of them count only if together they reach 50 m. In Bicing's archive, four stations changed position within 5 min, by up to about 35 m, which looks like a correction in bulk ([station_changes.csv](../../spikes/bicing-spike/historical-data/analysis/station_changes.csv)).
 
 Until those 90 days pass, an absence is an effect on the service, not a change to the network, and Q1 shows it from the first capture (D1). In Bicing's archive, 2 of the 5 stations that disappeared between March and June 2026 came back after at least one whole calendar month ([summary › 6a](../../spikes/bicing-spike/historical-data/analysis/summary.md)).
 
@@ -230,9 +231,9 @@ This task adds no credential, service or permission, so the controls of [d008 �
 
 | # | Threat (STRIDE) | Impact | Control | Requirement |
 |---|---|---|---|---|
-| `TH1` | Tampering: a text of the feed, such as a station's name, holds markup or SQL | A script runs in the visitor's browser, or a query changes the tables | The text is stored and published as it comes, always as data and never as part of a query; following OWASP's output encoding, the page escapes it when it shows it (Out of scope) | |
-| `TH2` | Information disclosure: the published file shows internal columns of the dimensions, such as their keys or lineage | The internal structure is revealed | The file is built only from an explicit list of fields, in `stations` and in `stations_absent_from_latest_capture` (D10) | |
-| `TH3` | Tampering: linking the stored counts to the dimensions (D10) changes, loses or duplicates some of them | The history in production is wrong, with no sign of it | The stored counts are compared before and after the link: the same rows with the same values, and only the link is new; otherwise, the previous state is restored | |
+| `TH1` | Tampering: a text of the feed, such as a station's name, holds markup or SQL | A script runs in the visitor's browser, or a query changes the tables | The text is stored and published as it comes, always as data and never as part of a query; following OWASP's output encoding, the page escapes it when it shows it (Out of scope) | R36, [d008 › R25](d008-pipeline-platform-and-walking-skeleton.md#13-requirements) |
+| `TH2` | Information disclosure: the published file shows internal columns of the dimensions, such as their keys or lineage | The internal structure is revealed | The file is built only from an explicit list of fields, in `stations` and in `stations_absent_from_latest_capture` (D10) | R35 |
+| `TH3` | Tampering: linking the stored counts to the dimensions (D10) changes, loses or duplicates some of them | The history in production is wrong, with no sign of it | The stored counts are compared before and after the link: the same rows with the same values, and only the link is new; otherwise, the previous state is restored | R38 |
 
 A false value from the provider, such as a wrong position, is a matter of data quality, not of security (D5, D6).
 
@@ -247,25 +248,70 @@ One behaviour per requirement, verifiable, with a measurable threshold where one
 - Optional: Where <feature is included>, the <system> shall <response>.
 Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) are not repeated. -->
 
+#### Counts of a station
+
 - **R1** The pipeline shall take as a station's current count its row in the latest capture of its system, however old that capture is and whether or not the station is in service, and publish it with its capture time, `is_renting` and `is_returning`. (D1)
-- **R2** Only while a station is missing from the latest capture of its system and its removal is not confirmed, the pipeline shall publish it without a count and with the time it was last seen. (D1, D6)
+- **R2** Only while a station is missing from the latest capture of its system and its removal since it was last seen is not confirmed (R23), the pipeline shall publish it without a count and with the time it was last seen. (D1, D6)
 - **R3** While a station's attributes have not arrived, the pipeline shall store its counts and publish its current one, with its name, latitude, longitude and capacity as unknown. (D1)
 - **R4** When the attributes of a station that lacked them arrive, the pipeline shall complete them for that same station, so that its earlier counts have them too. (D1)
-- **R5** The pipeline shall mark a count as frozen only when it is a Bicing one and its `last_reported` is more than 1 h older than its capture time, judging each count on its own. (D2)
+- **R5** The pipeline shall mark a count as frozen when, and only when, it is a Bicing one and its `last_reported` is more than 1 h older than its capture time, judging each count on its own. (D2)
 - **R6** The pipeline shall not change the values of a count because it is frozen. (D2)
+
+#### Empty and full episodes
+
 - **R7** The pipeline shall record as an empty episode each run of consecutive counts of a station with no vehicles available, `is_renting` true and not frozen. (D3)
 - **R8** The pipeline shall record as a full episode each run of consecutive counts of a station with no docks available, `is_returning` true and not frozen. (D3)
 - **R9** When the count that follows an episode's last one shows a vehicle available, for an empty episode, or a dock available, for a full one, and does not cut it (R10), the pipeline shall end the episode at that count. (D3)
-- **R10** If the count that follows an episode's last one comes more than 10 min after it, lacks the service flag the episode needs or is frozen, then the pipeline shall cut the episode at its last count, whatever the following one shows; 10 min or less, even with captures missing in between, shall not cut it. (D3)
-- **R11** When a station is still empty or full at the first valid count after a cut, the pipeline shall start a new episode at that count. (D3)
+- **R10** If the count that follows an episode's last one comes more than 10 min after it, lacks the service flag the episode needs or is frozen, then the pipeline shall cut the episode at its last count, whatever the following one shows; a gap of 10 min or less, even with captures missing in between, is not by itself a cut. (D3)
+- **R11** When a station is still empty or full at the first valid count after a cut, one with the service flag the episode needs and not frozen, the pipeline shall start a new episode at that count. (D3)
 - **R12** The pipeline shall measure an episode's duration from its first count to the count that ends it (R9) or, if it was cut or is still running, to its last count. (D3)
 - **R13** The pipeline shall mark an episode's duration as a minimum unless both its end and its start were seen: its end, when a count ends it (R9); its start, when the station's previous count came 10 min or less before the episode's first one, had the service flag the episode needs, was not frozen and showed a vehicle available, for an empty episode, or a dock available, for a full one. (D3)
+
+#### Estimated fleet and its use
+
+- **R14** The pipeline shall take as the vehicles at stations of a capture the sum, over the stations it lists, of the vehicles available and, where the source publishes them, the disabled ones, frozen counts included and an unknown number adding nothing. (D4)
+- **R15** The pipeline shall estimate the fleet of each system and complete local day as the most vehicles at stations in one capture of that day. (D4)
+- **R16** The pipeline shall measure the vehicles in use at each capture of a complete local day as that day's estimated fleet minus the vehicles at stations in the capture, and their share over the same fleet. (D4)
+- **R17** The pipeline shall take as a complete local day's moment of most use its capture with the fewest vehicles at stations, the earliest one if several tie. (D4)
+- **R18** If a capture has a volume drop, as [DQR12](../data-quality.md#runs-and-published-files) defines it, then the pipeline shall leave it out of R15–R17. (D4)
+- **R19** The pipeline shall take a local day as complete for a system only when the day has ended and each of the hours it contains, 23 or 25 on the days of a clock change and 24 on the rest, has at least one capture of that system not left out by R18. (D4)
+- **R20** If a local day is not complete for a system, then the pipeline shall give it no estimated fleet, no vehicles in use, no share in use and no moment of most use. (D4)
+- **R21** While yesterday is not complete for a system, the answer to Q5 shall give that system's latest complete day in its place, with its date. (D4)
+
+#### Station network and +P list
+
+- **R22** When a station that its system's first capture does not list has its first count with `is_installed` true, the pipeline shall record it as added, dated by that count. (D6)
+- **R23** When a station has been absent from its system's captures for 90 days in a row since it was last seen, counting only the days on which the system was captured, the pipeline shall record it as removed, dated by the last time it was seen. (D6)
+- **R24** When a removed station has its first count with `is_installed` true after its removal, the pipeline shall record it as reopened, dated by that count, and keep its removal. (D6)
+- **R25** When a station's coordinates are 50 m or more from its reference location, the pipeline shall record it as relocated, dated by the first capture that shows them, and take them as its new reference location; the first reference location is the first one seen. (D6)
+- **R26** The pipeline shall record as changes to the network only those of R22–R25, so not an absence before R23, a move under 50 m, a new name or a new capacity. (D6)
+- **R27** While a station is not in the +P list, the pipeline shall mark it as without +P, an added station included. (D7)
+- **R28** If the +P list holds a station that the feed no longer lists, then the pipeline shall keep running with no effect on the other stations. (D7)
+
+#### Quality of the feeds and alerts
+
+- **R29** The pipeline shall measure DQM5, DQM7, DQM8 and DQM9 for the systems and with the definitions the [quality catalog](../data-quality.md#quality-indicators) sets, DQM5 over the counts R5 marks as frozen. (D5)
+- **R30** The observability shall gain no alert with this task: DQM5, DQM8 and DQM9 are followed in gold. (D9)
+- **R31** The observability shall keep in force every alert it had before this task, ALR6 on DQM7 included. (D9, D10)
+
+#### Published answers and stored counts
+
+- **R32** The pipeline shall publish only the answer to Q1 as a file, and keep those to Q2, Q3, Q5 and Q8 in gold. (D8)
+- **R33** The pipeline shall add to each station of the published file's `stations` its name, latitude, longitude, capacity, whether it has +P and whether its count is frozen, keeping the fields it already had with their name and meaning. (D2, D8, D10)
+- **R34** The pipeline shall publish the stations of R2 in a list of their own, `stations_absent_from_latest_capture`, each with its system, `station_id`, name, latitude, longitude, capacity, whether it has +P and the time it was last seen, with the attributes that have not arrived as unknown, as in R3. (D1, D8, D10)
+- **R35** The pipeline shall build `stations` and `stations_absent_from_latest_capture` only from an explicit list of fields, with none of the dimensions' surrogate keys, validity dates or lineage. (D8, D11, TH2)
+- **R36** The pipeline shall store and publish the feeds' texts as data, neither interpreting nor escaping them. (D11, TH1)
+- **R37** The pipeline shall link the counts stored before this task to the new dimensions like any new count. (D10)
+- **R38** If, after that link, the stored counts are not the same rows with the same values as before, then the previous state shall be restored. (D10, D11, TH3)
 
 ### 1.4 Done when
 
 <!-- Optional. Only what closes this task and Requirements cannot express: operational actions, checks on real data, understanding. The general closing rule is checked in `.claude/skills/implement/review.md`. -->
 
 - The targets of DQM5, DQM7, DQM8 and DQM9 are reviewed right after the deployment, with no waiting period, against the counts already stored since October 2026. DQM5's was measured with 24 h instead of the 1 h of D2, and DQM9's for AMBici with its +P stations included.
+- The acceptance queries of Q1, Q2, Q3, Q5 and Q8, one per question, give their answer on production data (D8).
+- The upkeep of the +P list is documented for the owner: rebuilt by hand every 3 months and whenever Q8 shows an added AMBici station (D7).
+- ALR19 and ALR20 are checked after the deployment, and if either fires because each run does more work, its baseline is set again as its runbook says (D10).
 
 ### 1.5 Out of scope
 
@@ -277,13 +323,6 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 - TODO(T041): define and publish the files that answer Q2, Q3, Q5 and Q8, with the screens that read them (D8).
 - TODO(T041): give the reader a guided path from each question to its answer, since the page is what shows the answers.
 - TODO(T041): escape the feeds' texts, such as station names, when the page shows them (D11, `TH1`).
-
-### 1.6 Open questions
-
-<!-- Optional. The decisions still to take about the what, in dependency order. Each one closes as a decision in Decided at framing and leaves the table, so it is empty at Spec approval. Questions about the how are Plan decisions. -->
-
-| OQ | Question | Depends on | Notes |
-|---|---|---|---|
 
 ## 2. Plan — how
 
