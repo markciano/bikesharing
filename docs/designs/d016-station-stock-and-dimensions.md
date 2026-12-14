@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Spec › Open questions, OQ3, starting with lack of service during an episode, then gaps in capture, then frozen counts. The owner asks that each decision first explains the problem in plain words, with an example, and only then the options.
+- Current: Spec › Open questions, OQ7. The owner asks that each open question starts by recalling which guiding question it answers, for whom, and how the answer could look on the page, as orientation only; that each decision then explains the problem in plain words, with an example, before the options; and that each decision is written in the form that reads best (paragraph, list or table). The owner prefers not to estimate what was not observed, nor to add rules for cases no capture has shown.
 
 ## 1. Spec — what and why
 
@@ -53,7 +53,7 @@ A security decision lists its threats in this table, with IDs `TH1`, `TH2`… pe
 
 A station's current count is its row in the latest capture of its system, as the published file of [d008 › D2](d008-pipeline-platform-and-walking-skeleton.md#d2-published-file-the-latest-count-of-each-station) already takes it. It answers Q1:
 
-- **A station missing from that capture** has no current count: showing an earlier one would present old data as current, against [d002 › R7](d002-requirements.md#requirements). It returns with the first capture that lists it again.
+- **A station missing from that capture** has no current count: showing an earlier one would present old data as current, against [d002 › R7](d002-requirements.md#requirements). It is still shown, without a count and with the time it was last seen, since its absence affects whoever wants to use it. It gets a count again with the first capture that lists it, and leaves the answer once its removal is confirmed (D6).
 - **A station out of service** keeps its current count, with `is_renting` and `is_returning` telling why it rents or accepts nothing; a Bicing one has no vehicle count ([data-model › TR9](../data-model.md#station-stock)).
 - **A system with no recent capture** keeps its latest one, whose capture time tells the age of the data.
 
@@ -137,6 +137,27 @@ What would change it: an impossible value seen in silver or gold, or stopped by 
 
 Rejected: a runtime rule for impossible values from the start, since it guards against a case no capture has shown.
 
+#### D6. Changes to the station network
+
+The project does not operate the systems, so it presents as a change to the network only what the feed shows with a clear signal, and in doubt presents nothing: a false change is worse than a missed one. The station dimension still keeps every change as published ([data-model › TR28](../data-model.md#dimensions)). Q8 is answered by three kinds of change:
+
+- **An added station:** one seen for the first time, dated by its first count with `is_installed` true. It is called added, not new, since it may be an old one that closed before capture began and reopens; the network gains a station either way. The stations of the first capture of each system are the starting point, not additions.
+- **A removed station:** one absent from the feed for 90 days in a row, counting only the days on which its system was captured. It is dated by the last time it was seen. If it comes back later, it is shown as reopened, and its removal stays, since both were observed.
+- **A relocated station:** one whose coordinates are 50 m or more from its reference location, which is the first one seen and, after each relocation, the new one. Small corrections of the position stay out, and several of them count only if together they reach 50 m. In Bicing's archive, four stations changed position within 5 min, by up to about 35 m, which looks like a correction in bulk ([station_changes.csv](../../spikes/bicing-spike/historical-data/analysis/station_changes.csv)).
+
+Until those 90 days pass, an absence is an effect on the service, not a change to the network, and Q1 shows it from the first capture (D1). In Bicing's archive, 2 of the 5 stations that disappeared between March and June 2026 came back after at least one whole calendar month ([summary › 6a](../../spikes/bicing-spike/historical-data/analysis/summary.md)).
+
+What would change it: a source where the operator announces its changes to the network; they are then taken from it.
+
+Rejected:
+
+- Capacity as a change to the network, even when the new value lasts, since a rise may be an extension or the end of a breakdown, and the feed does not tell them apart: Bicing's archive has 151–220 changes of capacity per month, many of them back and forth ([s004 › 6c](../spikes/s004-bicing-historical-data.md)).
+- The name as a change to the network, since sponsors, typos and rewordings change it while the station stays the same.
+- A relocation only when coordinates and name change together, with no threshold and catching shorter moves, since it misses the longest one in the archive, about 100 m at station `458`, and depends on the name.
+- Absences and removals in one list with a state per station, simpler, since temporary absences would again appear among the changes to the network.
+
+**refines [d002 › Q8](d002-requirements.md#guiding-questions)**
+
 ### 1.3 Requirements
 
 <!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
@@ -169,9 +190,8 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| `OQ6` | Q8: which changes count as a change to the network, and how is a removed station told from one briefly missing? | — | |
-| `OQ7` | How does the +P list stay up to date, and what happens when a station in it disappears or a new one opens? | OQ6 | |
-| `OQ8` | Which answers are published as a file, and which are only queried in gold? | D3, D4, D5, OQ6 | Each slice ends at a published file ([d007 › D2](d007-pipeline-design.md#d2-visualization-after-all-slices)) |
+| `OQ7` | How does the +P list stay up to date, and what happens when a station in it disappears or a new one opens? | D6 | |
+| `OQ8` | Which answers are published as a file, and which are only queried in gold? | D3, D4, D5, D6 | Each slice ends at a published file ([d007 › D2](d007-pipeline-design.md#d2-visualization-after-all-slices)) |
 | `OQ9` | Which indicators alert the owner when they miss their target, and which are only followed? | D5 | DQM5's target was measured with 24 h, so it is measured again with the 1 h of D2 |
 | `OQ10` | What already running in production must not break: the skeleton's rows, its published file, its alerts? | OQ8, OQ9 | |
 | `OQ11` | How does a reader of the portfolio follow each question to its answer when this task closes? | OQ8 | The public page comes later, in T041 |
