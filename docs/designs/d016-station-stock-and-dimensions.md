@@ -20,13 +20,24 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, the list of concerns to decide.
+- Current: Plan, concern C2.
+  - **Concerns left,** in dependency order, each removed once decided. The marks of C5, C7 and C9 are provisional until ADR-0045 and ADR-0052 are read:
+    - **C2.** Date, time of day and system: their columns and rows — asked; the local day and minute are settled (ADR-0041).
+    - **C3.** Station, versions and key: how a count links to its version, and how completing the attributes of R4 avoids adding a version of the station (TR28) — asked.
+    - **C4.** Station, columns and +P list: the attributes and their source, and what a change of the list does — asked; the name and the value of +P are settled (TR32, TR44).
+    - **C5.** Reading `station_information`: how an hourly feed enters the batches of a feed captured every minute, and in what order — asked.
+    - **C6.** New columns of the station stock: the links to the dimensions and the origin of the row — settled (TR3); no column for a frozen count (RDM1).
+    - **C7.** Counts already stored: how they are linked, compared before and after, and restored (R37, R38) — asked.
+    - **C8.** Volume drops: how the captures to leave out are known, those already stored included, since DQR12 only logs the drop during the run (R18) — asked.
+    - **C9.** Gold across runs: how what spans several batches is updated, such as an open episode or a complete day, and its cost in Modal and R2 — asked.
+    - **C10.** Gold tables, one by one: System captures (Q2), Daily fleet (Q5), Episodes (Q3) and Network changes (Q8) — asked.
+    - **C11.** Published file: the new fields and the list of absent stations in its contract — settled (D8, D10, R33–R35).
+    - **C12.** Documentation: one worksheet per table; the TR rules moved to them; the Built in column of the [quality indicators](../data-quality.md#quality-indicators), which still names other tables than System captures; and two rows out of date in [data-model › Business processes](../data-model.md#business-processes): Q5 still uses the latest count, not complete days (D4), and Q8 still lists name and capacity as changes (D6) — settled.
+    - **C13.** Tests and deployment: fixtures and acceptance queries are settled (ADR-0037, ADR-0014); the order of the deployment — asked.
   - **How to ask:** start by recalling which guiding question it answers, for whom, and how the answer could look on the page, as orientation only. Then explain the problem in plain words, with an example, before the options.
   - **How to write a decision:** in the form that reads best (paragraph, list or table).
   - **What the owner prefers:** not to estimate what was not observed, nor to add rules for cases no capture has shown.
   - **Data model:** nothing is decided until the owner has understood and approved it. In the Plan, each table is presented on its own, with its columns and example rows.
-  - **To correct in the Plan:** two rows of the table in [data-model › Business processes](../data-model.md#business-processes) are out of date. Q5 still uses the latest count, not complete days (D4), and Q8 still lists name and capacity as changes (D6).
-  - **To check in the Plan:** whether the volume drop of R18 can be known for the captures already stored, since DQR12 only logs it during the run; and how completing the attributes of R4 avoids adding a version of the station (TR28).
 
 ## 1. Spec — what and why
 
@@ -36,7 +47,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 <!-- 2–4 sentences for a reader with no prior context: the problem or need and why it matters now; who or what uses the result; where things stand today, including any design or spike this builds on. No solution here: it starts in Decided at framing. For a correction: current vs expected behaviour and how to reproduce it. -->
 
-The station stock, the count of vehicles and free docks at every AMBici and Bicing station in each capture, is the base fact of the model, but today it exists only in the first version that the walking skeleton of T060.1 built, so the project captures data around the clock and cannot yet answer its [guiding questions](d002-requirements.md#guiding-questions). This task is the first slice after the skeleton to answer them: Q1 without the split by type, Q2, Q3, Q5 and Q8, as [d007 › Children](d007-pipeline-design.md#16-children) sets. T060.3, T060.4 and T060.6 build on its result, and so will the public page of T041.
+The station stock, the count of vehicles and free docks at every AMBici and Bicing station in each capture, is the base fact of the model, but today it exists only in the first version that the walking skeleton of T060.1 built, so the project captures data around the clock and cannot yet answer its [guiding questions](d002-requirements.md#guiding-questions). This task is the first slice after the skeleton to answer them: Q1 without the split by type, Q2, Q3 without the occupancy by hour, Q5 and Q8, as [d007 › Children](d007-pipeline-design.md#16-children) sets. T060.3, T060.4 and T060.6 build on its result, and so will the public page of T041.
 
 Since the skeleton, the project has gained its catalogs, among them the [data model](../data-model.md) and the [quality catalog](../data-quality.md), a published dbt docs site ([d015](d015-dbt-docs-site.md)) and monitoring in Grafana ([d012](d012-metrics-based-monitoring.md)). This is the first slice built with all of them in place, so it must fit them and fill in what they expect of it. The project is also a portfolio piece, whose readers will reach the answers through the public page.
 
@@ -80,7 +91,7 @@ Rejected: 24 h, with almost no false positives, since a count up to a day old wo
 
 #### D3. Empty and full episodes
 
-A station is empty in a count with no vehicles available, and full in one with no docks available. An episode is a run of consecutive counts of a station in that state, and it measures only what was observed: it ends at the first count that shows a vehicle, or a free dock, and is cut where the counts stop telling the station's state. It answers Q3. Three things cut it:
+A station is empty in a count with no vehicles available, and full in one with no docks available. An episode is a run of consecutive counts of a station in that state, and it measures only what was observed: it ends at the first count that shows a vehicle, or a free dock, and is cut where the counts stop telling the station's state. It answers Q3, except the occupancy by hour (Out of scope, **#1**). Three things cut it:
 
 - **Lack of service:** an empty episode needs `is_renting` true and a full one `is_returning` true, since a closed station has not run out of vehicles or docks, and its closed time is already measured as service ([data-model › TR52](../data-model.md#drill-across-service-and-timeliness)). The flags are read apart because Bicing can suspend rentals and still accept returns ([Bicing › `station_status`](../sources/bicing.md#station_status)).
 - **A gap of more than 10 min** between two consecutive counts of the station, whether the whole capture is missing or only the station. A shorter one is bridged, since Bicing misses about 2% of the minutes ([d004 › Known gaps at close](d004-bronze-data-capture.md#42-known-gaps-at-close)) and each would split an episode. The threshold is twice the 5-minute interval of Bicing's archive, as [s004 › 5b](../spikes/s004-bicing-historical-data.md) takes its gaps, so one rule serves both real-time capture and the archive.
@@ -319,6 +330,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 - Use by neighbourhood or post code — T060.3, which measures it with movements ([d002 › Q4, Q7](d002-requirements.md#guiding-questions)). The share of the fleet in use holds only for a whole system: a bike that leaves a zone may be parked in another, not in use.
   - TODO(T060.3): decide which measures of Q4, Q6 and Q7 are also given relative to size, so that zones and stations of different size compare: per dock, as Q4's trips per dock already are, or per vehicle usually at the zone's stations (departures over the mean stock, the inventory turnover).
+- TODO(T060.3): answer the part of [d002 › Q3](d002-requirements.md#guiding-questions) that the episodes of D3 leave out, the occupancy of each station by hour over 12 months, with the formula of [data-model › TR12](../data-model.md#station-stock). It can be built later with no loss of history, from the station stock or from bronze. **#1**
 - TODO(T060.6): add the station's places, such as its neighbourhood, to the published file, once it builds them (D8).
 - TODO(T041): define and publish the files that answer Q2, Q3, Q5 and Q8, with the screens that read them (D8).
 - TODO(T041): give the reader a guided path from each question to its answer, since the page is what shows the answers.
@@ -334,6 +346,30 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 Block `3. Steps` is written using this plan. In a document-only task, Approach lists the main and supporting deliverables instead, each already written.
 A block may end with `Options considered`, with pros and cons, only for a decision asked of the owner, and listing only the alternatives that Decided at framing's item 3 keeps; a decision with none such has no Options considered.
 -->
+
+#### Table map
+
+Silver gains the conformed dimensions of [d005 › D5](d005-data-model.md#d5-conformed-dimensions) that the station stock needs, and gold the tables that answer the questions. A table that neither answers a question nor feeds one that does is not built.
+
+| Layer | Table | One row is | Answers |
+|---|---|---|---|
+| Silver | Station stock (exists, extended) | A station in a capture | Feeds every table of gold |
+| Silver | Date, Time of day, System, Station (new) | A day, a minute of the day, a system, a version of a station | Describe each count |
+| Silver | +P list (new) | An AMBici station with +P | Feeds Station |
+| Gold | Latest station count (exists, extended) | A station | Q1 |
+| Gold | System captures (new) | A capture of a system | Q2; feeds the daily fleet |
+| Gold | Daily fleet (new) | A system and local day | Q5 |
+| Gold | Episodes (new) | An empty or full episode of a station | Q3 |
+| Gold | Network changes (new) | A change to the station network | Q8 |
+
+System captures is an aggregate fact table, as Kimball names it: the station stock summed once to the grain that Q2 and Q5 share.
+
+Options considered for Q2 and Q5:
+
+| Option | Pros | Cons |
+|---|---|---|
+| System captures, read by both (chosen) | The counts are summed once; each result can be traced to its minute; the detail per minute outlives silver's 12 months ([ADR-0021](../decisions/0021-retention-per-layer.md)) | One table is an intermediate step for Q5; Q2's monthly shares are computed when queried |
+| One table per result, each read from the station stock | Each table is read with no further calculation | The same sums are repeated in several tables and must agree; a new period or threshold means computing again from silver |
 
 #### Carried-over inputs
 
@@ -357,11 +393,25 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 
 | # | Applies to | Decision | Reason | R | Decided at |
 |---|---|---|---|---|---|
-| | | | | | |
+| 1 | [Out of scope](#15-out-of-scope), [D3](#d3-empty-and-full-episodes) | The occupancy by hour of Q3 moves to T060.3; this task answers Q3 with the episodes only; following story splitting, **refines [d007 › Children](d007-pipeline-design.md#16-children)** | It adds a table to a task that already builds several, and waiting loses no history | — | Plan |
 
 ### 2.3 Architecture
 
 <!-- Optional. One diagram and 2–3 sentences. -->
+
+The tables of the [Table map](#table-map) and the question each one answers. The dimensions describe the counts of the station stock, and every table of gold derives from it.
+
+```mermaid
+flowchart LR
+    dims["Date, Time of day,<br/>System, Station"] --> stock["Station stock"]
+    plusp["+P list"] --> dims
+    stock --> latest["Latest station count"] --> q1(["Q1"])
+    stock --> captures["System captures"] --> q2(["Q2"])
+    captures --> fleet["Daily fleet"] --> q5(["Q5"])
+    stock --> episodes["Episodes"] --> q3(["Q3"])
+    stock --> changes["Network changes"] --> q8(["Q8"])
+    dims --> changes
+```
 
 ### 2.4 File layout
 
