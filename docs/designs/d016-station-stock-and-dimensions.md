@@ -20,9 +20,8 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, concern C8.
+- Current: Plan, concern C9.
   - **Concerns left,** in dependency order, each removed once decided. A settled part is explained to the owner, who validates it, and is never put as a question; an asked part that turns out to have one sound option is treated as settled:
-    - **C8.** Volume drops: how the captures to leave out are known, those already stored included, since DQR12 only logs the drop during the run (R18) — asked.
     - **C9.** Gold across runs: how what spans several batches is updated, such as an open episode or a complete day, and its cost in Modal and R2 — asked.
     - **C10.** Gold tables, one by one: System captures (Q2), Daily fleet (Q5), Episodes (Q3) and Network changes (Q8) — asked.
     - **C11.** Published file: the new fields and the list of absent stations in its contract — settled (D8, D10, R33–R35).
@@ -478,6 +477,15 @@ The counts stored before this task are linked once, in the same table, after all
 6. **If any check fails, the whole table is restored** to the noted version, not only the day that failed, so it is never left half linked and the link can be repeated from the start.
 
 It is rehearsed first on a copy of the table, which also measures how long the pause lasts.
+
+#### Captures with a volume drop
+
+System captures marks each capture with a volume drop in a column of its own, `has_volume_drop`, never null. The capture stays in the table, and only the measures of Q5 leave it out (R18).
+
+- **The mark is the verdict of [DQR12](../data-quality.md#runs-and-published-files),** computed in one place for the alert and for Q5, so the two never disagree.
+- **The captures already stored** are marked by the same rule with no new read of bronze: `processed_objects` holds the number of stations of every capture, and has no retention ([d010 › D4](d010-delta-maintenance-and-access.md#d4-silver-keeps-the-current-local-month-and-the-12-whole-months-before-it)).
+- **A capture that DQR12 does not evaluate,** with fewer than 60 captures in the 7 days before it, is not marked, since no drop was seen in it.
+- **A mark is not computed again** when an earlier capture arrives late: one more among thousands barely moves the median.
 
 #### Carried-over inputs
 
