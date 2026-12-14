@@ -22,6 +22,7 @@ General comment rules are in `general.md`.
 ## Models
 
 - One model per file, named after the model. Staging models are named `stg_<system>__<entity>`, as dbt Labs' project structure guide sets.
+- A fact table is named `fct_<name>` and a dimension `dim_<name>`, in the singular; a table that is neither, such as reference data or the rows of a published file, has no prefix. `station_stock` is the exception: it is a fact table in production since before this rule, and keeps its name.
 - Sources are read only through `source()`, declared in `models/sources.yml`; models only through `ref()`. No relation name is written by hand.
 - Every model the shell or a consumer reads has an enforced model contract, with every column's `data_type`.
 - Each model goes to the schema of its layer, set by folder in `dbt_project.yml`. A model that only checks quality goes to the schema `quality`, in `models/silver/quality/`: inside `silver/`, since the pipeline builds silver by folder and would otherwise stop running it with no error.
