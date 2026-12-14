@@ -202,6 +202,16 @@ Rejected: a ticket when AMBici misses DQM9's target, to rebuild the +P list soon
 
 **refines [d007 › Children](d007-pipeline-design.md#16-children)**
 
+#### D10. What already runs in production keeps working
+
+The pipeline has run in production since November 2026, and this task builds on what it wrote without breaking it:
+
+- **The stored counts,** which go back to October 2026, keep every value as written, as [d008 › D1](d008-pipeline-platform-and-walking-skeleton.md#d1-first-version-of-the-station-stock) sets, and are linked to the new dimensions like any new count. Without that link, a question such as a station's capacity in October would have no answer.
+- **The published file** keeps its fields with their name and meaning, and only gains new ones. The stations of D1 that the latest capture does not list go in a list of their own, `stations_absent_from_latest_capture`, with their attributes and the time they were last seen, next to `stations`, which holds the rest.
+- **The alerts** all stay in force. Each run does more work, so ALR19 (slower runs) and ALR20 (more operations on R2) may fire after the deployment; their [runbooks](../observability.md#runbooks) already provide for a new baseline.
+
+Rejected: the absent stations in the same list as the rest, with unknown values allowed, since the file would no longer guarantee fields that always have a value today, such as `is_renting`, and the page would have to tell an absent station from one out of service.
+
 ### 1.3 Requirements
 
 <!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
@@ -235,7 +245,6 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| `OQ10` | What already running in production must not break: the skeleton's rows, its published file, its alerts? | D8, D9 | Whether the file's contract admits a station without a count (D1, D8); whether the rows already stored get the new columns, which the review of the targets needs (Done when) |
 | `OQ11` | How does a reader of the portfolio follow each question to its answer when this task closes? | D8 | The public page comes later, in T041 |
 
 ## 2. Plan — how
