@@ -28,7 +28,7 @@ models:
         description: The number of stations the capture lists; 0 if none.
         data_type: integer
       - name: captures_in_window
-        description: The captures of its system in the 24 h before the capture.
+        description: The captures of its system in the 7 days before the capture.
         data_type: integer
       - name: median_station_count
         description: >-

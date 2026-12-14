@@ -95,7 +95,7 @@ sources:
     tables:
       - name: processed_objects_recent
         description: >-
-          The rows of `processed_objects` captured in the 24 h before the batch's first
+          The rows of `processed_objects` captured in the 7 days before the batch's first
           capture: the history of DQR12's median.
         config:
           meta:
