@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Spec › Open questions, OQ8. The owner asks that each open question starts by recalling which guiding question it answers, for whom, and how the answer could look on the page, as orientation only; that each decision then explains the problem in plain words, with an example, before the options; and that each decision is written in the form that reads best (paragraph, list or table). The owner prefers not to estimate what was not observed, nor to add rules for cases no capture has shown.
+- Current: Spec, failure cases over D1–D10; no open question is left. The owner asks that each question starts by recalling which guiding question it answers, for whom, and how the answer could look on the page, as orientation only; that each decision then explains the problem in plain words, with an example, before the options; and that each decision is written in the form that reads best (paragraph, list or table). The owner prefers not to estimate what was not observed, nor to add rules for cases no capture has shown. Nothing about the data model is decided until the owner has understood and approved it: in the Plan, each table is presented on its own, with its columns and example rows. For the Plan's File layout: the rows of Q5 and Q8 in [data-model › Business processes](../data-model.md#business-processes) predate D4 and D6.
 
 ## 1. Spec — what and why
 
@@ -32,7 +32,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 The station stock, the count of vehicles and free docks at every AMBici and Bicing station in each capture, is the base fact of the model, but today it exists only in the first version that the walking skeleton of T060.1 built, so the project captures data around the clock and cannot yet answer its [guiding questions](d002-requirements.md#guiding-questions). This task is the first slice after the skeleton to answer them: Q1 without the split by type, Q2, Q3, Q5 and Q8, as [d007 › Children](d007-pipeline-design.md#16-children) sets. T060.3, T060.4 and T060.6 build on its result, and so will the public page of T041.
 
-Since the skeleton, the project has gained its catalogs, among them the [data model](../data-model.md) and the [quality catalog](../data-quality.md), a published dbt docs site ([d015](d015-dbt-docs-site.md)) and monitoring in Grafana ([d012](d012-metrics-based-monitoring.md)). This is the first slice built with all of them in place, so it must fit them and fill in what they expect of it. The project is also a portfolio piece, so a reader should be able to follow it from a question to the data that answers it.
+Since the skeleton, the project has gained its catalogs, among them the [data model](../data-model.md) and the [quality catalog](../data-quality.md), a published dbt docs site ([d015](d015-dbt-docs-site.md)) and monitoring in Grafana ([d012](d012-metrics-based-monitoring.md)). This is the first slice built with all of them in place, so it must fit them and fill in what they expect of it. The project is also a portfolio piece, whose readers will reach the answers through the public page.
 
 ### 1.2 Decided at framing
 
@@ -238,6 +238,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 - Use by neighbourhood or post code — T060.3, which measures it with movements ([d002 › Q4, Q7](d002-requirements.md#guiding-questions)). The share of the fleet in use holds only for a whole system: a bike that leaves a zone may be parked in another, not in use.
   - TODO(T060.3): decide which measures of Q4, Q6 and Q7 are also given relative to size, so that zones and stations of different size compare: per dock, as Q4's trips per dock already are, or per vehicle usually at the zone's stations (departures over the mean stock, the inventory turnover).
 - The published files that answer Q2, Q3, Q5 and Q8 — T041, which defines them with the page (D8).
+- A guided path for the reader from each question to its answer — T041, since the page is what shows the answers.
 
 ### 1.6 Open questions
 
@@ -245,7 +246,6 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| `OQ11` | How does a reader of the portfolio follow each question to its answer when this task closes? | D8 | The public page comes later, in T041 |
 
 ## 2. Plan — how
 
