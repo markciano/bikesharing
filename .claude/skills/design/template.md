@@ -68,7 +68,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 ### 1.5 Out of scope
 
-<!-- Optional. What someone could expect and will not be done, each item pointing to the task that covers it. -->
+<!-- Optional. What someone could expect and will not be done, each item pointing to the task that covers it. An item that its task must pick up and does not yet have in its scope is written as `TODO(TNNN):` (CLAUDE.md › Pending items). -->
 
 - `<item>` — TNNN
 
