@@ -6,8 +6,15 @@ profile: bikesharing
 
 flags:
   # dbt sends usage telemetry to dbt Labs by default; the pipeline sends nothing
-  # to a third party that its design does not name.
+  # to a third party that its design does not name. With it on, the documentation
+  # site would also load a third party's tracking script in the reader's browser.
   send_anonymous_usage_stats: false
+
+# The documentation site hides the unit tests, which dbt would draw as tables in the
+# lineage graph. Only the site's generation sets the variable to false; CI and the
+# pipeline keep running them.
+unit_tests:
+  +enabled: "{{ var('unit_tests_enabled', true) }}"
 
 models:
   bikesharing:
@@ -16,7 +23,17 @@ models:
     +materialized: view
     silver:
       +schema: silver
+      +tags: [silver]
+      +docs:
+        node_color: "#4b5563"
       quality:
         +schema: quality
+        # Tags add up: a quality model carries both silver and quality.
+        +tags: [quality]
+        +docs:
+          node_color: "#7c3aed"
     gold:
       +schema: gold
+      +tags: [gold]
+      +docs:
+        node_color: "#d4a017"
