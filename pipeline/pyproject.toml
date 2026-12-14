@@ -42,6 +42,9 @@ constraint-dependencies = ["mashumaro>=3.15"]
 # SDK, which the checks never install.
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# The pure functions of scripts/ are tested in tests/unit/scripts/, which imports
+# them by module name; scripts/ is not a package, so it must be on the path.
+pythonpath = ["scripts"]
 
 [tool.coverage.run]
 source = ["bikesharing"]
