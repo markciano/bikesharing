@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Spec, security threats over D1–D10; no open question is left.
+- Current: Spec, requirements over D1–D11; no open question is left.
   - **How to ask:** start by recalling which guiding question it answers, for whom, and how the answer could look on the page, as orientation only. Then explain the problem in plain words, with an example, before the options.
   - **How to write a decision:** in the form that reads best (paragraph, list or table).
   - **What the owner prefers:** not to estimate what was not observed, nor to add rules for cases no capture has shown.
@@ -224,6 +224,18 @@ The pipeline has run in production since November 2026, and this task builds on 
 
 Rejected: the absent stations in the same list as the rest, with unknown values allowed, since the file would no longer guarantee fields that always have a value today, such as `is_renting`, and the page would have to tell an absent station from one out of service.
 
+#### D11. Security threats
+
+This task adds no credential, service or permission, so the controls of [d008 › D10](d008-pipeline-platform-and-walking-skeleton.md#d10-security-of-the-skeleton) and [d007 › D8](d007-pipeline-design.md#d8-pipeline-security-threats) apply as they stand and are not repeated. One STRIDE pass over D1–D10 leaves the threats below, which come from what is new: text written by the provider in the published file, a file that also reads the dimensions, and stored counts that are linked to them.
+
+| # | Threat (STRIDE) | Impact | Control | Requirement |
+|---|---|---|---|---|
+| `TH1` | Tampering: a text of the feed, such as a station's name, holds markup or SQL | A script runs in the visitor's browser, or a query changes the tables | The text is stored and published as it comes, always as data and never as part of a query; following OWASP's output encoding, the page escapes it when it shows it (Out of scope) | |
+| `TH2` | Information disclosure: the published file shows internal columns of the dimensions, such as their keys or lineage | The internal structure is revealed | The file is built only from an explicit list of fields, in `stations` and in `stations_absent_from_latest_capture` (D10) | |
+| `TH3` | Tampering: linking the stored counts to the dimensions (D10) changes, loses or duplicates some of them | The history in production is wrong, with no sign of it | The stored counts are compared before and after the link: the same rows with the same values, and only the link is new; otherwise, the previous state is restored | |
+
+A false value from the provider, such as a wrong position, is a matter of data quality, not of security (D5, D6).
+
 ### 1.3 Requirements
 
 <!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
@@ -251,6 +263,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
   - TODO(T060.3): decide which measures of Q4, Q6 and Q7 are also given relative to size, so that zones and stations of different size compare: per dock, as Q4's trips per dock already are, or per vehicle usually at the zone's stations (departures over the mean stock, the inventory turnover).
 - The published files that answer Q2, Q3, Q5 and Q8 — T041, which defines them with the page (D8).
 - A guided path for the reader from each question to its answer — T041, since the page is what shows the answers.
+- Escaping the feeds' texts, such as station names, when the page shows them — T041 (D11, `TH1`).
 
 ### 1.6 Open questions
 
