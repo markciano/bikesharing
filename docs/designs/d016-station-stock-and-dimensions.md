@@ -20,10 +20,16 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, concern C12.
+- Current: Plan, concern C13.
   - **Concerns left,** in dependency order, each removed once decided. A settled part is explained to the owner, who validates it, and is never put as a question; an asked part that turns out to have one sound option is treated as settled:
-    - **C12.** Documentation: one worksheet per table, and whether they are written in the Plan or with each table's build; the exception of DQR2 ([Station stock](#station-stock)); the TR rules moved to them; the values the model defines, such as `Empty` and `Full` ([Episodes](#episodes)), which TR50 does not list yet, each with its table, column and meaning; the Built in column of the [quality indicators](../data-quality.md#quality-indicators), which still names other tables than System captures; and two rows out of date in [data-model › Business processes](../data-model.md#business-processes): Q5 still uses the latest count, not complete days (D4), and Q8 still lists name and capacity as changes (D6) — settled.
     - **C13.** Tests and deployment: fixtures and acceptance queries are settled (ADR-0037, ADR-0014); the order of the deployment, with the moment of the pause, the link of [Counts already stored](#counts-already-stored) and the first load of [Latest station count](#latest-station-count) — asked.
+  - **After C13,** as agreed with the owner: File layout, the corrections of the catalogs and the worksheets ([Model documents](#model-documents)), in four batches of one commit each, with the TR rules each one moves:
+    1. Station stock, as a pilot: what the owner corrects in it applies to the rest, and to the worksheet rule if it affects the template;
+    2. Date, Time of day, System, Station and +P list;
+    3. Latest station count, System captures and Daily fleet;
+    4. Episodes and Network changes.
+
+    Before showing a batch, Claude checks it against this design (columns, rules, source fields), against real data (examples) and, for the tables that exist, against the code (types), and gives the owner the result, the doubts and the parts that need their judgement.
   - **To check before the Plan approval:**
     - the holiday rules of [Date, Time of day and System](#date-time-of-day-and-system) against the official calendars published for Catalonia, since they were written from general knowledge;
     - whether restoring a table with the pinned `deltalake` also takes away the columns added after the version restored ([Counts already stored](#counts-already-stored)).
@@ -637,6 +643,28 @@ Options considered for the last three tables:
 |---|---|---|
 | Once a day, with the day closed (chosen) | A day is computed whole, and gives the same result if repeated; one write per table and day; no answer needs them sooner | An episode or a change of today is not in gold until the next day |
 | In every batch | In gold within about 15 min | Each run corrects the rows of the one before, up to 96 writes per table and day; a late capture means amending episodes already written |
+
+#### Model documents
+
+Each of the 11 tables of the [Table map](#table-map) gets its worksheet in `docs/data-model/`, as [d005 › D28](d005-data-model.md#d28-source-field-dictionary-and-detailed-design-per-table) sets. The worksheets are written in this Plan, since they state rules, and the code is built and verified against them. A size that cannot be measured yet is given as an estimate, and corrected when its table is built.
+
+- **The rules on one column** move to the worksheet of their table with their ID ([Carried-over inputs](#carried-over-inputs)), and the links that cite them are corrected. The rules of the new columns take new IDs, from TR55 on.
+- **The values the model defines** stay listed in one place, [TR50](../data-model.md#dimensions), since they are the ones the page translates. TR50 becomes a table with the table, column and meaning of each value, and gains these:
+
+| Value | Table | Column | Meaning |
+|---|---|---|---|
+| `Empty`, `Full` | Episodes | `episode_type` | The station had no vehicles, or no free docks (D3) |
+| `Added`, `Removed`, `Reopened`, `Relocated` | Network changes | `change_type` | The station joined the network, left it, came back or moved (D6) |
+| `Unknown` | Station | `name` | The station's attributes have not arrived (R3) |
+
+The catalogs are corrected to what this design decides:
+
+| Document | Change |
+|---|---|
+| [data-quality › DQR2](../data-quality.md#facts) | Gains the exception of `station_key` ([Station stock](#station-stock)) |
+| [data-quality › DQM5, DQM7, DQM8, DQM9](../data-quality.md#quality-indicators) | Built in names System captures; DQM4 is left to T060.3 |
+| [data-model › Business processes](../data-model.md#business-processes) | Q5 uses complete days (D4), and Q8 the stations added, removed, reopened and relocated (D6) |
+| [data-model › Dimensions](../data-model.md#dimensions) | Q8 no longer asks for the history of a station's name and capacity (D6) |
 
 #### Carried-over inputs
 
