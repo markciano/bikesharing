@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 13. Steps 1–12 are committed; the first PR is merged and in production. Steps 1–6 are reviewed. The owner is new to dbt docs and has not read the steps in full: bring up only what needs a decision, explained first in plain words, with what is being done and why, and offer options only when real alternatives remain.
+- Current: Step 14. Steps 1–13 are committed; the first PR is merged and in production. Steps 1–6 are reviewed. The owner is new to dbt docs and has not read the steps in full: bring up only what needs a decision, explained first in plain words, with what is being done and why, and offer options only when real alternatives remain.
 
 ## 1. Spec — what and why
 
@@ -1088,7 +1088,7 @@ The two pure functions of the script, with their tests, and the configuration th
 
 ### Step 13 — Generate the whole site
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d015.s13 generate the dbt docs site with one script`
 - **R:** R1, R5, R6, R12, R13, R17
