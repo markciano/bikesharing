@@ -20,7 +20,12 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Spec, failure cases over D1–D10; no open question is left. The owner asks that each question starts by recalling which guiding question it answers, for whom, and how the answer could look on the page, as orientation only; that each decision then explains the problem in plain words, with an example, before the options; and that each decision is written in the form that reads best (paragraph, list or table). The owner prefers not to estimate what was not observed, nor to add rules for cases no capture has shown. Nothing about the data model is decided until the owner has understood and approved it: in the Plan, each table is presented on its own, with its columns and example rows. For the Plan's File layout: the rows of Q5 and Q8 in [data-model › Business processes](../data-model.md#business-processes) predate D4 and D6.
+- Current: Spec, failure cases over D1–D10; no open question is left.
+  - **How to ask:** start by recalling which guiding question it answers, for whom, and how the answer could look on the page, as orientation only. Then explain the problem in plain words, with an example, before the options.
+  - **How to write a decision:** in the form that reads best (paragraph, list or table).
+  - **What the owner prefers:** not to estimate what was not observed, nor to add rules for cases no capture has shown.
+  - **Data model:** nothing is decided until the owner has understood and approved it. In the Plan, each table is presented on its own, with its columns and example rows.
+  - **To correct in the Plan:** two rows of the table in [data-model › Business processes](../data-model.md#business-processes) are out of date. Q5 still uses the latest count, not complete days (D4), and Q8 still lists name and capacity as changes (D6).
 
 ## 1. Spec — what and why
 
