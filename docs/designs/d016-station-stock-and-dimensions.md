@@ -22,7 +22,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
 - Current: Plan, Components.
   - **What is left:** Components, for the Python code of File layout (`closed_day_gold.py` first, then the changes to `batching.py`, `discovery.py`, `events.py`, `published_file.py` and `run.py`); then Test plan, and the Plan approval. Breaking changes and What does not change do not apply.
-  - **Q8, at the owner's request:** whether Q8 stays in this design is weighed in a session of its own, before the Steps; the owner finds other questions of d002 more useful. It reaches D6, D7 (the +P list is reviewed when Q8 shows an added AMBici station), R22 to R25, `fct_network_change` and its worksheet, and the acceptance query `q8_network_changes.sql`.
+  - **Absent station, before Components (#5):** Q8 left the task; the owner approved that a station absent for 7 days or more, measured against the latest capture of its system, is no longer published, and is published again when a capture lists it, with no stored mark. It is still to be written in D1, R2, Latest station count, the unit-test row of Tests and the Size of `latest-station-count.md`, which still cite the removed D6 and R23.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal. One name per table, the one in the Table map.
   - **When the owner asks something:** answer it and say in which concern it is handled; a question does not open that decision before its turn.
   - **How to ask:** start by recalling which guiding question it answers, for whom, and how the answer could look on the page, as orientation only. Then explain the problem in plain words, with an example, before the options.
@@ -39,7 +39,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 <!-- 2–4 sentences for a reader with no prior context: the problem or need and why it matters now; who or what uses the result; where things stand today, including any design or spike this builds on. No solution here: it starts in Decided at framing. For a correction: current vs expected behaviour and how to reproduce it. -->
 
-The station stock, the count of vehicles and free docks at every AMBici and Bicing station in each capture, is the base fact of the model, but today it exists only in the first version that the walking skeleton of T060.1 built, so the project captures data around the clock and cannot yet answer its [guiding questions](d002-requirements.md#guiding-questions). This task is the first slice after the skeleton to answer them: Q1 without the split by type, Q2, Q3 without the occupancy by hour, Q5 and Q8, as [d007 › Children](d007-pipeline-design.md#16-children) sets. T060.3, T060.4 and T060.6 build on its result, and so will the public page of T041.
+The station stock, the count of vehicles and free docks at every AMBici and Bicing station in each capture, is the base fact of the model, but today it exists only in the first version that the walking skeleton of T060.1 built, so the project captures data around the clock and cannot yet answer its [guiding questions](d002-requirements.md#guiding-questions). This task is the first slice after the skeleton to answer them: Q1 without the split by type, Q2, Q3 without the occupancy by hour, and Q5, as [d007 › Children](d007-pipeline-design.md#16-children) sets. T060.3, T060.4 and T060.6 build on its result, and so will the public page of T041.
 
 Since the skeleton, the project has gained its catalogs, among them the [data model](../data-model.md) and the [quality catalog](../data-quality.md), a published dbt docs site ([d015](d015-dbt-docs-site.md)) and monitoring in Grafana ([d012](d012-metrics-based-monitoring.md)). This is the first slice built with all of them in place, so it must fit them and fill in what they expect of it. The project is also a portfolio piece, whose readers will reach the answers through the public page.
 
@@ -149,34 +149,9 @@ What would change it: an impossible value seen in silver or gold, or stopped by 
 
 Rejected: a runtime rule for impossible values from the start, since it guards against a case no capture has shown.
 
-#### D6. Changes to the station network
-
-The project does not operate the systems, so it presents as a change to the network only what the feed shows with a clear signal, and in doubt presents nothing: a false change is worse than a missed one. The station dimension still keeps every change as published ([data-model › TR28](../data-model.md#dimensions)). Q8 is answered by three kinds of change:
-
-- **An added station:** one seen for the first time, dated by its first count with `is_installed` true. It is called added, not new, since it may be an old one that closed before capture began and reopens; the network gains a station either way. The stations of the first capture of each system are the starting point, not additions.
-- **A removed station:** one absent from the feed for 90 days in a row, counting only the days on which its system was captured. It is dated by the last time it was seen. If it comes back later, it is shown as reopened, dated, like an addition, by its first count with `is_installed` true, and its removal stays, since both were observed.
-- **A relocated station:** one whose coordinates are 50 m or more from its reference location, which is the first one seen and, after each relocation, the new one. It is dated by the first capture that shows the new location. Small corrections of the position stay out, and several of them count only if together they reach 50 m. In Bicing's archive, four stations changed position within 5 min, by up to about 35 m, which looks like a correction in bulk ([station_changes.csv](../../spikes/bicing-spike/historical-data/analysis/station_changes.csv)).
-
-Until those 90 days pass, an absence is an effect on the service, not a change to the network, and Q1 shows it from the first capture (D1). In Bicing's archive, 2 of the 5 stations that disappeared between March and June 2026 came back after at least one whole calendar month ([summary › 6a](../../spikes/bicing-spike/historical-data/analysis/summary.md)).
-
-What would change it:
-
-- A source where the operator announces its changes to the network; they are then taken from it.
-- A relocation that is undone soon after, which would point to a wrong position in the feed; a new position then has to last before it counts. None has been seen: the three moves of 50 m or more in Bicing's archive were not undone in it.
-- A system that renumbers its stations, which would show the whole network as added and, 90 days later, as removed, and would split each station's history in two; how to link the old identifiers to the new ones is then decided on the real data. None has been seen: 541 of Bicing's 543 stations kept their identifier between its archive of August 2026 and the feed of October ([s004 › 6d](../spikes/s004-bicing-historical-data.md)).
-
-Rejected:
-
-- Capacity as a change to the network, even when the new value lasts, since a rise may be an extension or the end of a breakdown, and the feed does not tell them apart: Bicing's archive has 151–220 changes of capacity per month, many of them back and forth ([s004 › 6c](../spikes/s004-bicing-historical-data.md)).
-- The name as a change to the network, since sponsors, typos and rewordings change it while the station stays the same.
-- A relocation only when coordinates and name change together, with no threshold and catching shorter moves, since it misses the longest one in the archive, about 100 m at station `458`, and depends on the name.
-- Absences and removals in one list with a state per station, simpler, since temporary absences would again appear among the changes to the network.
-
-**refines [d002 › Q8](d002-requirements.md#guiding-questions)**
-
 #### D7. Upkeep of the +P list
 
-The list of AMBici's +P stations is rebuilt by hand with the script of [d005 › D18](d005-data-model.md#d18-ambicis-p-stations) every 3 months, and whenever Q8 shows an added AMBici station (D6). It needs a fixed interval because a station that already exists can gain +P with no change in the GBFS feed: the operator counted 14 +P stations in July 2024 and 57 later ([AMBici › `station_status`](../sources/ambici.md#station_status)). Until the next rebuild, such a station shows as full with no mention of its +P spaces, and DQM9 counts the bikes in them as errors.
+The list of AMBici's +P stations is rebuilt by hand with the script of [d005 › D18](d005-data-model.md#d18-ambicis-p-stations) every 3 months. It needs a fixed interval because a station that already exists can gain +P with no change in the GBFS feed: the operator counted 14 +P stations in July 2024 and 57 later ([AMBici › `station_status`](../sources/ambici.md#station_status)). Until the next rebuild, such a station shows as full with no mention of its +P spaces, and DQM9 counts the bikes in them as errors.
 
 - **An added station** has no +P until the list is rebuilt.
 - **A station that disappears** keeps its row until then, with no effect, since no current count matches it.
@@ -189,7 +164,7 @@ Rejected: a scheduled job that rebuilds the list and opens a pull request, since
 
 #### D8. Published answers
 
-Only the answer to Q1 is published as a file; those to Q2, Q3, Q5 and Q8 are kept in gold, where one acceptance query per question checks them on real data ([d007 › D2](d007-pipeline-design.md#d2-visualization-after-all-slices)). A published file has a contract to maintain, and its shape depends on the screen that reads it: Q3 alone could need the list of episodes, a summary per station and hour, or a ranking of stations. Following consumer-driven contracts, T041 defines each of those files when it designs its screen. Nothing is lost by waiting, since gold keeps the history from now on.
+Only the answer to Q1 is published as a file; those to Q2, Q3 and Q5 are kept in gold, where one acceptance query per question checks them on real data ([d007 › D2](d007-pipeline-design.md#d2-visualization-after-all-slices)). A published file has a contract to maintain, and its shape depends on the screen that reads it: Q3 alone could need the list of episodes, a summary per station and hour, or a ranking of stations. Following consumer-driven contracts, T041 defines each of those files when it designs its screen. Nothing is lost by waiting, since gold keeps the history from now on.
 
 Q1's file already has its shape, set by [d008 › D2](d008-pipeline-platform-and-walking-skeleton.md#d2-published-file-the-latest-count-of-each-station). This task adds to it:
 
@@ -197,7 +172,7 @@ Q1's file already has its shape, set by [d008 › D2](d008-pipeline-platform-and
 - the mark of a frozen count (D2);
 - the stations missing from the latest capture, without a count and with the same five attributes and the time they were last seen (D1).
 
-Rejected: publishing Q5 and Q8 too, small and with a fairly predictable shape, since each adds a contract that nobody reads until T041, and their daily data would need its own limit in the alert on the age of published files (DQM10).
+Rejected: publishing Q5 too, small and with a fairly predictable shape, since it adds a contract that nobody reads until T041, and its daily data would need its own limit in the alert on the age of published files (DQM10).
 
 #### D9. Indicators that alert the owner
 
@@ -239,7 +214,7 @@ This task adds no service, and no credential but the one-day token that links th
 | `TH3` | Tampering: linking the stored counts to the dimensions (D10) changes, loses or duplicates some of them | The history in production is wrong, with no sign of it | The stored counts are compared before and after the link: the same rows with the same values, and only the link is new; otherwise, the previous state is restored | R38 |
 | `TH4` | Tampering, Elevation of privilege: the link and the first load of gold write to the production lakehouse from outside the scheduled function | Tables written by unreviewed code, or a lasting write credential outside Modal | As in [d010 › D5](d010-delta-maintenance-and-access.md#d5-security-of-the-migration-and-of-retention): both are run from the merged `main`, with a token that writes only to `bikesharing-lakehouse`, expires after one day and is revoked after the load | [Done when](#14-done-when) |
 
-A false value from the provider, such as a wrong position, is a matter of data quality, not of security (D5, D6). **#3** **#4**
+A false value from the provider, such as a wrong position, is a matter of data quality, not of security (D5). **#3** **#4**
 
 ### 1.3 Requirements
 
@@ -282,13 +257,8 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 - **R20** If a local day is not complete for a system, then the pipeline shall give it no estimated fleet, no vehicles in use, no share in use and no moment of most use. (D4)
 - **R21** While yesterday is not complete for a system, the answer to Q5 shall give that system's latest complete day in its place, with its date. (D4)
 
-#### Station network and +P list
+#### +P list
 
-- **R22** When a station that its system's first capture does not list has its first count with `is_installed` true, the pipeline shall record it as added, dated by that count. (D6)
-- **R23** When a station has been absent from its system's captures for 90 days in a row since it was last seen, counting only the days on which the system was captured, the pipeline shall record it as removed, dated by the last time it was seen. (D6)
-- **R24** When a removed station has its first count with `is_installed` true after its removal, the pipeline shall record it as reopened, dated by that count, and keep its removal. (D6)
-- **R25** When a station's coordinates are 50 m or more from its reference location, the pipeline shall record it as relocated, dated by the first capture that shows them, and take them as its new reference location; the first reference location is the first one seen. (D6)
-- **R26** The pipeline shall record as changes to the network only those of R22–R25, so not an absence before R23, a move under 50 m, a new name or a new capacity. (D6)
 - **R27** While a station is not in the +P list, the pipeline shall mark it as without +P, an added station included. (D7)
 - **R28** If the +P list holds a station that the feed no longer lists, then the pipeline shall keep running with no effect on the other stations. (D7)
 
@@ -300,7 +270,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 #### Published answers and stored counts
 
-- **R32** The pipeline shall publish only the answer to Q1 as a file, and keep those to Q2, Q3, Q5 and Q8 in gold. (D8)
+- **R32** The pipeline shall publish only the answer to Q1 as a file, and keep those to Q2, Q3 and Q5 in gold. (D8)
 - **R33** The pipeline shall add to each station of the published file's `stations` its name, latitude, longitude, capacity, whether it has +P and whether its count is frozen, keeping the fields it already had with their name and meaning. (D2, D8, D10)
 - **R34** The pipeline shall publish the stations of R2 in a list of their own, `stations_absent_from_latest_capture`, each with its system, `station_id`, name, latitude, longitude, capacity, whether it has +P and the time it was last seen, with the attributes that have not arrived as unknown, as in R3. (D1, D8, D10)
 - **R35** The pipeline shall build `stations` and `stations_absent_from_latest_capture` only from an explicit list of fields, with none of the dimensions' surrogate keys, validity dates or lineage. (D8, D11, TH2)
@@ -313,8 +283,8 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 <!-- Optional. Only what closes this task and Requirements cannot express: operational actions, checks on real data, understanding. The general closing rule is checked in `.claude/skills/implement/review.md`. -->
 
 - The targets of DQM5, DQM7, DQM8 and DQM9 are reviewed right after the deployment, with no waiting period, against the counts already stored since October 2026. DQM5's was measured with 24 h instead of the 1 h of D2, and DQM9's for AMBici with its +P stations included.
-- The acceptance queries of Q1, Q2, Q3, Q5 and Q8, one per question, give their answer on production data (D8).
-- The upkeep of the +P list is documented for the owner: rebuilt by hand every 3 months and whenever Q8 shows an added AMBici station (D7).
+- The acceptance queries of Q1, Q2, Q3 and Q5, one per question, give their answer on production data (D8).
+- The upkeep of the +P list is documented for the owner: rebuilt by hand every 3 months (D7).
 - The stored counts are linked and gold is loaded for the first time from the merged `main`, with the token of D11, revoked once both have passed their checks (D10, D11, TH4). **#3** **#4**
 - ALR19 and ALR20 are checked after the deployment, and if either fires because each run does more work, its baseline is set again as its runbook says (D10).
 
@@ -325,10 +295,10 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 - Use by neighbourhood or post code — T060.3, which measures it with movements ([d002 › Q4, Q7](d002-requirements.md#guiding-questions)). The share of the fleet in use holds only for a whole system: a bike that leaves a zone may be parked in another, not in use.
   - TODO(T060.3): decide which measures of Q4, Q6 and Q7 are also given relative to size, so that zones and stations of different size compare: per dock, as Q4's trips per dock already are, or per vehicle usually at the zone's stations (departures over the mean stock, the inventory turnover).
 - TODO(T060.3): answer the part of [d002 › Q3](d002-requirements.md#guiding-questions) that the episodes of D3 leave out, the occupancy of each station by hour over 12 months, with the formula of [data-model › TR12](../data-model.md#station-stock). It can be built later with no loss of history, from the station stock or from bronze. **#1**
-- TODO(T060.5): when a batch set aside returns with captures of a day already computed, compute Daily fleet, Episodes and Network changes again from that day to the last closed one, since an episode may go on in the days after ([When gold is updated](#when-gold-is-updated)).
-- TODO(T060.4): compute the same three tables again after loading Bicing's archive, whose days come before those already computed, with the recomputation of T060.5 if it exists by then.
+- TODO(T060.5): when a batch set aside returns with captures of a day already computed, compute Daily fleet and Episodes again from that day to the last closed one, since an episode may go on in the days after ([When gold is updated](#when-gold-is-updated)).
+- TODO(T060.4): compute the same two tables again after loading Bicing's archive, whose days come before those already computed, with the recomputation of T060.5 if it exists by then.
 - TODO(T060.6): add the station's places, such as its neighbourhood, to the published file, once it builds them (D8).
-- TODO(T041): define and publish the files that answer Q2, Q3, Q5 and Q8, with the screens that read them (D8).
+- TODO(T041): define and publish the files that answer Q2, Q3 and Q5, with the screens that read them (D8).
 - TODO(T041): give the reader a guided path from each question to its answer, since the page is what shows the answers.
 - TODO(T041): escape the feeds' texts, such as station names, when the page shows them (D11, `TH1`).
 
@@ -356,7 +326,6 @@ Silver gains the conformed dimensions of [d005 › D5](d005-data-model.md#d5-con
 | Gold | System captures (new) | A capture of a system | Q2; feeds the daily fleet |
 | Gold | Daily fleet (new) | A system and local day | Q5 |
 | Gold | Episodes (new) | An empty or full episode of a station | Q3 |
-| Gold | Network changes (new) | A change to the station network | Q8 |
 
 System captures is an aggregate fact table, as Kimball names it: the station stock summed once to the grain that Q2 and Q5 share.
 
@@ -374,7 +343,6 @@ In the lakehouse, a new fact table takes the prefix `fct_` and a dimension `dim_
 | System captures | `fct_system_capture` |
 | Daily fleet | `fct_daily_fleet` |
 | Episodes | `fct_episode` |
-| Network changes | `fct_network_change` |
 
 Options considered for Q2 and Q5:
 
@@ -434,7 +402,7 @@ Its columns, besides the lineage ones of [ADR-0043](../decisions/0043-lineage-at
 | `valid_from`, `valid_to` | The validity period, in UTC; `valid_to` is null in the version in force, and the instant of a change belongs to the new version |
 
 - **The attributes are the five of D8,** which both systems publish or the project's list gives. A field that answers no question, such as Bicing's address, would add versions with no use; the places are added by T060.6.
-- **A station that leaves the feed** keeps its last version in force, since its removal is recorded in Network changes.
+- **A station that leaves the feed** keeps its last version in force, since its attributes have not changed; its absence shows in Latest station count (R2).
 
 Options considered for computing the key:
 
@@ -570,23 +538,6 @@ System captures marks each capture with a volume drop in a column of its own, `h
 - **An episode that goes on the next day keeps its row,** which the daily update extends until the episode ends or is cut, as Kimball's accumulating snapshot. `is_running` tells the update which rows to go on with.
 - **A station can be empty and full at once,** with no vehicles and every dock disabled. They are two episodes, so the type is part of the key.
 
-#### Network changes
-
-`fct_network_change` holds one row per change to the station network (D6). It answers Q8. Its columns, besides the lineage ones of [ADR-0043](../decisions/0043-lineage-at-four-levels.md):
-
-| Column | Content |
-|---|---|
-| `system`, `station_id`, `change_type`, `changed_at` | The change (key); `change_type` is `Added` (R22), `Removed` (R23), `Reopened` (R24) or `Relocated` (R25), and `changed_at` the date that requirement sets, in UTC |
-| `station_key` | The version of the station in force at `changed_at`, in `dim_station`; for a relocation, the one with the new location |
-| `local_date`, `local_minute` | The local day and minute of `changed_at`, which link to `dim_date` and `dim_time_of_day` |
-| `previous_latitude`, `previous_longitude` | The reference location before a relocation; null in the other changes |
-| `distance_m` | The metres between that location and the new one; null in the other changes |
-
-- **A removal is written 90 days after its date,** once confirmed (R23), so the first ones can appear in January 2027, as capture began in October 2026.
-- **A row is never corrected by a later change:** a station that comes back adds its `Reopened` row and keeps the `Removed` one (R24).
-- **The stations of each system's first capture have no row,** since they are the starting point (D6).
-- **The previous location is stored** because it may not be that of the version just before: several small corrections count only once together they reach 50 m (R25).
-
 #### Latest station count
 
 `latest_station_count` holds one row per station, with the last count seen of it. It answers Q1. It is now kept in the lakehouse instead of being built again in each run from the latest capture alone, so that a station missing from that capture keeps its row, which tells when it was last seen (R2). Its columns, besides the lineage ones of [ADR-0043](../decisions/0043-lineage-at-four-levels.md):
@@ -602,7 +553,6 @@ System captures marks each capture with a volume drop in a column of its own, `h
 - **The attributes and the frozen mark are not stored:** when the file is built, the attributes are read from the version in force in `dim_station`, and the mark is computed from `last_reported` and `captured_at` (R5).
 - **The count of an absent station is not published,** only the time it was last seen (D1).
 - **A station whose removal is confirmed** is no longer published (D6), but keeps its row, which is updated if it comes back.
-- **Network changes reads it too,** to know how long a station has been absent (R23).
 - **The first load** comes from the whole station stock, once; the table can be built again in the same way if it is ever lost.
 
 Options considered for the time a station was last seen:
@@ -638,7 +588,9 @@ Each table of gold is updated as often as its answer needs:
 | Table | When | Why |
 |---|---|---|
 | Latest station count, System captures | Every run | Each row comes from a single capture, and Q1 and Q2 have the freshness of the pipeline's cadence |
-| Daily fleet, Episodes, Network changes | Once a day, with the local day closed | Their rows span many runs, and Q3, Q5 and Q8 look at whole days or months |
+| Daily fleet, Episodes | Once a day, with the local day closed | Their rows span many runs, and Q3 and Q5 look at whole days |
+
+**#2** **#5**
 
 The daily update runs inside a scheduled run, after its batches, with no schedule of its own:
 
@@ -655,11 +607,11 @@ The owner learns of it through [ALR1](../observability.md#alerts), extended rath
 
 A day already computed is not computed again: today no capture can reach silver after its day, since discovery looks back only 15 min, a failed batch halts the pipeline and a day counts as closed only once all its captures are processed. T060.5 and T060.4 will bring such captures, and recompute the days they affect ([Out of scope](#15-out-of-scope)).
 
-Options considered for the last three tables:
+Options considered for the last two tables:
 
 | Option | Pros | Cons |
 |---|---|---|
-| Once a day, with the day closed (chosen) | A day is computed whole, and gives the same result if repeated; one write per table and day; no answer needs them sooner | An episode or a change of today is not in gold until the next day |
+| Once a day, with the day closed (chosen) | A day is computed whole, and gives the same result if repeated; one write per table and day; no answer needs them sooner | An episode of today is not in gold until the next day |
 | In every batch | In gold within about 15 min | Each run corrects the rows of the one before, up to 96 writes per table and day; a late capture means amending episodes already written |
 
 #### Deployment
@@ -707,7 +659,7 @@ Options considered for the pause:
 
 #### First load of gold
 
-The five tables of gold are loaded whole during the pause, from the first capture of October 2026, following Kimball's historic load, done and checked apart from the incremental one. Latest station count and System captures never go back to earlier captures by themselves, and the other three would have to compute every day since October in one run, which Modal cuts at 10 min.
+The four tables of gold are loaded whole during the pause, from the first capture of October 2026, following Kimball's historic load, done and checked apart from the incremental one. Latest station count and System captures never go back to earlier captures by themselves, and the other two would have to compute every day since October in one run, which Modal cuts at 10 min. **#5**
 
 - **Who runs it:** the owner, from their own machine and with the token of the link, or another like it if that one has expired (D11, `TH4`). It calls the same calculation as the scheduled runs, so a table does not depend on which of the two filled it.
 - **Order:** System captures goes before Daily fleet, since a day computed without its captures would stay as incomplete.
@@ -727,7 +679,7 @@ Options considered:
 
 | Option | Pros | Cons |
 |---|---|---|
-| The five tables in the pause (chosen) | Every answer is complete and checked before the scheduled runs start again | A longer pause |
+| The four tables in the pause (chosen) | Every answer is complete and checked before the scheduled runs start again | A longer pause |
 | Only Latest station count and System captures; the rest, in the first daily update | Less to run by hand | The first update computes more than 60 days within the time of a run; if it is cut, the page is not published either |
 
 #### Tests
@@ -738,13 +690,13 @@ The tables are checked at three levels, as the [testing strategy](../testing-str
 |---|---|---|
 | The logic of each table | Rows written by hand in dbt unit tests, for the cases no capture may show soon, such as a gap that cuts an episode (R10), the 25 h day of a clock change (R19) or 90 days of absence (R23) | Every PR |
 | That the pipeline reads the feeds and runs from end to end | The pipeline's fixtures ([ADR-0037](../decisions/0037-test-fixtures-per-component.md)): those of `station_status` it already has, and new ones of `station_information` for both systems, trimmed by `pipeline/scripts/trim_fixtures.py` | Every PR |
-| That each question has its answer | Production data, read with the lakehouse's read-only token, through one acceptance query per question (Q1, Q2, Q3, Q5, Q8) | Once, after the second deployment ([Done when](#14-done-when)) |
+| That each question has its answer | Production data, read with the lakehouse's read-only token, through one acceptance query per question (Q1, Q2, Q3, Q5) | Once, after the second deployment ([Done when](#14-done-when)) |
 
 The acceptance queries live in `pipeline/dbt/analyses/`, dbt's folder for versioned queries that build no table. They differ from the automatic queries of the [first load of gold](#first-load-of-gold): those look for faults in the tables, these show the answer to a question.
 
 #### Model documents
 
-Each of the 11 tables of the [Table map](#table-map) gets its worksheet in `docs/data-model/`, as [d005 › D28](d005-data-model.md#d28-source-field-dictionary-and-detailed-design-per-table) sets. The worksheets are written in this Plan, since they state rules, and the code is built and verified against them. A size that cannot be measured yet is given as an estimate, and an example that cannot be real yet as `—`; both are corrected from production once the table's first load is done.
+Each of the 10 tables of the [Table map](#table-map) gets its worksheet in `docs/data-model/`, as [d005 › D28](d005-data-model.md#d28-source-field-dictionary-and-detailed-design-per-table) sets. The worksheets are written in this Plan, since they state rules, and the code is built and verified against them. A size that cannot be measured yet is given as an estimate, and an example that cannot be real yet as `—`; both are corrected from production once the table's first load is done.
 
 - **The rules on one column** move to the worksheet of their table with their ID ([Carried-over inputs](#carried-over-inputs)), and the links that cite them are corrected. The rules of the new columns take new IDs, from TR55 on.
 - **The values the model defines** stay listed in one place, [TR50](../data-model.md#dimensions), since they are the ones the page translates. TR50 becomes a table with the table, column and meaning of each value, and gains these:
@@ -752,7 +704,6 @@ Each of the 11 tables of the [Table map](#table-map) gets its worksheet in `docs
 | Value | Table | Column | Meaning |
 |---|---|---|---|
 | `Empty`, `Full` | Episodes | `episode_type` | The station had no vehicles, or no free docks (D3) |
-| `Added`, `Removed`, `Reopened`, `Relocated` | Network changes | `change_type` | The station joined the network, left it, came back or moved (D6) |
 | `Unknown` | Station | `name` | The station's attributes have not arrived (R3) |
 
 The catalogs are corrected to what this design decides:
@@ -761,11 +712,10 @@ The catalogs are corrected to what this design decides:
 |---|---|
 | [data-quality › DQR2](../data-quality.md#facts) | Gains the exception of `station_key` ([Station stock](#station-stock)) |
 | [data-quality › Dimensions](../data-quality.md#dimensions) | Gains DQR15, one version in force per station at each instant ([Station](#station)) |
-| [data-quality › Facts](../data-quality.md#facts), [Runs and published files](../data-quality.md#runs-and-published-files) | Gain the grain of each gold table: DQR16 to DQR19 for the facts, DQR20 for Latest station count |
+| [data-quality › Facts](../data-quality.md#facts), [Runs and published files](../data-quality.md#runs-and-published-files) | Gain the grain of each gold table: DQR16 to DQR18 for the facts, DQR20 for Latest station count |
 | [data-quality › DQM5, DQM7, DQM8, DQM9](../data-quality.md#quality-indicators) | Built in names System captures; DQM4 is left to T060.3. DQM5 takes the frozen count from TR69 |
 | [data-model › Drill-across, service and timeliness](../data-model.md#drill-across-service-and-timeliness) | Gains TR69, the frozen count (D2), shared by System captures, Latest station count and Episodes |
-| [data-model › Business processes](../data-model.md#business-processes) | Q5 uses complete days (D4), and Q8 the stations added, removed, reopened and relocated (D6) |
-| [data-model › Dimensions](../data-model.md#dimensions) | Q8 no longer asks for the history of a station's name and capacity (D6) |
+| [data-model › Business processes](../data-model.md#business-processes) | Q5 uses complete days (D4) |
 
 #### Carried-over inputs
 
@@ -790,15 +740,16 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 | # | Applies to | Decision | Reason | R | Decided at |
 |---|---|---|---|---|---|
 | 1 | [Out of scope](#15-out-of-scope), [D3](#d3-empty-and-full-episodes) | The occupancy by hour of Q3 moves to T060.3; this task answers Q3 with the episodes only; following story splitting, **refines [d007 › Children](d007-pipeline-design.md#16-children)** | It adds a table to a task that already builds several, and waiting loses no history | — | Plan |
-| 2 | [When gold is updated](#when-gold-is-updated) | Daily fleet, Episodes and Network changes are updated once a day, with the local day closed, instead of with each batch; following the recomputation of whole partitions in incremental models, **refines [d007 › D7, R16](d007-pipeline-design.md#d7-catch-up-in-bounded-batches)** | Their rows span many runs, and no answer needs them sooner | — | Plan |
+| 2 | [When gold is updated](#when-gold-is-updated) | Daily fleet, Episodes and Network changes are updated once a day, with the local day closed, instead of with each batch; following the recomputation of whole partitions in incremental models, **refines [d007 › D7, R16](d007-pipeline-design.md#d7-catch-up-in-bounded-batches)** **→ #5** | Their rows span many runs, and no answer needs them sooner | — | Plan |
 | 3 | [D11](#d11-security-threats), [Done when](#14-done-when), [Counts already stored](#counts-already-stored) | The owner links the stored counts from their own machine, with a token that writes only to the lakehouse and expires after one day; following least privilege with a short-lived credential **→ #4** | The permission to write to production ends with the link, and the method has already been used in d010 | — | Plan |
-| 4 | [D11](#d11-security-threats), [Done when](#14-done-when), [First load of gold](#first-load-of-gold) | The owner also loads the five tables of gold during the pause, from their own machine and with the same kind of token; following Kimball's historic load apart from the incremental one, **extends #3** | Every answer is complete and checked before the scheduled runs start again | — | Plan |
+| 4 | [D11](#d11-security-threats), [Done when](#14-done-when), [First load of gold](#first-load-of-gold) | The owner also loads the five tables of gold during the pause, from their own machine and with the same kind of token; following Kimball's historic load apart from the incremental one, **extends #3** **→ #5** | Every answer is complete and checked before the scheduled runs start again | — | Plan |
+| 5 | [Context](#11-context), [D1](#d1-current-count-of-a-station), [When gold is updated](#when-gold-is-updated), [First load of gold](#first-load-of-gold) | Q8 leaves this task, with no task planned for it; a station missing from the feed is handled by Q1 alone; following YAGNI in vertical slicing, **refines [d002 › Q8](d002-requirements.md#guiding-questions)**, **refines [d007 › Children](d007-pipeline-design.md#16-children)**, **refines #2**, **refines #4** | Its model is the hardest of this task, it would show few changes before 2027, and bronze, kept indefinitely ([ADR-0021](../decisions/0021-retention-per-layer.md)), holds what a later answer would need | R2, R22–R26 | Plan |
 
 ### 2.3 Architecture
 
 <!-- Optional. One diagram and 2–3 sentences. -->
 
-The tables of the [Table map](#table-map) by their names in the lakehouse, what each one is computed from and the question it answers. Every table of gold derives from `station_stock`; `dim_station` also gives the published file its attributes and `fct_network_change` the reference locations. The links of the facts to `dim_date` and `dim_time_of_day` are left out. Colours: blue for dimensions, amber for facts, grey for other tables, green for the published file.
+The tables of the [Table map](#table-map) by their names in the lakehouse, what each one is computed from and the question it answers. Every table of gold derives from `station_stock`; `dim_station` also gives the published file its attributes. The links of the facts to `dim_date` and `dim_time_of_day` are left out. Colours: blue for dimensions, amber for facts, grey for other tables, green for the published file.
 
 ```mermaid
 flowchart LR
@@ -814,7 +765,6 @@ flowchart LR
         captures["fct_system_capture"]
         fleet["fct_daily_fleet"]
         episodes["fct_episode"]
-        changes["fct_network_change"]
     end
     file[/"latest-station-count.json"/]
 
@@ -824,25 +774,21 @@ flowchart LR
     stock --> latest
     stock --> captures
     stock --> episodes
-    stock --> changes
     volume --> captures
     captures --> fleet
-    latest --> changes
-    station --> changes
     latest --> file
     station --> file
     file --> q1(["Q1"])
     captures --> q2(["Q2"])
     episodes --> q3(["Q3"])
     fleet --> q5(["Q5"])
-    changes --> q8(["Q8"])
 
     classDef dim fill:#dbeafe,stroke:#1d4ed8,color:#000
     classDef fact fill:#fef3c7,stroke:#b45309,color:#000
     classDef other fill:#e5e7eb,stroke:#4b5563,color:#000
     classDef published fill:#dcfce7,stroke:#15803d,color:#000
     class calendar,station dim
-    class stock,captures,fleet,episodes,changes fact
+    class stock,captures,fleet,episodes fact
     class plusp,volume,latest other
     class file published
 ```
@@ -864,13 +810,13 @@ Files marked *written* were written and approved in this Plan; the build verifie
 │   ├── latest-station-count.json                     (modified)           Example file with the new fields
 │   └── log-events.registry.json                      (modified)           The daily update's events; the failure event lists ALR1 (When gold is updated)
 ├── docs/
-│   ├── architecture.md                               (modified)           `station_information` read by the pipeline, the dimensions, the five gold tables and the daily update
-│   ├── data-model.md                                 (modified, written)  Q5 and Q8 in Business processes and Dimensions (D4, D6), Gold tables, TR50 as a table, TR69, the entity-to-worksheet table
-│   ├── data-quality.md                               (modified, written)  DQR2's exception, DQR15 to DQR20, Built in of DQM5, DQM7, DQM8, DQM9
+│   ├── architecture.md                               (modified)           `station_information` read by the pipeline, the dimensions, the four gold tables and the daily update
+│   ├── data-model.md                                 (modified, written)  Q5 in Business processes (D4), Gold tables, TR50 as a table, TR69, the entity-to-worksheet table
+│   ├── data-quality.md                               (modified, written)  DQR2's exception, DQR15 to DQR18 and DQR20, Built in of DQM5, DQM7, DQM8, DQM9
 │   ├── observability.md                              (modified)           ALR1 also fires on the fourth failed daily update and groups by event (R30); the new events
-│   ├── data-model/                                   (new, written)       The 11 worksheets of the Table map
+│   ├── data-model/                                   (new, written)       The 10 worksheets of the Table map
 │   │   ├── station-stock.md, dim-date.md, dim-time-of-day.md, dim-system.md, dim-station.md, plus-p-list.md
-│   │   └── latest-station-count.md, fct-system-capture.md, fct-daily-fleet.md, fct-episode.md, fct-network-change.md
+│   │   └── latest-station-count.md, fct-system-capture.md, fct-daily-fleet.md, fct-episode.md
 │   └── designs/d016-production-rollout.md            (new)                The runbook of the rollout, written with the Steps (Deployment)
 ├── monitoring/
 │   ├── pipeline.tf                                   (modified)           ALR1 groups by event and names it in its summary (R30)
@@ -881,7 +827,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
     │   ├── core/
     │   │   ├── batching.py                           (modified)           Batches of `station_information` before those of `station_status` (Reading `station_information`)
     │   │   ├── discovery.py                          (modified)           Discovers `station_information` by system and feed
-    │   │   ├── closed_day_gold.py                    (new)                Whether a run tries the daily update of Daily fleet, Episodes and Network changes (05:00 to 05:45 local) and which closed days are missing
+    │   │   ├── closed_day_gold.py                    (new)                Whether a run tries the daily update of Daily fleet and Episodes (05:00 to 05:45 local) and which closed days are missing
     │   │   ├── events.py                             (modified)           The daily update's events
     │   │   ├── published_file.py                     (modified)           The new fields and the list of absent stations (Published file)
     │   │   └── run_settings.json                     (modified)           The daily update's window
@@ -899,10 +845,10 @@ Files marked *written* were written and approved in this Plan; the build verifie
     │   │   └── silver.yml                            (modified)           Contracts, tests and unit tests of the new and changed models
     │   ├── models/gold/
     │   │   ├── latest_station_count.sql              (modified)           Kept in the lakehouse with an upsert (Latest station count)
-    │   │   ├── fct_system_capture.sql, fct_daily_fleet.sql, fct_episode.sql, fct_network_change.sql   (new)
+    │   │   ├── fct_system_capture.sql, fct_daily_fleet.sql, fct_episode.sql   (new)
     │   │   └── gold.yml                              (modified)           Contracts, tests and unit tests of the gold tables
     │   └── analyses/                                 (new)                The acceptance queries, run by hand after the second deployment, outside the pipeline (Tests)
-    │       └── q1_latest_station_count.sql, q2_feed_quality.sql, q3_empty_and_full_episodes.sql, q5_fleet_in_use.sql, q8_network_changes.sql
+    │       └── q1_latest_station_count.sql, q2_feed_quality.sql, q3_empty_and_full_episodes.sql, q5_fleet_in_use.sql
     ├── scripts/
     │   ├── check-pipeline.sh                         (modified)           Runs `dbt deps` before dbt, for CI and local checks
     │   └── generate_docs_site.py                     (modified)           Runs `dbt deps` before dbt, for the docs site

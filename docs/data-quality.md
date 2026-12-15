@@ -31,7 +31,6 @@ A runtime rule's severity follows who causes its failure ([d007 › D4](designs/
 | DQR16 | System captures shall hold one row per system and capture ([d016 › System captures](designs/d016-station-stock-and-dimensions.md#system-captures)). | Uniqueness | error |
 | DQR17 | Daily fleet shall hold one row per system and closed local day ([d016 › Daily fleet](designs/d016-station-stock-and-dimensions.md#daily-fleet)). | Uniqueness | error |
 | DQR18 | Episodes shall hold one row per station, episode type and start ([d016 › Episodes](designs/d016-station-stock-and-dimensions.md#episodes)). | Uniqueness | error |
-| DQR19 | Network changes shall hold one row per station, change type and date of the change ([d016 › Network changes](designs/d016-station-stock-and-dimensions.md#network-changes)). | Uniqueness | error |
 
 ### Dimensions
 

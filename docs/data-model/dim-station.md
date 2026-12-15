@@ -11,7 +11,7 @@
   - Natural key: `system`, `station_id`, `valid_from`.
   - Foreign keys: `system` to [`dim_system`](dim-system.md).
 - **History:** SCD type 2: a change of any attribute adds a version with its validity period, and the earlier one is kept.
-- **Business process and questions:** Station, a conformed dimension of the [bus matrix](../data-model.md#bus-matrix), shared by every fact; its history answers [Q8](../designs/d002-requirements.md#guiding-questions) with Network changes.
+- **Business process and questions:** Station, a conformed dimension of the [bus matrix](../data-model.md#bus-matrix), shared by every fact.
 - **Sources:** `station_information` of [AMBici](../sources/ambici.md#station_information) and of [Bicing](../sources/bicing.md#station_information); `station_status` of [AMBici](../sources/ambici.md#station_status) and of [Bicing](../sources/bicing.md#station_status), for a station whose attributes have not arrived; and [`plus_p_list`](plus-p-list.md).
 - **Table rules:**
   - Transformation specs: [TR28, TR30](../data-model.md#dimensions).

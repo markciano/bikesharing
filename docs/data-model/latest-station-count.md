@@ -11,7 +11,7 @@
   - Natural key: the same.
   - Foreign keys: `system` to [`dim_system`](dim-system.md).
 - **History:** —
-- **Business process and questions:** [Station stock](../data-model.md#business-processes); it answers [Q1](../designs/d002-requirements.md#guiding-questions), and [`fct_network_change`](fct-network-change.md) reads it to know how long a station has been absent.
+- **Business process and questions:** [Station stock](../data-model.md#business-processes); it answers [Q1](../designs/d002-requirements.md#guiding-questions).
 - **Sources:** [`station_stock`](station-stock.md).
 - **Table rules:**
   - Transformation specs: —
