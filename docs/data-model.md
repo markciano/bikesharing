@@ -23,7 +23,7 @@ Each question is answered by these processes:
 | Q2 Feeds on time and complete | The minutes with a capture and the age of its data; records that break invariants; frozen stations | Station stock |
 | Q3 When a station is full or empty, and for how long | Occupancy in each count; runs of consecutive counts with no bikes or no docks | Station stock |
 | Q4 Trips per day | Each drop in bikes between two consecutive counts is a departure, a lower bound on trips | Stock movements |
-| Q5 Share of the fleet in use | Fleet minus bikes at stations minus disabled bikes, at the latest count | Station stock |
+| Q5 Share of the fleet in use | The estimated fleet of each complete local day, its most vehicles at stations in one capture; the vehicles in use at each capture, that fleet minus the vehicles at stations | Station stock |
 | Q6 Stations used most and least | Changes per station and day | Stock movements |
 | Q7 Sources and sinks by time band | Arrivals minus departures per time band | Stock movements |
 | Q8 Changes to the station network | When a station joins, leaves, comes back or moves | Station stock, with the history of the station dimension for its location |
@@ -56,7 +56,7 @@ Stock by vehicle type adds *what*: the vehicle type. Stock movements share the s
 Four choices follow from the questions:
 
 - **System is a dimension of its own,** not an attribute of the station: every question compares the two, and a capture's completeness and lateness (Q2) belong to the system's response, not to a station. It is conformed: every fact shares it.
-- **Station keeps its history** as a slowly changing dimension of type 2: a change in any of its attributes adds a new version with its validity period, so each count reads the station as it was at its capture. Q8 asks for the history of its name, capacity and location.
+- **Station keeps its history** as a slowly changing dimension of type 2: a change in any of its attributes adds a new version with its validity period, so each count reads the station as it was at its capture. Q8 reads from it the history of its location.
 - **Post code and municipality are flattened into the station,** the usual dimensional form for a small hierarchy, rather than tables of their own linked to it (a snowflake).
 - **Vehicle types compare by propulsion.** Type IDs are local to each system, while propulsion, mechanical or electric, is shared by both.
 
