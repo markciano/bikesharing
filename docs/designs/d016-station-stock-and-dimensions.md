@@ -21,7 +21,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
 - Current: Plan, Components.
-  - **What is left:** Components, for the rest of the Python code of File layout: the contract of `published_file.py`, which receives the rows of the view `published_station_count` (attributes and `is_frozen` already joined in dbt) and only splits them into present and absent stations, leaves out those absent 30 days or more (R2) and picks the fields; then `run.py` (`closed_day_gold`, `batching` and `events` are written); then, in Deployment, the run's capacity with the new work (memory, CPU, time budget), measured with a one-off run on Modal before production rather than estimated; then Test plan, and the Plan approval. Breaking changes and What does not change do not apply.
+  - **What is left:** Components, for the rest of the Python code of File layout: `run.py` (`closed_day_gold`, `batching`, `events` and `published_file` are written); then, in Deployment, the run's capacity with the new work (memory, CPU, time budget), measured with a one-off run on Modal before production rather than estimated; then Test plan, and the Plan approval. Breaking changes and What does not change do not apply.
   - **Test plan:** it covers the 30-day limit of R2, computed in `published_file.py` when the file is built.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal. One name per table, the one in the Table map.
   - **When the owner asks something:** answer it and say in which concern it is handled; a question does not open that decision before its turn.
@@ -865,8 +865,8 @@ Files marked *written* were written and approved in this Plan; the build verifie
     │   │   ├── batching.py                           (modified)           Batches of `station_information` before those of `station_status` (Reading `station_information`)
     │   │   ├── closed_day_gold.py                    (new)                Whether a run tries the daily update of Daily fleet and Episodes (05:00 to 05:45 local) and which closed days are missing
     │   │   ├── events.py                             (modified)           The daily update's events; `batch_started` and `batch_failed` with their feed; `objects_discovered` once per feed
-    │   │   ├── published_file.py                     (modified)           The new fields and the list of absent stations (Published file)
-    │   │   └── settings.py                           (modified)           The daily update's local time and attempts, read by the pipeline alone; `DIMENSION_FEEDS`, `FACT_FEEDS` and `FEEDS`, which replace `FEED`; the name and path of `computed_days`
+    │   │   ├── published_file.py                     (modified)           The new fields and the list of absent stations, from the rows of `published_station_count` (Published file)
+    │   │   └── settings.py                           (modified)           The daily update's local time and attempts, read by the pipeline alone; `DIMENSION_FEEDS`, `FACT_FEEDS` and `FEEDS`, which replace `FEED`; the name and path of `computed_days`; `ABSENCE_LIMIT`, the 30 days of R2
     │   ├── shell/delta.py                            (modified)           The schema, partitions, readers and MERGE of `computed_days`
     │   ├── shell/duckdb_session.py                   (modified)           Reads the published file's rows from `published_station_count`
     │   └── shell/run.py                              (modified)           Runs the `station_information` batches, then the counts, then the daily update; a failed `station_information` batch or daily update does not stop the run
@@ -1064,6 +1064,56 @@ def objects_discovered(
 - **`objects_discovered` is emitted once per feed,** each system keeping its fields, so the flattened names that REC10 reads (`ambici_pending`, `bicing_pending`) do not change: REC10 only groups by `feed` as well, from 2 series to 4, and DSH4's Discovery backlog panel draws one line per system and feed, labelled `{{system}} · {{feed}}`. A failed `station_information` batch shows as its own lines rising while the counts' stay flat. A new feed adds one event and two series, with no change to REC10.
 - **A new daily table,** such as those T060.3 is likely to add, emits the same two events with its `table`; a day computed again, as T060.4 and T060.5 will do, too.
 - **T060.5,** which sets failed batches aside rather than halting, changes what `batch_failed` says happens next, and keeps `feed`.
+
+#### `published_file`
+
+- **Responsibility:** builds `latest-station-count.json` from the rows of `published_station_count`: it splits them into the stations of their system's latest capture and the absent ones, leaves out those absent for the limit or more (R2), and writes only the fields of R33 and R34 (R35) ([Published file](#published-file)).
+- **Location:** `pipeline/src/bikesharing/core/published_file.py`; the limit in `pipeline/src/bikesharing/core/settings.py`.
+- **Contract:**
+
+```python
+# settings.py
+# A station out of its system's feed for a month is closed for a long time or
+# removed, so the published file stops listing it (d016 D1, Current count of a
+# station).
+ABSENCE_LIMIT: Final = timedelta(days=30)
+
+
+# published_file.py
+STATION_FIELDS: Final = (
+    "system", "station_id",
+    "num_vehicles_available", "num_docks_available", "is_renting", "is_returning",
+    "last_reported", "captured_at",
+    "name", "latitude", "longitude", "capacity", "has_plus_p", "is_frozen",
+)
+ABSENT_STATION_FIELDS: Final = (
+    "system", "station_id",
+    "name", "latitude", "longitude", "capacity", "has_plus_p",
+    "last_seen_at",
+)
+
+
+def build_published_file(
+    stations: Sequence[Mapping[str, object]], *, absence_limit: timedelta
+) -> dict[str, object]:
+    """Build the published document from the rows of ``published_station_count``.
+
+    A station is in ``stations`` when its ``captured_at`` is its system's latest,
+    the greatest ``captured_at`` among that system's rows; otherwise it is absent,
+    and goes in ``stations_absent_from_latest_capture``, with ``captured_at`` as
+    ``last_seen_at``, only while that latest capture minus its ``captured_at`` is
+    below absence_limit. Each list holds only its fields, sorted by system and
+    ``station_id``; the absent list is always present, empty when none is absent.
+    ``data_instant`` is the latest ``captured_at`` of ``stations``. Every instant
+    is written in RFC 3339, in UTC with ``Z``.
+
+    Raises ValueError if there are no rows, or an instant has no time zone."""
+```
+
+- **The latest capture of each system is read from the rows themselves:** that capture lists at least one station, whose row holds it, so no other input is needed.
+- **The fields are listed, not taken from the rows,** so a column the view gains reaches the file only when it is added here and to the schema (R35, TH2).
+- **`validate_published_file` does not change:** the schema in `contracts/` gains the new fields and list.
+- **T060.6 and T060.3,** which add the station's places and the counts by vehicle type, add their columns to the view, the field lists and the schema; the split does not change.
 
 ### 2.6 Test plan
 
