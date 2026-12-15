@@ -21,7 +21,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
 - Current: Plan, Components.
-  - **What is left:** Components, for the Python code of File layout (`closed_day_gold.py` first, then the changes to `batching.py`, `discovery.py`, `events.py`, `published_file.py` and `run.py`); then Test plan, and the Plan approval. Breaking changes and What does not change do not apply.
+  - **What is left:** Components, for the rest of the Python code of File layout (the changes to `batching.py`, `discovery.py`, `events.py`, `published_file.py` and `run.py`; `closed_day_gold` is written); then, in Deployment, the run's capacity with the new work (memory, CPU, time budget), measured with a one-off run on Modal before production rather than estimated; then Test plan, and the Plan approval. Breaking changes and What does not change do not apply.
   - **Test plan:** it covers the 30-day limit of R2, computed in `published_file.py` when the file is built.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal. One name per table, the one in the Table map.
   - **When the owner asks something:** answer it and say in which concern it is handled; a question does not open that decision before its turn.
@@ -893,14 +893,53 @@ Files marked *written* were written and approved in this Plan; the build verifie
 
 <!-- Optional. One subsection per component. The contract is exact, in the component's own language, never pseudocode. -->
 
-#### `<ComponentName>`
+#### `closed_day_gold`
 
-- **Responsibility:** `<one sentence>`
-- **Location:** `path/to/file`
+- **Responsibility:** decides whether a run tries the daily update of Daily fleet and Episodes, whether it is the day's last attempt, and which closed days each table and system still misses ([When gold is updated](#when-gold-is-updated)).
+- **Location:** `pipeline/src/bikesharing/core/closed_day_gold.py`, a pure module of the core; its settings in `pipeline/src/bikesharing/core/settings.py`.
 - **Contract:**
 
 ```python
+# settings.py
+DAILY_UPDATE_LOCAL_TIME: Final = time(5, 0)
+DAILY_UPDATE_ATTEMPTS: Final = 4
+
+
+# closed_day_gold.py
+def is_daily_update_run(
+    started_at: datetime,
+    *,
+    local_time: time,
+    attempts: int,
+    cadence: timedelta,
+    timezone: tzinfo,
+) -> bool:
+    """Return whether started_at, in timezone, falls within
+    [local_time, local_time + attempts * cadence) of its day."""
+
+
+def is_last_attempt(
+    started_at: datetime,
+    *,
+    local_time: time,
+    attempts: int,
+    cadence: timedelta,
+    timezone: tzinfo,
+) -> bool:
+    """Return whether started_at, in timezone, falls within the window's last slot,
+    [local_time + (attempts - 1) * cadence, local_time + attempts * cadence):
+    the attempt whose failure ALR1 counts."""
+
+
+def missing_days(computed: Collection[date], *, first_open_day: date) -> list[date]:
+    """Return, for one table and system, every day from the earliest in computed
+    up to the day before first_open_day that is not in computed, oldest first;
+    empty when computed is empty, since the first load of gold sets each
+    table's first day."""
 ```
+
+- **How the shell uses it:** per system, `first_open_day` comes from `delta_maintenance.first_open_day`, with the system's latest processed `station_status` capture and `LISTING_LOOKBACK`; per table and system, `computed` comes from `computed_days`.
+- **The window follows the cadence:** its length is `attempts` times the cadence, so a change of cadence keeps four attempts.
 
 ### 2.6 Test plan
 
