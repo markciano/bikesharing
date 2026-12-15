@@ -597,7 +597,8 @@ Each table of gold is updated as often as its answer needs:
 The daily update runs inside a scheduled run, after its batches, with no schedule of its own:
 
 - **At 05:00 local time,** one hour after the [daily maintenance](d010-delta-maintenance-and-access.md#daily-maintenance), which leaves 5 h for the captures of the day before that arrive late or wait in a backlog. No clock change falls on that hour.
-- **It computes every closed day still missing in each table,** the oldest first, so that a day left pending is completed later. An episode still open at the end of a day goes on in the next one. Each table keeps its own days in Computed days, so a failure in one does not hold back the other.
+- **It computes every closed day still missing in each table and system,** the oldest first, so that a day left pending is completed later. An episode still open at the end of a day goes on in the next one. Each table and system keeps its own days in Computed days, so a failure in one table, or a system behind in its captures, does not hold back the others.
+- **A day is closed for a system** once its latest processed capture, less the 15 min that discovery looks back, falls on a later local day: from then on no batch can add a capture of that day. It is read from `processed_objects` for the system's `station_status` feed, the source of the counts, as discovery reads it.
 - **At most four attempts a day:** only the runs that start from 05:00 to 05:45 try it, and only while a closed day is missing. The limit follows from the run's start time, as in the daily maintenance, so no counter is stored. After the fourth, it waits for the next day: a failure that does not pass on its own is not repeated in every run.
 - **A failure touches nothing else:** the run logs it and goes on to publish the page, following the bulkhead pattern. Each table is written in one commit or not at all, and the next attempt computes only what is missing.
 
@@ -607,19 +608,19 @@ The owner learns of it through [ALR1](../observability.md#alerts), extended rath
 - **When it fires:** only after the fourth failed attempt of the day, when nothing is left to fix it on its own. The first three failures are logged so that ALR1 does not count them. A pipeline that does not run at all is reported by its heartbeat check.
 - **What it says:** ALR1 also groups by event, and its summary names the event that raised it, for all its causes. Two causes at once thus give one notice each.
 
-`computed_days` is a control table, as `processed_objects` is ([lakehouse › `processed_objects`](../lakehouse.md#processed_objects)): one row per daily table of gold and closed local day it holds, written with a MERGE on its key, so writing a day again adds no row.
+`computed_days` is a control table, as `processed_objects` is ([lakehouse › `processed_objects`](../lakehouse.md#processed_objects)): one row per daily table of gold, system and closed local day it holds, written with a MERGE on its key, so writing a day again adds no row.
 
 | Column | Content |
 |---|---|
-| `table_name`, `local_date` | The table of gold and the local day (key) |
+| `table_name`, `system`, `local_date` | The table of gold, the system and the local day (key) |
 | `computed_at` | When the day was written, in UTC |
 | `run_id`, `code_version` | The run and the code version that computed it ([ADR-0043](../decisions/0043-lineage-at-four-levels.md)) |
 
-- **A day is missing** from a table when it is closed and has no row for that table. Removing a day's rows is all it takes to compute it again.
+- **A day is missing** from a table and system when it is closed for that system and has no row for both. Removing a day's rows is all it takes to compute it again.
 - **Data first, then its row:** a table's day is written in its own commit, and its row in `computed_days` after it. A run that stops between the two leaves the day missing, and computing it again gives the same result.
-- **It can be rebuilt** from the `local_date` of each daily table, as [ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md) asks of the pipeline's processing state.
+- **It can be rebuilt** from the `system` and `local_date` of each daily table, as [ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md) asks of the pipeline's processing state.
 
-A day already computed is not computed again: today no capture can reach silver after its day, since discovery looks back only 15 min, a failed batch halts the pipeline and a day counts as closed only once all its captures are processed. T060.5 and T060.4 will bring such captures, and recompute the days they affect ([Out of scope](#15-out-of-scope)).
+A day already computed is not computed again: today no capture can reach silver after its day, since discovery looks back only 15 min, a failed batch halts the pipeline and a day counts as closed only once all its system's captures are processed. T060.5 and T060.4 will bring such captures, and recompute the days they affect ([Out of scope](#15-out-of-scope)).
 
 Options considered for the last two tables:
 
