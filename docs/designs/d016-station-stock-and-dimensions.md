@@ -20,11 +20,9 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, File layout.
-  - **What is left:** the owner's approval of File layout, whose new names the owner has approved one by one; then Components and Test plan, if they apply, and the Plan approval. Every worksheet, catalog and rule document of File layout is written.
+- Current: Plan, Components.
+  - **What is left:** Components, for the Python code of File layout (`closed_day_gold.py` first, then the changes to `batching.py`, `discovery.py`, `events.py`, `published_file.py` and `run.py`); then Test plan, and the Plan approval. Breaking changes and What does not change do not apply.
   - **Q8, at the owner's request:** whether Q8 stays in this design is weighed in a session of its own, before the Steps; the owner finds other questions of d002 more useful. It reaches D6, D7 (the +P list is reviewed when Q8 shows an added AMBici station), R22 to R25, `fct_network_change` and its worksheet, and the acceptance query `q8_network_changes.sql`.
-
-    Before showing a batch, Claude checks it against this design (columns, rules, source fields), against real data (examples) and, for the tables that exist, against the code (types), and gives the owner the result, the doubts and the parts that need their judgement.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal. One name per table, the one in the Table map.
   - **When the owner asks something:** answer it and say in which concern it is handled; a question does not open that decision before its turn.
   - **How to ask:** start by recalling which guiding question it answers, for whom, and how the answer could look on the page, as orientation only. Then explain the problem in plain words, with an example, before the options.
@@ -939,20 +937,6 @@ Files marked *written* were written and approved in this Plan; the build verifie
 | R | Method | What is verified | Level |
 |---|---|---|---|
 | R1 | Test / Inspection / Analysis / Demonstration | | unit / integration / e2e; — for other methods |
-
-### 2.7 Breaking changes
-
-<!-- Optional. Shared models or interfaces this design changes, and how their dependants are handled. -->
-
-| File | Why it breaks | Strategy |
-|---|---|---|
-| | | |
-
-### 2.8 What does not change
-
-<!-- Optional. Code or documents that must not be modified. Out of scope limits the what; this section limits the how. -->
-
--
 
 ## 3. Steps
 
