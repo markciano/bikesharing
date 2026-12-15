@@ -24,12 +24,11 @@ Current: where work resumes (the step being implemented, or the block and sectio
   - **What is left,** as agreed with the owner: File layout, the corrections of the catalogs and the worksheets ([Model documents](#model-documents)), in batches of one commit each, with the TR rules each one moves:
     1. Station stock, as a pilot (done): what the owner corrects in it applies to the rest, and to the worksheet rule if it affects the template; files are named after their table in kebab-case (`dim-station.md`), and Examples that cannot be real yet hold `—`;
     2. Date, Time of day and System (done), with TR57 to TR63; the holiday rule was checked against the official calendars of 2025 to 2027;
-    3. Station and +P list, starting with the format of `station_key` (which hash, over which text). TR31 is already split in `data-model.md` (TR56 left for T060.6), and the Station worksheet takes its reduced text, kept here until then:
-       > **TR31** While a station's attributes have not arrived, the station dimension shall store `Unknown` as its name and null as its latitude, longitude and capacity ([d005 › D30](../designs/d005-data-model.md#d30-archive-stations-with-no-attributes), [d016 › Station](../designs/d016-station-stock-and-dimensions.md#station)).
-
-       In the same batch: TR50 becomes the table of [Model documents](#model-documents), and its pending markers for T060.3, T060.4 and T060.6 are removed, since it stays in `data-model.md` and each task only adds its rows; and the star schemas of [data-model › Star schemas](../data-model.md#star-schemas) are reviewed, which use logical names (`DATE`, `STATION_STOCK`), for how each entity leads to its worksheet;
+    3. Station and +P list (done), with TR64 to TR68 and DQR15; TR50 became a table, and the star schemas gained the table from each entity to its worksheet;
     4. Latest station count, System captures and Daily fleet;
-    5. Episodes and Network changes.
+    5. Episodes and Network changes. In the same batch: whether the gold facts (Episodes, Network changes, System captures, Daily fleet) join the bus matrix and the star schemas of `data-model.md`, which show only the processes of silver.
+
+    Also in File layout: `.claude/rules/docs/data-model.md` › Type gains reference data (a dbt seed), already written for `plus_p_list`; and `.claude/rules/code/dependencies.md` › Where each component declares its stack gains the row of dbt packages (`packages.yml`, `package-lock.yml`), which `dbt_utils` brings ([Station](#station)).
 
     Before showing a batch, Claude checks it against this design (columns, rules, source fields), against real data (examples) and, for the tables that exist, against the code (types), and gives the owner the result, the doubts and the parts that need their judgement.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal. One name per table, the one in the Table map.
@@ -421,8 +420,11 @@ Options considered for the holidays:
 
 Station holds one row per version of a station, with its validity period (TR28). Each version has a surrogate key, `station_key`, and each count stores the key of the version in force at its capture, following Kimball. A count thus reads the station as it was then, such as the capacity that DQM9 compares it with, through the same simple join in every table of gold.
 
-- **The validity period** serves the load: the capture time of a count picks the version in force, whose key the count stores. Queries join by the key alone.
+- **The validity period** serves the load: the capture time of a count picks the version in force, whose key the count stores. Queries join by the key alone. Each run checks that every station has exactly one version in force at each instant from its first one on, with no overlap or gap, so that no count finds two versions or none.
 - **The key** is a hash of the system, the `station_id` and the start of validity, computed when the version is created and never again, so a batch processed twice ([ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md)) gives the same version the same key.
+  - It is computed with `dbt_utils.generate_surrogate_key`: the MD5, in 32 hexadecimal characters, of the three values joined by `-`.
+  - The start of validity enters as text formatted in UTC, ISO 8601 with microseconds (`2026-10-01T06:00:00.000000Z`), never cast: DuckDB casts a `timestamptz` to text in the session's time zone, so the same version would get one key on Modal and another on a machine in Madrid.
+  - For example, the version of Bicing's station `1` valid from 1 October 2026 at 06:00 UTC hashes `bicing-1-2026-10-01T06:00:00.000000Z` into `31a29e683a18ba8e07ab60b756aa9121`.
 - **The first version** is valid from the first time the station is seen, in `station_status` or `station_information`, so no count is left without a version.
 - **A station whose attributes have not arrived** (R3) gets a first version with them unknown, Kimball's inferred member. When they arrive, that same row is completed, with its key and its start of validity (R4): the station has not changed, so no version is added, and its earlier counts gain the attributes. Any later change adds a version.
 - **A change processed late,** such as one in a capture that was set aside and returned, takes its place in the history: the validity periods around it are corrected, with the keys of the existing versions kept, and the counts it affects get the key of their right version. Only that link is rewritten, within the capture dates affected ([ADR-0052](../decisions/0052-delta-maintenance-and-access-pattern.md)).
@@ -441,6 +443,13 @@ Its columns, besides the lineage ones of [ADR-0043](../decisions/0043-lineage-at
 
 - **The attributes are the five of D8,** which both systems publish or the project's list gives. A field that answers no question, such as Bicing's address, would add versions with no use; the places are added by T060.6.
 - **A station that leaves the feed** keeps its last version in force, since its removal is recorded in Network changes.
+
+Options considered for computing the key:
+
+| Option | Pros | Cons |
+|---|---|---|
+| `dbt_utils.generate_surrogate_key` (chosen) | The usual pattern in dbt projects, which a reader recognizes; the package also serves the tests | The project's first dbt package, locked and installed with `dbt deps` in CI and in the Modal image |
+| A macro of the project | Same result, with no new dependency | One more macro to keep and test, for what a standard package already does |
 
 #### +P list
 
@@ -759,6 +768,7 @@ The catalogs are corrected to what this design decides:
 | Document | Change |
 |---|---|
 | [data-quality › DQR2](../data-quality.md#facts) | Gains the exception of `station_key` ([Station stock](#station-stock)) |
+| [data-quality › Dimensions](../data-quality.md#dimensions) | Gains DQR15, one version in force per station at each instant ([Station](#station)) |
 | [data-quality › DQM5, DQM7, DQM8, DQM9](../data-quality.md#quality-indicators) | Built in names System captures; DQM4 is left to T060.3 |
 | [data-model › Business processes](../data-model.md#business-processes) | Q5 uses complete days (D4), and Q8 the stations added, removed, reopened and relocated (D6) |
 | [data-model › Dimensions](../data-model.md#dimensions) | Q8 no longer asks for the history of a station's name and capacity (D6) |
