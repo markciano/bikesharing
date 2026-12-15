@@ -976,6 +976,48 @@ def plan_batches(
 - **`plan_batches` changes in place** rather than gaining a sibling: `run.py` is its only caller, so there is one way to plan batches.
 - **A new feed** is added to `DIMENSION_FEEDS` or `FACT_FEEDS`, with no change to `batching.py` or to how `run.py` handles a failed batch.
 
+#### `events`
+
+- **Responsibility:** builds the events of the daily update, one per table, system and day ([When gold is updated](#when-gold-is-updated)).
+- **Location:** `pipeline/src/bikesharing/core/events.py`; their entries in `contracts/log-events.registry.json`.
+- **Contract:**
+
+```python
+def gold_day_computed(
+    ts: datetime,
+    *,
+    table: TableName,
+    system: System,
+    local_date: date,
+    rows: int,
+    duration_s: float,
+) -> Event:
+    """Build ``gold_day_computed``, at info: a daily table of gold holds one more
+    closed day of a system."""
+
+
+def gold_day_failed(
+    ts: datetime,
+    *,
+    table: TableName,
+    system: System,
+    local_date: date,
+    status: Literal["retrying", "given_up"],
+    error_type: str,
+    error: str,
+) -> Event:
+    """Build ``gold_day_failed``, at warn when ``status`` is ``retrying`` (attempts
+    1 to 3 of the day) and at error when it is ``given_up`` (the last attempt)."""
+```
+
+| Event | Level | Fields | Needs action | Alerts |
+|---|---|---|---|---|
+| `gold_day_computed` | `info` | `table`, `system`, `local_date`, `rows`, `duration_s` | no | — |
+| `gold_day_failed` | `warn`, `error` | `table`, `system`, `local_date`, `status`, `error_type`, `error` | yes | ALR1, which selects `status` `given_up` |
+
+- **Labels of REC4:** `table`, `system` and `status` are already among them, so REC4 does not change (R30). `local_date` is a field, never a label, so the series do not grow with each day.
+- **A new daily table,** such as those T060.3 is likely to add, emits the same two events with its `table`; a day computed again, as T060.4 and T060.5 will do, too.
+
 ### 2.6 Test plan
 
 <!-- Optional. Every requirement has at least one verification method (IADT: Inspection, Analysis, Demonstration, Test). Test is the default, at the lowest level that can verify the requirement. Another method only when no test can: Inspection for configuration or documents, Analysis for production data or measurements, Demonstration for behaviour observed end to end, such as a third-party service. -->
