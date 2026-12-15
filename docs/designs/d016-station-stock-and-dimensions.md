@@ -854,8 +854,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
     │   │   ├── closed_day_gold.py                    (new)                Whether a run tries the daily update of Daily fleet and Episodes (05:00 to 05:45 local) and which closed days are missing
     │   │   ├── events.py                             (modified)           The daily update's events
     │   │   ├── published_file.py                     (modified)           The new fields and the list of absent stations (Published file)
-    │   │   ├── run_settings.json                     (modified)           The daily update's window
-    │   │   └── settings.py                           (modified)           The name and path of `computed_days`
+    │   │   └── settings.py                           (modified)           The daily update's local time and attempts, read by the pipeline alone; the name and path of `computed_days`
     │   ├── shell/delta.py                            (modified)           The schema, partitions, readers and MERGE of `computed_days`
     │   └── shell/run.py                              (modified)           Runs the `station_information` batches, then the counts, then the daily update; a failed `station_information` batch or daily update does not stop the run
     ├── dbt/
