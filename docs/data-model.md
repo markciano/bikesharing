@@ -26,7 +26,7 @@ Each question is answered by these processes:
 | Q5 Share of the fleet in use | The estimated fleet of each complete local day, its most vehicles at stations in one capture; the vehicles in use at each capture, that fleet minus the vehicles at stations | Station stock |
 | Q6 Stations used most and least | Changes per station and day | Stock movements |
 | Q7 Sources and sinks by time band | Arrivals minus departures per time band | Stock movements |
-| Q8 Changes to the station network | When a station joins, leaves, comes back or moves | Station stock, with the history of the station dimension for its location |
+| Q8 Changes to the station network | A station's name, capacity and location over time | None: the history of the station dimension |
 
 Movements can be derived from the stock, but they are a fact of their own because they add up differently. Stock is semi-additive: bikes counted in successive minutes are not summed over time. Movements are additive: the departures of each minute sum to the departures of the day. This pairing of a periodic snapshot and its movements is how Kimball models inventory.
 
@@ -56,7 +56,7 @@ Stock by vehicle type adds *what*: the vehicle type. Stock movements share the s
 Four choices follow from the questions:
 
 - **System is a dimension of its own,** not an attribute of the station: every question compares the two, and a capture's completeness and lateness (Q2) belong to the system's response, not to a station. It is conformed: every fact shares it.
-- **Station keeps its history** as a slowly changing dimension of type 2: a change in any of its attributes adds a new version with its validity period, so each count reads the station as it was at its capture. Q8 reads from it the history of its location.
+- **Station keeps its history** as a slowly changing dimension of type 2: a change in any of its attributes adds a new version with its validity period, so each count reads the station as it was at its capture. Q8 asks for the history of its name, capacity and location.
 - **Post code and municipality are flattened into the station,** the usual dimensional form for a small hierarchy, rather than tables of their own linked to it (a snowflake).
 - **Vehicle types compare by propulsion.** Type IDs are local to each system, while propulsion, mechanical or electric, is shared by both.
 
@@ -161,7 +161,6 @@ Gold tables are computed from a business process and answer a question; they sha
 | `fct_system_capture` | Q2, Q5 | Station stock | [fct-system-capture.md](data-model/fct-system-capture.md) |
 | `fct_daily_fleet` | Q5 | Station stock | [fct-daily-fleet.md](data-model/fct-daily-fleet.md) |
 | `fct_episode` | Q3 | Station stock | [fct-episode.md](data-model/fct-episode.md) |
-| `fct_network_change` | Q8 | Station stock, with the station dimension | [fct-network-change.md](data-model/fct-network-change.md) |
 
 ## Data contract
 
@@ -239,7 +238,6 @@ The rules on one column of the dimensions are in their worksheets: TR58 to TR61 
   | `Not applicable` | [`dim_station`](data-model/dim-station.md) | District, neighbourhood | The station lies outside Barcelona (TR41) |
   | `Unknown` | [`dim_station`](data-model/dim-station.md) | `name` | The station's attributes have not arrived (TR31) |
   | `Empty`, `Full` | Episodes | `episode_type` | The station had no vehicles, or no free docks |
-  | `Added`, `Removed`, `Reopened`, `Relocated` | Network changes | `change_type` | The station joined the network, left it, came back or moved |
 
 - **TR57** The date dimension shall hold every day from 2025-12-01, the first day of Bicing's status archive that the station stock takes (TR2), to 2035-12-31 ([d016 › Date, Time of day and System](designs/d016-station-stock-and-dimensions.md#date-time-of-day-and-system)).
 - **TR51** Every fact row shall keep its UTC instant and reference the date and time-of-day dimensions by the local date and minute of that instant in `Europe/Madrid` ([d005 › D33](designs/d005-data-model.md#d33-local-calendar-keys)).

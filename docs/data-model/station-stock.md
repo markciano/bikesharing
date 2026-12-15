@@ -11,7 +11,7 @@
   - Natural key: the same.
   - Foreign keys: `local_date` to [`dim_date`](dim-date.md), `local_minute` to [`dim_time_of_day`](dim-time-of-day.md), `system` to [`dim_system`](dim-system.md), `station_key` to [`dim_station`](dim-station.md).
 - **History:** —
-- **Business process and questions:** [Station stock](../data-model.md#business-processes); it feeds the gold tables that answer [Q1, Q2, Q3, Q5 and Q8](../designs/d002-requirements.md#guiding-questions).
+- **Business process and questions:** [Station stock](../data-model.md#business-processes); it feeds the gold tables that answer [Q1, Q2, Q3 and Q5](../designs/d002-requirements.md#guiding-questions).
 - **Sources:** `station_status` of [AMBici](../sources/ambici.md#station_status) and of [Bicing](../sources/bicing.md#station_status).
 - **Table rules:**
   - Transformation specs: [TR1, TR2, TR4, TR11](../data-model.md#station-stock), [TR51](../data-model.md#dimensions), [RDM1](../data-model.md#drill-across-service-and-timeliness).
