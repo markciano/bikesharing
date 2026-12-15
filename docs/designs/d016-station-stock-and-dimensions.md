@@ -792,18 +792,53 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 
 <!-- Optional. One diagram and 2–3 sentences. -->
 
-The tables of the [Table map](#table-map) and the question each one answers. The dimensions describe the counts of the station stock, and every table of gold derives from it.
+The tables of the [Table map](#table-map) by their names in the lakehouse, what each one is computed from and the question it answers. Every table of gold derives from `station_stock`; `dim_station` also gives the published file its attributes and `fct_network_change` the reference locations. The links of the facts to `dim_date` and `dim_time_of_day` are left out. Colours: blue for dimensions, amber for facts, grey for other tables, green for the published file.
 
 ```mermaid
 flowchart LR
-    dims["Date, Time of day,<br/>System, Station"] --> stock["Station stock"]
-    plusp["+P list"] --> dims
-    stock --> latest["Latest station count"] --> q1(["Q1"])
-    stock --> captures["System captures"] --> q2(["Q2"])
-    captures --> fleet["Daily fleet"] --> q5(["Q5"])
-    stock --> episodes["Episodes"] --> q3(["Q3"])
-    stock --> changes["Network changes"] --> q8(["Q8"])
-    dims --> changes
+    subgraph silver["Silver"]
+        plusp["plus_p_list"]
+        calendar["dim_date<br/>dim_time_of_day<br/>dim_system"]
+        station["dim_station"]
+        stock["station_stock"]
+        volume["capture_volume<br/>(DQR12)"]
+    end
+    subgraph gold["Gold"]
+        latest["latest_station_count"]
+        captures["fct_system_capture"]
+        fleet["fct_daily_fleet"]
+        episodes["fct_episode"]
+        changes["fct_network_change"]
+    end
+    file[/"latest-station-count.json"/]
+
+    plusp --> station
+    calendar --> stock
+    station --> stock
+    stock --> latest
+    stock --> captures
+    stock --> episodes
+    stock --> changes
+    volume --> captures
+    captures --> fleet
+    latest --> changes
+    station --> changes
+    latest --> file
+    station --> file
+    file --> q1(["Q1"])
+    captures --> q2(["Q2"])
+    episodes --> q3(["Q3"])
+    fleet --> q5(["Q5"])
+    changes --> q8(["Q8"])
+
+    classDef dim fill:#dbeafe,stroke:#1d4ed8,color:#000
+    classDef fact fill:#fef3c7,stroke:#b45309,color:#000
+    classDef other fill:#e5e7eb,stroke:#4b5563,color:#000
+    classDef published fill:#dcfce7,stroke:#15803d,color:#000
+    class calendar,station dim
+    class stock,captures,fleet,episodes,changes fact
+    class plusp,volume,latest other
+    class file published
 ```
 
 ### 2.4 File layout
