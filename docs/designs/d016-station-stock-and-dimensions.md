@@ -21,15 +21,17 @@ Current: where work resumes (the step being implemented, or the block and sectio
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
 - Current: Plan, File layout.
-  - **What is left,** as agreed with the owner: File layout, the corrections of the catalogs and the worksheets ([Model documents](#model-documents)), in four batches of one commit each, with the TR rules each one moves:
-    1. Station stock, as a pilot: what the owner corrects in it applies to the rest, and to the worksheet rule if it affects the template;
-    2. Date, Time of day, System, Station and +P list; TR31, marked for T060.4, sets the values of a station whose attributes have not arrived, which this task already builds (R3), so decide which part of it moves now; also review the star schemas of [data-model › Star schemas](../data-model.md#star-schemas), which use logical names (`DATE`, `STATION_STOCK`), and how each entity leads to its worksheet;
-    3. Latest station count, System captures and Daily fleet;
-    4. Episodes and Network changes.
+  - **What is left,** as agreed with the owner: File layout, the corrections of the catalogs and the worksheets ([Model documents](#model-documents)), in batches of one commit each, with the TR rules each one moves:
+    1. Station stock, as a pilot (done): what the owner corrects in it applies to the rest, and to the worksheet rule if it affects the template; files are named after their table in kebab-case (`dim-station.md`), and Examples that cannot be real yet hold `—`;
+    2. Date, Time of day and System (done), with TR57 to TR63; the holiday rule was checked against the official calendars of 2025 to 2027;
+    3. Station and +P list, starting with the format of `station_key` (which hash, over which text). TR31 is already split in `data-model.md` (TR56 left for T060.6), and the Station worksheet takes its reduced text, kept here until then:
+       > **TR31** While a station's attributes have not arrived, the station dimension shall store `Unknown` as its name and null as its latitude, longitude and capacity ([d005 › D30](../designs/d005-data-model.md#d30-archive-stations-with-no-attributes), [d016 › Station](../designs/d016-station-stock-and-dimensions.md#station)).
+
+       In the same batch: TR50 becomes the table of [Model documents](#model-documents), and its pending markers for T060.3, T060.4 and T060.6 are removed, since it stays in `data-model.md` and each task only adds its rows; and the star schemas of [data-model › Star schemas](../data-model.md#star-schemas) are reviewed, which use logical names (`DATE`, `STATION_STOCK`), for how each entity leads to its worksheet;
+    4. Latest station count, System captures and Daily fleet;
+    5. Episodes and Network changes.
 
     Before showing a batch, Claude checks it against this design (columns, rules, source fields), against real data (examples) and, for the tables that exist, against the code (types), and gives the owner the result, the doubts and the parts that need their judgement.
-  - **To check before the Plan approval:**
-    - the holiday rules of [Date, Time of day and System](#date-time-of-day-and-system) against the official calendars published for Catalonia, since they were written from general knowledge.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal. One name per table, the one in the Table map.
   - **When the owner asks something:** answer it and say in which concern it is handled; a question does not open that decision before its turn.
   - **How to ask:** start by recalling which guiding question it answers, for whom, and how the answer could look on the page, as orientation only. Then explain the problem in plain words, with an example, before the options.
@@ -403,7 +405,7 @@ Three fixed dimensions, filled once and with no upkeep. Their keys are the local
 - **`hours_in_day`** is 23 or 25 on the days of a clock change and 24 on the rest, so that R19 can tell a complete day.
 - **Months and weekdays** are numbers, since the page translates its labels ([d005 › D13](d005-data-model.md#d13-model-labels)).
 - **`is_holiday`** is true on the holidays of Spain and Catalonia, which two rules give for any year:
-  - fixed dates: 1 and 6 January, 1 May, 24 June, 15 August, 11 September, 12 October, 1 November, and 6, 8, 25 and 26 December;
+  - fixed dates: 1 and 6 January, 1 May, 24 June, 15 August, 11 September, 12 October, 1 November, and 6, 8, 25 and 26 December, except when one falls on a Sunday, since Catalonia neither keeps it nor moves it to the Monday;
   - from the date of Easter: Good Friday and Easter Monday.
 - **Local holidays are not marked,** Barcelona's included, and a year's official calendar may differ from the rules on some day.
 - **Time bands** are left to T060.3, whose Q7 is the only question that groups by them.
@@ -769,7 +771,7 @@ Rules of the data model that move to the worksheet of the table they describe, k
 |---|---|---|
 | Station stock | TR3, TR5, TR6, TR7, TR8, TR9, TR10 | [data-model › Station stock](../data-model.md#station-stock) |
 | Station stock | TR53 | [data-model › Drill-across, service and timeliness](../data-model.md#drill-across-service-and-timeliness) |
-| Station dimension | TR32, TR44 | [data-model › Dimensions](../data-model.md#dimensions) |
+| Station dimension | TR31, TR32, TR44 | [data-model › Dimensions](../data-model.md#dimensions); TR31 keeps only `Unknown` and null for the attributes this task builds, its municipality goes to TR56, marked for T060.6, and its +P is TR44's |
 | +P list | TR46 | [data-model › Dimensions](../data-model.md#dimensions) |
 
 ### 2.2 Decision summary
