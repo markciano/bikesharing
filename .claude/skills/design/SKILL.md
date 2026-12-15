@@ -48,6 +48,8 @@ The design doc follows the blocks of the template. This skill fills Spec, Plan a
      - the recommendation marked, with a one-line reason and the standard or pattern that applies.
 
    A concern that upgrades a dependency or a runtime, settled or asked, is first checked as `.claude/rules/code/dependencies.md` › Upgrades sets.
+
+   Each proposal, settled or asked, also states how it fits the tasks already planned that build on it (the children of T060 in d007 › Children): what each would have to change in it, and what grows with them (tables, feeds, events, series). TODO(T060): remove this paragraph when T060's last child closes, since the slices are then built.
 3. Once the owner picks, write **Options considered** where the template's Approach comment allows it, and a row in **Decision summary** only when `.claude/rules/docs/decision-log.md` › What is logged requires it.
    A cross-cutting decision becomes an **ADR**: write it during the Plan from [adr-template.md](adr-template.md); the owner approves it on the edit's diff. Link it in the header.
 4. With every concern decided, write **File layout**, then **Components** and **Test plan** when they apply. A change to the overall structure also updates CLAUDE.md › Project structure; ask the owner.
