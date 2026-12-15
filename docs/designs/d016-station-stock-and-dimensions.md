@@ -22,7 +22,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
 - Current: Plan, Components.
   - **What is left:** Components, for the Python code of File layout (`closed_day_gold.py` first, then the changes to `batching.py`, `discovery.py`, `events.py`, `published_file.py` and `run.py`); then Test plan, and the Plan approval. Breaking changes and What does not change do not apply.
-  - **Absent station, before Components (#5):** Q8 left the task; the owner approved that a station absent for 7 days or more, measured against the latest capture of its system, is no longer published, and is published again when a capture lists it, with no stored mark. It is still to be written in D1, R2, Latest station count, the unit-test row of Tests and the Size of `latest-station-count.md`, which still cite the removed D6 and R23.
+  - **Test plan:** it covers the 30-day limit of R2, computed in `published_file.py` when the file is built.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal. One name per table, the one in the Table map.
   - **When the owner asks something:** answer it and say in which concern it is handled; a question does not open that decision before its turn.
   - **How to ask:** start by recalling which guiding question it answers, for whom, and how the answer could look on the page, as orientation only. Then explain the problem in plain words, with an example, before the options.
@@ -62,7 +62,7 @@ A security decision lists its threats in this table, with IDs `TH1`, `TH2`… pe
 
 A station's current count is its row in the latest capture of its system, as the published file of [d008 › D2](d008-pipeline-platform-and-walking-skeleton.md#d2-published-file-the-latest-count-of-each-station) already takes it. It answers Q1:
 
-- **A station missing from that capture** has no current count: showing an earlier one would present old data as current, against [d002 › R7](d002-requirements.md#requirements). It is still shown, without a count and with the time it was last seen, since its absence affects whoever wants to use it. It gets a count again with the first capture that lists it, and leaves the answer once its removal is confirmed (D6).
+- **A station missing from that capture** has no current count: showing an earlier one would present old data as current, against [d002 › R7](d002-requirements.md#requirements). It is still shown, without a count and with the time it was last seen, since its absence affects whoever wants to use it, but only for 30 days: after a month out of the feed it is closed for a long time or removed, and the answer leaves it out. The 30 days are a fixed length, not a calendar month, and run up to the latest capture of its system, not to the current time, so a pause in capture hides no station. It comes back, with its count, with the first capture that lists it, as 2 of the 5 stations that left Bicing's feed between March and June 2026 did after a month or more ([summary › 6a](../../spikes/bicing-spike/historical-data/analysis/summary.md)). **#5**
 - **A station whose attributes have not arrived yet** has its current count, with its name, position and capacity unknown: `station_status` is captured every minute and `station_information` every hour, and the first can list a station before the second does ([s002](../spikes/s002-bicing-realtime-capture.md)). Its attributes are completed when they arrive, and its earlier counts belong to the same station, following Kimball's late-arriving dimension.
 - **A station out of service** keeps its current count, with `is_renting` and `is_returning` telling why it rents or accepts nothing; a Bicing one has no vehicle count ([station-stock › TR9](../data-model/station-stock.md#mapping)).
 - **A system with no recent capture** keeps its latest one, whose capture time tells the age of the data.
@@ -230,7 +230,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 #### Counts of a station
 
 - **R1** The pipeline shall take as a station's current count its row in the latest capture of its system, however old that capture is and whether or not the station is in service, and publish it with its capture time, `is_renting` and `is_returning`. (D1)
-- **R2** Only while a station is missing from the latest capture of its system and its removal since it was last seen is not confirmed (R23), the pipeline shall publish it without a count and with the time it was last seen. (D1, D6)
+- **R2** Only while a station is missing from the latest capture of its system and was last seen less than 30 days before that capture, the pipeline shall publish it without a count and with the time it was last seen. (D1)
 - **R3** While a station's attributes have not arrived, the pipeline shall store its counts and publish its current one, with its name, latitude, longitude and capacity as unknown. (D1)
 - **R4** When the attributes of a station that lacked them arrive, the pipeline shall complete them for that same station, so that its earlier counts have them too. (D1)
 - **R5** The pipeline shall mark a count as frozen when, and only when, it is a Bicing one and its `last_reported` is more than 1 h older than its capture time, judging each count on its own. (D2)
@@ -552,7 +552,7 @@ System captures marks each capture with a volume drop in a column of its own, `h
 - **A station is absent** when its `captured_at` is earlier than the latest capture of its system. It has no mark of its own, since it follows from the two times.
 - **The attributes and the frozen mark are not stored:** when the file is built, the attributes are read from the version in force in `dim_station`, and the mark is computed from `last_reported` and `captured_at` (R5).
 - **The count of an absent station is not published,** only the time it was last seen (D1).
-- **A station whose removal is confirmed** is no longer published (D6), but keeps its row, which is updated if it comes back.
+- **A station absent for 30 days or more** before the latest capture of its system is no longer published (R2), but keeps its row, which is updated if it comes back.
 - **The first load** comes from the whole station stock, once; the table can be built again in the same way if it is ever lost.
 
 Options considered for the time a station was last seen:
@@ -688,7 +688,7 @@ The tables are checked at three levels, as the [testing strategy](../testing-str
 
 | What is checked | Data | When |
 |---|---|---|
-| The logic of each table | Rows written by hand in dbt unit tests, for the cases no capture may show soon, such as a gap that cuts an episode (R10), the 25 h day of a clock change (R19) or 90 days of absence (R23) | Every PR |
+| The logic of each table | Rows written by hand in dbt unit tests, for the cases no capture may show soon, such as a gap that cuts an episode (R10) or the 25 h day of a clock change (R19) | Every PR |
 | That the pipeline reads the feeds and runs from end to end | The pipeline's fixtures ([ADR-0037](../decisions/0037-test-fixtures-per-component.md)): those of `station_status` it already has, and new ones of `station_information` for both systems, trimmed by `pipeline/scripts/trim_fixtures.py` | Every PR |
 | That each question has its answer | Production data, read with the lakehouse's read-only token, through one acceptance query per question (Q1, Q2, Q3, Q5) | Once, after the second deployment ([Done when](#14-done-when)) |
 

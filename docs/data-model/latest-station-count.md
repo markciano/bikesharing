@@ -16,7 +16,7 @@
 - **Table rules:**
   - Transformation specs: —
   - Runtime rules: [DQR20](../data-quality.md#runs-and-published-files).
-- **Size:** about 785 rows, one per station seen: 238 of AMBici and 547 of Bicing; it grows only with the stations added, and a removed one keeps its row.
+- **Size:** about 785 rows, one per station seen: 238 of AMBici and 547 of Bicing; it grows only with the stations added, and one no longer published keeps its row.
 - **Load:** every run, incremental, one batch of the station stock at a time, before the batch is recorded as processed; a MERGE on the primary key updates a station only with a later count. Incremental key: `captured_at`. The first load reads the whole station stock once, and the table can be built again in the same way ([d016 › Latest station count](../designs/d016-station-stock-and-dimensions.md#latest-station-count)).
 - **Partitioning:** —
 
