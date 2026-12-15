@@ -22,7 +22,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
 - Current: Plan, concern C13.
   - **Concerns left,** in dependency order, each removed once decided. A settled part is explained to the owner, who validates it, and is never put as a question; an asked part that turns out to have one sound option is treated as settled:
-    - **C13.** Tests and deployment: fixtures and acceptance queries are settled (ADR-0037, ADR-0014); which first loads of gold, such as that of [Latest station count](#latest-station-count), happen in the pause of the [Deployment](#deployment) — asked.
+    - **C13.** Tests: fixtures (ADR-0037) and acceptance queries (ADR-0014), still to be explained to the owner — settled. The deployment is decided.
   - **After C13,** as agreed with the owner: File layout, the corrections of the catalogs and the worksheets ([Model documents](#model-documents)), in four batches of one commit each, with the TR rules each one moves:
     1. Station stock, as a pilot: what the owner corrects in it applies to the rest, and to the worksheet rule if it affects the template;
     2. Date, Time of day, System, Station and +P list; TR31, marked for T060.4, sets the values of a station whose attributes have not arrived, which this task already builds (R3), so decide which part of it moves now;
@@ -35,6 +35,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal. One name per table, the one in the Table map.
   - **When the owner asks something:** answer it and say in which concern it is handled; a question does not open that decision before its turn.
   - **How to ask:** start by recalling which guiding question it answers, for whom, and how the answer could look on the page, as orientation only. Then explain the problem in plain words, with an example, before the options.
+  - **When the owner proposes an idea:** give an honest judgement, with its cost and its reservations, not only agreement; and look first at how an earlier design solved the same problem.
   - **How to write a decision:** in the form that reads best (paragraph, list or table).
   - **What the owner prefers:** not to estimate what was not observed, nor to add rules for cases no capture has shown; an alert may be added or changed if it uses few logs and metrics, so that consumption is never a worry; retries always have a limit.
   - **Data model:** nothing is decided until the owner has understood and approved it. In the Plan, each table is presented on its own, with its columns and example rows.
@@ -238,16 +239,16 @@ Rejected: the absent stations in the same list as the rest, with unknown values 
 
 #### D11. Security threats
 
-This task adds no service, and no credential but the one-day token that links the stored counts (`TH4`), so the controls of [d008 › D10](d008-pipeline-platform-and-walking-skeleton.md#d10-security-of-the-skeleton) and [d007 › D8](d007-pipeline-design.md#d8-pipeline-security-threats) apply as they stand and are not repeated. One STRIDE pass over D1–D10 leaves the threats below, which come from what is new: text written by the provider in the published file, a file that also reads the dimensions, and stored counts that are linked to them.
+This task adds no service, and no credential but the one-day token that links the stored counts and loads gold for the first time (`TH4`), so the controls of [d008 › D10](d008-pipeline-platform-and-walking-skeleton.md#d10-security-of-the-skeleton) and [d007 › D8](d007-pipeline-design.md#d8-pipeline-security-threats) apply as they stand and are not repeated. One STRIDE pass over D1–D10 leaves the threats below, which come from what is new: text written by the provider in the published file, a file that also reads the dimensions, and stored counts that are linked to them.
 
 | # | Threat (STRIDE) | Impact | Control | Requirement |
 |---|---|---|---|---|
 | `TH1` | Tampering: a text of the feed, such as a station's name, holds markup or SQL | A script runs in the visitor's browser, or a query changes the tables | The text is stored and published as it comes, always as data and never as part of a query; following OWASP's output encoding, the page escapes it when it shows it (Out of scope) | R36, [d008 › R25](d008-pipeline-platform-and-walking-skeleton.md#13-requirements) |
 | `TH2` | Information disclosure: the published file shows internal columns of the dimensions, such as their keys or lineage | The internal structure is revealed | The file is built only from an explicit list of fields, in `stations` and in `stations_absent_from_latest_capture` (D10) | R35 |
 | `TH3` | Tampering: linking the stored counts to the dimensions (D10) changes, loses or duplicates some of them | The history in production is wrong, with no sign of it | The stored counts are compared before and after the link: the same rows with the same values, and only the link is new; otherwise, the previous state is restored | R38 |
-| `TH4` | Tampering, Elevation of privilege: the link writes to the production lakehouse from outside the scheduled function | Counts rewritten by unreviewed code, or a lasting write credential outside Modal | As in [d010 › D5](d010-delta-maintenance-and-access.md#d5-security-of-the-migration-and-of-retention): it is run from the merged `main`, with a token that writes only to `bikesharing-lakehouse`, expires after one day and is revoked after the link | [Done when](#14-done-when) |
+| `TH4` | Tampering, Elevation of privilege: the link and the first load of gold write to the production lakehouse from outside the scheduled function | Tables written by unreviewed code, or a lasting write credential outside Modal | As in [d010 › D5](d010-delta-maintenance-and-access.md#d5-security-of-the-migration-and-of-retention): both are run from the merged `main`, with a token that writes only to `bikesharing-lakehouse`, expires after one day and is revoked after the load | [Done when](#14-done-when) |
 
-A false value from the provider, such as a wrong position, is a matter of data quality, not of security (D5, D6). **#3**
+A false value from the provider, such as a wrong position, is a matter of data quality, not of security (D5, D6). **#3** **#4**
 
 ### 1.3 Requirements
 
@@ -323,7 +324,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 - The targets of DQM5, DQM7, DQM8 and DQM9 are reviewed right after the deployment, with no waiting period, against the counts already stored since October 2026. DQM5's was measured with 24 h instead of the 1 h of D2, and DQM9's for AMBici with its +P stations included.
 - The acceptance queries of Q1, Q2, Q3, Q5 and Q8, one per question, give their answer on production data (D8).
 - The upkeep of the +P list is documented for the owner: rebuilt by hand every 3 months and whenever Q8 shows an added AMBici station (D7).
-- The stored counts are linked from the merged `main`, with the token of D11, revoked once the link has passed its checks (D10, D11, TH4). **#3**
+- The stored counts are linked and gold is loaded for the first time from the merged `main`, with the token of D11, revoked once both have passed their checks (D10, D11, TH4). **#3** **#4**
 - ALR19 and ALR20 are checked after the deployment, and if either fires because each run does more work, its baseline is set again as its runbook says (D10).
 
 ### 1.5 Out of scope
@@ -667,9 +668,27 @@ The task reaches production in two deployments with a pause between them, follow
 1. **First deployment: the dimensions.** They load the `station_information` captured since October 2026 in scheduled runs, with the pipeline in service and no table in use reading them, and are checked on production data. A fault in them is fixed with no pause and before any stored count is touched.
 2. **Pause.** A PR removes the schedule from the Modal app and is deployed, since Modal cannot pause a schedule and gives this as the way to stop it. A run in progress ends normally. The pause starts once the run that the deployment script launches has ended and no other starts at the next scheduled time.
 3. **Link.** The counts already stored are linked and checked ([Counts already stored](#counts-already-stored)).
-4. **Second deployment: what reads the dimensions,** that is, the new columns of the station stock, gold and the published file, with the schedule back.
+4. **First load of gold.** The PR with the new columns of the station stock, gold and the published file, which also returns the schedule, is merged but not deployed yet, and the tables of gold are loaded from that code and checked ([First load of gold](#first-load-of-gold)).
+5. **Second deployment: what reads the dimensions,** that is, that same code, with which the scheduled runs start again.
 
 If the link fails, the table is restored and a PR that returns the schedule is deployed, so the pipeline goes on as after the first deployment until the link is repeated. During the pause, the heartbeat check and ALR4 may notify the owner, which is expected.
+
+The second deployment is the point of no return, so it is done only once every check of the link and of the first load of gold has passed. From then on the station stock is not restored, since that would take away the counts written since, and a fault is corrected with a fix forward:
+
+| Fault | Correction |
+|---|---|
+| A table of gold is wrong | Its calculation is fixed and the table is loaded again with `load_gold.py`; the counts are not touched |
+| The pipeline does not start, or every run fails | Another PR fixes it; the capture goes on, so the pipeline catches up afterwards |
+| Some counts have a wrong link | Only their `station_key` is corrected, the one column DQR2 lets change |
+
+The operation has a document of its own, `docs/designs/d016-production-rollout.md`, following the separation of a design from its runbook. It covers the rehearsal and what goes from the first deployment to the second: each step's command, what to check, what to do if it fails, and the result. The decisions and the steps that build the code stay here, and Close keeps only the final result. It is written with the Steps, once the commands are known.
+
+The scripts of the operation live in `pipeline/scripts/backfill/`, with a README that says what each one does, when to use it, its credentials, its commands and its checks:
+
+| Script | What it does | After this task |
+|---|---|---|
+| `link_station_stock.py` | The link of the [counts already stored](#counts-already-stored) | Removed, since new counts arrive linked and the pipeline corrects late changes |
+| `load_gold.py` | The [first load of gold](#first-load-of-gold), for the tables and days chosen, on a local copy or in production | Kept with its tests: T060.5 and T060.4 compute gold again from a given day, and a lost table can be rebuilt |
 
 Options considered for the number of deployments:
 
@@ -684,6 +703,31 @@ Options considered for the pause:
 |---|---|---|
 | Deploy the app with no schedule (chosen) | The way Modal documents; no run is cut; the app keeps its statistics in Modal, so the runs before and after can be compared | One more PR, and another if the link fails |
 | Stop the app with `modal app stop`, as in [d010 › D2](d010-delta-maintenance-and-access.md#d2-existing-data-moves-to-the-new-layout-in-a-one-off-migration) | One command, with no PR | The next deployment creates another app, whose statistics start from zero; a run in progress is cut unless it is waited for |
+
+#### First load of gold
+
+The five tables of gold are loaded whole during the pause, from the first capture of October 2026, following Kimball's historic load, done and checked apart from the incremental one. Latest station count and System captures never go back to earlier captures by themselves, and the other three would have to compute every day since October in one run, which Modal cuts at 10 min.
+
+- **Who runs it:** the owner, from their own machine and with the token of the link, or another like it if that one has expired (D11, `TH4`). It calls the same calculation as the scheduled runs, so a table does not depend on which of the two filled it.
+- **Order:** System captures goes before Daily fleet, since a day computed without its captures would stay as incomplete.
+- **If a check fails,** the tables loaded are deleted and loaded again: they are new, and the station stock is only read.
+
+It is rehearsed in stages on the copy of the [link's rehearsal](#counts-already-stored), once linked, as [d008 › D8](d008-pipeline-platform-and-walking-skeleton.md#d8-first-load-in-chronological-stages) did with the first load:
+
+| Stage | What is checked |
+|---|---|
+| One day | By hand with the owner, over a few stations: each row against the counts it comes from |
+| One week | What goes on from one day to the next, such as an episode that crosses midnight |
+| The whole history | Automatic queries over every table: days with no row, duplicates, negative durations, overlapping episodes and totals that differ from the station stock; also how long the load takes |
+
+In production the whole history is loaded at once, with the code already rehearsed, and the automatic queries are run again over every table.
+
+Options considered:
+
+| Option | Pros | Cons |
+|---|---|---|
+| The five tables in the pause (chosen) | Every answer is complete and checked before the scheduled runs start again | A longer pause |
+| Only Latest station count and System captures; the rest, in the first daily update | Less to run by hand | The first update computes more than 60 days within the time of a run; if it is cut, the page is not published either |
 
 #### Model documents
 
@@ -731,7 +775,8 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 |---|---|---|---|---|---|
 | 1 | [Out of scope](#15-out-of-scope), [D3](#d3-empty-and-full-episodes) | The occupancy by hour of Q3 moves to T060.3; this task answers Q3 with the episodes only; following story splitting, **refines [d007 › Children](d007-pipeline-design.md#16-children)** | It adds a table to a task that already builds several, and waiting loses no history | — | Plan |
 | 2 | [When gold is updated](#when-gold-is-updated) | Daily fleet, Episodes and Network changes are updated once a day, with the local day closed, instead of with each batch; following the recomputation of whole partitions in incremental models, **refines [d007 › D7, R16](d007-pipeline-design.md#d7-catch-up-in-bounded-batches)** | Their rows span many runs, and no answer needs them sooner | — | Plan |
-| 3 | [D11](#d11-security-threats), [Done when](#14-done-when), [Counts already stored](#counts-already-stored) | The owner links the stored counts from their own machine, with a token that writes only to the lakehouse and expires after one day; following least privilege with a short-lived credential | The permission to write to production ends with the link, and the method has already been used in d010 | — | Plan |
+| 3 | [D11](#d11-security-threats), [Done when](#14-done-when), [Counts already stored](#counts-already-stored) | The owner links the stored counts from their own machine, with a token that writes only to the lakehouse and expires after one day; following least privilege with a short-lived credential **→ #4** | The permission to write to production ends with the link, and the method has already been used in d010 | — | Plan |
+| 4 | [D11](#d11-security-threats), [Done when](#14-done-when), [First load of gold](#first-load-of-gold) | The owner also loads the five tables of gold during the pause, from their own machine and with the same kind of token; following Kimball's historic load apart from the incremental one, **extends #3** | Every answer is complete and checked before the scheduled runs start again | — | Plan |
 
 ### 2.3 Architecture
 
