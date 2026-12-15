@@ -21,14 +21,8 @@ Current: where work resumes (the step being implemented, or the block and sectio
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
 - Current: Plan, File layout.
-  - **What is left,** as agreed with the owner: File layout, the corrections of the catalogs and the worksheets ([Model documents](#model-documents)), in batches of one commit each, with the TR rules each one moves:
-    1. Station stock, as a pilot (done): what the owner corrects in it applies to the rest, and to the worksheet rule if it affects the template; files are named after their table in kebab-case (`dim-station.md`), and Examples that cannot be real yet hold `—`;
-    2. Date, Time of day and System (done), with TR57 to TR63; the holiday rule was checked against the official calendars of 2025 to 2027;
-    3. Station and +P list (done), with TR64 to TR68 and DQR15; TR50 became a table, and the star schemas gained the table from each entity to its worksheet;
-    4. Latest station count, System captures and Daily fleet (done), with TR69 to TR82 and DQR16 to DQR20; the worksheet rule gained the type current state. DQR18 and DQR19, the grain of Episodes and Network changes, are already in the catalog; `latest-station-count.md` already links `fct-network-change.md`;
-    5. Episodes and Network changes (done), with TR83 to TR95; R10 now also cuts an episode when no count of its station follows within 10 min, and `data-model.md` gained Gold tables, which links the five gold worksheets, instead of rows in the bus matrix.
-
-    Also in File layout: `.claude/rules/docs/data-model.md` › Type gains reference data (a dbt seed), already written for `plus_p_list`; and `.claude/rules/code/dependencies.md` › Where each component declares its stack gains the row of dbt packages (`packages.yml`, `package-lock.yml`), which `dbt_utils` brings ([Station](#station)).
+  - **What is left:** the owner's approval of File layout, whose new names the owner has approved one by one; then Components and Test plan, if they apply, and the Plan approval. Every worksheet, catalog and rule document of File layout is written.
+  - **Q8, at the owner's request:** whether Q8 stays in this design is weighed in a session of its own, before the Steps; the owner finds other questions of d002 more useful. It reaches D6, D7 (the +P list is reviewed when Q8 shows an added AMBici station), R22 to R25, `fct_network_change` and its worksheet, and the acceptance query `q8_network_changes.sql`.
 
     Before showing a batch, Claude checks it against this design (columns, rules, source fields), against real data (examples) and, for the tables that exist, against the code (types), and gives the owner the result, the doubts and the parts that need their judgement.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal. One name per table, the one in the Table map.
@@ -859,9 +853,70 @@ flowchart LR
 
 <!-- Every file and folder the task creates or modifies, documents included, as a tree: (new) or (modified), and its purpose or change in one line. A task that adds a component also lists its CI job in `.github/workflows/ci.yml` (recipe in `.claude/rules/code/ci.md`), and its version files, manifest and lockfile (`.claude/rules/code/dependencies.md`). -->
 
+Files marked *written* were written and approved in this Plan; the build verifies the code against them ([Model documents](#model-documents)).
+
 ```text
-<path>/
-└── <file>      (new)        <purpose>
+.
+├── .claude/rules/
+│   ├── code/dependencies.md                          (modified, written)  Gains the row of dbt packages and their paths
+│   └── docs/data-model.md                            (modified, written)  Type gains reference data (a dbt seed) and current state
+├── .gitignore                                        (modified)           Ignores `pipeline/dbt/dbt_packages/`, where `dbt deps` installs the packages
+├── contracts/
+│   ├── latest-station-count.schema.json              (modified)           The new fields of each station and `stations_absent_from_latest_capture` (Published file)
+│   ├── latest-station-count.json                     (modified)           Example file with the new fields
+│   └── log-events.registry.json                      (modified)           The daily update's events; the failure event lists ALR1 (When gold is updated)
+├── docs/
+│   ├── architecture.md                               (modified)           `station_information` read by the pipeline, the dimensions, the five gold tables and the daily update
+│   ├── data-model.md                                 (modified, written)  Q5 and Q8 in Business processes and Dimensions (D4, D6), Gold tables, TR50 as a table, TR69, the entity-to-worksheet table
+│   ├── data-quality.md                               (modified, written)  DQR2's exception, DQR15 to DQR20, Built in of DQM5, DQM7, DQM8, DQM9
+│   ├── observability.md                              (modified)           ALR1 also fires on the fourth failed daily update and groups by event (R30); the new events
+│   ├── data-model/                                   (new, written)       The 11 worksheets of the Table map
+│   │   ├── station-stock.md, dim-date.md, dim-time-of-day.md, dim-system.md, dim-station.md, plus-p-list.md
+│   │   └── latest-station-count.md, fct-system-capture.md, fct-daily-fleet.md, fct-episode.md, fct-network-change.md
+│   └── designs/d016-production-rollout.md            (new)                The runbook of the rollout, written with the Steps (Deployment)
+├── monitoring/
+│   ├── pipeline.tf                                   (modified)           ALR1 groups by event and names it in its summary (R30)
+│   └── tests/alerting_pipeline.tftest.hcl            (modified)           ALR1 fires once per event, and on the daily update's failure event
+└── pipeline/
+    ├── modal_image.py                                (modified)           Installs the dbt packages (`dbt deps`) when the image is built
+    ├── src/bikesharing/
+    │   ├── core/
+    │   │   ├── batching.py                           (modified)           Batches of `station_information` before those of `station_status` (Reading `station_information`)
+    │   │   ├── discovery.py                          (modified)           Discovers `station_information` by system and feed
+    │   │   ├── closed_day_gold.py                    (new)                Whether a run tries the daily update of Daily fleet, Episodes and Network changes (05:00 to 05:45 local) and which closed days are missing
+    │   │   ├── events.py                             (modified)           The daily update's events
+    │   │   ├── published_file.py                     (modified)           The new fields and the list of absent stations (Published file)
+    │   │   └── run_settings.json                     (modified)           The daily update's window
+    │   └── shell/run.py                              (modified)           Runs the `station_information` batches, then the counts, then the daily update; a failed `station_information` batch or daily update does not stop the run
+    ├── dbt/
+    │   ├── packages.yml, package-lock.yml            (new)                `dbt_utils`, locked
+    │   ├── seeds/plus_p_list.csv                     (new)                The +P list of d005 › D18, from `spikes/d005-data-model/plus-p/plus_p.csv`
+    │   ├── models/sources.yml                        (modified)           `station_information` of both systems
+    │   ├── models/silver/
+    │   │   ├── stg_ambici__station_information.sql   (new)                AMBici's station attributes
+    │   │   ├── stg_bicing__station_information.sql   (new)                Bicing's station attributes, with the `ca` name
+    │   │   ├── dim_date.sql, dim_time_of_day.sql, dim_system.sql   (new)  The fixed dimensions
+    │   │   ├── dim_station.sql                       (new)                Versions of each station, with `station_key`
+    │   │   ├── station_stock.sql                     (modified)           `station_key` and `is_from_archive`
+    │   │   └── silver.yml                            (modified)           Contracts, tests and unit tests of the new and changed models
+    │   ├── models/gold/
+    │   │   ├── latest_station_count.sql              (modified)           Kept in the lakehouse with an upsert (Latest station count)
+    │   │   ├── fct_system_capture.sql, fct_daily_fleet.sql, fct_episode.sql, fct_network_change.sql   (new)
+    │   │   └── gold.yml                              (modified)           Contracts, tests and unit tests of the gold tables
+    │   └── analyses/                                 (new)                The acceptance queries, run by hand after the second deployment, outside the pipeline (Tests)
+    │       └── q1_latest_station_count.sql, q2_feed_quality.sql, q3_empty_and_full_episodes.sql, q5_fleet_in_use.sql, q8_network_changes.sql
+    ├── scripts/
+    │   ├── check-pipeline.sh                         (modified)           Runs `dbt deps` before dbt, for CI and local checks
+    │   └── generate_docs_site.py                     (modified)           Runs `dbt deps` before dbt, for the docs site
+    ├── scripts/backfill/                             (new)
+    │   ├── README.md                                                      What each script does, its credentials, commands and checks
+    │   ├── link_station_stock.py                                          The link of the counts already stored; removed once it passes
+    │   └── load_gold.py                                                   The first load of gold, and later reloads
+    └── tests/
+        ├── fixtures/bronze/                          (modified)           `station_information` of both systems, trimmed by `trim_fixtures.py`, and the manifest
+        ├── unit/core/test_closed_day_gold.py         (new)
+        ├── unit/core/                                (modified)           Tests of batching, discovery, events and the published file
+        └── integration/                              (modified)           The run with both feeds and the daily update; the published file's contract; new tests of `load_gold.py`
 ```
 
 ### 2.5 Components
