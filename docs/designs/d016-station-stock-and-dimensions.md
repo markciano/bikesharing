@@ -28,8 +28,6 @@ Current: where work resumes (the step being implemented, or the block and sectio
     4. Latest station count, System captures and Daily fleet (done), with TR69 to TR82 and DQR16 to DQR20; the worksheet rule gained the type current state. DQR18 and DQR19, the grain of Episodes and Network changes, are already in the catalog; `latest-station-count.md` already links `fct-network-change.md`;
     5. Episodes and Network changes (done), with TR83 to TR95; R10 now also cuts an episode when no count of its station follows within 10 min, and `data-model.md` gained Gold tables, which links the five gold worksheets, instead of rows in the bus matrix.
 
-    Parked, to take up next: the owner finds the Decision summary adds little when a decision only clarifies a requirement (R10 was changed with no entry, at the owner's request); propose an edit to `.claude/rules/docs/decision-log.md` › What is logged.
-
     Also in File layout: `.claude/rules/docs/data-model.md` › Type gains reference data (a dbt seed), already written for `plus_p_list`; and `.claude/rules/code/dependencies.md` › Where each component declares its stack gains the row of dbt packages (`packages.yml`, `package-lock.yml`), which `dbt_utils` brings ([Station](#station)).
 
     Before showing a batch, Claude checks it against this design (columns, rules, source fields), against real data (examples) and, for the tables that exist, against the code (types), and gives the owner the result, the doubts and the parts that need their judgement.
