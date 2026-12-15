@@ -4,7 +4,7 @@
 
 - **Layer:** gold.
 - **Type:** current state.
-- **Description:** the last count seen of each station, from which the published file is built. A station missing from its system's latest capture keeps its row, which tells when it was last seen: it is absent when its `captured_at` is earlier than that capture. The station's attributes and the frozen mark are not stored: the file reads the attributes from the version in force in [`dim_station`](dim-station.md), and computes the mark by [TR69](../data-model.md#drill-across-service-and-timeliness).
+- **Description:** the last count seen of each station, from which the published file is built. A station missing from its system's latest capture keeps its row, which tells when it was last seen: it is absent when its `captured_at` is earlier than that capture. The station's attributes and the frozen mark are not stored: the view [`published_station_count`](published-station-count.md) adds them when the file is built.
 - **Grain:** one row per station.
 - **Keys:**
   - Primary key: `system`, `station_id`.
