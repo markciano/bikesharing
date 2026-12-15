@@ -153,7 +153,17 @@ Columns of each table are fixed by the slice that builds it ([d007 › D1](desig
 
 ## Data contract
 
-The rules of silver and gold that the model's design sets, in two classes: transformation specs (`TR`), how each table and value is built, verified by tests in CI; and documentation items (`RDM`), what the model's documents hold, verified by inspection ([d005 › D29](designs/d005-data-model.md#d29-data-contract-of-the-model)). The rules checked on real data in every run and the quality indicators live in the quality catalog, [data-quality.md](data-quality.md); each column's type, nullability and accepted values are its schema, in its table's worksheet ([d007 › #1](designs/d007-pipeline-design.md#22-decision-summary)). Each rule cites the decision it applies, and the test that checks it cites the rule's ID. IDs are flat, with a prefix per class, and never reused; a rule keeps its ID when it moves. Each rule states one behaviour, so it is either a table rule or a column rule; a rule split in two keeps its ID in its table part, and its column part takes the next free ID of its class. A column rule carries a pending marker for T060 until the slice that creates its table's worksheet moves it there: a transformation to the column's Rule, a rule on nullability or accepted values to the column's schema ([d007 › #1](designs/d007-pipeline-design.md#22-decision-summary)).
+The rules of silver and gold that the model's design sets, in two classes ([d005 › D29](designs/d005-data-model.md#d29-data-contract-of-the-model)). Each rule cites the decision it applies, and the test that checks it cites the rule's ID.
+
+| Class | Prefix | What it states | Verified by | Where it lives |
+|---|---|---|---|---|
+| Transformation spec | `TR` | How a table or a value is built | Tests in CI | A table rule here; a column rule in its table's worksheet, under Mapping |
+| Documentation item | `RDM` | What the model's documents hold | Inspection | Here |
+
+- **Elsewhere:** a column's type, nullability and accepted values are its schema, in its table's worksheet ([d007 › #1](designs/d007-pipeline-design.md#22-decision-summary)); the rules checked on real data in every run and the quality indicators are in the quality catalog, [data-quality.md](data-quality.md).
+- **IDs** are flat, with one prefix per class, and never reused; a rule keeps its ID when it moves.
+- **One behaviour per rule,** so each is a table rule or a column rule; a rule split in two keeps its ID in its table part, and its column part takes the next free ID of its class.
+- **Until its worksheet exists,** a column rule stays here with a pending marker for the slice that builds its table, which moves it there: a transformation to the column's Rule, a rule on nullability or accepted values to the column's schema ([d007 › #1](designs/d007-pipeline-design.md#22-decision-summary)).
 
 ### Station stock
 
