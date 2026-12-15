@@ -22,7 +22,7 @@ A runtime rule's severity follows who causes its failure ([d007 › D4](designs/
 | ID | Rule | Dimension | Severity |
 |---|---|---|---|
 | DQR1 | The station stock shall hold one row per station and capture ([d005 › D4](designs/d005-data-model.md#d4-business-processes-and-the-grain-of-the-stock)). | Uniqueness | error |
-| DQR2 | The station stock shall never update or delete a row once written ([d005 › D4](designs/d005-data-model.md#d4-business-processes-and-the-grain-of-the-stock)). | Consistency | error |
+| DQR2 | The station stock shall never update or delete a row once written, except its `station_key`, a link the pipeline computes, which is corrected when a change to a station is processed late and filled in the counts stored before it existed ([d005 › D4](designs/d005-data-model.md#d4-business-processes-and-the-grain-of-the-stock), [d016 › Station stock](designs/d016-station-stock-and-dimensions.md#station-stock)). | Consistency | error |
 | DQR3 | The stock by vehicle type shall hold one row per station, capture and vehicle type ([d005 › D4](designs/d005-data-model.md#d4-business-processes-and-the-grain-of-the-stock)). | Uniqueness | error |
 | DQR4 | The stock movements shall hold one row per station and pair of consecutive counts with departures or arrivals ([d005 › D4](designs/d005-data-model.md#d4-business-processes-and-the-grain-of-the-stock)). | Uniqueness | error |
 | DQR5 | Each row of the stock movements shall hold departures or arrivals above 0, never both ([d005 › D22](designs/d005-data-model.md#d22-departures-and-arrivals)). | Validity | error |
