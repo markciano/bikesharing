@@ -21,7 +21,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
 - Current: Plan, Components.
-  - **What is left:** Components, for the rest of the Python code of File layout (the changes to `batching.py`, `discovery.py`, `events.py`, `published_file.py` and `run.py`; `closed_day_gold` is written); then, in Deployment, the run's capacity with the new work (memory, CPU, time budget), measured with a one-off run on Modal before production rather than estimated; then Test plan, and the Plan approval. Breaking changes and What does not change do not apply.
+  - **What is left:** Components, for the rest of the Python code of File layout (the changes to `events.py`, `published_file.py` and `run.py`; `closed_day_gold` and `batching` are written); then, in Deployment, the run's capacity with the new work (memory, CPU, time budget), measured with a one-off run on Modal before production rather than estimated; then Test plan, and the Plan approval. Breaking changes and What does not change do not apply.
   - **Test plan:** it covers the 30-day limit of R2, computed in `published_file.py` when the file is built.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal. One name per table, the one in the Table map.
   - **When the owner asks something:** answer it and say in which concern it is handled; a question does not open that decision before its turn.
@@ -851,11 +851,10 @@ Files marked *written* were written and approved in this Plan; the build verifie
     ├── src/bikesharing/
     │   ├── core/
     │   │   ├── batching.py                           (modified)           Batches of `station_information` before those of `station_status` (Reading `station_information`)
-    │   │   ├── discovery.py                          (modified)           Discovers `station_information` by system and feed
     │   │   ├── closed_day_gold.py                    (new)                Whether a run tries the daily update of Daily fleet and Episodes (05:00 to 05:45 local) and which closed days are missing
     │   │   ├── events.py                             (modified)           The daily update's events
     │   │   ├── published_file.py                     (modified)           The new fields and the list of absent stations (Published file)
-    │   │   └── settings.py                           (modified)           The daily update's local time and attempts, read by the pipeline alone; the name and path of `computed_days`
+    │   │   └── settings.py                           (modified)           The daily update's local time and attempts, read by the pipeline alone; `DIMENSION_FEEDS`, `FACT_FEEDS` and `FEEDS`, which replace `FEED`; the name and path of `computed_days`
     │   ├── shell/delta.py                            (modified)           The schema, partitions, readers and MERGE of `computed_days`
     │   └── shell/run.py                              (modified)           Runs the `station_information` batches, then the counts, then the daily update; a failed `station_information` batch or daily update does not stop the run
     ├── dbt/
@@ -877,7 +876,8 @@ Files marked *written* were written and approved in this Plan; the build verifie
     │       └── q1_latest_station_count.sql, q2_feed_quality.sql, q3_empty_and_full_episodes.sql, q5_fleet_in_use.sql
     ├── scripts/
     │   ├── check-pipeline.sh                         (modified)           Runs `dbt deps` before dbt, for CI and local checks
-    │   └── generate_docs_site.py                     (modified)           Runs `dbt deps` before dbt, for the docs site
+    │   ├── generate_docs_site.py                     (modified)           Runs `dbt deps` before dbt, for the docs site
+    │   └── trim_fixtures.py                          (modified)           Trims the fixtures of `station_information` too
     ├── scripts/backfill/                             (new)
     │   ├── README.md                                                      What each script does, its credentials, commands and checks
     │   ├── link_station_stock.py                                          The link of the counts already stored; removed once it passes
@@ -885,7 +885,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
     └── tests/
         ├── fixtures/bronze/                          (modified)           `station_information` of both systems, trimmed by `trim_fixtures.py`, and the manifest
         ├── unit/core/test_closed_day_gold.py         (new)
-        ├── unit/core/                                (modified)           Tests of batching, discovery, events and the published file
+        ├── unit/core/                                (modified)           Tests of batching, settings, events and the published file
         └── integration/                              (modified)           The run with both feeds and the daily update; the published file's contract; new tests of `load_gold.py`
 ```
 
@@ -940,6 +940,41 @@ def missing_days(computed: Collection[date], *, first_open_day: date) -> list[da
 
 - **How the shell uses it:** per system, `first_open_day` comes from `delta_maintenance.first_open_day`, with the system's latest processed `station_status` capture and `LISTING_LOOKBACK`; per table and system, `computed` comes from `computed_days`.
 - **The window follows the cadence:** its length is `attempts` times the cadence, so a change of cadence keeps four attempts.
+
+#### `batching`
+
+- **Responsibility:** splits the pending objects into batches of one feed each, those of the dimension feeds before those of the fact feeds ([Reading `station_information`](#reading-station_information)).
+- **Location:** `pipeline/src/bikesharing/core/batching.py`; the feeds in `pipeline/src/bikesharing/core/settings.py`, which replace `FEED`.
+- **Contract:**
+
+```python
+# settings.py
+# A failed batch of a dimension feed skips that feed and the run goes on; one of
+# a fact feed halts the pipeline (d016, Reading station_information).
+DIMENSION_FEEDS: Final = ("station_information",)
+FACT_FEEDS: Final = ("station_status",)
+FEEDS: Final = DIMENSION_FEEDS + FACT_FEEDS  # processing order: dimensions before facts
+
+
+# batching.py
+@dataclass(frozen=True, slots=True)
+class Batch:
+    number: int
+    feed: str  # every object of the batch is of this feed
+    objects: tuple[BronzeObject, ...]
+
+
+def plan_batches(
+    objects: Sequence[BronzeObject], *, feeds: Sequence[str], max_objects: int
+) -> list[Batch]:
+    """Split the objects into batches of one feed each: every batch of feeds[0]
+    first, then those of feeds[1], and so on; within a feed, oldest first and at
+    most max_objects per batch; numbered from 1 across the run."""
+```
+
+- **A batch is the group of objects it lists,** of both systems, read, processed and committed together, as today; only feeds are no longer mixed. Order matters between batches, not within one.
+- **`plan_batches` changes in place** rather than gaining a sibling: `run.py` is its only caller, so there is one way to plan batches.
+- **A new feed** is added to `DIMENSION_FEEDS` or `FACT_FEEDS`, with no change to `batching.py` or to how `run.py` handles a failed batch.
 
 ### 2.6 Test plan
 
