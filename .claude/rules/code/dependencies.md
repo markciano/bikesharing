@@ -11,6 +11,8 @@ paths:
   - "**/versions.tf"
   - "**/.terraform.lock.hcl"
   - "**/.terraform-version"
+  - "**/packages.yml"
+  - "**/package-lock.yml"
 ---
 
 # Runtime versions and dependencies
@@ -27,6 +29,7 @@ Each component's directory holds its own files; the repository-wide tooling is o
 | JavaScript | `package.json` | `package-lock.json` | `.nvmrc` |
 | Cloudflare Worker | its JS manifest | its JS lockfile | `compatibility_date` in the wrangler configuration |
 | Terraform | `versions.tf` (`required_version`, `required_providers`) | `.terraform.lock.hcl` | `.terraform-version` |
+| dbt packages | `packages.yml` | `package-lock.yml` | dbt itself, a Python dependency of its component |
 
 A component design lists these files in its File layout and chooses the concrete versions against its deployment runtime.
 
