@@ -237,6 +237,7 @@ The rules on one column of the dimensions are in their worksheets: TR58 to TR61 
 - **RDM1** The station stock and the stock movements shall share the date, time-of-day, system and station dimensions, so that a query combines them by drill-across, with no column added to either for lack of service or frozen counts ([d005 › D25](designs/d005-data-model.md#d25-lack-of-service-and-frozen-counts)).
 - **TR52** The model shall measure a station's service from the station stock, as the share of its counts with `is_renting` true and the share with `is_returning` true ([d005 › D25](designs/d005-data-model.md#d25-lack-of-service-and-frozen-counts)).
 - **TR54** The model shall take no AMBici count as frozen, since AMBici's `last_reported` is the feed time ([d005 › D19](designs/d005-data-model.md#d19-last-reported-time-in-the-stock), [D25](designs/d005-data-model.md#d25-lack-of-service-and-frozen-counts)).
+- **TR69** The model shall take a Bicing count as frozen when its `last_reported` is more than 1 h older than its `captured_at`, judging each count on its own ([d016 › D2](designs/d016-station-stock-and-dimensions.md#d2-frozen-count)).
 
 ### Model as a whole
 

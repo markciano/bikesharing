@@ -25,8 +25,8 @@ Current: where work resumes (the step being implemented, or the block and sectio
     1. Station stock, as a pilot (done): what the owner corrects in it applies to the rest, and to the worksheet rule if it affects the template; files are named after their table in kebab-case (`dim-station.md`), and Examples that cannot be real yet hold `—`;
     2. Date, Time of day and System (done), with TR57 to TR63; the holiday rule was checked against the official calendars of 2025 to 2027;
     3. Station and +P list (done), with TR64 to TR68 and DQR15; TR50 became a table, and the star schemas gained the table from each entity to its worksheet;
-    4. Latest station count, System captures and Daily fleet;
-    5. Episodes and Network changes. In the same batch: whether the gold facts (Episodes, Network changes, System captures, Daily fleet) join the bus matrix and the star schemas of `data-model.md`, which show only the processes of silver.
+    4. Latest station count, System captures and Daily fleet (done), with TR69 to TR82 and DQR16 to DQR20; the worksheet rule gained the type current state. DQR18 and DQR19, the grain of Episodes and Network changes, are already in the catalog; `latest-station-count.md` already links `fct-network-change.md`;
+    5. Episodes and Network changes, from TR83 on. In the same batch: whether the gold tables (Latest station count, System captures, Daily fleet, Episodes, Network changes) join the bus matrix and the star schemas of `data-model.md`, which show only the processes of silver, and so where `data-model.md` links their worksheets.
 
     Also in File layout: `.claude/rules/docs/data-model.md` › Type gains reference data (a dbt seed), already written for `plus_p_list`; and `.claude/rules/code/dependencies.md` › Where each component declares its stack gains the row of dbt packages (`packages.yml`, `package-lock.yml`), which `dbt_utils` brings ([Station](#station)).
 
@@ -769,7 +769,9 @@ The catalogs are corrected to what this design decides:
 |---|---|
 | [data-quality › DQR2](../data-quality.md#facts) | Gains the exception of `station_key` ([Station stock](#station-stock)) |
 | [data-quality › Dimensions](../data-quality.md#dimensions) | Gains DQR15, one version in force per station at each instant ([Station](#station)) |
-| [data-quality › DQM5, DQM7, DQM8, DQM9](../data-quality.md#quality-indicators) | Built in names System captures; DQM4 is left to T060.3 |
+| [data-quality › Facts](../data-quality.md#facts), [Runs and published files](../data-quality.md#runs-and-published-files) | Gain the grain of each gold table: DQR16 to DQR19 for the facts, DQR20 for Latest station count |
+| [data-quality › DQM5, DQM7, DQM8, DQM9](../data-quality.md#quality-indicators) | Built in names System captures; DQM4 is left to T060.3. DQM5 takes the frozen count from TR69 |
+| [data-model › Drill-across, service and timeliness](../data-model.md#drill-across-service-and-timeliness) | Gains TR69, the frozen count (D2), shared by System captures, Latest station count and Episodes |
 | [data-model › Business processes](../data-model.md#business-processes) | Q5 uses complete days (D4), and Q8 the stations added, removed, reopened and relocated (D6) |
 | [data-model › Dimensions](../data-model.md#dimensions) | Q8 no longer asks for the history of a station's name and capacity (D6) |
 

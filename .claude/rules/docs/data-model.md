@@ -11,7 +11,7 @@ A worksheet is the detailed design of one silver or gold table, after Kimball's 
   - `# <table>`: the table's physical name.
   - `## Table`: these list items, in this order:
     - **Layer:** silver or gold.
-    - **Type:** dimension; fact: transaction, periodic snapshot or accumulating snapshot; or reference data (a dbt seed): a CSV under version control that the pipeline loads as a table and that feeds a dimension.
+    - **Type:** dimension; fact: transaction, periodic snapshot or accumulating snapshot; reference data (a dbt seed): a CSV under version control that the pipeline loads as a table and that feeds a dimension; or current state: one row per entity with its latest value, kept by an upsert, with no history.
     - **Description:** what the table represents, in one or two sentences.
     - **Grain:** what one row is (e.g. one row per station and capture).
     - **Keys:** primary key, natural key, and foreign keys, each linked to the worksheet of its dimension.
