@@ -23,7 +23,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 - Current: Plan, File layout.
   - **What is left,** as agreed with the owner: File layout, the corrections of the catalogs and the worksheets ([Model documents](#model-documents)), in four batches of one commit each, with the TR rules each one moves:
     1. Station stock, as a pilot: what the owner corrects in it applies to the rest, and to the worksheet rule if it affects the template;
-    2. Date, Time of day, System, Station and +P list; TR31, marked for T060.4, sets the values of a station whose attributes have not arrived, which this task already builds (R3), so decide which part of it moves now;
+    2. Date, Time of day, System, Station and +P list; TR31, marked for T060.4, sets the values of a station whose attributes have not arrived, which this task already builds (R3), so decide which part of it moves now; also review the star schemas of [data-model › Star schemas](../data-model.md#star-schemas), which use logical names (`DATE`, `STATION_STOCK`), and how each entity leads to its worksheet;
     3. Latest station count, System captures and Daily fleet;
     4. Episodes and Network changes.
 
@@ -71,7 +71,7 @@ A station's current count is its row in the latest capture of its system, as the
 
 - **A station missing from that capture** has no current count: showing an earlier one would present old data as current, against [d002 › R7](d002-requirements.md#requirements). It is still shown, without a count and with the time it was last seen, since its absence affects whoever wants to use it. It gets a count again with the first capture that lists it, and leaves the answer once its removal is confirmed (D6).
 - **A station whose attributes have not arrived yet** has its current count, with its name, position and capacity unknown: `station_status` is captured every minute and `station_information` every hour, and the first can list a station before the second does ([s002](../spikes/s002-bicing-realtime-capture.md)). Its attributes are completed when they arrive, and its earlier counts belong to the same station, following Kimball's late-arriving dimension.
-- **A station out of service** keeps its current count, with `is_renting` and `is_returning` telling why it rents or accepts nothing; a Bicing one has no vehicle count ([data-model › TR9](../data-model.md#station-stock)).
+- **A station out of service** keeps its current count, with `is_renting` and `is_returning` telling why it rents or accepts nothing; a Bicing one has no vehicle count ([station-stock › TR9](../data-model/station-stock.md#mapping)).
 - **A system with no recent capture** keeps its latest one, whose capture time tells the age of the data.
 
 #### D2. Frozen count
@@ -120,7 +120,7 @@ Taking them all from the same day has three advantages: the share never goes bel
 What counts in them:
 
 - **Vehicles at stations** are the available ones plus the disabled ones, which are not in use. AMBici does not publish its disabled vehicles ([d005 › D15](d005-data-model.md#d15-disabled-vehicles-and-docks)), so one that breaks down during the day looks in use.
-- **A Bicing station out of service** gives no count of its available vehicles ([data-model › TR9](../data-model.md#station-stock)), which look in use while it is closed. This is not corrected: about 5 stations are closed at a time, with about 10 vehicles each, under 1% of those at stations.
+- **A Bicing station out of service** gives no count of its available vehicles ([station-stock › TR9](../data-model/station-stock.md#mapping)), which look in use while it is closed. This is not corrected: about 5 stations are closed at a time, with about 10 vehicles each, under 1% of those at stations.
 - **A frozen count** (D2) enters as published, since it is the last one known.
 - **A capture with a volume drop,** which lists fewer than 95% of its system's usual stations as [DQR12](../data-quality.md#runs-and-published-files) defines it, is left out of the three measures, since the vehicles at the missing stations would look in use. Bicing's feed lost 5.5% of its stations for about 20 h and 7.5% for about 38 h in its first weeks of capture ([d009 › D6](d009-monitoring.md#d6-volume-drop-at-95-of-a-7-day-median)). A smaller drop is not corrected, and raises the share slightly.
 - **A day is complete** for a system when each of its local hours has at least one capture that is not left out. Lost minutes barely move the result, but an outage in the early hours or at the peak would. An incomplete day has no estimated fleet and no share in use: the series shows a gap, and the latest complete day stands in for yesterday, with its date.
@@ -767,7 +767,7 @@ Rules of the data model that move to the worksheet of the table they describe, k
 
 | Worksheet | Rules | Origin |
 |---|---|---|
-| Station stock | TR3, TR5, TR6, TR7, TR8, TR10 | [data-model › Station stock](../data-model.md#station-stock) |
+| Station stock | TR3, TR5, TR6, TR7, TR8, TR9, TR10 | [data-model › Station stock](../data-model.md#station-stock) |
 | Station stock | TR53 | [data-model › Drill-across, service and timeliness](../data-model.md#drill-across-service-and-timeliness) |
 | Station dimension | TR32, TR44 | [data-model › Dimensions](../data-model.md#dimensions) |
 | +P list | TR46 | [data-model › Dimensions](../data-model.md#dimensions) |
