@@ -326,6 +326,7 @@ Silver gains the conformed dimensions of [d005 › D5](d005-data-model.md#d5-con
 | Gold | System captures (new) | A capture of a system | Q2; feeds the daily fleet |
 | Gold | Daily fleet (new) | A system and local day | Q5 |
 | Gold | Episodes (new) | An empty or full episode of a station | Q3 |
+| Control | Computed days (new) | A closed local day a daily table of gold holds | Which days the daily update still computes ([When gold is updated](#when-gold-is-updated)) |
 
 System captures is an aggregate fact table, as Kimball names it: the station stock summed once to the grain that Q2 and Q5 share.
 
@@ -343,6 +344,7 @@ In the lakehouse, a new fact table takes the prefix `fct_` and a dimension `dim_
 | System captures | `fct_system_capture` |
 | Daily fleet | `fct_daily_fleet` |
 | Episodes | `fct_episode` |
+| Computed days | `computed_days` |
 
 Options considered for Q2 and Q5:
 
@@ -595,7 +597,7 @@ Each table of gold is updated as often as its answer needs:
 The daily update runs inside a scheduled run, after its batches, with no schedule of its own:
 
 - **At 05:00 local time,** one hour after the [daily maintenance](d010-delta-maintenance-and-access.md#daily-maintenance), which leaves 5 h for the captures of the day before that arrive late or wait in a backlog. No clock change falls on that hour.
-- **It computes every closed day still missing,** the oldest first, so that a day left pending is completed later. An episode still open at the end of a day goes on in the next one.
+- **It computes every closed day still missing in each table,** the oldest first, so that a day left pending is completed later. An episode still open at the end of a day goes on in the next one. Each table keeps its own days in Computed days, so a failure in one does not hold back the other.
 - **At most four attempts a day:** only the runs that start from 05:00 to 05:45 try it, and only while a closed day is missing. The limit follows from the run's start time, as in the daily maintenance, so no counter is stored. After the fourth, it waits for the next day: a failure that does not pass on its own is not repeated in every run.
 - **A failure touches nothing else:** the run logs it and goes on to publish the page, following the bulkhead pattern. Each table is written in one commit or not at all, and the next attempt computes only what is missing.
 
@@ -605,6 +607,18 @@ The owner learns of it through [ALR1](../observability.md#alerts), extended rath
 - **When it fires:** only after the fourth failed attempt of the day, when nothing is left to fix it on its own. The first three failures are logged so that ALR1 does not count them. A pipeline that does not run at all is reported by its heartbeat check.
 - **What it says:** ALR1 also groups by event, and its summary names the event that raised it, for all its causes. Two causes at once thus give one notice each.
 
+`computed_days` is a control table, as `processed_objects` is ([lakehouse › `processed_objects`](../lakehouse.md#processed_objects)): one row per daily table of gold and closed local day it holds, written with a MERGE on its key, so writing a day again adds no row.
+
+| Column | Content |
+|---|---|
+| `table_name`, `local_date` | The table of gold and the local day (key) |
+| `computed_at` | When the day was written, in UTC |
+| `run_id`, `code_version` | The run and the code version that computed it ([ADR-0043](../decisions/0043-lineage-at-four-levels.md)) |
+
+- **A day is missing** from a table when it is closed and has no row for that table. Removing a day's rows is all it takes to compute it again.
+- **Data first, then its row:** a table's day is written in its own commit, and its row in `computed_days` after it. A run that stops between the two leaves the day missing, and computing it again gives the same result.
+- **It can be rebuilt** from the `local_date` of each daily table, as [ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md) asks of the pipeline's processing state.
+
 A day already computed is not computed again: today no capture can reach silver after its day, since discovery looks back only 15 min, a failed batch halts the pipeline and a day counts as closed only once all its captures are processed. T060.5 and T060.4 will bring such captures, and recompute the days they affect ([Out of scope](#15-out-of-scope)).
 
 Options considered for the last two tables:
@@ -613,6 +627,15 @@ Options considered for the last two tables:
 |---|---|---|
 | Once a day, with the day closed (chosen) | A day is computed whole, and gives the same result if repeated; one write per table and day; no answer needs them sooner | An episode of today is not in gold until the next day |
 | In every batch | In gold within about 15 min | Each run corrects the rows of the one before, up to 96 writes per table and day; a late capture means amending episodes already written |
+
+Options considered for how the daily update knows which days are missing:
+
+| Option | Pros | Cons |
+|---|---|---|
+| A control table with one row per table and day (chosen) | Each table moves on by itself, so a failure in one does not hold back the others; computing days again, as T060.4 and T060.5 will, is removing their rows; a record of when and by which code each day was computed | One more table in the lakehouse |
+| A control table with one row per table, the last day computed | Smaller | Computing days again means moving the mark back, and the record of what was computed is lost |
+| The last day of `fct_daily_fleet` as the mark of both, with Episodes written first | No new table | A failure in one table holds back all of them, and the 2 to 4 daily tables that T060.3 is likely to add would join the chain; a change in the order of writing loses days without notice |
+| State kept in Modal (`modal.Dict` or a Volume) | One line of code | A source of truth outside the lakehouse, which can disagree with gold; ties state to the platform ([ADR-0027](../decisions/0027-modal-as-execution-platform.md)); against ADR-0045's processing state rebuilt from the data |
 
 #### Deployment
 
@@ -813,6 +836,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
 │   ├── architecture.md                               (modified)           `station_information` read by the pipeline, the dimensions, the four gold tables and the daily update
 │   ├── data-model.md                                 (modified, written)  Q5 in Business processes (D4), Gold tables, TR50 as a table, TR69, the entity-to-worksheet table
 │   ├── data-quality.md                               (modified, written)  DQR2's exception, DQR15 to DQR18 and DQR20, Built in of DQM5, DQM7, DQM8, DQM9
+│   ├── lakehouse.md                                  (modified)           The entry of `computed_days` (When gold is updated)
 │   ├── observability.md                              (modified)           ALR1 also fires on the fourth failed daily update and groups by event (R30); the new events
 │   ├── data-model/                                   (new, written)       The 10 worksheets of the Table map
 │   │   ├── station-stock.md, dim-date.md, dim-time-of-day.md, dim-system.md, dim-station.md, plus-p-list.md
@@ -830,7 +854,9 @@ Files marked *written* were written and approved in this Plan; the build verifie
     │   │   ├── closed_day_gold.py                    (new)                Whether a run tries the daily update of Daily fleet and Episodes (05:00 to 05:45 local) and which closed days are missing
     │   │   ├── events.py                             (modified)           The daily update's events
     │   │   ├── published_file.py                     (modified)           The new fields and the list of absent stations (Published file)
-    │   │   └── run_settings.json                     (modified)           The daily update's window
+    │   │   ├── run_settings.json                     (modified)           The daily update's window
+    │   │   └── settings.py                           (modified)           The name and path of `computed_days`
+    │   ├── shell/delta.py                            (modified)           The schema, partitions, readers and MERGE of `computed_days`
     │   └── shell/run.py                              (modified)           Runs the `station_information` batches, then the counts, then the daily update; a failed `station_information` batch or daily update does not stop the run
     ├── dbt/
     │   ├── packages.yml, package-lock.yml            (new)                `dbt_utils`, locked
