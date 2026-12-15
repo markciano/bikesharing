@@ -21,7 +21,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
 - Current: Plan, Components.
-  - **What is left:** Components, for the rest of the Python code of File layout (in `events.py`, after the daily update's events: `batch_failed`, which no longer halts the pipeline for a dimension feed and needs its feed, then `objects_discovered`, by system and feed; then `published_file.py` and `run.py`; `closed_day_gold`, `batching` and the daily update's events are written); then, in Deployment, the run's capacity with the new work (memory, CPU, time budget), measured with a one-off run on Modal before production rather than estimated; then Test plan, and the Plan approval. Breaking changes and What does not change do not apply.
+  - **What is left:** Components, for the rest of the Python code of File layout: the contract of `published_file.py`, which receives the rows of the view `published_station_count` (attributes and `is_frozen` already joined in dbt) and only splits them into present and absent stations, leaves out those absent 30 days or more (R2) and picks the fields; then `run.py` (`closed_day_gold`, `batching` and `events` are written); then, in Deployment, the run's capacity with the new work (memory, CPU, time budget), measured with a one-off run on Modal before production rather than estimated; then Test plan, and the Plan approval. Breaking changes and What does not change do not apply.
   - **Test plan:** it covers the 30-day limit of R2, computed in `published_file.py` when the file is built.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal. One name per table, the one in the Table map.
   - **When the owner asks something:** answer it and say in which concern it is handled; a question does not open that decision before its turn.
@@ -324,6 +324,7 @@ Silver gains the conformed dimensions of [d005 › D5](d005-data-model.md#d5-con
 | Silver | Date, Time of day, System, Station (new) | A day, a minute of the day, a system, a version of a station | Describe each count |
 | Silver | +P list (new) | An AMBici station with +P | Feeds Station |
 | Gold | Latest station count (exists, extended) | A station | Q1 |
+| Gold | Published station count (new, a view) | A station, with its latest count and the attributes of its version in force | Q1, read by the published file |
 | Gold | System captures (new) | A capture of a system | Q2; feeds the daily fleet |
 | Gold | Daily fleet (new) | A system and local day | Q5 |
 | Gold | Episodes (new) | An empty or full episode of a station | Q3 |
@@ -342,6 +343,7 @@ In the lakehouse, a new fact table takes the prefix `fct_` and a dimension `dim_
 | Station | `dim_station` |
 | +P list | `plus_p_list` |
 | Latest station count | `latest_station_count` |
+| Published station count | `published_station_count` |
 | System captures | `fct_system_capture` |
 | Daily fleet | `fct_daily_fleet` |
 | Episodes | `fct_episode` |
@@ -553,7 +555,7 @@ System captures marks each capture with a volume drop in a column of its own, `h
 
 - **Each batch updates the stations it brings,** and an earlier count never replaces a later one, so a batch processed twice gives the same result. The update comes before the batch is recorded as processed, so one interrupted halfway is repeated whole.
 - **A station is absent** when its `captured_at` is earlier than the latest capture of its system. It has no mark of its own, since it follows from the two times.
-- **The attributes and the frozen mark are not stored:** when the file is built, the attributes are read from the version in force in `dim_station`, and the mark is computed from `last_reported` and `captured_at` (R5).
+- **The attributes and the frozen mark are not stored:** the view `published_station_count` adds to each row the attributes of its station's version in force in `dim_station`, and the mark computed from `last_reported` and `captured_at` (R5), with TR69 defined once in a dbt macro shared with the facts.
 - **The count of an absent station is not published,** only the time it was last seen (D1).
 - **A station absent for 30 days or more** before the latest capture of its system is no longer published (R2), but keeps its row, which is updated if it comes back.
 - **The first load** comes from the whole station stock, once; the table can be built again in the same way if it is ever lost.
@@ -565,6 +567,13 @@ Options considered for the time a station was last seen:
 | Keep the table, updated with each batch (chosen) | Its cost does not depend on how long an absence lasts; one row per station; it follows the usual upsert of a current-state table | One more table to maintain in the lakehouse, with a write per batch and a first load |
 | Look for it in the station stock in each run | Nothing new is stored | One station absent for 80 days means reading about 80 days of history, 96 times a day |
 | A column in `dim_station` | No new table | A value that changes every minute in a dimension that rarely changes, which would be rewritten with each batch |
+
+Options considered for adding the attributes and the frozen mark:
+
+| Option | Pros | Cons |
+|---|---|---|
+| A view in dbt, `published_station_count` (chosen) | TR69 has one definition, shared with the facts; the join is tested with dbt's unit tests like the rest of gold | One more model and a macro |
+| In Python, from two reads | No new model | TR69 written twice, in SQL and in Python, which can drift apart unnoticed |
 
 #### Published file
 
@@ -840,12 +849,12 @@ Files marked *written* were written and approved in this Plan; the build verifie
 │   ├── data-quality.md                               (modified, written)  DQR2's exception, DQR15 to DQR18 and DQR20, Built in of DQM5, DQM7, DQM8, DQM9
 │   ├── lakehouse.md                                  (modified)           The entry of `computed_days` (When gold is updated)
 │   ├── observability.md                              (modified)           ALR1 also fires on the fourth failed daily update and groups by event (R30), and its Means tells a failed batch by feed; the new events; the `feed` of `batch_started`, `batch_failed` and `objects_discovered`; REC10 by system and feed
-│   ├── data-model/                                   (new, written)       The 10 worksheets of the Table map
+│   ├── data-model/                                   (new, written)       The 11 worksheets of the Table map
 │   │   ├── station-stock.md, dim-date.md, dim-time-of-day.md, dim-system.md, dim-station.md, plus-p-list.md
-│   │   └── latest-station-count.md, fct-system-capture.md, fct-daily-fleet.md, fct-episode.md
+│   │   └── latest-station-count.md, published-station-count.md, fct-system-capture.md, fct-daily-fleet.md, fct-episode.md
 │   └── designs/d016-production-rollout.md            (new)                The runbook of the rollout, written with the Steps (Deployment)
 ├── monitoring/
-│   ├── pipeline.tf                                   (modified)           ALR1 groups by event and names it in its summary (R30); REC10 and DSH4's Pending objects panel by system and feed
+│   ├── pipeline.tf                                   (modified)           ALR1 groups by event and names it in its summary (R30); REC10 and DSH4's Discovery backlog panel by system and feed
 │   └── tests/
 │       ├── alerting_pipeline.tftest.hcl              (modified)           ALR1 fires once per event, and on the daily update's failure event
 │       └── recording_rules.tftest.hcl                (modified)           REC10 groups by system and feed
@@ -859,6 +868,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
     │   │   ├── published_file.py                     (modified)           The new fields and the list of absent stations (Published file)
     │   │   └── settings.py                           (modified)           The daily update's local time and attempts, read by the pipeline alone; `DIMENSION_FEEDS`, `FACT_FEEDS` and `FEEDS`, which replace `FEED`; the name and path of `computed_days`
     │   ├── shell/delta.py                            (modified)           The schema, partitions, readers and MERGE of `computed_days`
+    │   ├── shell/duckdb_session.py                   (modified)           Reads the published file's rows from `published_station_count`
     │   └── shell/run.py                              (modified)           Runs the `station_information` batches, then the counts, then the daily update; a failed `station_information` batch or daily update does not stop the run
     ├── dbt/
     │   ├── packages.yml, package-lock.yml            (new)                `dbt_utils`, locked
@@ -873,8 +883,10 @@ Files marked *written* were written and approved in this Plan; the build verifie
     │   │   └── silver.yml                            (modified)           Contracts, tests and unit tests of the new and changed models
     │   ├── models/gold/
     │   │   ├── latest_station_count.sql              (modified)           Kept in the lakehouse with an upsert (Latest station count)
+    │   │   ├── published_station_count.sql           (new)                A view: each station's latest count with the attributes of its version in force in `dim_station` and `is_frozen`, only the fields of R33 and R34
     │   │   ├── fct_system_capture.sql, fct_daily_fleet.sql, fct_episode.sql   (new)
     │   │   └── gold.yml                              (modified)           Contracts, tests and unit tests of the gold tables
+    │   ├── macros/is_frozen_count.sql                (new)                TR69, shared by `fct_system_capture`, `fct_episode` and `published_station_count`
     │   └── analyses/                                 (new)                The acceptance queries, run by hand after the second deployment, outside the pipeline (Tests)
     │       └── q1_latest_station_count.sql, q2_feed_quality.sql, q3_empty_and_full_episodes.sql, q5_fleet_in_use.sql
     ├── scripts/
@@ -1049,7 +1061,7 @@ def objects_discovered(
 
 - **Labels of REC4:** `table`, `system` and `status` are already among them, so REC4 does not change (R30). `local_date` and `feed` are fields, never labels: `local_date` would grow the series with each day, and ALR1 fires and asks the same for a failed batch of either feed.
 - **`batch_failed` stays at error and in ALR1** for a dimension feed too: its objects stay pending and Station's history falls behind until the cause is fixed. ALR1's Means in `docs/observability.md` states what each feed's failure stops.
-- **`objects_discovered` is emitted once per feed,** each system keeping its fields, so the flattened names that REC10 reads (`ambici_pending`, `bicing_pending`) do not change: REC10 only groups by `feed` as well, from 2 series to 4, and DSH4's Pending objects panel draws one line per system and feed. A failed `station_information` batch shows as its own lines rising while the counts' stay flat. A new feed adds one event and two series, with no change to REC10.
+- **`objects_discovered` is emitted once per feed,** each system keeping its fields, so the flattened names that REC10 reads (`ambici_pending`, `bicing_pending`) do not change: REC10 only groups by `feed` as well, from 2 series to 4, and DSH4's Discovery backlog panel draws one line per system and feed, labelled `{{system}} · {{feed}}`. A failed `station_information` batch shows as its own lines rising while the counts' stay flat. A new feed adds one event and two series, with no change to REC10.
 - **A new daily table,** such as those T060.3 is likely to add, emits the same two events with its `table`; a day computed again, as T060.4 and T060.5 will do, too.
 - **T060.5,** which sets failed batches aside rather than halting, changes what `batch_failed` says happens next, and keeps `feed`.
 
