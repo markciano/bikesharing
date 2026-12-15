@@ -833,13 +833,13 @@ Files marked *written* were written and approved in this Plan; the build verifie
 ├── contracts/
 │   ├── latest-station-count.schema.json              (modified)           The new fields of each station and `stations_absent_from_latest_capture` (Published file)
 │   ├── latest-station-count.json                     (modified)           Example file with the new fields
-│   └── log-events.registry.json                      (modified)           The daily update's events; the failure event lists ALR1 (When gold is updated); `batch_failed` and `objects_discovered` gain `feed`, with their new descriptions
+│   └── log-events.registry.json                      (modified)           The daily update's events; the failure event lists ALR1 (When gold is updated); `batch_started`, `batch_failed` and `objects_discovered` gain `feed`, with their new descriptions
 ├── docs/
 │   ├── architecture.md                               (modified)           `station_information` read by the pipeline, the dimensions, the four gold tables and the daily update
 │   ├── data-model.md                                 (modified, written)  Q5 in Business processes (D4), Gold tables, TR50 as a table, TR69, the entity-to-worksheet table
 │   ├── data-quality.md                               (modified, written)  DQR2's exception, DQR15 to DQR18 and DQR20, Built in of DQM5, DQM7, DQM8, DQM9
 │   ├── lakehouse.md                                  (modified)           The entry of `computed_days` (When gold is updated)
-│   ├── observability.md                              (modified)           ALR1 also fires on the fourth failed daily update and groups by event (R30), and its Means tells a failed batch by feed; the new events; the `feed` of `batch_failed` and `objects_discovered`; REC10 by system and feed
+│   ├── observability.md                              (modified)           ALR1 also fires on the fourth failed daily update and groups by event (R30), and its Means tells a failed batch by feed; the new events; the `feed` of `batch_started`, `batch_failed` and `objects_discovered`; REC10 by system and feed
 │   ├── data-model/                                   (new, written)       The 10 worksheets of the Table map
 │   │   ├── station-stock.md, dim-date.md, dim-time-of-day.md, dim-system.md, dim-station.md, plus-p-list.md
 │   │   └── latest-station-count.md, fct-system-capture.md, fct-daily-fleet.md, fct-episode.md
@@ -855,7 +855,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
     │   ├── core/
     │   │   ├── batching.py                           (modified)           Batches of `station_information` before those of `station_status` (Reading `station_information`)
     │   │   ├── closed_day_gold.py                    (new)                Whether a run tries the daily update of Daily fleet and Episodes (05:00 to 05:45 local) and which closed days are missing
-    │   │   ├── events.py                             (modified)           The daily update's events; `batch_failed` with its feed; `objects_discovered` once per feed
+    │   │   ├── events.py                             (modified)           The daily update's events; `batch_started` and `batch_failed` with their feed; `objects_discovered` once per feed
     │   │   ├── published_file.py                     (modified)           The new fields and the list of absent stations (Published file)
     │   │   └── settings.py                           (modified)           The daily update's local time and attempts, read by the pipeline alone; `DIMENSION_FEEDS`, `FACT_FEEDS` and `FEEDS`, which replace `FEED`; the name and path of `computed_days`
     │   ├── shell/delta.py                            (modified)           The schema, partitions, readers and MERGE of `computed_days`
@@ -981,7 +981,7 @@ def plan_batches(
 
 #### `events`
 
-- **Responsibility:** builds the events of the daily update, one per table, system and day ([When gold is updated](#when-gold-is-updated)), `objects_discovered` once per feed, and `batch_failed` with the feed of its batch, since a failed batch halts the pipeline or skips its feed depending on that feed ([Reading `station_information`](#reading-station_information)).
+- **Responsibility:** builds the events of the daily update, one per table, system and day ([When gold is updated](#when-gold-is-updated)), `objects_discovered` once per feed, and `batch_started` and `batch_failed` with the feed of their batch, since a failed batch halts the pipeline or skips its feed depending on that feed ([Reading `station_information`](#reading-station_information)).
 - **Location:** `pipeline/src/bikesharing/core/events.py`; their entries in `contracts/log-events.registry.json`.
 - **Contract:**
 
@@ -1013,6 +1013,11 @@ def gold_day_failed(
     1 to 3 of the day) and at error when it is ``given_up`` (the last attempt)."""
 
 
+def batch_started(ts: datetime, *, batch: Batch) -> Event:
+    """Build ``batch_started``, at info, with the batch's number, feed, objects
+    and first and last capture."""
+
+
 def batch_failed(
     ts: datetime,
     *,
@@ -1038,6 +1043,7 @@ def objects_discovered(
 |---|---|---|---|---|
 | `gold_day_computed` | `info` | `table`, `system`, `local_date`, `rows`, `duration_s` | no | — |
 | `gold_day_failed` | `warn`, `error` | `table`, `system`, `local_date`, `status`, `error_type`, `error` | yes | ALR1, which selects `status` `given_up` |
+| `batch_started` (modified) | `info` | `batch`, `feed`, `objects`, `first_capture`, `last_capture` | no | — |
 | `batch_failed` (modified) | `error` | `batch`, `feed`, `reason`, `error_type`, `error` | yes | ALR1 |
 | `objects_discovered` (modified) | `info` | `feed`, `ambici`, `bicing` | no | — |
 
