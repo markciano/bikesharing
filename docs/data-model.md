@@ -26,7 +26,7 @@ Each question is answered by these processes:
 | Q5 Share of the fleet in use | Fleet minus bikes at stations minus disabled bikes, at the latest count | Station stock |
 | Q6 Stations used most and least | Changes per station and day | Stock movements |
 | Q7 Sources and sinks by time band | Arrivals minus departures per time band | Stock movements |
-| Q8 Changes to the station network | A station's name, capacity and location over time | None: the history of the station dimension |
+| Q8 Changes to the station network | When a station joins, leaves, comes back or moves | Station stock, with the history of the station dimension for its location |
 
 Movements can be derived from the stock, but they are a fact of their own because they add up differently. Stock is semi-additive: bikes counted in successive minutes are not summed over time. Movements are additive: the departures of each minute sum to the departures of the day. This pairing of a periodic snapshot and its movements is how Kimball models inventory.
 
@@ -150,6 +150,18 @@ Columns of each table are fixed by the slice that builds it ([d007 › D1](desig
 | `STATION_STOCK` | `station_stock` | [station-stock.md](data-model/station-stock.md) |
 | `STOCK_BY_VEHICLE_TYPE` | Named by T060.3 | Written by T060.3 |
 | `STOCK_MOVEMENTS` | Named by T060.3 | Written by T060.3 |
+
+### Gold tables
+
+Gold tables are computed from a business process and answer a question; they share its dimensions, so they have no row of their own in the bus matrix and no star of their own.
+
+| Table | Question | Process | Worksheet |
+|---|---|---|---|
+| `latest_station_count` | Q1 | Station stock | [latest-station-count.md](data-model/latest-station-count.md) |
+| `fct_system_capture` | Q2, Q5 | Station stock | [fct-system-capture.md](data-model/fct-system-capture.md) |
+| `fct_daily_fleet` | Q5 | Station stock | [fct-daily-fleet.md](data-model/fct-daily-fleet.md) |
+| `fct_episode` | Q3 | Station stock | [fct-episode.md](data-model/fct-episode.md) |
+| `fct_network_change` | Q8 | Station stock, with the station dimension | [fct-network-change.md](data-model/fct-network-change.md) |
 
 ## Data contract
 
