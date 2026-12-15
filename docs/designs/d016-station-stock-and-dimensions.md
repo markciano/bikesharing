@@ -20,10 +20,8 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, concern C13.
-  - **Concerns left,** in dependency order, each removed once decided. A settled part is explained to the owner, who validates it, and is never put as a question; an asked part that turns out to have one sound option is treated as settled:
-    - **C13.** Tests: fixtures (ADR-0037) and acceptance queries (ADR-0014), still to be explained to the owner — settled. The deployment is decided.
-  - **After C13,** as agreed with the owner: File layout, the corrections of the catalogs and the worksheets ([Model documents](#model-documents)), in four batches of one commit each, with the TR rules each one moves:
+- Current: Plan, File layout.
+  - **What is left,** as agreed with the owner: File layout, the corrections of the catalogs and the worksheets ([Model documents](#model-documents)), in four batches of one commit each, with the TR rules each one moves:
     1. Station stock, as a pilot: what the owner corrects in it applies to the rest, and to the worksheet rule if it affects the template;
     2. Date, Time of day, System, Station and +P list; TR31, marked for T060.4, sets the values of a station whose attributes have not arrived, which this task already builds (R3), so decide which part of it moves now;
     3. Latest station count, System captures and Daily fleet;
@@ -728,6 +726,18 @@ Options considered:
 |---|---|---|
 | The five tables in the pause (chosen) | Every answer is complete and checked before the scheduled runs start again | A longer pause |
 | Only Latest station count and System captures; the rest, in the first daily update | Less to run by hand | The first update computes more than 60 days within the time of a run; if it is cut, the page is not published either |
+
+#### Tests
+
+The tables are checked at three levels, as the [testing strategy](../testing-strategy.md#sql-in-dbt-pipelinedbt) and [d007 › D2](d007-pipeline-design.md#d2-visualization-after-all-slices) set:
+
+| What is checked | Data | When |
+|---|---|---|
+| The logic of each table | Rows written by hand in dbt unit tests, for the cases no capture may show soon, such as a gap that cuts an episode (R10), the 25 h day of a clock change (R19) or 90 days of absence (R23) | Every PR |
+| That the pipeline reads the feeds and runs from end to end | The pipeline's fixtures ([ADR-0037](../decisions/0037-test-fixtures-per-component.md)): those of `station_status` it already has, and new ones of `station_information` for both systems, trimmed by `pipeline/scripts/trim_fixtures.py` | Every PR |
+| That each question has its answer | Production data, read with the lakehouse's read-only token, through one acceptance query per question (Q1, Q2, Q3, Q5, Q8) | Once, after the second deployment ([Done when](#14-done-when)) |
+
+The acceptance queries live in `pipeline/dbt/analyses/`, dbt's folder for versioned queries that build no table. They differ from the automatic queries of the [first load of gold](#first-load-of-gold): those look for faults in the tables, these show the answer to a question.
 
 #### Model documents
 
