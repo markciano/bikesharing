@@ -138,7 +138,18 @@ erDiagram
     class STATION station
 ```
 
-Columns of each table are fixed by the slice that builds it ([d007 › D1](designs/d007-pipeline-design.md#d1-build-by-vertical-slice)).
+Columns of each table are fixed by the slice that builds it ([d007 › D1](designs/d007-pipeline-design.md#d1-build-by-vertical-slice)). The diagrams name each entity logically; its table in the lakehouse and its worksheet are these:
+
+| Entity | Table | Worksheet |
+|---|---|---|
+| `DATE` | `dim_date` | [dim-date.md](data-model/dim-date.md) |
+| `TIME_OF_DAY` | `dim_time_of_day` | [dim-time-of-day.md](data-model/dim-time-of-day.md) |
+| `SYSTEM` | `dim_system` | [dim-system.md](data-model/dim-system.md) |
+| `STATION` | `dim_station`, fed by `plus_p_list` | [dim-station.md](data-model/dim-station.md), [plus-p-list.md](data-model/plus-p-list.md) |
+| `VEHICLE_TYPE` | Named by T060.3 | Written by T060.3 |
+| `STATION_STOCK` | `station_stock` | [station-stock.md](data-model/station-stock.md) |
+| `STOCK_BY_VEHICLE_TYPE` | Named by T060.3 | Written by T060.3 |
+| `STOCK_MOVEMENTS` | Named by T060.3 | Written by T060.3 |
 
 ## Data contract
 
@@ -177,11 +188,12 @@ The rules on one column of the station stock, TR3, TR5 to TR10, TR53 and TR55, a
 
 ### Dimensions
 
+The rules on one column of the dimensions are in their worksheets: TR58 to TR61 in [dim-date.md](data-model/dim-date.md#mapping), TR62 in [dim-time-of-day.md](data-model/dim-time-of-day.md#mapping), TR63 in [dim-system.md](data-model/dim-system.md#mapping), TR31, TR32, TR44 and TR64 to TR67 in [dim-station.md](data-model/dim-station.md#mapping), and TR46 and TR68 in [plus-p-list.md](data-model/plus-p-list.md#mapping).
+
 - **TR28** When any attribute of a station changes, the station dimension shall add a new version of the station with its validity period, keeping the earlier one (SCD type 2) ([d005 › D5](designs/d005-data-model.md#d5-conformed-dimensions)).
 - **TR29** The station dimension shall hold post code, municipality, district and neighbourhood as attributes of the station, with no table of their own ([d005 › D5](designs/d005-data-model.md#d5-conformed-dimensions), [D10](designs/d005-data-model.md#d10-barcelona-district-and-neighbourhood)).
 - **TR30** If a station in the archive's stock is absent from real-time `station_information`, then the station dimension shall hold one inferred member for its `station_id`, never completed afterwards ([d005 › D30](designs/d005-data-model.md#d30-archive-stations-with-no-attributes)).
 - **TR56** An inferred member of the station dimension shall take Barcelona as its municipality ([d005 › D30](designs/d005-data-model.md#d30-archive-stations-with-no-attributes)). TODO(T060.6): move to the station dimension's worksheet, and decide the municipality of an inferred AMBici station, which [d016 › R3](designs/d016-station-stock-and-dimensions.md#counts-of-a-station) can create and which may lie outside Barcelona.
-- **TR32** The station dimension shall keep a station's name as published, trimmed of leading and trailing spaces, taking the `ca` entry of Bicing's localised `name` ([d005 › D12](designs/d005-data-model.md#d12-station-names)).
 - **TR33** The station dimension shall take AMBici's post code from ICGC's reverse geocoder, as the post code of the address nearest to the station ([d005 › D6](designs/d005-data-model.md#d6-ambicis-post-code)). TODO(T060.6): move to the station dimension's worksheet.
 - **TR34** The station dimension shall left-pad Bicing's `post_code` with zeros to 5 digits, and take a missing one from ICGC as in TR33 ([d005 › D6](designs/d005-data-model.md#d6-ambicis-post-code)). TODO(T060.6): move to the station dimension's worksheet.
 - **TR35** The station dimension shall take a station's municipality from AMBici's region, matched to ICGC's name without its leading article, except the region "AMB"; as Barcelona for every Bicing station; and otherwise as the ICGC municipality that contains its coordinates ([d005 › D9](designs/d005-data-model.md#d9-station-municipality)). TODO(T060.6): move to the station dimension's worksheet.
@@ -193,13 +205,20 @@ The rules on one column of the station stock, TR3, TR5 to TR10, TR53 and TR55, a
 - **TR41** The station dimension shall store `Not applicable` as district and neighbourhood of a station outside Barcelona ([d005 › D10](designs/d005-data-model.md#d10-barcelona-district-and-neighbourhood), [D13](designs/d005-data-model.md#d13-model-labels)). TODO(T060.6): move to the station dimension's worksheet.
 - **TR42** The station dimension shall name municipalities, districts and neighbourhoods in their official form, as ICGC and the City Council publish it, with a leading article in lower case ([d005 › D11](designs/d005-data-model.md#d11-place-names)). TODO(T060.6): move to the station dimension's worksheet.
 - **TR43** The station dimension shall keep a sorting form of each place name, with the leading article moved to the end: ICGC's `NOMMUNIIND` for municipalities, and the same rule for districts and neighbourhoods ([d005 › D11](designs/d005-data-model.md#d11-place-names)). TODO(T060.6): move to the station dimension's worksheet.
-- **TR44** The station dimension shall mark +P as true for a station in the +P list and false for every other, never null ([d005 › D18](designs/d005-data-model.md#d18-ambicis-p-stations)).
 - **TR45** The +P list shall hold one row per +P station, sorted by `station_id` ([d005 › D18](designs/d005-data-model.md#d18-ambicis-p-stations)).
-- **TR46** The +P list shall hold each station's name from `station_information`, and no check date ([d005 › D18](designs/d005-data-model.md#d18-ambicis-p-stations)).
 - **TR47** The vehicle type dimension shall hold one row per vehicle type each system publishes ([d005 › D8](designs/d005-data-model.md#d8-vehicle-propulsion)).
 - **TR48** The vehicle type dimension shall keep each type's `vehicle_type_id`, name and `form_factor` as published ([d005 › D8](designs/d005-data-model.md#d8-vehicle-propulsion)). TODO(T060.3): move to the vehicle type dimension's worksheet.
 - **TR49** The vehicle type dimension shall derive propulsion from `propulsion_type`: `human` as `Mechanical`, `electric_assist` as `Electric` ([d005 › D8](designs/d005-data-model.md#d8-vehicle-propulsion)). TODO(T060.3): move to the vehicle type dimension's worksheet.
-- **TR50** The model shall define its own values only from the closed domain `Mechanical`, `Electric` and `Not applicable`, besides the inferred members' `Unknown` ([d005 › D13](designs/d005-data-model.md#d13-model-labels), [D30](designs/d005-data-model.md#d30-archive-stations-with-no-attributes)). TODO(T060.3), TODO(T060.4), TODO(T060.6): move to the accepted values of the columns each builds, in their worksheets.
+- **TR50** The model shall define its own values only from this table, the ones the public page translates ([d005 › D13](designs/d005-data-model.md#d13-model-labels), [D30](designs/d005-data-model.md#d30-archive-stations-with-no-attributes), [d016 › Model documents](designs/d016-station-stock-and-dimensions.md#model-documents)).
+
+  | Value | Table | Column | Meaning |
+  |---|---|---|---|
+  | `Mechanical`, `Electric` | Vehicle type | Propulsion | The vehicle has no motor, or has electric assist (TR49) |
+  | `Not applicable` | [`dim_station`](data-model/dim-station.md) | District, neighbourhood | The station lies outside Barcelona (TR41) |
+  | `Unknown` | [`dim_station`](data-model/dim-station.md) | `name` | The station's attributes have not arrived (TR31) |
+  | `Empty`, `Full` | Episodes | `episode_type` | The station had no vehicles, or no free docks |
+  | `Added`, `Removed`, `Reopened`, `Relocated` | Network changes | `change_type` | The station joined the network, left it, came back or moved |
+
 - **TR57** The date dimension shall hold every day from 2025-12-01, the first day of Bicing's status archive that the station stock takes (TR2), to 2035-12-31 ([d016 › Date, Time of day and System](designs/d016-station-stock-and-dimensions.md#date-time-of-day-and-system)).
 - **TR51** Every fact row shall keep its UTC instant and reference the date and time-of-day dimensions by the local date and minute of that instant in `Europe/Madrid` ([d005 › D33](designs/d005-data-model.md#d33-local-calendar-keys)).
 
