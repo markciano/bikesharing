@@ -710,6 +710,20 @@ Options considered for the partitions of `fct_episode`:
 | `local_date` of the start (chosen) | Each daily update rewrites only the days of the running episodes; Q3 reads only the days of its period; bounded reads, as ADR-0052 asks | Many small files, one or more a day |
 | None | Fewest files | Once compacted, extending one running episode rewrites a file that holds most of the history, so each update's cost grows with the table; a query by period reads every file not skipped by statistics |
 
+dbt builds each step in a DuckDB database that starts empty, with the batch's bronze files alone. What a model needs from the stored tables is read from Delta first, in one query per table that covers the whole step, and handed to dbt as a Parquet file of the run's work folder, as `station_stock_latest` is today:
+
+| Step of the run | What dbt computes | What it reads from the lakehouse | Filter of the read |
+|---|---|---|---|
+| A batch of `station_information` | The new or completed versions of `dim_station` | `dim_station` | The batch's stations, every version |
+| A batch of `station_status` | `station_stock`, with `station_key`, and `fct_system_capture` | `dim_station` | The batch's stations, the versions in force at some point between the batch's first and last capture |
+| A batch of `station_status` | Each station's latest count, for `latest_station_count` | Nothing | — (the MERGE compares `captured_at` with the stored row) |
+| Publishing the file | `published_station_count` | `latest_station_count`, `dim_station` | The first whole; the versions in force of the second |
+| The daily update, per system and day | `fct_daily_fleet` | `fct_system_capture`, `dim_date` | That system and day |
+| The daily update, per system and day | `fct_episode` | `station_stock`, `fct_episode` | That system and day of the first; the system's running episodes of the second |
+
+- **A batch of `station_status` also writes `dim_station`** when it brings a station whose attributes have not arrived, the inferred member of [Station](#station).
+- **What is written does not depend on what was read:** each MERGE rewrites only the files that hold a row it changes and adds files for the rows it inserts. A table for which dbt returns no row is not merged, so it gets no commit.
+
 #### Deployment
 
 The task reaches production in two deployments with a pause between them, following expand and contract: what is new is added and checked before anything in use depends on it.
