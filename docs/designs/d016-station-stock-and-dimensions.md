@@ -1579,6 +1579,10 @@ _SYSTEM_CAPTURE_COLUMNS: Final = (
     "num_stations_over_capacity", "lateness_seconds", "num_vehicles_at_stations",
     "has_volume_drop", "is_from_archive",
 )
+_DAILY_FLEET_COLUMNS: Final = (
+    "system", "local_date", "is_complete", "estimated_fleet",
+    "peak_use_captured_at", "peak_num_vehicles_in_use",
+)
 _DATE_COLUMNS: Final = (
     "local_date", "year", "month", "day", "iso_weekday",
     "is_weekend", "is_holiday", "hours_in_day",
@@ -1631,9 +1635,29 @@ def latest_station_counts(tables: Tables) -> ArrowStream:
     _LATEST_STATION_COUNT_COLUMNS."""
 
 
-def system_captures(tables: Tables, system: System, local_date: date) -> ArrowStream:
-    """Return the rows of fct_system_capture of one system and local day, pruned by
-    the day's partition, in _SYSTEM_CAPTURE_COLUMNS."""
+def system_captures(
+    tables: Tables, system: System, local_dates: Collection[date]
+) -> ArrowStream:
+    """Return the rows of fct_system_capture of one system and the given local
+    days, pruned by the days' partitions, in _SYSTEM_CAPTURE_COLUMNS; the daily
+    update passes one day, the acceptance script a month or the latest complete
+    day."""
+
+
+def daily_fleet(tables: Tables) -> ArrowStream:
+    """Return every row of fct_daily_fleet, two a day, in _DAILY_FLEET_COLUMNS."""
+
+
+def latest_complete_day(tables: Tables, system: System) -> date | None:
+    """Return the latest local_date of one system with is_complete true in
+    fct_daily_fleet, or None when it has none."""
+
+
+def episodes_started(
+    tables: Tables, system: System, local_dates: Collection[date]
+) -> ArrowStream:
+    """Return the episodes of fct_episode of one system that started on the given
+    local days, pruned by the days' partitions, in _EPISODE_COLUMNS."""
 
 
 def dates(tables: Tables, local_dates: Collection[date]) -> ArrowStream:
