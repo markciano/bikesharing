@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, Deployment: the run's capacity with the new work (memory, CPU, time budget), measured with a one-off run on Modal before production rather than estimated; then Test plan, and the Plan approval. Breaking changes and What does not change do not apply.
+- Current: Plan, Deployment: ALR19's baseline (a p50 of 35 s), which the new work moves; then Test plan, and the Plan approval. Breaking changes and What does not change do not apply.
   - **Test plan:** it covers the 30-day limit of R2, computed in `published_file.py` when the file is built.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal. One name per table, the one in the Table map.
   - **When the owner asks something:** answer it and say in which concern it is handled; a question does not open that decision before its turn.
@@ -789,6 +789,12 @@ The scripts of the operation live in `pipeline/scripts/backfill/`, with a README
 | `link_station_stock.py` | The link of the [counts already stored](#counts-already-stored) | Removed, since new counts arrive linked and the pipeline corrects late changes |
 | `load_gold.py` | The [first load of gold](#first-load-of-gold), for the tables and days chosen, on a local copy or in production | Kept with its tests: T060.5 and T060.4 compute gold again from a given day, and a lost table can be rebuilt |
 
+The run's CPU and memory are set from a measurement, before the second deployment: **#6**
+
+1. **Measure:** a one-off run on Modal with the code of the second deployment, reading production bronze in the scheduled run's container, gives the batches' peak memory (`peak_memory_mb` of `run_finished`) and peak CPU (Modal's container metrics). It cannot measure the daily update: it starts from empty tables, so `missing_days` finds no day to compute.
+2. **Requests:** the memory and CPU requests are set to that peak plus 50%, memory rounded up to 256 MiB and CPU to 0.25 cores. ALR21's threshold, 80% of the memory request, follows in the same change, so the measured peak sits at 67% of the request, below the alert.
+3. **Limit:** the memory limit goes from 4096 to 8192 MiB, a net for the daily update, which is first measured in production, in its first window, under ALR7 and ALR21. Modal bills the limit only when it is used. ALR7's memory threshold follows the limit by itself, as 80% of it.
+
 Options considered for the number of deployments:
 
 | Option | Pros | Cons |
@@ -890,6 +896,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 | 3 | [D11](#d11-security-threats), [Done when](#14-done-when), [Counts already stored](#counts-already-stored) | The owner links the stored counts from their own machine, with a token that writes only to the lakehouse and expires after one day; following least privilege with a short-lived credential **→ #4** | The permission to write to production ends with the link, and the method has already been used in d010 | — | Plan |
 | 4 | [D11](#d11-security-threats), [Done when](#14-done-when), [First load of gold](#first-load-of-gold) | The owner also loads the five tables of gold during the pause, from their own machine and with the same kind of token; following Kimball's historic load apart from the incremental one, **extends #3** **→ #5** | Every answer is complete and checked before the scheduled runs start again | — | Plan |
 | 5 | [Context](#11-context), [D1](#d1-current-count-of-a-station), [When gold is updated](#when-gold-is-updated), [First load of gold](#first-load-of-gold) | Q8 leaves this task, with no task planned for it; a station missing from the feed is handled by Q1 alone; following YAGNI in vertical slicing, **refines [d002 › Q8](d002-requirements.md#guiding-questions)**, **refines [d007 › Children](d007-pipeline-design.md#16-children)**, **refines #2**, **refines #4** | Its model is the hardest of this task, it would show few changes before 2027, and bronze, kept indefinitely ([ADR-0021](../decisions/0021-retention-per-layer.md)), holds what a later answer would need | R2, R22–R26 | Plan |
+| 6 | [Deployment](#deployment) | The CPU and memory requests are set to the peak a one-off run on Modal measures plus 50%, and the memory limit goes to 8192 MiB; following right-sizing from measured use, **refines [d011 › D2](d011-modal-run-cost.md#d2-memory-request-of-2-gib-under-the-4-gib-limit)** | The run does more work, unmeasured until now; 50% keeps the peak below ALR21's 80%, and the limit covers the daily update, which a one-off run cannot reach | — | Plan |
 
 ### 2.3 Architecture
 
@@ -960,18 +967,21 @@ Files marked *written* were written and approved in this Plan; the build verifie
 │   ├── data-model.md                                 (modified, written)  Q5 in Business processes (D4), Gold tables, TR50 as a table, TR69, the entity-to-worksheet table
 │   ├── data-quality.md                               (modified, written)  DQR2's exception, DQR15 to DQR18 and DQR20, Built in of DQM5, DQM7, DQM8, DQM9
 │   ├── lakehouse.md                                  (modified)           A row and an entry for each new Delta table: its partitions, compaction, retention and log (Storage of the new tables)
-│   ├── observability.md                              (modified)           ALR1 also fires on the fourth failed daily update and on a failed fixed table, and groups by event (R30), and its Means tells a failed batch by feed; the new events; `run_finished` without `rows_inserted`; the `feed` of `batch_started`, `batch_failed` and `objects_discovered`; REC10 by system and feed
+│   ├── observability.md                              (modified)           ALR1 also fires on the fourth failed daily update and on a failed fixed table, and groups by event (R30), and its Means tells a failed batch by feed; the new events; `run_finished` without `rows_inserted`; the `feed` of `batch_started`, `batch_failed` and `objects_discovered`; REC10 by system and feed; ALR7's and ALR21's memory thresholds with the new limit and request (Deployment)
 │   ├── data-model/                                   (new, written)       The 11 worksheets of the Table map
 │   │   ├── station-stock.md, dim-date.md, dim-time-of-day.md, dim-system.md, dim-station.md, plus-p-list.md
 │   │   └── latest-station-count.md, published-station-count.md, fct-system-capture.md, fct-daily-fleet.md, fct-episode.md
 │   └── designs/d016-production-rollout.md            (new)                The runbook of the rollout, written with the Steps (Deployment)
 ├── monitoring/
+│   ├── locals.tf                                     (modified)           ALR21's threshold, 80% of the measured memory request (Deployment)
 │   ├── pipeline.tf                                   (modified)           ALR1 groups by event and names it in its summary (R30); REC10 and DSH4's Discovery backlog panel by system and feed
 │   └── tests/
-│       ├── alerting_pipeline.tftest.hcl              (modified)           ALR1 fires once per event, and on the daily update's failure event
+│       ├── alerting_pipeline.tftest.hcl              (modified)           ALR1 fires once per event, and on the daily update's failure event; ALR21's new threshold
+│       ├── dsh4_pipeline.tftest.hcl                  (modified)           Peak memory draws ALR21's and ALR7's new thresholds
 │       └── recording_rules.tftest.hcl                (modified)           REC10 groups by system and feed
 └── pipeline/
-    ├── modal_image.py                                (modified)           Installs the dbt packages (`dbt deps`) when the image is built
+    ├── modal_app.py                                  (modified)           The measured CPU request (Deployment)
+    ├── modal_image.py                                (modified)           Installs the dbt packages (`dbt deps`) when the image is built; the measured memory request (Deployment)
     ├── src/bikesharing/
     │   ├── core/
     │   │   ├── batching.py                           (modified)           Batches of `station_information` before those of `station_status` (Reading `station_information`)
@@ -980,6 +990,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
     │   │   ├── events.py                             (modified)           The daily update's events; `batch_started` and `batch_failed` with their feed; `objects_discovered` once per feed
     │   │   ├── published_file.py                     (modified)           The new fields and the list of absent stations, from the rows of `published_station_count` (Published file)
     │   │   ├── read_schema.py                        (modified)           `STATION_INFORMATION_COLUMNS`, the columns read from each system's `station_information` (`run.py`)
+    │   │   ├── run_settings.json                     (modified)           `container_memory_mib`, the memory limit, at 8192 (Deployment)
     │   │   └── settings.py                           (modified)           The daily update's local time and attempts, read by the pipeline alone; `DIMENSION_FEEDS`, `FACT_FEEDS` and `FEEDS`, which replace `FEED`; the name and path of each new table in `TABLE_PATHS`, and its `CHECKPOINT_INTERVAL` and `COMPACTION_THRESHOLD`; `ABSENCE_LIMIT`, the 30 days of R2
     │   ├── shell/delta.py                            (modified)           The schema, partitions, readers and MERGE of each new table; the write of the fixed dimensions and `plus_p_list` once per deployed version, checked on the log's statistics of `code_version`; the writer that relinks `station_stock.station_key`; the version, the read by time travel and the restore of the link's script
     │   ├── shell/duckdb_session.py                   (modified)           Hands dbt, as Parquet files, the rows each step reads from the lakehouse; reads the published file's rows from `published_station_count`
