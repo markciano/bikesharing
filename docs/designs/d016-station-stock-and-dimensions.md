@@ -21,7 +21,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
 - Current: Plan, Approach › Storage of the new tables, a concern opened before `run.py`, since File layout lacked how the new tables reach Delta.
-  - **What is left in the concern:** sub-decision 6, the maintenance of each new table (checkpoint interval, compaction, retention, vacuum, and their place in the daily maintenance), settled from `docs/lakehouse.md`, d010 › Checkpoint interval and ADR-0021, each table's own commits per run giving its interval; then 7, File layout completed with `settings.py`, `delta.py`, `duckdb_session.py`, `docs/lakehouse.md` and their tests for every new table. Sub-decisions 1 to 5 are written.
+  - **What is left in the concern:** sub-decision 7, File layout completed with `settings.py`, `delta.py`, `duckdb_session.py`, `docs/lakehouse.md` and their tests for every new table. Sub-decisions 1 to 6 are written.
   - **Then:** Components, `delta` (the contracts of the new readers and MERGEs, and the writer that relinks `station_stock.station_key`), then `run.py` (`closed_day_gold`, `batching`, `events` and `published_file` are written); then, in Deployment, the run's capacity with the new work (memory, CPU, time budget), measured with a one-off run on Modal before production rather than estimated; then Test plan, and the Plan approval. Breaking changes and What does not change do not apply.
   - **Parked for `run.py`:** the order of the writes to `dim_station`, `station_stock`, `latest_station_count`, `fct_system_capture` and `processed_objects` within a batch, and what a batch cut halfway leaves; which tables join `MERGED_TABLES`.
   - **Test plan:** it covers the 30-day limit of R2, computed in `published_file.py` when the file is built.
@@ -725,6 +725,32 @@ dbt builds each step in a DuckDB database that starts empty, with the batch's br
 
 - **A batch of `station_status` also writes `dim_station`** when it brings a station whose attributes have not arrived, the inferred member of [Station](#station).
 - **What is written does not depend on what was read:** each MERGE rewrites only the files that hold a row it changes and adds files for the rows it inserts. A table for which dbt returns no row is not merged, so it gets no commit.
+
+Each new table is maintained as [lakehouse › Adding a table](../lakehouse.md#adding-a-table) sets, with its values in `settings.py`:
+
+| Table | `CHECKPOINT_INTERVAL` | `COMPACTION_THRESHOLD` | Closed partitions | `RETENTION_MONTHS` |
+|---|---|---|---|---|
+| `dim_date`, `dim_time_of_day`, `dim_system`, `plus_p_list` | 1 | None | — | None |
+| `dim_station` | 1 | 10 | — | None |
+| `latest_station_count` | 8 | 10 | — | None |
+| `fct_system_capture` | 8 | None | Compacted into one file each, as for `station_stock` | None |
+| `fct_daily_fleet`, `computed_days` | 8 | 10 | — | None |
+| `fct_episode` | 8 | None | Every partition the daily update leaves with more than one file is compacted into one | None |
+
+- **Checkpoint interval:** the formula of [lakehouse › `processed_objects` › Log and vacuum](../lakehouse.md#processed_objects) depends on each table only through its commits per open, c/o.
+  - **About 1, N = 8:** `latest_station_count` and `fct_system_capture` take one MERGE per batch, as `station_stock` does. `fct_daily_fleet`, `fct_episode` and `computed_days` are opened only by the runs of the daily update and by the daily maintenance, and each update writes its day.
+  - **Far below 1, N = 1:** the fixed dimensions, `plus_p_list` and `dim_station` are opened in every run but written only by a deployment or a change of a station. The formula rounds to 1 below about 3.6 commits a day, so the value does not depend on how often stations change.
+  - These ratios assume one MERGE per table per batch and per day of the daily update. If `run.py` writes in another way, it computes N again.
+- **Compaction:**
+  - The fixed dimensions and `plus_p_list` are written whole, so they keep one file.
+  - The tables read whole take the threshold of `processed_objects`, for the same reason: each extra file is one more GetObject per read.
+  - `fct_system_capture` follows `station_stock`: no reader reads its active partitions.
+  - `fct_episode` is written only by the daily update, which compacts the partitions it wrote. A compacted file mixes running and finished episodes. The update then reads the whole file, but it would rewrite that file anyway, since it extends the running episode in it.
+- **Retention:** no new table has a retention entry.
+  - **Gold** is kept indefinitely ([ADR-0021](../decisions/0021-retention-per-layer.md)).
+  - **`computed_days`:** `missing_days` starts from the earliest computed day, so deleting rows would move that start.
+  - **The silver dimensions** do not grow with the captures, and gold, kept indefinitely, joins its old episodes to the old versions of `dim_station`.
+- **Vacuum and log cleanup:** every new table, in the daily maintenance, with the `VACUUM_RETENTION`, `TOMBSTONE_RETENTION` and log cleanup of the existing tables.
 
 #### Deployment
 
