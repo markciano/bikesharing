@@ -20,8 +20,10 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, Test plan; then the Plan approval. Breaking changes and What does not change do not apply.
-  - **Test plan:** it covers the 30-day limit of R2, computed in `published_file.py` when the file is built.
+- Current: Plan, Test plan, written up to R21; then the Plan approval. Breaking changes and What does not change do not apply.
+  - **Latest fleet use and the acceptance script,** decided in the Test plan and written in Table map, Daily fleet, Latest fleet use, Tests and File layout, still need, in this order: the worksheet `docs/data-model/latest-fleet-use.md` and its rows in `docs/data-model.md` (Gold tables, the entity-to-worksheet table); in Components › `delta`, `system_captures` over a collection of days and the readers of `fct_daily_fleet` whole, of `fct_episode` by start date and of each system's latest complete day; the contract of `run_question_acceptance.py`, with its lakehouse extracts in `models/sources.yml`.
+  - **Test plan, then:** the groups +P list, Quality of the feeds and alerts, and Published answers and stored counts (R27–R38), one `####` per group of Requirements.
+  - **Parked:** `check-pipeline.sh` takes about 2 min (out of scope: to propose as a task with `/task`); R2 says 30 days and the comment of `published_file`'s setting says a month, to align when Components › `published_file` is next read.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal. One name per table, the one in the Table map.
   - **When the owner asks something:** answer it and say in which concern it is handled; a question does not open that decision before its turn.
   - **How to ask:** start by recalling which guiding question it answers, for whom, and how the answer could look on the page, as orientation only. Then explain the problem in plain words, with an example, before the options.
@@ -325,7 +327,8 @@ Silver gains the conformed dimensions of [d005 › D5](d005-data-model.md#d5-con
 | Gold | Latest station count (exists, extended) | A station | Q1 |
 | Gold | Published station count (new, a view) | A station, with its latest count and the attributes of its version in force | Q1, read by the published file |
 | Gold | System captures (new) | A capture of a system | Q2; feeds the daily fleet |
-| Gold | Daily fleet (new) | A system and local day | Q5 |
+| Gold | Daily fleet (new) | A system and local day | Feeds Latest fleet use |
+| Gold | Latest fleet use (new, a view) | A capture of its system's latest complete day, with that day's estimated fleet and the vehicles in use | Q5, read by its acceptance query |
 | Gold | Episodes (new) | An empty or full episode of a station | Q3 |
 | Control | Computed days (new) | A closed local day a daily table of gold holds | Which days the daily update still computes ([When gold is updated](#when-gold-is-updated)) |
 
@@ -345,6 +348,7 @@ In the lakehouse, a new fact table takes the prefix `fct_` and a dimension `dim_
 | Published station count | `published_station_count` |
 | System captures | `fct_system_capture` |
 | Daily fleet | `fct_daily_fleet` |
+| Latest fleet use | `latest_fleet_use` |
 | Episodes | `fct_episode` |
 | Computed days | `computed_days` |
 
@@ -529,9 +533,24 @@ System captures marks each capture with a volume drop in a column of its own, `h
 | `peak_num_vehicles_in_use` | The vehicles in use at that capture (R16) |
 
 - **An incomplete day has its row,** with the three measures null (R20): it records that the day was computed, so the daily update does not take it as missing and try it again every day.
-- **The latest complete day** stands in for yesterday (R21): the answer takes the last row with `is_complete` true, with its date.
 - **The share in use is not stored,** as in [System captures](#system-captures), since its two terms are in the row.
-- **The use at each capture** (R16) is computed when queried, joining the two tables by system and day: the day's estimated fleet minus the capture's `num_vehicles_at_stations`. Storing it would repeat a row per minute for one subtraction.
+- **The latest complete day and the use at each capture** are not stored either: [Latest fleet use](#latest-fleet-use) computes them from this table and System captures.
+
+#### Latest fleet use
+
+`latest_fleet_use` is a dbt view that answers Q5: one row per capture of each system's latest complete day, the day that stands in for yesterday when yesterday is not complete (R21). Its columns:
+
+| Column | Content |
+|---|---|
+| `system`, `captured_at` | The capture (key) |
+| `local_date` | Its local day, the system's last with `is_complete` true in Daily fleet, so the answer gives its date (R21) |
+| `estimated_fleet` | That day's estimated fleet (R15) |
+| `num_vehicles_in_use` | The estimated fleet minus the capture's `num_vehicles_at_stations` (R16) |
+| `share_in_use` | `num_vehicles_in_use` over `estimated_fleet` (R16) |
+
+- **A capture with a volume drop has no row,** as it has no part in the measures of Q5 (R18).
+- **It is a view, not a Delta table:** it repeats one subtraction per capture, so storing it would add a row per minute for nothing. Its logic lives in a model, not in the acceptance query, so that dbt's unit tests cover R16 and R21, a yesterday not complete included.
+- **No step of the run builds it.** Only the [acceptance script](#tests) does, from the production tables, and it has a model contract, since that script reads it.
 
 #### Episodes
 
@@ -842,13 +861,28 @@ The tables are checked at three levels, as the [testing strategy](../testing-str
 |---|---|---|
 | The logic of each table | Rows written by hand in dbt unit tests, for the cases no capture may show soon, such as a gap that cuts an episode (R10) or the 25 h day of a clock change (R19) | Every PR |
 | That the pipeline reads the feeds and runs from end to end | The pipeline's fixtures ([ADR-0037](../decisions/0037-test-fixtures-per-component.md)): those of `station_status` it already has, and new ones of `station_information` for both systems, trimmed by `pipeline/scripts/trim_fixtures.py` | Every PR |
-| That each question has its answer | Production data, read with the lakehouse's read-only token, through one acceptance query per question (Q1, Q2, Q3, Q5) | Once, after the second deployment ([Done when](#14-done-when)) |
+| That each question has its answer | Production data, read with the lakehouse's read-only token, through one acceptance query per question (Q1, Q2, Q3, Q5), run by `pipeline/scripts/run_question_acceptance.py` | Once, after the second deployment ([Done when](#14-done-when)) |
 
-The acceptance queries live in `pipeline/dbt/analyses/`, dbt's folder for versioned queries that build no table. They differ from the automatic queries of the [first load of gold](#first-load-of-gold): those look for faults in the tables, these show the answer to a question.
+The acceptance queries live in `pipeline/dbt/analyses/`, dbt's folder for versioned queries that build no table. They differ from the automatic queries of the [first load of gold](#first-load-of-gold): those look for faults in the tables, these show the answer to a question. Each one only shows its answer: the cases no production day may show, such as a yesterday not complete, are covered by the unit tests of the model the query reads.
+
+dbt reads the lakehouse only through the Parquet files the shell hands it, so an acceptance query cannot be run alone. `run_question_acceptance.py` runs them the way the run builds a step, with the pipeline's own code:
+
+1. It reads from the lakehouse, with the read-only token and the readers of `bikesharing.shell.delta`, only what each answer needs (table below), into Parquet files of its work folder.
+2. It runs `dbt build` through `bikesharing.shell.dbt_runner`, with those files as variables, on the two views the queries read: `published_station_count` and `latest_fleet_use`. dbt's database is a DuckDB file of the work folder (`pipeline/dbt/profiles.yml`), so the views stay in it once dbt ends.
+3. It compiles the four queries with `dbt compile`, runs each compiled query on that database and prints its answer.
+
+| Question | Query | What it reads from the lakehouse |
+|---|---|---|
+| Q1 | `q1_latest_station_count.sql`, on `published_station_count` | `latest_station_count` whole and the versions in force of `dim_station`, as the publishing step |
+| Q2 | `q2_feed_quality.sql` | `fct_system_capture` of the last whole local month, per system |
+| Q3 | `q3_empty_and_full_episodes.sql` | `fct_episode` that started in the last whole local month, per system, and the versions in force of `dim_station` |
+| Q5 | `q5_fleet_in_use.sql`, on `latest_fleet_use` | `fct_daily_fleet` whole, two rows a day, so that the view chooses the day; and `fct_system_capture` of each system's latest complete day, which bounds that read |
+
+Its integration test runs it on local Delta tables written by the test, as `load_gold.py`'s does, and checks that each query returns its answer.
 
 #### Model documents
 
-Each of the 10 tables of the [Table map](#table-map) gets its worksheet in `docs/data-model/`, as [d005 › D28](d005-data-model.md#d28-source-field-dictionary-and-detailed-design-per-table) sets. The worksheets are written in this Plan, since they state rules, and the code is built and verified against them. A size that cannot be measured yet is given as an estimate, and an example that cannot be real yet as `—`; both are corrected from production once the table's first load is done.
+Each table of the [Table map](#table-map) but `computed_days`, a control table, gets its worksheet in `docs/data-model/`, as [d005 › D28](d005-data-model.md#d28-source-field-dictionary-and-detailed-design-per-table) sets. The worksheets are written in this Plan, since they state rules, and the code is built and verified against them. A size that cannot be measured yet is given as an estimate, and an example that cannot be real yet as `—`; both are corrected from production once the table's first load is done.
 
 - **The rules on one column** move to the worksheet of their table with their ID ([Carried-over inputs](#carried-over-inputs)), and the links that cite them are corrected. The rules of the new columns take new IDs, from TR55 on.
 - **The values the model defines** stay listed in one place, [TR50](../data-model.md#dimensions), since they are the ones the page translates. TR50 becomes a table with the table, column and meaning of each value, and gains these:
@@ -968,9 +1002,9 @@ Files marked *written* were written and approved in this Plan; the build verifie
 │   ├── data-quality.md                               (modified, written)  DQR2's exception, DQR15 to DQR18 and DQR20, Built in of DQM5, DQM7, DQM8, DQM9
 │   ├── lakehouse.md                                  (modified)           A row and an entry for each new Delta table: its partitions, compaction, retention and log (Storage of the new tables)
 │   ├── observability.md                              (modified)           ALR1 also fires on the fourth failed daily update and on a failed fixed table, and groups by event (R30), and its Means tells a failed batch by feed; the new events; `run_finished` without `rows_inserted`; the `feed` of `batch_started`, `batch_failed` and `objects_discovered`; REC10 by system and feed; ALR7's and ALR21's memory thresholds with the new limit and request (Deployment)
-│   ├── data-model/                                   (new, written)       The 11 worksheets of the Table map
+│   ├── data-model/                                   (new, written)       The 12 worksheets of the Table map
 │   │   ├── station-stock.md, dim-date.md, dim-time-of-day.md, dim-system.md, dim-station.md, plus-p-list.md
-│   │   └── latest-station-count.md, published-station-count.md, fct-system-capture.md, fct-daily-fleet.md, fct-episode.md
+│   │   └── latest-station-count.md, published-station-count.md, fct-system-capture.md, fct-daily-fleet.md, latest-fleet-use.md, fct-episode.md
 │   └── designs/d016-production-rollout.md            (new)                The runbook of the rollout, written with the Steps (Deployment)
 ├── monitoring/
 │   ├── locals.tf                                     (modified)           ALR21's threshold, 80% of the measured memory request (Deployment)
@@ -1011,13 +1045,15 @@ Files marked *written* were written and approved in this Plan; the build verifie
     │   │   ├── latest_station_count.sql              (modified)           Kept in the lakehouse with an upsert (Latest station count)
     │   │   ├── published_station_count.sql           (new)                A view: each station's latest count with the attributes of its version in force in `dim_station` and `is_frozen`, only the fields of R33 and R34
     │   │   ├── fct_system_capture.sql, fct_daily_fleet.sql, fct_episode.sql   (new)
+    │   │   ├── latest_fleet_use.sql                  (new)                A view: each capture of each system's latest complete day, with the estimated fleet and the vehicles in use (Latest fleet use); built only by the acceptance script
     │   │   └── gold.yml                              (modified)           Contracts, tests and unit tests of the gold tables
     │   ├── macros/is_frozen_count.sql                (new)                TR69, shared by `fct_system_capture`, `fct_episode` and `published_station_count`
-    │   └── analyses/                                 (new)                The acceptance queries, run by hand after the second deployment, outside the pipeline (Tests)
+    │   └── analyses/                                 (new)                The acceptance queries, run by `run_question_acceptance.py` after the second deployment (Tests)
     │       └── q1_latest_station_count.sql, q2_feed_quality.sql, q3_empty_and_full_episodes.sql, q5_fleet_in_use.sql
     ├── scripts/
     │   ├── check-pipeline.sh                         (modified)           Runs `dbt deps` before dbt, for CI and local checks
     │   ├── generate_docs_site.py                     (modified)           Runs `dbt deps` before dbt, for the docs site
+    │   ├── run_question_acceptance.py                (new)                Runs the acceptance queries on production data, read with the read-only token (Tests)
     │   └── trim_fixtures.py                          (modified)           Trims the fixtures of `station_information` too
     ├── scripts/backfill/                             (new)
     │   ├── README.md                                                      What each script does, its credentials, commands and checks
@@ -1027,7 +1063,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
         ├── fixtures/bronze/                          (modified)           `station_information` of both systems, trimmed by `trim_fixtures.py`, and the manifest
         ├── unit/core/test_closed_day_gold.py         (new)
         ├── unit/core/                                (modified)           Tests of batching, settings, events, Delta maintenance and the published file
-        └── integration/                              (modified)           The run with both feeds and the daily update; the readers, MERGEs and writes of the new tables (`test_delta.py`) and their hand-off to dbt (`test_duckdb_session.py`); the catalog's entry of each new table (`test_lakehouse_catalog.py`); the published file's contract; new tests of `load_gold.py`
+        └── integration/                              (modified)           The run with both feeds and the daily update; the readers, MERGEs and writes of the new tables (`test_delta.py`) and their hand-off to dbt (`test_duckdb_session.py`); the catalog's entry of each new table (`test_lakehouse_catalog.py`); the published file's contract; new tests of `load_gold.py`; the acceptance script on local Delta tables (`test_run_question_acceptance.py`)
 ```
 
 ### 2.5 Components
@@ -2012,9 +2048,45 @@ def table_due(files: int, *, threshold: int | None) -> bool:
 
 <!-- Optional. Every requirement has at least one verification method (IADT: Inspection, Analysis, Demonstration, Test). Test is the default, at the lowest level that can verify the requirement. Another method only when no test can: Inspection for configuration or documents, Analysis for production data or measurements, Demonstration for behaviour observed end to end, such as a third-party service. -->
 
+#### Counts of a station
+
 | R | Method | What is verified | Level |
 |---|---|---|---|
-| R1 | Test / Inspection / Analysis / Demonstration | | unit / integration / e2e; — for other methods |
+| R1 | Test | `latest_station_count` takes each station's row of its system's latest capture, a capture days old and a station out of service included, with its capture time, `is_renting` and `is_returning` | unit (dbt) |
+| R1 | Test | `merge_latest_station_counts` replaces a station's row with a later count and keeps it against an earlier one, on a local Delta table | integration |
+| R2 | Test | In `build_published_file`, a station missing from its system's latest capture, last seen 29 days before it, is published with no count and its last-seen time; one last seen 30 days before is not published | unit |
+| R3 | Test | A count of a station with no attributes yet is stored, linked to an inferred version of `dim_station` with name, latitude, longitude and capacity null | unit (dbt) |
+| R4 | Test | When the attributes arrive, `dim_station` completes the inferred version with the same `station_key`, and `merge_station_versions` replaces it on a local Delta table, so the earlier counts read the attributes | unit (dbt), integration |
+| R5 | Test | `station_stock` marks a Bicing count frozen at `last_reported` 1 h and 1 s before its capture, not at exactly 1 h, and never an AMBici one, each count judged on its own | unit (dbt) |
+| R6 | Test | A frozen count keeps every value of its source row | unit (dbt) |
+
+#### Empty and full episodes
+
+| R | Method | What is verified | Level |
+|---|---|---|---|
+| R7 | Test | `fct_episode` records consecutive counts with no vehicles available, `is_renting` true and not frozen as one empty episode; a count with `is_renting` false or frozen starts none | unit (dbt) |
+| R8 | Test | The same for a full episode: no docks available, `is_returning` true and not frozen | unit (dbt) |
+| R9 | Test | An episode ends at the next count when it comes 10 min or less later, has the service flag the episode needs, is not frozen and shows a vehicle available (empty) or a dock available (full) | unit (dbt) |
+| R10 | Test | One case per cut, each cutting the episode at its last count: the next count 10 min and 1 s later; the next count without the service flag; the next count frozen; no count of the station within 10 min while later counts of its system are computed. And one case that does not cut: the next count exactly 10 min later with captures of the system missing in between | unit (dbt) |
+| R11 | Test | After a cut, a station still empty or full starts a new episode at its first count with the service flag and not frozen, and not at an earlier one that lacks them | unit (dbt) |
+| R12 | Test | The duration runs from the first count to the count that ends the episode, or to its last count when it was cut or is still running | unit (dbt) |
+| R12 | Test | A running episode that the next batch extends is replaced in `fct_episode` by `merge_episodes` with its new last count and duration, with no second row, on a local Delta table | integration |
+| R13 | Test | The duration is a minimum for an episode at the start of a station's history, after a previous count 10 min and 1 s earlier, after one without the service flag, frozen, or showing none available, and for one cut or still running; it is not a minimum when both its end and its start were seen | unit (dbt) |
+
+#### Estimated fleet and its use
+
+| R | Method | What is verified | Level |
+|---|---|---|---|
+| R14 | Test | `fct_system_capture` sums the vehicles available and, for a system whose source publishes them, the disabled ones over the stations of a capture, a frozen count included and an unknown number adding nothing | unit (dbt) |
+| R15 | Test | `fct_daily_fleet` takes as a complete day's estimated fleet the most vehicles at stations in one of its captures | unit (dbt) |
+| R16 | Test | `peak_num_vehicles_in_use` is the estimated fleet minus the vehicles at stations of the moment of most use | unit (dbt) |
+| R16 | Test | `latest_fleet_use` gives, for each capture of the day it answers, the estimated fleet minus its vehicles at stations and their share over the estimated fleet | unit (dbt) |
+| R17 | Test | The moment of most use is the capture with the fewest vehicles at stations, the earliest of two that tie | unit (dbt) |
+| R18 | Test | `fct_system_capture` marks `has_volume_drop` with DQR12's verdict, and leaves unmarked a capture with fewer than 60 captures in the 7 days before it; `fct_daily_fleet` takes neither its fleet nor its moment of most use from a marked capture, the one with the most or the fewest vehicles included; `latest_fleet_use` gives it no row | unit (dbt) |
+| R19 | Test | A day is complete with one capture in each of its hours, on a 24 h day and on the 23 h and 25 h days of the clock changes; it is not with one hour empty, or with an hour whose only capture has a volume drop | unit (dbt) |
+| R19 | Test | `closed_day_gold` gives no local day that has not ended in the system's time zone | unit |
+| R20 | Test | An incomplete day has its row in `fct_daily_fleet`, with the estimated fleet, the moment of most use and the vehicles in use null | unit (dbt) |
+| R21 | Test | `latest_fleet_use` answers with yesterday when it is complete, and with the system's last complete day and its date when yesterday is not, each system on its own | unit (dbt) |
 
 ## 3. Steps
 
