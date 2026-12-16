@@ -1031,7 +1031,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
     ├── dbt/
     │   ├── packages.yml, package-lock.yml            (new)                `dbt_utils`, locked
     │   ├── seeds/plus_p_list.csv                     (new)                The +P list of d005 › D18, from `spikes/d005-data-model/plus-p/plus_p.csv`
-    │   ├── models/sources.yml                        (modified)           `station_information` of both systems; `bronze_files` and `read_columns` keyed by feed and then system (`run.py`)
+    │   ├── models/sources.yml                        (modified)           `station_information` of both systems; `bronze_files` and `read_columns` keyed by feed and then system; in `lakehouse_extracts`, one per field of `_Inputs` but `empty` (`run.py`) and `fct_system_capture_month`, `fct_episode_month` and `fct_daily_fleet_all` (`run_question_acceptance.py`), without `station_stock_latest`
     │   ├── models/silver/
     │   │   ├── stg_ambici__station_information.sql   (new)                AMBici's station attributes
     │   │   ├── stg_bicing__station_information.sql   (new)                Bicing's station attributes, with the `ca` name
@@ -1888,18 +1888,19 @@ _DAILY_TABLES: Final[tuple[TableName, ...]] = ("fct_daily_fleet", "fct_episode")
 class _Inputs:
     """The files of the run's work folder that dbt reads, one per read of the
     lakehouse, fixed at the run's start; each step writes those it reads before
-    its build."""
+    its build. Each field is named after its lakehouse extract in
+    models/sources.yml: its table, then the part it holds."""
 
     empty: Path
     processed_objects_recent: Path
-    station_versions: Path  # dim_station, for a batch of either feed
-    station_keys: Path  # station_stock, for the relink
-    latest_station_counts: Path  # latest_station_count, for publishing
-    current_station_versions: Path  # dim_station, for publishing
-    system_captures: Path  # fct_system_capture, for fct_daily_fleet
-    dates: Path  # dim_date, for fct_daily_fleet
-    station_stock_day: Path  # station_stock, for fct_episode
-    running_episodes: Path  # fct_episode, for fct_episode
+    dim_station_batch: Path  # for a batch of either feed
+    station_stock_since: Path  # for the relink
+    latest_station_count_all: Path  # for publishing
+    dim_station_current: Path  # for publishing
+    fct_system_capture_day: Path  # for fct_daily_fleet
+    dim_date_days: Path  # for fct_daily_fleet
+    station_stock_day: Path  # for fct_episode
+    fct_episode_running: Path  # for fct_episode
 
 
 @dataclass
