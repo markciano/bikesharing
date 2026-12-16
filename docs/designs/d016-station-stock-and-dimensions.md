@@ -20,8 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, Components › `delta`, which already holds the schemas, `add_columns`, the readers and the MERGEs. Two concerns are left, both settled by Approach › Storage of the new tables:
-  - **The write of the fixed dimensions and `plus_p_list` once per deployed version.** To verify: that `deltalake` accepts a property of the project's own, such as `bikesharing.codeVersion`, in `set_table_properties`. To settle: the comparison of rows with those stored leaves out `run_id` and `code_version`, which differ in every run.
+- Current: Plan, Components › `delta`, which already holds the schemas, `add_columns`, the readers, the MERGEs and the write of the fixed tables. One concern is left, settled by Approach › Storage of the new tables:
   - **The writer that relinks `station_stock.station_key`,** and the read of the noted version, lineage included, that the link's check compares every row with (Counts already stored), which none of the readers returns.
   - **Then:** `run.py` (`closed_day_gold`, `batching`, `events` and `published_file` are written); then, in Deployment, the run's capacity with the new work (memory, CPU, time budget), measured with a one-off run on Modal before production rather than estimated; then Test plan, and the Plan approval. Breaking changes and What does not change do not apply.
   - **Parked for `run.py`:** the order of the writes to `dim_station`, `station_stock`, `latest_station_count`, `fct_system_capture` and `processed_objects` within a batch, and what a batch cut halfway leaves; which tables join `MERGED_TABLES`; how the tables with no partitions are compacted at their threshold, since `_compact_table` reads `DATE_PARTITION`, which lists only the date-partitioned ones.
@@ -686,16 +685,18 @@ A change of a station processed late also rewrites `station_stock.station_key` w
 
 The fixed dimensions and `plus_p_list` change only with the code that is deployed, never with the data that arrives: `plus_p_list` with each rebuild of the list (D7), `dim_time_of_day` with the time bands of T060.3. They are therefore written once per deployed version:
 
-- **Each table records, in a Delta table property, the `code_version` that last wrote it.** The run reads it from the log it already loads when it opens the table, so the check adds no read.
-- **When the run's version matches it,** nothing else happens, as in nearly every run.
-- **When it differs,** in the first run after a deployment, dbt builds the table, which is written only if its rows differ from those stored, and the property then takes the run's version. If the write fails, the property keeps the old version and the next run tries again.
-- **A rollback** to an earlier version also differs from the property, so the tables follow the code deployed.
+- **The version that last wrote a table is that of its rows:** their lineage column `code_version`, whose minimum and maximum the Delta log holds for each file. The run reads them from the log it already loads when it opens the table, so the check adds no read. Delta's custom table properties are not used: `deltalake` rejects any key it does not know.
+- **When every file's minimum and maximum equal the run's version,** nothing else happens, as in nearly every run.
+- **Otherwise,** in the first run after a deployment, dbt builds the table and the run overwrites it whole, in one commit, with the run's lineage. If the write fails, the rows keep the old version and the next run tries again.
+- **A file with no statistics for `code_version`** counts as a different version, so the table is written again rather than left behind.
+- **A rollback** to an earlier version also differs from the rows, so the tables follow the code deployed.
 
 Options considered for writing the fixed dimensions and `plus_p_list`:
 
 | Option | Pros | Cons |
 |---|---|---|
-| Once per deployed version (chosen) | A change reaches the lakehouse with its deployment, with no manual step; no read in the runs between deployments; it follows the repeatable migrations of Flyway, applied again only when their version changes | A few commits per table after each deployment; more code than a manual load |
+| Once per deployed version, read from the rows' lineage in the log's statistics (chosen) | A change reaches the lakehouse with its deployment, with no manual step; no read in the runs between deployments; it follows the repeatable migrations of Flyway, applied again only when their version changes | One commit per table after each deployment, even when its rows are unchanged; more code than a manual load |
+| Once per deployed version, read from the commit's custom metadata | The same result, with no dependence on the log's statistics | One more read of the log's commits per table and run; it must skip the maintenance commits, and the log's cleanup after 30 days drops the marker |
 | Compared in every run | A change arrives with the next run | 96 builds and reads a day of tables that change only when the code does |
 | Written only by a script of the owner, at the first load and after each change | No code in the run | A step to remember every three months and in T060.3; if it is forgotten, the lakehouse falls behind with no warning |
 
@@ -981,7 +982,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
     │   │   ├── events.py                             (modified)           The daily update's events; `batch_started` and `batch_failed` with their feed; `objects_discovered` once per feed
     │   │   ├── published_file.py                     (modified)           The new fields and the list of absent stations, from the rows of `published_station_count` (Published file)
     │   │   └── settings.py                           (modified)           The daily update's local time and attempts, read by the pipeline alone; `DIMENSION_FEEDS`, `FACT_FEEDS` and `FEEDS`, which replace `FEED`; the name and path of each new table in `TABLE_PATHS`, and its `CHECKPOINT_INTERVAL` and `COMPACTION_THRESHOLD`; `ABSENCE_LIMIT`, the 30 days of R2
-    │   ├── shell/delta.py                            (modified)           The schema, partitions, readers and MERGE of each new table; the write of the fixed dimensions and `plus_p_list` once per deployed version, with its `code_version` property; the writer that relinks `station_stock.station_key`
+    │   ├── shell/delta.py                            (modified)           The schema, partitions, readers and MERGE of each new table; the write of the fixed dimensions and `plus_p_list` once per deployed version, checked on the log's statistics of `code_version`; the writer that relinks `station_stock.station_key`
     │   ├── shell/duckdb_session.py                   (modified)           Hands dbt, as Parquet files, the rows each step reads from the lakehouse; reads the published file's rows from `published_station_count`
     │   └── shell/run.py                              (modified)           Runs the `station_information` batches, then the counts, then the daily update; a failed `station_information` batch or daily update does not stop the run
     ├── dbt/
@@ -1648,6 +1649,30 @@ def record_computed_day(
     """Record in computed_days that table holds the system's local day, with an
     insert-only MERGE on table_name, system and local_date, so writing a day
     again adds no row."""
+
+
+# The tables that change only with the code deployed, written whole once per
+# deployed version (d016, Storage of the new tables).
+FIXED_TABLES: Final[tuple[TableName, ...]] = (
+    "dim_date", "dim_time_of_day", "dim_system", "plus_p_list",
+)
+
+
+def stale_fixed_tables(tables: Tables, code_version: str) -> tuple[TableName, ...]:
+    """Return the fixed tables that code_version did not write: those with a
+    file whose minimum or maximum of code_version in the log's statistics is
+    missing or differs from it. Reads only the log already loaded."""
+
+
+def overwrite_fixed_table(
+    tables: Tables, table: TableName, rows: ArrowStream | Table, *, attempts: int = 3
+) -> None:
+    """Replace every row of a fixed table with rows, in its schema order and with
+    the run's lineage, in one commit; a commit that conflicts with another
+    writer's is retried on the run's handle refreshed, as _merge does.
+
+    Raises ValueError if table is not in FIXED_TABLES, before any commit.
+    Raises CommitFailedError if the commit still conflicts on the last attempt."""
 ```
 
 - **The Delta schema follows the model's dbt contract,** column by column and in its order, as `STATION_STOCK_SCHEMA` does: DuckDB's `varchar`, `smallint`, `integer`, `double`, `timestamptz`, `date` and `boolean` are Delta's `string`, `short`, `integer`, `double`, `timestamp`, `date` and `boolean`. A column is nullable where its section says it can be null.
@@ -1662,6 +1687,9 @@ def record_computed_day(
 - **One MERGE per table, with the key and the rule of [Storage of the new tables](#storage-of-the-new-tables),** and its predicate bounded by the range it writes, as `merge_station_stock` is. Their retry loop lives once, in `_merge`.
 - **`merge_station_versions` serves both feeds:** a batch of `station_information` merges new and completed versions, and one of `station_status` the inferred members it brings.
 - **Later tasks reuse the MERGEs:** T060.4 and T060.5 replace the days they compute again; each daily table of T060.3 adds a MERGE of its own on `_merge` and records its days with `record_computed_day`.
+- **The fixed tables are checked before dbt builds them:** the run builds and overwrites only those `stale_fixed_tables` returns, so a run between deployments builds none. `deltalake` collects statistics for the first 32 columns by default, and every fixed table has fewer; an integration test fixes that the check finds the version of a table just written.
+- **`overwrite_fixed_table` writes even rows equal to those stored,** so the rows' lineage names the version deployed and the next run's check passes; there is no comparison of rows.
+- **T060.3 changes the rows of `dim_time_of_day`, not this mechanism:** its deployment rewrites the table. A new fixed table joins `FIXED_TABLES`.
 
 ### 2.6 Test plan
 
