@@ -1063,6 +1063,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
         ├── fixtures/bronze/                          (modified)           `station_information` of both systems, trimmed by `trim_fixtures.py`, and the manifest
         ├── unit/core/test_closed_day_gold.py         (new)
         ├── unit/core/                                (modified)           Tests of batching, settings, events, Delta maintenance and the published file
+        ├── unit/scripts/test_run_question_acceptance.py  (new)            `last_whole_month`, a 31-day month and the turn of the year included
         └── integration/                              (modified)           The run with both feeds and the daily update; the readers, MERGEs and writes of the new tables (`test_delta.py`) and their hand-off to dbt (`test_duckdb_session.py`); the catalog's entry of each new table (`test_lakehouse_catalog.py`); the published file's contract; new tests of `load_gold.py`; the acceptance script on local Delta tables (`test_run_question_acceptance.py`)
 ```
 
@@ -2096,6 +2097,42 @@ def table_due(files: int, *, threshold: int | None) -> bool:
 - **`MERGED_TABLES` gains `fct_system_capture` alone,** the one new table that grows with each batch, as `station_stock` does: each emits its `table_merged` at the run's end, one more line in DSH4's Rows added per run. `latest_station_count` and `dim_station` are updated rather than grown, the daily tables are counted by `gold_day_computed` and the fixed tables by `fixed_table_written`.
 - **`run_finished` loses `rows_inserted`,** the sum of the merged tables, which would add counts of stations to captures of systems; no alert or recording rule reads it, and `table_merged` gives each table's rows.
 - **Later tasks:** T060.5, which sets failed batches aside and returns them later, relinks through this same rule with no change to it: a batch returned late is one more case of a change processed late.
+
+#### `run_question_acceptance.py`
+
+- **Responsibility:** answers Q1, Q2, Q3 and Q5 on the lakehouse's data with the acceptance queries and prints each answer ([Tests](#tests)); it writes nothing to the lakehouse.
+- **Location:** `pipeline/scripts/run_question_acceptance.py`; the queries in `pipeline/dbt/analyses/`.
+- **Contract:**
+
+```python
+"""Run the acceptance queries of Q1, Q2, Q3 and Q5 on the lakehouse and print
+each answer (d016, Tests)."""
+
+
+def last_whole_month(today: date) -> list[date]:
+    """Return the local days of the last whole local month before today."""
+
+
+def answer_questions(
+    lakehouse: Lakehouse, work_folder: Path, *, today: date
+) -> dict[str, list[tuple[object, ...]]]:
+    """Answer each question in work_folder: read what its query needs into
+    Parquet files, build the views it reads, compile it and run it. Q1 is
+    answered once and Q2, Q3 and Q5 once per system. Return each answer's rows,
+    keyed by query and then system, e.g. "q5_fleet_in_use[bicing]"."""
+
+
+def main() -> int:
+    """Read the account ID and the lakehouse's read-only key pair from the
+    environment, answer the questions in a temporary work folder and print each
+    answer. Return 0 if every query returned rows, 1 otherwise."""
+```
+
+- **It reuses the run's own access:** `r2_lakehouse` with the read-only key pair (`LAKEHOUSE_READ_R2_ACCESS_KEY_ID`, `LAKEHOUSE_READ_R2_SECRET_ACCESS_KEY`), or `local_lakehouse` in its integration test, then `ensure_tables`, which writes nothing when every table exists, as after a deployment; the readers of `delta`; `connect` and `write_parquet` of `duckdb_session`; `dbt_build` and `dbt_compile` ([`dbt_runner`](#dbt_runner)); and `connect` again to run each compiled query on the work folder's DuckDB file.
+- **Q2, Q3 and Q5 are answered one system at a time,** as the daily update computes each system on its own: each reader of `fct_system_capture` and `fct_episode` reads one system, and each extract is one file. Q1 is answered once, since its extracts are whole tables.
+- **Its extracts hold the reads of [Tests](#tests):** `latest_station_count_all` and `dim_station_current` for Q1; `fct_system_capture_month` for Q2; `fct_episode_month` and `dim_station_current` for Q3; `fct_daily_fleet_all` and `fct_system_capture_day`, filled with the system's `latest_complete_day`, for Q5. Every other variable of dbt holds the empty file, as in the run.
+- **`today` is a parameter,** so its tests fix the month and the latest complete day; `main` passes the current local date.
+- **Later tasks:** T060.3, T060.4 and T060.5 add their queries to `analyses/` and their reads to `answer_questions`, with no change to its shape.
 
 ### 2.6 Test plan
 
