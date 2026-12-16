@@ -22,7 +22,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
 - Current: Plan, Components › `delta`: the contracts of the new readers and MERGEs, the write of the fixed dimensions once per deployed version, and the writer that relinks `station_stock.station_key`, as Approach › Storage of the new tables sets.
   - **Then:** `run.py` (`closed_day_gold`, `batching`, `events` and `published_file` are written); then, in Deployment, the run's capacity with the new work (memory, CPU, time budget), measured with a one-off run on Modal before production rather than estimated; then Test plan, and the Plan approval. Breaking changes and What does not change do not apply.
-  - **Parked for `run.py`:** the order of the writes to `dim_station`, `station_stock`, `latest_station_count`, `fct_system_capture` and `processed_objects` within a batch, and what a batch cut halfway leaves; which tables join `MERGED_TABLES`.
+  - **Parked for `run.py`:** the order of the writes to `dim_station`, `station_stock`, `latest_station_count`, `fct_system_capture` and `processed_objects` within a batch, and what a batch cut halfway leaves; which tables join `MERGED_TABLES`; how the tables with no partitions are compacted at their threshold, since `_compact_table` reads `DATE_PARTITION`, which lists only the date-partitioned ones.
   - **Test plan:** it covers the 30-day limit of R2, computed in `published_file.py` when the file is built.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal. One name per table, the one in the Table map.
   - **When the owner asks something:** answer it and say in which concern it is handled; a question does not open that decision before its turn.
@@ -460,10 +460,11 @@ The counts stored before this task are linked once, in the same table, after all
 
 1. **The scheduled runs are paused** until the end ([Deployment](#deployment)), since restoring the table would also undo the counts that a run wrote meanwhile, and fails if a run writes at the same time. The capture goes on, and the pipeline catches up afterwards ([ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md)); until then, the published file keeps its last counts, with their capture time.
 2. **The table's version is noted.** Delta keeps the earlier versions for 7 days ([ADR-0021](../decisions/0021-retention-per-layer.md)), so no separate copy is made.
-3. **The counts are linked one local day at a time,** the table's partition, so that the memory needed does not depend on the length of the history.
-4. **Every row is compared with the noted version,** not a summary, in which two errors could cancel out: each earlier row is there exactly once, with the same value in every column it had, `run_id` and `code_version` included, and there is no other row.
-5. **The link is checked:** no count lacks a `station_key` or an `is_from_archive`, and each key is that of the version of its station in force at the capture.
-6. **If any check fails, the whole table is restored** to the noted version, not only the day that failed, so it is never left half linked and the link can be repeated from the start. The restore also takes away the columns added since that version.
+3. **The two columns are added,** in a commit of metadata alone that rewrites no file. The script adds them, not `ensure_tables`, which only creates missing tables: until the link, a run with the new code fails at its MERGE, since its rows hold columns the table lacks, rather than writing counts with no `station_key`.
+4. **The counts are linked one local day at a time,** the table's partition, so that the memory needed does not depend on the length of the history.
+5. **Every row is compared with the noted version,** not a summary, in which two errors could cancel out: each earlier row is there exactly once, with the same value in every column it had, `run_id` and `code_version` included, and there is no other row.
+6. **The link is checked:** no count lacks a `station_key` or an `is_from_archive`, and each key is that of the version of its station in force at the capture.
+7. **If any check fails, the whole table is restored** to the noted version, not only the day that failed, so it is never left half linked and the link can be repeated from the start. The restore also takes away the columns added since that version.
 
 The owner runs the link from their own machine, with a script of a single use, following the migration of [d010](d010-delta-maintenance-and-access.md#migration):
 
@@ -479,6 +480,13 @@ Options considered for where the link runs:
 |---|---|---|
 | The owner's machine, with a one-day token (chosen) | The permission to write to production ends with the link; the method has already been used in production | It depends on the owner's connection; the history is downloaded and uploaded again |
 | A Modal function of its own | It does not depend on the owner's machine | One more app with production's lasting credential, for a single use |
+
+Options considered for adding the columns:
+
+| Option | Pros | Cons |
+|---|---|---|
+| A step of the link's script (chosen) | The change of schema is a named step of the operation, as in versioned migrations, and the restore undoes it; a run that comes too early fails loudly | Each later task that adds columns to a table with rows adds a step of its own, through the same function of `bikesharing.shell.delta` |
+| `ensure_tables` adds the missing columns in every run | No manual step, now or in later tasks | A deployment that comes before the link writes counts with no `station_key` and no warning, and so does the first run after a restore |
 
 #### System captures
 
@@ -1218,6 +1226,440 @@ def build_published_file(
 - **The fields are listed, not taken from the rows,** so a column the view gains reaches the file only when it is added here and to the schema (R35, TH2).
 - **`validate_published_file` does not change:** the schema in `contracts/` gains the new fields and list.
 - **T060.6 and T060.3,** which add the station's places and the counts by vehicle type, add their columns to the view, the field lists and the schema; the split does not change.
+
+#### `delta`
+
+- **Responsibility:** declares each new table, so that `ensure_tables` creates it, and adds columns to a table that already holds rows, as one step of a migration ([Storage of the new tables](#storage-of-the-new-tables), [Counts already stored](#counts-already-stored)).
+- **Location:** `pipeline/src/bikesharing/shell/delta.py`; the table names and paths in `pipeline/src/bikesharing/core/settings.py`.
+- **Contract:**
+
+```python
+# settings.py
+type TableName = Literal[
+    "station_stock",
+    "processed_objects",
+    "dim_date",
+    "dim_time_of_day",
+    "dim_system",
+    "dim_station",
+    "plus_p_list",
+    "latest_station_count",
+    "fct_system_capture",
+    "fct_daily_fleet",
+    "fct_episode",
+    "computed_days",
+]
+
+type SystemStation = tuple[System, str]
+"""A station, as its system and its source's station_id identify it."""
+
+TABLE_PATHS: Final[Mapping[TableName, str]] = {
+    "station_stock": "silver/station_stock",
+    "processed_objects": "control/processed_objects",
+    "dim_date": "silver/dim_date",
+    "dim_time_of_day": "silver/dim_time_of_day",
+    "dim_system": "silver/dim_system",
+    "dim_station": "silver/dim_station",
+    "plus_p_list": "silver/plus_p_list",
+    "latest_station_count": "gold/latest_station_count",
+    "fct_system_capture": "gold/fct_system_capture",
+    "fct_daily_fleet": "gold/fct_daily_fleet",
+    "fct_episode": "gold/fct_episode",
+    "computed_days": "control/computed_days",
+}
+
+
+# delta.py
+# Every row of silver and gold names the run and the code version that wrote it
+# (ADR-0043, Lineage at four levels).
+_LINEAGE: Final = (_field("run_id", "string"), _field("code_version", "string"))
+
+# The columns of station_stock's dbt contract, in its order, with Delta's type
+# for DuckDB's (d008, dbt model contracts). The two last ones are nullable since
+# Delta cannot add a mandatory column to a table with rows; the dbt contract
+# keeps them never null (d016, Station stock).
+STATION_STOCK_SCHEMA: Final = Schema(
+    [
+        _field("system", "string"),
+        _field("station_id", "string"),
+        _field("captured_at", "timestamp"),
+        _field("local_date", "date"),
+        _field("local_minute", "short"),
+        _field("num_vehicles_available", "integer", nullable=True),
+        _field("num_docks_available", "integer", nullable=True),
+        _field("num_vehicles_disabled", "integer", nullable=True),
+        _field("num_docks_disabled", "integer", nullable=True),
+        _field("is_installed", "boolean"),
+        _field("is_renting", "boolean"),
+        _field("is_returning", "boolean"),
+        _field("last_reported", "timestamp"),
+        _field("last_updated", "timestamp"),
+        *_LINEAGE,
+        _field("station_key", "string", nullable=True),
+        _field("is_from_archive", "boolean", nullable=True),
+    ]
+)
+
+DIM_DATE_SCHEMA: Final = Schema(
+    [
+        _field("local_date", "date"),
+        _field("year", "short"),
+        _field("month", "short"),
+        _field("day", "short"),
+        _field("iso_weekday", "short"),
+        _field("is_weekend", "boolean"),
+        _field("is_holiday", "boolean"),
+        _field("hours_in_day", "short"),
+        *_LINEAGE,
+    ]
+)
+
+DIM_TIME_OF_DAY_SCHEMA: Final = Schema(
+    [
+        _field("local_minute", "short"),
+        _field("hour", "short"),
+        _field("minute", "short"),
+        *_LINEAGE,
+    ]
+)
+
+DIM_SYSTEM_SCHEMA: Final = Schema(
+    [
+        _field("system", "string"),
+        _field("name", "string"),
+        *_LINEAGE,
+    ]
+)
+
+DIM_STATION_SCHEMA: Final = Schema(
+    [
+        _field("station_key", "string"),
+        _field("system", "string"),
+        _field("station_id", "string"),
+        _field("name", "string"),
+        _field("latitude", "double", nullable=True),
+        _field("longitude", "double", nullable=True),
+        _field("capacity", "integer", nullable=True),
+        _field("has_plus_p", "boolean"),
+        _field("is_inferred", "boolean"),
+        _field("valid_from", "timestamp"),
+        _field("valid_to", "timestamp", nullable=True),
+        *_LINEAGE,
+    ]
+)
+
+PLUS_P_LIST_SCHEMA: Final = Schema(
+    [
+        _field("station_id", "string"),
+        _field("name", "string"),
+        *_LINEAGE,
+    ]
+)
+
+LATEST_STATION_COUNT_SCHEMA: Final = Schema(
+    [
+        _field("system", "string"),
+        _field("station_id", "string"),
+        _field("num_vehicles_available", "integer", nullable=True),
+        _field("num_docks_available", "integer", nullable=True),
+        _field("is_renting", "boolean"),
+        _field("is_returning", "boolean"),
+        _field("last_reported", "timestamp"),
+        _field("captured_at", "timestamp"),
+        *_LINEAGE,
+    ]
+)
+
+FCT_SYSTEM_CAPTURE_SCHEMA: Final = Schema(
+    [
+        _field("system", "string"),
+        _field("captured_at", "timestamp"),
+        _field("local_date", "date"),
+        _field("local_minute", "short"),
+        _field("num_stations", "integer"),
+        _field("num_stations_frozen", "integer", nullable=True),
+        _field("num_stations_compared", "integer"),
+        _field("num_stations_over_capacity", "integer"),
+        _field("lateness_seconds", "double"),
+        _field("num_vehicles_at_stations", "integer"),
+        _field("has_volume_drop", "boolean"),
+        _field("is_from_archive", "boolean"),
+        *_LINEAGE,
+    ]
+)
+
+FCT_DAILY_FLEET_SCHEMA: Final = Schema(
+    [
+        _field("system", "string"),
+        _field("local_date", "date"),
+        _field("is_complete", "boolean"),
+        _field("estimated_fleet", "integer", nullable=True),
+        _field("peak_use_captured_at", "timestamp", nullable=True),
+        _field("peak_num_vehicles_in_use", "integer", nullable=True),
+        *_LINEAGE,
+    ]
+)
+
+FCT_EPISODE_SCHEMA: Final = Schema(
+    [
+        _field("system", "string"),
+        _field("station_id", "string"),
+        _field("episode_type", "string"),
+        _field("started_at", "timestamp"),
+        _field("station_key", "string"),
+        _field("local_date", "date"),
+        _field("local_minute", "short"),
+        _field("ended_at", "timestamp"),
+        _field("duration_minutes", "double"),
+        _field("is_duration_minimum", "boolean"),
+        _field("is_running", "boolean"),
+        *_LINEAGE,
+    ]
+)
+
+COMPUTED_DAYS_SCHEMA: Final = Schema(
+    [
+        _field("table_name", "string"),
+        _field("system", "string"),
+        _field("local_date", "date"),
+        _field("computed_at", "timestamp"),
+        *_LINEAGE,
+    ]
+)
+
+TABLE_SCHEMAS: Final[Mapping[TableName, Schema]] = {
+    "station_stock": STATION_STOCK_SCHEMA,
+    "processed_objects": PROCESSED_OBJECTS_SCHEMA,
+    "dim_date": DIM_DATE_SCHEMA,
+    "dim_time_of_day": DIM_TIME_OF_DAY_SCHEMA,
+    "dim_system": DIM_SYSTEM_SCHEMA,
+    "dim_station": DIM_STATION_SCHEMA,
+    "plus_p_list": PLUS_P_LIST_SCHEMA,
+    "latest_station_count": LATEST_STATION_COUNT_SCHEMA,
+    "fct_system_capture": FCT_SYSTEM_CAPTURE_SCHEMA,
+    "fct_daily_fleet": FCT_DAILY_FLEET_SCHEMA,
+    "fct_episode": FCT_EPISODE_SCHEMA,
+    "computed_days": COMPUTED_DAYS_SCHEMA,
+}
+
+# Each table is partitioned by the range its readers filter by; a small table
+# read whole is not (d016, Storage of the new tables).
+PARTITION_COLUMNS: Final[Mapping[TableName, tuple[str, ...]]] = {
+    "station_stock": ("local_date",),
+    "processed_objects": ("system", "feed", "utc_date"),
+    "dim_date": (),
+    "dim_time_of_day": (),
+    "dim_system": (),
+    "dim_station": (),
+    "plus_p_list": (),
+    "latest_station_count": (),
+    "fct_system_capture": ("local_date",),
+    "fct_daily_fleet": (),
+    "fct_episode": ("local_date",),
+    "computed_days": (),
+}
+
+# Each date-partitioned table's date partition, and the time zone its dates are in.
+DATE_PARTITION: Final[Mapping[TableName, tuple[str, tzinfo]]] = {
+    "station_stock": ("local_date", LOCAL_TIMEZONE),
+    "processed_objects": ("utc_date", UTC),
+    "fct_system_capture": ("local_date", LOCAL_TIMEZONE),
+    "fct_episode": ("local_date", LOCAL_TIMEZONE),
+}
+
+
+def add_columns(tables: Tables, table: TableName, fields: Sequence[Field]) -> None:
+    """Add fields at the end of an existing table, in one commit of metadata alone.
+
+    ``ensure_tables`` creates missing tables only, so a column added to a table
+    that holds rows is a step of a migration, run once by its script before any
+    writer that needs it (d016, Counts already stored).
+
+    Raises ValueError if a field is not nullable or the table already has a
+    column of its name, before any commit."""
+
+
+# The columns each reader returns, those dbt's models read: never the lineage,
+# which the run that writes a row sets, and never a column the table gains
+# until it is added here (d010, Common table access).
+_STATION_VERSION_COLUMNS: Final = (
+    "station_key", "system", "station_id",
+    "name", "latitude", "longitude", "capacity", "has_plus_p",
+    "is_inferred", "valid_from", "valid_to",
+)
+_LATEST_STATION_COUNT_COLUMNS: Final = (
+    "system", "station_id",
+    "num_vehicles_available", "num_docks_available", "is_renting", "is_returning",
+    "last_reported", "captured_at",
+)
+_SYSTEM_CAPTURE_COLUMNS: Final = (
+    "system", "captured_at", "local_date", "local_minute",
+    "num_stations", "num_stations_frozen", "num_stations_compared",
+    "num_stations_over_capacity", "lateness_seconds", "num_vehicles_at_stations",
+    "has_volume_drop", "is_from_archive",
+)
+_DATE_COLUMNS: Final = (
+    "local_date", "year", "month", "day", "iso_weekday",
+    "is_weekend", "is_holiday", "hours_in_day",
+)
+_STATION_STOCK_DAY_COLUMNS: Final = (
+    "system", "station_id", "captured_at", "local_date", "local_minute",
+    "num_vehicles_available", "num_docks_available",
+    "num_vehicles_disabled", "num_docks_disabled",
+    "is_installed", "is_renting", "is_returning", "last_reported", "last_updated",
+    "station_key", "is_from_archive",
+)
+_EPISODE_COLUMNS: Final = (
+    "system", "station_id", "episode_type", "started_at", "station_key",
+    "local_date", "local_minute", "ended_at", "duration_minutes",
+    "is_duration_minimum", "is_running",
+)
+
+
+def station_versions(
+    tables: Tables, stations: Collection[SystemStation]
+) -> ArrowStream:
+    """Return every version in dim_station of the given stations, in
+    _STATION_VERSION_COLUMNS; a station with none has no row."""
+
+
+def station_versions_in_force(
+    tables: Tables,
+    *,
+    first_capture: datetime,
+    last_capture: datetime,
+    stations: Collection[SystemStation] | None,
+) -> ArrowStream:
+    """Return the versions in dim_station in force at some instant of
+    [first_capture, last_capture], those with valid_from <= last_capture and
+    valid_to null or after first_capture, in _STATION_VERSION_COLUMNS; of the
+    given stations, or of every station when stations is None."""
+
+
+def current_station_versions(tables: Tables) -> ArrowStream:
+    """Return the version in force of every station in dim_station, the one with
+    no valid_to, in _STATION_VERSION_COLUMNS."""
+
+
+def latest_station_counts(tables: Tables) -> ArrowStream:
+    """Return every row of latest_station_count, one per station, in
+    _LATEST_STATION_COUNT_COLUMNS."""
+
+
+def system_captures(tables: Tables, system: System, local_date: date) -> ArrowStream:
+    """Return the rows of fct_system_capture of one system and local day, pruned by
+    the day's partition, in _SYSTEM_CAPTURE_COLUMNS."""
+
+
+def dates(tables: Tables, local_dates: Collection[date]) -> ArrowStream:
+    """Return the rows of dim_date of the given days, in _DATE_COLUMNS."""
+
+
+def station_stock_day(
+    tables: Tables, local_date: date, *, systems: Collection[System]
+) -> ArrowStream:
+    """Return the counts of station_stock of one local day and the given systems,
+    pruned by the day's partition, in _STATION_STOCK_DAY_COLUMNS."""
+
+
+def running_episodes(tables: Tables, system: System) -> ArrowStream:
+    """Return the episodes of fct_episode of one system with is_running true, in
+    _EPISODE_COLUMNS; the log's statistics of is_running skip every file that
+    holds none."""
+
+
+# Each MERGE below takes rows in its table's schema order, at least one: the
+# caller merges only when the model returned rows, so a table with none gets no
+# commit (d016, Storage of the new tables). Each one is retried by _merge.
+
+
+def _merge(
+    tables: Tables,
+    table: TableName,
+    rows: ArrowStream | Table,
+    *,
+    predicate: str,
+    when_matched: Literal["update_all", "ignore"],
+    matched_condition: str | None = None,
+    attempts: int = 3,
+) -> MergeMetrics:
+    """Merge rows into table on predicate: insert those with no match; update the
+    matched ones with every column when when_matched is update_all, and only
+    where matched_condition holds when it is given. A commit that conflicts with
+    another writer's is retried on the run's handle refreshed (d008, Delta
+    writes); merge_station_stock uses it too.
+
+    Raises CommitFailedError if the commit still conflicts on the last attempt."""
+
+
+def merge_station_versions(tables: Tables, rows: ArrowStream) -> MergeMetrics:
+    """Merge the new or completed versions of dim_station on station_key: a
+    matched version is replaced, which sets the valid_to of the version that
+    stops being in force or completes an inferred one; a new one is inserted."""
+
+
+def merge_latest_station_counts(tables: Tables, rows: ArrowStream) -> MergeMetrics:
+    """Merge each station's latest count of the batch into latest_station_count on
+    system and station_id: a matched row is replaced only when the incoming
+    captured_at is later, so an earlier count never replaces a later one."""
+
+
+def merge_system_captures(
+    tables: Tables,
+    rows: ArrowStream,
+    *,
+    first_capture: datetime,
+    last_capture: datetime,
+    local_dates: Collection[date],
+) -> MergeMetrics:
+    """Insert the batch's rows that fct_system_capture lacks, on system and
+    captured_at, bounded by the batch's capture range and local dates as
+    merge_station_stock is."""
+
+
+def merge_daily_fleet(
+    tables: Tables, rows: ArrowStream, *, system: System, local_date: date
+) -> MergeMetrics:
+    """Merge one system and day of fct_daily_fleet on system and local_date: a day
+    computed again replaces its row."""
+
+
+def merge_episodes(
+    tables: Tables, rows: ArrowStream, *, system: System, start_dates: Collection[date]
+) -> MergeMetrics:
+    """Merge one system's episodes into fct_episode on system, station_id,
+    episode_type and started_at, bounded by the local days the rows started on,
+    their partitions: a matched episode is replaced, which extends a running
+    one; a new one is inserted."""
+
+
+def record_computed_day(
+    tables: Tables,
+    *,
+    table: TableName,
+    system: System,
+    local_date: date,
+    computed_at: datetime,
+    run_id: str,
+    code_version: str,
+) -> None:
+    """Record in computed_days that table holds the system's local day, with an
+    insert-only MERGE on table_name, system and local_date, so writing a day
+    again adds no row."""
+```
+
+- **The Delta schema follows the model's dbt contract,** column by column and in its order, as `STATION_STOCK_SCHEMA` does: DuckDB's `varchar`, `smallint`, `integer`, `double`, `timestamptz`, `date` and `boolean` are Delta's `string`, `short`, `integer`, `double`, `timestamp`, `date` and `boolean`. A column is nullable where its section says it can be null.
+- **`lateness_seconds` and `duration_minutes` are `double`:** the instants they subtract hold microseconds, and an integer would need a rounding rule that no section asks for.
+- **`station_key`, the first column of `dim_station`,** is the key of one version of a station, not of the station ([Station](#station)).
+- **`PARTITION_COLUMNS` lists every table,** with an empty tuple for one with no partitions, since `ensure_tables` reads it for each; `DATE_PARTITION` lists only the date-partitioned ones.
+- **`add_columns` stays after the link,** for the later tasks that add columns to a table with rows: T060.6 the places to `dim_station`, T060.3 the counts by vehicle type. Each adds the fields to the table's schema and a step of its own that calls `add_columns`. T060.4 only fills `is_from_archive`.
+- **One reader per read of [Storage of the new tables](#storage-of-the-new-tables),** each stating its range, as [lakehouse › Adding a table](../lakehouse.md#adding-a-table) asks. The shell hands each result to dbt as a Parquet file of the run's work folder, as it does today.
+- **`station_stock_latest` and `_STATION_STOCK_LATEST_COLUMNS` are removed:** the published file comes from `latest_station_count`, so there is one way to read a station's latest count.
+- **`station_versions_in_force` with no stations** serves the link of the [counts already stored](#counts-already-stored), one day at a time, and `station_stock_day` gives it the day's counts. The first load of `latest_station_count` in `load_gold.py` also reads `station_stock_day`, one day at a time, through the same MERGE as the runs.
+- **Later tasks reuse the readers by day:** T060.4 and T060.5, which compute gold again from a given day, and T060.3's daily tables. T060.6 adds the places to `_STATION_VERSION_COLUMNS`.
+- **One MERGE per table, with the key and the rule of [Storage of the new tables](#storage-of-the-new-tables),** and its predicate bounded by the range it writes, as `merge_station_stock` is. Their retry loop lives once, in `_merge`.
+- **`merge_station_versions` serves both feeds:** a batch of `station_information` merges new and completed versions, and one of `station_status` the inferred members it brings.
+- **Later tasks reuse the MERGEs:** T060.4 and T060.5 replace the days they compute again; each daily table of T060.3 adds a MERGE of its own on `_merge` and records its days with `record_computed_day`.
 
 ### 2.6 Test plan
 
