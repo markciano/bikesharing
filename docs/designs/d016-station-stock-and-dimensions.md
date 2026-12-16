@@ -22,7 +22,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
 - Current: Plan, Components › `run.py` (`closed_day_gold`, `batching`, `events`, `published_file` and `delta` are written).
   - **Then:** in Deployment, the run's capacity with the new work (memory, CPU, time budget), measured with a one-off run on Modal before production rather than estimated; then Test plan, and the Plan approval. Breaking changes and What does not change do not apply.
-  - **Concerns of `run.py`, in order** (✅ settled, ❓ asked; Phases of a run, the failed fixed table, which halts the run, and the writes of a `station_status` and a `station_information` batch, with the relink derived from the data, are written): ✅ `MERGED_TABLES` gains `fct_system_capture` alone, the tables that grow with each run; ❓ compaction at their threshold of the tables with no partitions, since `_compact_table` reads `DATE_PARTITION`; ✅ the daily update per table, system and missing day, oldest first, data then `computed_days`, as When gold is updated sets; ✅ publishing reads `latest_station_count` and `current_station_versions`. Then the contract of `run.py`.
+  - **Concerns of `run.py`, in order** (✅ settled, ❓ asked; Phases of a run, the failed fixed table, which halts the run, and the writes of a `station_status` and a `station_information` batch, with the relink derived from the data, `MERGED_TABLES` with `run_finished` losing `rows_inserted`, and compaction after each phase, the tables with no partitions through `table_due`, are written): ✅ the daily update per table, system and missing day, oldest first, data then `computed_days`, as When gold is updated sets; ✅ publishing reads `latest_station_count` and `current_station_versions`. Then the contract of `run.py`.
   - **Test plan:** it covers the 30-day limit of R2, computed in `published_file.py` when the file is built.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal. One name per table, the one in the Table map.
   - **When the owner asks something:** answer it and say in which concern it is handled; a question does not open that decision before its turn.
@@ -956,13 +956,13 @@ Files marked *written* were written and approved in this Plan; the build verifie
 ├── contracts/
 │   ├── latest-station-count.schema.json              (modified)           The new fields of each station and `stations_absent_from_latest_capture` (Published file)
 │   ├── latest-station-count.json                     (modified)           Example file with the new fields
-│   └── log-events.registry.json                      (modified)           The daily update's events; the failure event lists ALR1 (When gold is updated); `batch_started`, `batch_failed` and `objects_discovered` gain `feed`, with their new descriptions
+│   └── log-events.registry.json                      (modified)           The daily update's events; the failure event lists ALR1 (When gold is updated); the fixed tables' events, whose failure lists ALR1; `batch_started`, `batch_failed` and `objects_discovered` gain `feed`, with their new descriptions; `run_finished` loses `rows_inserted`
 ├── docs/
 │   ├── architecture.md                               (modified)           `station_information` read by the pipeline, the dimensions, the four gold tables and the daily update
 │   ├── data-model.md                                 (modified, written)  Q5 in Business processes (D4), Gold tables, TR50 as a table, TR69, the entity-to-worksheet table
 │   ├── data-quality.md                               (modified, written)  DQR2's exception, DQR15 to DQR18 and DQR20, Built in of DQM5, DQM7, DQM8, DQM9
 │   ├── lakehouse.md                                  (modified)           A row and an entry for each new Delta table: its partitions, compaction, retention and log (Storage of the new tables)
-│   ├── observability.md                              (modified)           ALR1 also fires on the fourth failed daily update and groups by event (R30), and its Means tells a failed batch by feed; the new events; the `feed` of `batch_started`, `batch_failed` and `objects_discovered`; REC10 by system and feed
+│   ├── observability.md                              (modified)           ALR1 also fires on the fourth failed daily update and on a failed fixed table, and groups by event (R30), and its Means tells a failed batch by feed; the new events; `run_finished` without `rows_inserted`; the `feed` of `batch_started`, `batch_failed` and `objects_discovered`; REC10 by system and feed
 │   ├── data-model/                                   (new, written)       The 11 worksheets of the Table map
 │   │   ├── station-stock.md, dim-date.md, dim-time-of-day.md, dim-system.md, dim-station.md, plus-p-list.md
 │   │   └── latest-station-count.md, published-station-count.md, fct-system-capture.md, fct-daily-fleet.md, fct-episode.md
@@ -978,7 +978,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
     │   ├── core/
     │   │   ├── batching.py                           (modified)           Batches of `station_information` before those of `station_status` (Reading `station_information`)
     │   │   ├── closed_day_gold.py                    (new)                Whether a run tries the daily update of Daily fleet and Episodes (05:00 to 05:45 local) and which closed days are missing
-    │   │   ├── delta_maintenance.py                  (modified)           The partitions of `fct_episode` to compact after the daily update (Storage of the new tables)
+    │   │   ├── delta_maintenance.py                  (modified)           The partitions of `fct_episode` to compact after the daily update (Storage of the new tables); `table_due`, whether a table with no partitions is over its threshold (`run.py`)
     │   │   ├── events.py                             (modified)           The daily update's events; `batch_started` and `batch_failed` with their feed; `objects_discovered` once per feed
     │   │   ├── published_file.py                     (modified)           The new fields and the list of absent stations, from the rows of `published_station_count` (Published file)
     │   │   └── settings.py                           (modified)           The daily update's local time and attempts, read by the pipeline alone; `DIMENSION_FEEDS`, `FACT_FEEDS` and `FEEDS`, which replace `FEED`; the name and path of each new table in `TABLE_PATHS`, and its `CHECKPOINT_INTERVAL` and `COMPACTION_THRESHOLD`; `ABSENCE_LIMIT`, the 30 days of R2
@@ -1155,6 +1155,21 @@ def fixed_table_failed(
     failed, and the run ends before its batches."""
 
 
+def run_finished(
+    ts: datetime,
+    *,
+    outcome: Literal["succeeded", "failed"],
+    batches: int,
+    duration_s: float,
+    peak_memory_mb: float,
+    error_type: str | None,
+    error: str | None,
+) -> Event:
+    """Build ``run_finished``, at info, or at error when ``outcome`` is
+    ``failed``: the run's last event. The rows each table gained are in its
+    ``table_merged``."""
+
+
 def batch_started(ts: datetime, *, batch: Batch) -> Event:
     """Build ``batch_started``, at info, with the batch's number, feed, objects
     and first and last capture."""
@@ -1187,6 +1202,7 @@ def objects_discovered(
 | `gold_day_failed` | `warn`, `error` | `table`, `system`, `local_date`, `status`, `error_type`, `error` | yes | ALR1, which selects `status` `given_up` |
 | `fixed_table_written` | `info` | `table`, `rows`, `duration_s` | no | — |
 | `fixed_table_failed` | `error` | `table`, `error_type`, `error` | yes | ALR1 |
+| `run_finished` (modified) | `info`, `error` | `outcome`, `batches`, `duration_s`, `peak_memory_mb`, `error_type`, `error` | no | ALR7, ALR19, ALR20, ALR21, unchanged |
 | `batch_started` (modified) | `info` | `batch`, `feed`, `objects`, `first_capture`, `last_capture` | no | — |
 | `batch_failed` (modified) | `error` | `batch`, `feed`, `reason`, `error_type`, `error` | yes | ALR1 |
 | `objects_discovered` (modified) | `info` | `feed`, `ambici`, `bicing` | no | — |
@@ -1798,6 +1814,27 @@ def restore_table(
   - **When it reads:** for each system of the batch whose latest processed `station_status` capture, from `latest_processed`, is at or after the batch's first capture of that system. Only then can a stored count carry the key of a version the batch closes; otherwise every stored count precedes the change, so nothing is read, as in every run where `station_information` is up to date.
   - **What it reads:** `station_keys_since`, the counts of those systems from the batch's first capture on, handed to dbt before the build.
   - **What it writes:** `station_stock_relink` returns the counts whose `station_key` is not that of their station's version in force at their `captured_at`, after the batch's versions are applied to those stored; `relink_station_stock` writes them, bounded by their range of captures and local dates. No row, no commit, so a repeated batch whose counts are already right writes nothing.
+- **Compaction, after each phase that writes, of the tables it wrote** ([Storage of the new tables](#storage-of-the-new-tables)):
+
+  | After | Tables | Rule |
+  |---|---|---|
+  | Each committed batch, as today | `station_stock`, `processed_objects`, `fct_system_capture` | Their closed partitions into one file each; the open ones at their threshold, if any |
+  | Each committed batch | `dim_station`, `latest_station_count` | The whole table into one file once it holds more files than its threshold |
+  | The daily update | `fct_daily_fleet`, `computed_days` | The same |
+  | The daily update | `fct_episode` | Each partition it left with more than one file |
+
+  - **A table with no partitions is one partition always open,** since any batch may write it: `_compact_table` takes `partitions_to_compact` for a table in `DATE_PARTITION`, and `table_due` otherwise, with the table's data files from the log already loaded, so the check reads nothing from R2.
+  - **The fixed tables are never compacted:** they are written whole, in one file.
+
+```python
+# delta_maintenance.py
+def table_due(files: int, *, threshold: int | None) -> bool:
+    """Return whether a table with no partitions, holding files data files, is due
+    for compaction: more files than threshold; never when threshold is None."""
+```
+
+- **`MERGED_TABLES` gains `fct_system_capture` alone,** the one new table that grows with each batch, as `station_stock` does: each emits its `table_merged` at the run's end, one more line in DSH4's Rows added per run. `latest_station_count` and `dim_station` are updated rather than grown, the daily tables are counted by `gold_day_computed` and the fixed tables by `fixed_table_written`.
+- **`run_finished` loses `rows_inserted`,** the sum of the merged tables, which would add counts of stations to captures of systems; no alert or recording rule reads it, and `table_merged` gives each table's rows.
 - **Later tasks:** T060.5, which sets failed batches aside and returns them later, relinks through this same rule with no change to it: a batch returned late is one more case of a change processed late.
 
 ### 2.6 Test plan
