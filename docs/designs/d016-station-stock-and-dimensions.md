@@ -20,9 +20,8 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, Components › `run.py` (`closed_day_gold`, `batching`, `events`, `published_file` and `delta` are written).
+- Current: Plan, Components › `run.py`, its contract: the exact signatures of the new or changed functions, derived from its sections already written, which open no decision (`closed_day_gold`, `batching`, `events`, `published_file` and `delta` are written).
   - **Then:** in Deployment, the run's capacity with the new work (memory, CPU, time budget), measured with a one-off run on Modal before production rather than estimated; then Test plan, and the Plan approval. Breaking changes and What does not change do not apply.
-  - **Concerns of `run.py`, in order** (✅ settled, ❓ asked; Phases of a run, the failed fixed table, which halts the run, and the writes of a `station_status` and a `station_information` batch, with the relink derived from the data, `MERGED_TABLES` with `run_finished` losing `rows_inserted`, compaction after each phase, the tables with no partitions through `table_due`, the daily update and publishing, are written). Next: the contract of `run.py`.
   - **Test plan:** it covers the 30-day limit of R2, computed in `published_file.py` when the file is built.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal. One name per table, the one in the Table map.
   - **When the owner asks something:** answer it and say in which concern it is handled; a question does not open that decision before its turn.
