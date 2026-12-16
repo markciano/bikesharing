@@ -18,7 +18,7 @@
   - Runtime rules: [DQR10, DQR18](../data-quality.md#facts).
 - **Size:** not estimated, since no episode has been computed from real counts yet; measured at the first load.
 - **Load:** once a day, in the daily update, one closed local day at a time, the oldest first ([d016 › When gold is updated](../designs/d016-station-stock-and-dimensions.md#when-gold-is-updated)); a MERGE on the primary key adds the episodes that start that day and updates those with `is_running` true. Incremental key: the local date of the counts. The history from October 2026 is loaded once ([d016 › First load of gold](../designs/d016-station-stock-and-dimensions.md#first-load-of-gold)).
-- **Partitioning:** —
+- **Partitioning:** `local_date`, the local day of `started_at` ([d016 › Storage of the new tables](../designs/d016-station-stock-and-dimensions.md#storage-of-the-new-tables)).
 
 ## Columns
 
