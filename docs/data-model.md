@@ -161,6 +161,7 @@ Gold tables are computed from a business process and answer a question; they sha
 | `published_station_count` | Q1 | Station stock | [published-station-count.md](data-model/published-station-count.md) |
 | `fct_system_capture` | Q2, Q5 | Station stock | [fct-system-capture.md](data-model/fct-system-capture.md) |
 | `fct_daily_fleet` | Q5 | Station stock | [fct-daily-fleet.md](data-model/fct-daily-fleet.md) |
+| `latest_fleet_use` | Q5 | Station stock | [latest-fleet-use.md](data-model/latest-fleet-use.md) |
 | `fct_episode` | Q3 | Station stock | [fct-episode.md](data-model/fct-episode.md) |
 
 ## Data contract
