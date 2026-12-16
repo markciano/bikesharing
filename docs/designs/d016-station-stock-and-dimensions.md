@@ -20,7 +20,9 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, Components › `delta`: the contracts of the new readers and MERGEs, the write of the fixed dimensions once per deployed version, and the writer that relinks `station_stock.station_key`, as Approach › Storage of the new tables sets.
+- Current: Plan, Components › `delta`, which already holds the schemas, `add_columns`, the readers and the MERGEs. Two concerns are left, both settled by Approach › Storage of the new tables:
+  - **The write of the fixed dimensions and `plus_p_list` once per deployed version.** To verify: that `deltalake` accepts a property of the project's own, such as `bikesharing.codeVersion`, in `set_table_properties`. To settle: the comparison of rows with those stored leaves out `run_id` and `code_version`, which differ in every run.
+  - **The writer that relinks `station_stock.station_key`,** and the read of the noted version, lineage included, that the link's check compares every row with (Counts already stored), which none of the readers returns.
   - **Then:** `run.py` (`closed_day_gold`, `batching`, `events` and `published_file` are written); then, in Deployment, the run's capacity with the new work (memory, CPU, time budget), measured with a one-off run on Modal before production rather than estimated; then Test plan, and the Plan approval. Breaking changes and What does not change do not apply.
   - **Parked for `run.py`:** the order of the writes to `dim_station`, `station_stock`, `latest_station_count`, `fct_system_capture` and `processed_objects` within a batch, and what a batch cut halfway leaves; which tables join `MERGED_TABLES`; how the tables with no partitions are compacted at their threshold, since `_compact_table` reads `DATE_PARTITION`, which lists only the date-partitioned ones.
   - **Test plan:** it covers the 30-day limit of R2, computed in `published_file.py` when the file is built.
