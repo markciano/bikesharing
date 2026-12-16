@@ -1026,6 +1026,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
     │   │   ├── run_settings.json                     (modified)           `container_memory_mib`, the memory limit, at 8192 (Deployment)
     │   │   └── settings.py                           (modified)           The daily update's local time and attempts, read by the pipeline alone; `DIMENSION_FEEDS`, `FACT_FEEDS` and `FEEDS`, which replace `FEED`; the name and path of each new table in `TABLE_PATHS`, and its `CHECKPOINT_INTERVAL` and `COMPACTION_THRESHOLD`; `ABSENCE_LIMIT`, the 30 days of R2
     │   ├── shell/delta.py                            (modified)           The schema, partitions, readers and MERGE of each new table; the write of the fixed dimensions and `plus_p_list` once per deployed version, checked on the log's statistics of `code_version`; the writer that relinks `station_stock.station_key`; the version, the read by time travel and the restore of the link's script
+    │   ├── shell/dbt_runner.py                       (modified)           `dbt_build` on any node selection; `dbt_compile`, the compiled SQL of the acceptance queries (`dbt_runner`)
     │   ├── shell/duckdb_session.py                   (modified)           Hands dbt, as Parquet files, the rows each step reads from the lakehouse; reads the published file's rows from `published_station_count`
     │   └── shell/run.py                              (modified)           Runs the `station_information` batches, then the counts, then the daily update; a failed `station_information` batch or daily update does not stop the run
     ├── dbt/
@@ -1857,6 +1858,34 @@ def restore_table(
 - **A relinked count keeps the lineage of the run that observed it,** as step 5 of the link checks; who relinked it is in the commit's custom metadata.
 - **`table_version`, `station_stock_day_rows` and `restore_table` serve the link's script,** which reaches Delta only through this module ([ADR-0052](../decisions/0052-delta-maintenance-and-access-pattern.md)): the noted version, the comparison of every row with it, and the restore. `station_stock_day_rows` is the one reader that returns the lineage, since it feeds the check, not dbt.
 - **Later tasks:** T060.4 writes `is_from_archive` true when it inserts the archive's counts, through `merge_station_stock`; a new version of a station that T060.6 adds relinks its counts through `relink_station_stock`.
+
+#### `dbt_runner`
+
+- **Responsibility:** runs dbt in process and returns its results as values; it now also compiles nodes that build nothing, such as the acceptance queries.
+- **Location:** `pipeline/src/bikesharing/shell/dbt_runner.py`.
+- **Contract:** `DbtPaths` and `DbtInvocationError` do not change; `dbt_build` takes any node selection, since each step of the run builds its own models and their parents (`run.py`).
+
+```python
+def dbt_build(
+    paths: DbtPaths,
+    *,
+    select: str,
+    variables: Mapping[str, object],
+    on_node: Callable[[NodeResult], None],
+) -> list[NodeResult]:
+    """As today, with select any node selection of dbt, passed to --select."""
+
+
+def dbt_compile(
+    paths: DbtPaths, *, select: str, variables: Mapping[str, object]
+) -> dict[str, str]:
+    """Compile the selected nodes, such as analyses, and return each one's
+    compiled SQL by node name, with every ref, source and variable resolved.
+
+    Raises DbtInvocationError if dbt fails, such as on a parse error."""
+```
+
+- **`dbt_compile` sets the same environment as `dbt_build`,** through `_dbt_environment`, so the compiled SQL names the relations of the work folder's DuckDB file.
 
 #### `run.py`
 
