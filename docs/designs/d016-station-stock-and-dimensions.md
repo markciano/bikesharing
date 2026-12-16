@@ -22,7 +22,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
 - Current: Plan, Components › `run.py` (`closed_day_gold`, `batching`, `events`, `published_file` and `delta` are written).
   - **Then:** in Deployment, the run's capacity with the new work (memory, CPU, time budget), measured with a one-off run on Modal before production rather than estimated; then Test plan, and the Plan approval. Breaking changes and What does not change do not apply.
-  - **Parked for `run.py`:** the order of the writes to `dim_station`, `station_stock`, `latest_station_count`, `fct_system_capture` and `processed_objects` within a batch, and what a batch cut halfway leaves; which tables join `MERGED_TABLES`; how the tables with no partitions are compacted at their threshold, since `_compact_table` reads `DATE_PARTITION`, which lists only the date-partitioned ones.
+  - **Concerns of `run.py`, in order** (✅ settled, ❓ asked; Phases of a run, the failed fixed table, which halts the run, and the writes of a `station_status` and a `station_information` batch, with the relink derived from the data, are written): ✅ `MERGED_TABLES` gains `fct_system_capture` alone, the tables that grow with each run; ❓ compaction at their threshold of the tables with no partitions, since `_compact_table` reads `DATE_PARTITION`; ✅ the daily update per table, system and missing day, oldest first, data then `computed_days`, as When gold is updated sets; ✅ publishing reads `latest_station_count` and `current_station_versions`. Then the contract of `run.py`.
   - **Test plan:** it covers the 30-day limit of R2, computed in `published_file.py` when the file is built.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal. One name per table, the one in the Table map.
   - **When the owner asks something:** answer it and say in which concern it is handled; a question does not open that decision before its turn.
@@ -726,6 +726,7 @@ dbt builds each step in a DuckDB database that starts empty, with the batch's br
 | Step of the run | What dbt computes | What it reads from the lakehouse | Filter of the read |
 |---|---|---|---|
 | A batch of `station_information` | The new or completed versions of `dim_station` | `dim_station` | The batch's stations, every version |
+| A batch of `station_information` | The counts to relink, for `station_stock` | `station_stock` | Only the systems whose latest processed count is at or after the batch's first capture: their counts from that capture on ([`run.py`](#runpy)) |
 | A batch of `station_status` | `station_stock`, with `station_key`, and `fct_system_capture` | `dim_station` | The batch's stations, the versions in force at some point between the batch's first and last capture |
 | A batch of `station_status` | Each station's latest count, for `latest_station_count` | Nothing | — (the MERGE compares `captured_at` with the stored row) |
 | Publishing the file | `published_station_count` | `latest_station_count`, `dim_station` | The first whole; the versions in force of the second |
@@ -994,6 +995,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
     │   │   ├── dim_date.sql, dim_time_of_day.sql, dim_system.sql   (new)  The fixed dimensions
     │   │   ├── dim_station.sql                       (new)                Versions of each station, with `station_key`
     │   │   ├── station_stock.sql                     (modified)           `station_key` and `is_from_archive`
+    │   │   ├── station_stock_relink.sql              (new)                The stored counts whose `station_key` is not that of their version in force, after a change processed late
     │   │   └── silver.yml                            (modified)           Contracts, tests and unit tests of the new and changed models
     │   ├── models/gold/
     │   │   ├── latest_station_count.sql              (modified)           Kept in the lakehouse with an upsert (Latest station count)
@@ -1107,7 +1109,7 @@ def plan_batches(
 
 #### `events`
 
-- **Responsibility:** builds the events of the daily update, one per table, system and day ([When gold is updated](#when-gold-is-updated)), `objects_discovered` once per feed, and `batch_started` and `batch_failed` with the feed of their batch, since a failed batch halts the pipeline or skips its feed depending on that feed ([Reading `station_information`](#reading-station_information)).
+- **Responsibility:** builds the events of the daily update, one per table, system and day ([When gold is updated](#when-gold-is-updated)), those of the write of a fixed table, one per table ([`run.py`](#runpy)), `objects_discovered` once per feed, and `batch_started` and `batch_failed` with the feed of their batch, since a failed batch halts the pipeline or skips its feed depending on that feed ([Reading `station_information`](#reading-station_information)).
 - **Location:** `pipeline/src/bikesharing/core/events.py`; their entries in `contracts/log-events.registry.json`.
 - **Contract:**
 
@@ -1137,6 +1139,20 @@ def gold_day_failed(
 ) -> Event:
     """Build ``gold_day_failed``, at warn when ``status`` is ``retrying`` (attempts
     1 to 3 of the day) and at error when it is ``given_up`` (the last attempt)."""
+
+
+def fixed_table_written(
+    ts: datetime, *, table: TableName, rows: int, duration_s: float
+) -> Event:
+    """Build ``fixed_table_written``, at info: a fixed table holds the rows of the
+    deployed version."""
+
+
+def fixed_table_failed(
+    ts: datetime, *, table: TableName, error_type: str, error: str
+) -> Event:
+    """Build ``fixed_table_failed``, at error: the build or write of a fixed table
+    failed, and the run ends before its batches."""
 
 
 def batch_started(ts: datetime, *, batch: Batch) -> Event:
@@ -1169,6 +1185,8 @@ def objects_discovered(
 |---|---|---|---|---|
 | `gold_day_computed` | `info` | `table`, `system`, `local_date`, `rows`, `duration_s` | no | — |
 | `gold_day_failed` | `warn`, `error` | `table`, `system`, `local_date`, `status`, `error_type`, `error` | yes | ALR1, which selects `status` `given_up` |
+| `fixed_table_written` | `info` | `table`, `rows`, `duration_s` | no | — |
+| `fixed_table_failed` | `error` | `table`, `error_type`, `error` | yes | ALR1 |
 | `batch_started` (modified) | `info` | `batch`, `feed`, `objects`, `first_capture`, `last_capture` | no | — |
 | `batch_failed` (modified) | `error` | `batch`, `feed`, `reason`, `error_type`, `error` | yes | ALR1 |
 | `objects_discovered` (modified) | `info` | `feed`, `ambici`, `bicing` | no | — |
@@ -1511,6 +1529,10 @@ _STATION_STOCK_DAY_COLUMNS: Final = (
     "is_installed", "is_renting", "is_returning", "last_reported", "last_updated",
     "station_key", "is_from_archive",
 )
+_STATION_KEY_COLUMNS: Final = (
+    "system", "station_id", "captured_at", "local_date",
+    "station_key", "is_from_archive",
+)
 _EPISODE_COLUMNS: Final = (
     "system", "station_id", "episode_type", "started_at", "station_key",
     "local_date", "local_minute", "ended_at", "duration_minutes",
@@ -1562,6 +1584,14 @@ def station_stock_day(
 ) -> ArrowStream:
     """Return the counts of station_stock of one local day and the given systems,
     pruned by the day's partition, in _STATION_STOCK_DAY_COLUMNS."""
+
+
+def station_keys_since(
+    tables: Tables, since: Mapping[System, datetime]
+) -> ArrowStream:
+    """Return the counts of station_stock of each system in since captured at or
+    after its instant, in _STATION_KEY_COLUMNS; pruned by the partitions from the
+    local date of the earliest instant on."""
 
 
 def running_episodes(tables: Tables, system: System) -> ArrowStream:
@@ -1736,6 +1766,39 @@ def restore_table(
 - **A relinked count keeps the lineage of the run that observed it,** as step 5 of the link checks; who relinked it is in the commit's custom metadata.
 - **`table_version`, `station_stock_day_rows` and `restore_table` serve the link's script,** which reaches Delta only through this module ([ADR-0052](../decisions/0052-delta-maintenance-and-access-pattern.md)): the noted version, the comparison of every row with it, and the restore. `station_stock_day_rows` is the one reader that returns the lineage, since it feeds the check, not dbt.
 - **Later tasks:** T060.4 writes `is_from_archive` true when it inserts the archive's counts, through `merge_station_stock`; a new version of a station that T060.6 adds relinks its counts through `relink_station_stock`.
+
+#### `run.py`
+
+- **Responsibility:** orchestrates one run: it brings the fixed tables up to the deployed version, processes the batches of each feed, keeps the tables, computes the closed days of gold and publishes the file, calling the core for every decision and `bikesharing.shell.delta` for every read and write.
+- **Location:** `pipeline/src/bikesharing/shell/run.py`.
+- **Phases of a run,** in this order:
+  1. **Fixed tables:** those `stale_fixed_tables` returns are built by dbt and overwritten, before any batch, since the model of `dim_station` reads `plus_p_list` ([Storage of the new tables](#storage-of-the-new-tables)). Each one written emits `fixed_table_written`. A failed build or write emits `fixed_table_failed` and ends the run there, as a failed batch of a fact feed does: no batch, maintenance, daily update or publishing runs, so no row is built on a stale dimension, and the next run tries again, since the table is still stale. It can only happen in the first run after a deployment, when the owner is watching and acts on ALR1, rolling back a faulty version.
+  2. **Batches,** as `plan_batches` orders them: those of `station_information`, then those of `station_status`. A failed batch of a dimension feed skips the rest of that feed and the run goes on; one of a fact feed ends the batches and the run does not publish ([`batching`](#batching)).
+  3. **Compaction** after each committed batch, of the partitions it left over their rule.
+  4. **Daily maintenance,** in its run only, as today ([d010 › Daily maintenance](d010-delta-maintenance-and-access.md#daily-maintenance)).
+  5. **Daily update** of gold, in the runs of its window only, whether or not a batch failed: a closed day already has all its captures processed ([When gold is updated](#when-gold-is-updated)).
+  6. **Publishing,** unless a batch of a fact feed failed, so that the next run retries it first, as today.
+- **Writes of a `station_status` batch,** each in its own commit, in this order: dimensions before the facts that reference them, silver before gold, data before control:
+  1. `dim_station`, the inferred members the batch brings, since `station_stock` carries their `station_key`;
+  2. `station_stock`, then the check of DQR2, so that a batch that breaks it fails before gold is written;
+  3. `fct_system_capture` and `latest_station_count`, in either order;
+  4. `processed_objects`, last, as today.
+- **A batch cut between two commits** leaves its objects pending, and the next run processes them again with the same result, since each write repeated changes nothing:
+
+  | Write | Repeated |
+  |---|---|
+  | `dim_station` | The inferred member already exists, so dbt returns no new version |
+  | `station_stock`, `fct_system_capture` | The rows already written match and are left as they are: insert only, so DQR2 holds |
+  | `latest_station_count` | A row is replaced only by a later `captured_at`, so the same count changes nothing |
+  | `processed_objects` | Not yet written, so the objects are still pending |
+
+  A cut batch publishes nothing, so the page never shows its partial state.
+- **Writes of a `station_information` batch,** each in its own commit, in this order: `dim_station`, the new or completed versions; `station_stock`, the relink of the counts a change processed late affects, when there are any; `processed_objects`, last.
+- **The relink is derived from the data, not from what the batch changed,** so that a batch cut after its `dim_station` commit is relinked when processed again, even though dbt then returns no new version:
+  - **When it reads:** for each system of the batch whose latest processed `station_status` capture, from `latest_processed`, is at or after the batch's first capture of that system. Only then can a stored count carry the key of a version the batch closes; otherwise every stored count precedes the change, so nothing is read, as in every run where `station_information` is up to date.
+  - **What it reads:** `station_keys_since`, the counts of those systems from the batch's first capture on, handed to dbt before the build.
+  - **What it writes:** `station_stock_relink` returns the counts whose `station_key` is not that of their station's version in force at their `captured_at`, after the batch's versions are applied to those stored; `relink_station_stock` writes them, bounded by their range of captures and local dates. No row, no commit, so a repeated batch whose counts are already right writes nothing.
+- **Later tasks:** T060.5, which sets failed batches aside and returns them later, relinks through this same rule with no change to it: a batch returned late is one more case of a change processed late.
 
 ### 2.6 Test plan
 
