@@ -20,8 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, Components › `run.py`, its contract: the exact signatures of the new or changed functions, derived from its sections already written, which open no decision (`closed_day_gold`, `batching`, `events`, `published_file` and `delta` are written).
-  - **Then:** in Deployment, the run's capacity with the new work (memory, CPU, time budget), measured with a one-off run on Modal before production rather than estimated; then Test plan, and the Plan approval. Breaking changes and What does not change do not apply.
+- Current: Plan, Deployment: the run's capacity with the new work (memory, CPU, time budget), measured with a one-off run on Modal before production rather than estimated; then Test plan, and the Plan approval. Breaking changes and What does not change do not apply.
   - **Test plan:** it covers the 30-day limit of R2, computed in `published_file.py` when the file is built.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal. One name per table, the one in the Table map.
   - **When the owner asks something:** answer it and say in which concern it is handled; a question does not open that decision before its turn.
@@ -980,6 +979,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
     │   │   ├── delta_maintenance.py                  (modified)           The partitions of `fct_episode` to compact after the daily update (Storage of the new tables); `table_due`, whether a table with no partitions is over its threshold (`run.py`)
     │   │   ├── events.py                             (modified)           The daily update's events; `batch_started` and `batch_failed` with their feed; `objects_discovered` once per feed
     │   │   ├── published_file.py                     (modified)           The new fields and the list of absent stations, from the rows of `published_station_count` (Published file)
+    │   │   ├── read_schema.py                        (modified)           `STATION_INFORMATION_COLUMNS`, the columns read from each system's `station_information` (`run.py`)
     │   │   └── settings.py                           (modified)           The daily update's local time and attempts, read by the pipeline alone; `DIMENSION_FEEDS`, `FACT_FEEDS` and `FEEDS`, which replace `FEED`; the name and path of each new table in `TABLE_PATHS`, and its `CHECKPOINT_INTERVAL` and `COMPACTION_THRESHOLD`; `ABSENCE_LIMIT`, the 30 days of R2
     │   ├── shell/delta.py                            (modified)           The schema, partitions, readers and MERGE of each new table; the write of the fixed dimensions and `plus_p_list` once per deployed version, checked on the log's statistics of `code_version`; the writer that relinks `station_stock.station_key`; the version, the read by time travel and the restore of the link's script
     │   ├── shell/duckdb_session.py                   (modified)           Hands dbt, as Parquet files, the rows each step reads from the lakehouse; reads the published file's rows from `published_station_count`
@@ -987,7 +987,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
     ├── dbt/
     │   ├── packages.yml, package-lock.yml            (new)                `dbt_utils`, locked
     │   ├── seeds/plus_p_list.csv                     (new)                The +P list of d005 › D18, from `spikes/d005-data-model/plus-p/plus_p.csv`
-    │   ├── models/sources.yml                        (modified)           `station_information` of both systems
+    │   ├── models/sources.yml                        (modified)           `station_information` of both systems; `bronze_files` and `read_columns` keyed by feed and then system (`run.py`)
     │   ├── models/silver/
     │   │   ├── stg_ambici__station_information.sql   (new)                AMBici's station attributes
     │   │   ├── stg_bicing__station_information.sql   (new)                Bicing's station attributes, with the `ca` name
@@ -1791,7 +1791,155 @@ def restore_table(
 #### `run.py`
 
 - **Responsibility:** orchestrates one run: it brings the fixed tables up to the deployed version, processes the batches of each feed, keeps the tables, computes the closed days of gold and publishes the file, calling the core for every decision and `bikesharing.shell.delta` for every read and write.
-- **Location:** `pipeline/src/bikesharing/shell/run.py`.
+- **Location:** `pipeline/src/bikesharing/shell/run.py`; the read columns of `station_information` in `pipeline/src/bikesharing/core/read_schema.py`.
+- **Contract:** `run` and `RunConfig` do not change; the private functions below are new or change their signature, and those not listed keep theirs.
+
+```python
+# read_schema.py
+STATION_INFORMATION_COLUMNS: Final[Mapping[System, Mapping[str, str]]]
+"""The columns DuckDB reads from each system's station_information, with their
+types, as STATION_STATUS_COLUMNS does for station_status."""
+
+
+# run.py
+# The tables each feed's batch writes, compacted after it commits (d016, run.py).
+_BATCH_TABLES: Final[Mapping[str, tuple[TableName, ...]]] = {
+    "station_information": ("dim_station", "station_stock", "processed_objects"),
+    "station_status": (
+        "dim_station", "station_stock", "fct_system_capture",
+        "latest_station_count", "processed_objects",
+    ),
+}
+# The daily tables of gold, computed in this order for each system and day.
+_DAILY_TABLES: Final[tuple[TableName, ...]] = ("fct_daily_fleet", "fct_episode")
+
+
+@dataclass(frozen=True, slots=True)
+class _Inputs:
+    """The files of the run's work folder that dbt reads, one per read of the
+    lakehouse, fixed at the run's start; each step writes those it reads before
+    its build."""
+
+    empty: Path
+    processed_objects_recent: Path
+    station_versions: Path  # dim_station, for a batch of either feed
+    station_keys: Path  # station_stock, for the relink
+    latest_station_counts: Path  # latest_station_count, for publishing
+    current_station_versions: Path  # dim_station, for publishing
+    system_captures: Path  # fct_system_capture, for fct_daily_fleet
+    dates: Path  # dim_date, for fct_daily_fleet
+    station_stock_day: Path  # station_stock, for fct_episode
+    running_episodes: Path  # fct_episode, for fct_episode
+
+
+@dataclass
+class _Run:
+    # ... the fields of today, but rows_added keyed by the new MERGED_TABLES
+    latest_status: dict[System, datetime] = field(default_factory=dict)
+    """Each system's latest processed station_status capture: that of discovery,
+    moved forward by the last capture of each station_status batch committed."""
+
+
+def _execute(state: _Run, started_at: datetime) -> None:
+    """Run the phases in order: the stale fixed tables, discovery, the batches
+    with their compaction, the daily maintenance, the daily update and
+    publishing. A failed fixed table ends it before the batches; a failed batch
+    of a dimension feed skips that feed; one of a fact feed ends the batches and
+    skips publishing."""
+
+
+def _write_fixed_tables(state: _Run, tables: Tables) -> bool:
+    """Build with dbt and overwrite each table stale_fixed_tables returns, emitting
+    fixed_table_written for each; at the first that fails, fail the run with
+    fixed_table_failed and return False."""
+
+
+def _discover(
+    state: _Run, tables: Tables, excluded: frozenset[str]
+) -> list[BronzeObject]:
+    """List each system and feed, emit objects_discovered once per feed, set
+    state.latest_status from latest_processed and return the pending objects."""
+
+
+def _commit_batch(state: _Run, tables: Tables, batch: Batch, folder: Path) -> bool:
+    """Download the batch, write the dbt inputs its feed reads, build its models
+    and judge them, then make its feed's writes and record processed_objects
+    last; on commit, move state.latest_status forward for a station_status
+    batch. Return whether it committed; a batch that fails emits batch_failed
+    with its feed and fails the run."""
+
+
+def _write_station_information(state: _Run, tables: Tables, batch: Batch) -> None:
+    """Merge the new or completed versions dbt built into dim_station; then, when
+    the build returned counts to relink, write them with relink_station_stock,
+    bounded by their captures and local dates."""
+
+
+def _relink_since(state: _Run, batch: Batch) -> dict[System, datetime]:
+    """Return, for each system of the batch whose state.latest_status is at or
+    after the batch's first capture of that system, that first capture: the
+    systems whose stored counts may carry a version the batch closes. Empty when
+    station_information is up to date, so station_keys_since is not called."""
+
+
+def _write_station_status(state: _Run, tables: Tables, batch: Batch) -> bool:
+    """Merge the inferred members into dim_station, the counts into station_stock
+    and check DQR2, then fct_system_capture and latest_station_count. Return
+    False, with batch_failed, when DQR2 fails, before fct_system_capture is
+    written."""
+
+
+def _compact(
+    state: _Run,
+    tables: Tables,
+    written: Sequence[TableName],
+    *,
+    last_capture: datetime,
+) -> None:
+    """Compact, in each written table, what its rule leaves due; last_capture sets
+    the first open day of a table in DATE_PARTITION."""
+
+
+def _compact_table(
+    state: _Run, tables: Tables, table: TableName, *, last_capture: datetime
+) -> Event | None:
+    """Compact one table's due partitions: partitions_to_compact for a table in
+    DATE_PARTITION, table_due for one with no partitions. Return its event, or
+    None with none due."""
+
+
+def _daily_update(state: _Run, tables: Tables, started_at: datetime) -> None:
+    """In a run where is_daily_update_run holds, compute each daily table's missing
+    days per system, oldest first, while may_start_batch allows; emit
+    gold_day_computed for each, and at the first that fails, gold_day_failed:
+    given_up on is_last_attempt, which fails the run, retrying otherwise. Then
+    compact the daily tables and computed_days."""
+
+
+def _compute_day(
+    state: _Run, tables: Tables, table: TableName, system: System, local_date: date
+) -> int:
+    """Write the dbt inputs of one daily table, system and day, build that table's
+    model alone, merge its rows and record the day with record_computed_day;
+    return the rows merged. Raises GoldBuildFailed if the build fails."""
+
+
+def _build(
+    state: _Run,
+    select: str,
+    bronze_files: Mapping[System, Sequence[str]] | None = None,
+    *,
+    feed: str | None = None,
+) -> list[NodeResult]:
+    """Run dbt build on select, a node selection of the step's models and their
+    parents, logging each node and each rule it checks. The variables hand dbt
+    one <field>_file per field of _Inputs; bronze_files and read_columns are keyed
+    by feed and then system, the batch's feed holding its files and every other
+    list the empty file."""
+```
+
+- **The run's outcome is `failed` on every failure at error level,** a job's exit status stating whether it completed its work: a failed batch of either feed, a fixed table, a day `given_up`, the file or the deployment. A day `retrying` does not fail the run, as a failed maintenance task does not: the next attempt is expected to take it.
+- **`_publish` keeps its signature:** it reads `latest_station_counts` and `current_station_versions` into their inputs, returns with no rows, and calls `build_published_file` with `settings.ABSENCE_LIMIT`.
 - **Phases of a run,** in this order:
   1. **Fixed tables:** those `stale_fixed_tables` returns are built by dbt and overwritten, before any batch, since the model of `dim_station` reads `plus_p_list` ([Storage of the new tables](#storage-of-the-new-tables)). Each one written emits `fixed_table_written`. A failed build or write emits `fixed_table_failed` and ends the run there, as a failed batch of a fact feed does: no batch, maintenance, daily update or publishing runs, so no row is built on a stale dimension, and the next run tries again, since the table is still stale. It can only happen in the first run after a deployment, when the owner is watching and acts on ALR1, rolling back a faulty version.
   2. **Batches,** as `plan_batches` orders them: those of `station_information`, then those of `station_status`. A failed batch of a dimension feed skips the rest of that feed and the run goes on; one of a fact feed ends the batches and the run does not publish ([`batching`](#batching)).
