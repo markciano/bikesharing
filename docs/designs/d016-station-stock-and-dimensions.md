@@ -648,6 +648,68 @@ Options considered for how the daily update knows which days are missing:
 | The last day of `fct_daily_fleet` as the mark of both, with Episodes written first | No new table | A failure in one table holds back all of them, and the 2 to 4 daily tables that T060.3 is likely to add would join the chain; a change in the order of writing loses days without notice |
 | State kept in Modal (`modal.Dict` or a Volume) | One line of code | A source of truth outside the lakehouse, which can disagree with gold; ties state to the platform ([ADR-0027](../decisions/0027-modal-as-execution-platform.md)); against ADR-0045's processing state rebuilt from the data |
 
+#### Storage of the new tables
+
+Every table of the [Table map](#table-map) but the view `published_station_count` is a Delta table of the lakehouse, the fixed dimensions and `plus_p_list` included, so that whoever queries the lakehouse joins the facts to their dimensions there. Each one is added as [lakehouse › Adding a table](../lakehouse.md#adding-a-table) sets, and is read and written only through `bikesharing.shell.delta` ([ADR-0052](../decisions/0052-delta-maintenance-and-access-pattern.md)).
+
+Its path is `<layer>/<name>`, as for the tables already in production:
+
+| Layer | Tables |
+|---|---|
+| `silver/` | `dim_date`, `dim_time_of_day`, `dim_system`, `dim_station`, `plus_p_list` |
+| `gold/` | `latest_station_count`, `fct_system_capture`, `fct_daily_fleet`, `fct_episode` |
+| `control/` | `computed_days` |
+
+Each table that holds state is written with a MERGE on its key, so that a batch or a day processed twice gives the same result ([ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md)):
+
+| Table | Key | When the key exists | When it does not |
+|---|---|---|---|
+| `dim_station` | `station_key` | The version that stops being in force gets its `valid_to`; an inferred one is completed, keeping its key and `valid_from` ([Station](#station)) | The new version is inserted |
+| `latest_station_count` | `system`, `station_id` | Updated only when the incoming `captured_at` is later | Inserted |
+| `fct_system_capture` | `system`, `captured_at` | Left as it is: insert only, as `station_stock` | Inserted |
+| `fct_daily_fleet` | `system`, `local_date` | Replaced, so that a day computed again overwrites its row | Inserted |
+| `fct_episode` | `system`, `station_id`, `episode_type`, `started_at` | Replaced, which extends a running episode | Inserted |
+| `computed_days` | `table_name`, `system`, `local_date` | Left as it is | Inserted |
+
+A change of a station processed late also rewrites `station_stock.station_key` within the capture dates it affects, the exception of DQR2 ([Station stock](#station-stock)), through a writer of its own in `bikesharing.shell.delta`.
+
+The fixed dimensions and `plus_p_list` change only with the code that is deployed, never with the data that arrives: `plus_p_list` with each rebuild of the list (D7), `dim_time_of_day` with the time bands of T060.3. They are therefore written once per deployed version:
+
+- **Each table records, in a Delta table property, the `code_version` that last wrote it.** The run reads it from the log it already loads when it opens the table, so the check adds no read.
+- **When the run's version matches it,** nothing else happens, as in nearly every run.
+- **When it differs,** in the first run after a deployment, dbt builds the table, which is written only if its rows differ from those stored, and the property then takes the run's version. If the write fails, the property keeps the old version and the next run tries again.
+- **A rollback** to an earlier version also differs from the property, so the tables follow the code deployed.
+
+Options considered for writing the fixed dimensions and `plus_p_list`:
+
+| Option | Pros | Cons |
+|---|---|---|
+| Once per deployed version (chosen) | A change reaches the lakehouse with its deployment, with no manual step; no read in the runs between deployments; it follows the repeatable migrations of Flyway, applied again only when their version changes | A few commits per table after each deployment; more code than a manual load |
+| Compared in every run | A change arrives with the next run | 96 builds and reads a day of tables that change only when the code does |
+| Written only by a script of the owner, at the first load and after each change | No code in the run | A step to remember every three months and in T060.3; if it is forgotten, the lakehouse falls behind with no warning |
+
+A table is partitioned only by a range its readers filter by ([lakehouse › Adding a table](../lakehouse.md#adding-a-table)); a small table read whole is not, since partitions would only split it into tiny files:
+
+| Table | How it is read | Partitions |
+|---|---|---|
+| `dim_date`, `dim_time_of_day`, `dim_system`, `plus_p_list` | Whole; fixed between deployments | None |
+| `dim_station` | The versions in force, in each batch; one row per version of a station | None |
+| `latest_station_count` | The rows of the batch's stations, and the whole table for the published file; one row per station | None |
+| `fct_daily_fleet` | One row per system and day | None |
+| `computed_days` | Every day of a table and system; one row per table, system and day | None |
+| `fct_system_capture` | One closed day of a system, by the daily update | `local_date`, as `station_stock` |
+| `fct_episode` | The running episodes of a system, which may have started days before, and the episodes of the day, by the daily update; a period of starts, by Q3 | `local_date`, the local day of `started_at` |
+
+- **An episode's partition is its start day,** the one value of its key that never changes: `ended_at` moves while it runs, and a partition column that changes would move the row between partitions.
+- **A running episode is extended in its start day's partition.** Delta rewrites whole every file that holds a changed row, so the daily update rewrites the files of the days on which the running episodes started, found by the statistics of `is_running` in the log, and writes the day's episodes into the day's partition. Its cost follows the episodes of the day and the start days of those still running, not the length of the history.
+
+Options considered for the partitions of `fct_episode`:
+
+| Option | Pros | Cons |
+|---|---|---|
+| `local_date` of the start (chosen) | Each daily update rewrites only the days of the running episodes; Q3 reads only the days of its period; bounded reads, as ADR-0052 asks | Many small files, one or more a day |
+| None | Fewest files | Once compacted, extending one running episode rewrites a file that holds most of the history, so each update's cost grows with the table; a query by period reads every file not skipped by statistics |
+
 #### Deployment
 
 The task reaches production in two deployments with a pause between them, following expand and contract: what is new is added and checked before anything in use depends on it.
