@@ -22,7 +22,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
 - Current: Plan, Components › `run.py` (`closed_day_gold`, `batching`, `events`, `published_file` and `delta` are written).
   - **Then:** in Deployment, the run's capacity with the new work (memory, CPU, time budget), measured with a one-off run on Modal before production rather than estimated; then Test plan, and the Plan approval. Breaking changes and What does not change do not apply.
-  - **Concerns of `run.py`, in order** (✅ settled, ❓ asked; Phases of a run, the failed fixed table, which halts the run, and the writes of a `station_status` and a `station_information` batch, with the relink derived from the data, `MERGED_TABLES` with `run_finished` losing `rows_inserted`, and compaction after each phase, the tables with no partitions through `table_due`, are written): ✅ the daily update per table, system and missing day, oldest first, data then `computed_days`, as When gold is updated sets; ✅ publishing reads `latest_station_count` and `current_station_versions`. Then the contract of `run.py`.
+  - **Concerns of `run.py`, in order** (✅ settled, ❓ asked; Phases of a run, the failed fixed table, which halts the run, and the writes of a `station_status` and a `station_information` batch, with the relink derived from the data, `MERGED_TABLES` with `run_finished` losing `rows_inserted`, compaction after each phase, the tables with no partitions through `table_due`, the daily update and publishing, are written). Next: the contract of `run.py`.
   - **Test plan:** it covers the 30-day limit of R2, computed in `published_file.py` when the file is built.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal. One name per table, the one in the Table map.
   - **When the owner asks something:** answer it and say in which concern it is handled; a question does not open that decision before its turn.
@@ -1610,6 +1610,12 @@ def station_keys_since(
     local date of the earliest instant on."""
 
 
+def computed_local_dates(
+    tables: Tables, table: TableName, system: System
+) -> list[date]:
+    """Return the local days computed_days holds for one table and system."""
+
+
 def running_episodes(tables: Tables, system: System) -> ArrowStream:
     """Return the episodes of fct_episode of one system with is_running true, in
     _EPISODE_COLUMNS; the log's statistics of is_running skip every file that
@@ -1833,6 +1839,13 @@ def table_due(files: int, *, threshold: int | None) -> bool:
     for compaction: more files than threshold; never when threshold is None."""
 ```
 
+- **The daily update,** when `is_daily_update_run` holds for the run's start ([When gold is updated](#when-gold-is-updated)):
+  1. **Per table and system,** each on its own: `computed` from `computed_local_dates`, the closed days from `first_open_day`, and `missing_days`, oldest first.
+  2. **Per missing day,** if `may_start_batch` still allows it: the reads of [Storage of the new tables](#storage-of-the-new-tables), a dbt build of that table's model alone, its MERGE, `record_computed_day` and `gold_day_computed`.
+  - **A failed day stops its table and system there,** with `gold_day_failed`, `given_up` on `is_last_attempt` and `retrying` otherwise: a day's episodes go on from the running ones of the day before, so no later day is computed past a missing one; `fct_daily_fleet` follows the same rule, so there is one.
+  - **A day not started for lack of time stays missing,** and the next attempt takes it, so a catch-up of many days stays within the run's time budget ([ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md)).
+  - **The latest processed `station_status` capture of each system** is that of discovery, moved forward by the last capture of each `station_status` batch the run committed, so a day whose last captures arrive in the same run counts as closed.
+- **Publishing** reads `latest_station_counts` and `current_station_versions`, dbt builds `published_station_count` and `build_published_file` builds the file ([`published_file`](#published_file)).
 - **`MERGED_TABLES` gains `fct_system_capture` alone,** the one new table that grows with each batch, as `station_stock` does: each emits its `table_merged` at the run's end, one more line in DSH4's Rows added per run. `latest_station_count` and `dim_station` are updated rather than grown, the daily tables are counted by `gold_day_computed` and the fixed tables by `fixed_table_written`.
 - **`run_finished` loses `rows_inserted`,** the sum of the merged tables, which would add counts of stations to captures of systems; no alert or recording rule reads it, and `table_merged` gives each table's rows.
 - **Later tasks:** T060.5, which sets failed batches aside and returns them later, relinks through this same rule with no change to it: a batch returned late is one more case of a change processed late.
