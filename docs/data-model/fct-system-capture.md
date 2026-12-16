@@ -18,7 +18,7 @@
   - Runtime rules: [DQR10, DQR16](../data-quality.md#facts), [DQR13](../data-quality.md#runs-and-published-files).
 - **Size:** about 2,880 rows per day, one per minute for each of the two systems; about 1.05 million rows a year, all kept ([ADR-0021](../decisions/0021-retention-per-layer.md)). A minute with no capture has no row.
 - **Load:** every run, incremental, one batch of the station stock at a time; a MERGE on the primary key adds only the captures the table does not hold. Incremental key: `captured_at`. The history from October 2026 is loaded once ([d016 › First load of gold](../designs/d016-station-stock-and-dimensions.md#first-load-of-gold)).
-- **Partitioning:** —
+- **Partitioning:** `local_date`, as `station_stock` ([d016 › Storage of the new tables](../designs/d016-station-stock-and-dimensions.md#storage-of-the-new-tables)).
 
 ## Columns
 
