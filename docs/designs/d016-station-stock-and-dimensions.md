@@ -20,9 +20,8 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, Approach › Storage of the new tables, a concern opened before `run.py`, since File layout lacked how the new tables reach Delta.
-  - **What is left in the concern:** sub-decision 7, File layout completed with `settings.py`, `delta.py`, `duckdb_session.py`, `docs/lakehouse.md` and their tests for every new table. Sub-decisions 1 to 6 are written.
-  - **Then:** Components, `delta` (the contracts of the new readers and MERGEs, and the writer that relinks `station_stock.station_key`), then `run.py` (`closed_day_gold`, `batching`, `events` and `published_file` are written); then, in Deployment, the run's capacity with the new work (memory, CPU, time budget), measured with a one-off run on Modal before production rather than estimated; then Test plan, and the Plan approval. Breaking changes and What does not change do not apply.
+- Current: Plan, Components › `delta`: the contracts of the new readers and MERGEs, the write of the fixed dimensions once per deployed version, and the writer that relinks `station_stock.station_key`, as Approach › Storage of the new tables sets.
+  - **Then:** `run.py` (`closed_day_gold`, `batching`, `events` and `published_file` are written); then, in Deployment, the run's capacity with the new work (memory, CPU, time budget), measured with a one-off run on Modal before production rather than estimated; then Test plan, and the Plan approval. Breaking changes and What does not change do not apply.
   - **Parked for `run.py`:** the order of the writes to `dim_station`, `station_stock`, `latest_station_count`, `fct_system_capture` and `processed_objects` within a batch, and what a batch cut halfway leaves; which tables join `MERGED_TABLES`.
   - **Test plan:** it covers the 30-day limit of R2, computed in `published_file.py` when the file is built.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal. One name per table, the one in the Table map.
@@ -951,7 +950,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
 │   ├── architecture.md                               (modified)           `station_information` read by the pipeline, the dimensions, the four gold tables and the daily update
 │   ├── data-model.md                                 (modified, written)  Q5 in Business processes (D4), Gold tables, TR50 as a table, TR69, the entity-to-worksheet table
 │   ├── data-quality.md                               (modified, written)  DQR2's exception, DQR15 to DQR18 and DQR20, Built in of DQM5, DQM7, DQM8, DQM9
-│   ├── lakehouse.md                                  (modified)           The entry of `computed_days` (When gold is updated)
+│   ├── lakehouse.md                                  (modified)           A row and an entry for each new Delta table: its partitions, compaction, retention and log (Storage of the new tables)
 │   ├── observability.md                              (modified)           ALR1 also fires on the fourth failed daily update and groups by event (R30), and its Means tells a failed batch by feed; the new events; the `feed` of `batch_started`, `batch_failed` and `objects_discovered`; REC10 by system and feed
 │   ├── data-model/                                   (new, written)       The 11 worksheets of the Table map
 │   │   ├── station-stock.md, dim-date.md, dim-time-of-day.md, dim-system.md, dim-station.md, plus-p-list.md
@@ -968,11 +967,12 @@ Files marked *written* were written and approved in this Plan; the build verifie
     │   ├── core/
     │   │   ├── batching.py                           (modified)           Batches of `station_information` before those of `station_status` (Reading `station_information`)
     │   │   ├── closed_day_gold.py                    (new)                Whether a run tries the daily update of Daily fleet and Episodes (05:00 to 05:45 local) and which closed days are missing
+    │   │   ├── delta_maintenance.py                  (modified)           The partitions of `fct_episode` to compact after the daily update (Storage of the new tables)
     │   │   ├── events.py                             (modified)           The daily update's events; `batch_started` and `batch_failed` with their feed; `objects_discovered` once per feed
     │   │   ├── published_file.py                     (modified)           The new fields and the list of absent stations, from the rows of `published_station_count` (Published file)
-    │   │   └── settings.py                           (modified)           The daily update's local time and attempts, read by the pipeline alone; `DIMENSION_FEEDS`, `FACT_FEEDS` and `FEEDS`, which replace `FEED`; the name and path of `computed_days`; `ABSENCE_LIMIT`, the 30 days of R2
-    │   ├── shell/delta.py                            (modified)           The schema, partitions, readers and MERGE of `computed_days`
-    │   ├── shell/duckdb_session.py                   (modified)           Reads the published file's rows from `published_station_count`
+    │   │   └── settings.py                           (modified)           The daily update's local time and attempts, read by the pipeline alone; `DIMENSION_FEEDS`, `FACT_FEEDS` and `FEEDS`, which replace `FEED`; the name and path of each new table in `TABLE_PATHS`, and its `CHECKPOINT_INTERVAL` and `COMPACTION_THRESHOLD`; `ABSENCE_LIMIT`, the 30 days of R2
+    │   ├── shell/delta.py                            (modified)           The schema, partitions, readers and MERGE of each new table; the write of the fixed dimensions and `plus_p_list` once per deployed version, with its `code_version` property; the writer that relinks `station_stock.station_key`
+    │   ├── shell/duckdb_session.py                   (modified)           Hands dbt, as Parquet files, the rows each step reads from the lakehouse; reads the published file's rows from `published_station_count`
     │   └── shell/run.py                              (modified)           Runs the `station_information` batches, then the counts, then the daily update; a failed `station_information` batch or daily update does not stop the run
     ├── dbt/
     │   ├── packages.yml, package-lock.yml            (new)                `dbt_utils`, locked
@@ -1004,8 +1004,8 @@ Files marked *written* were written and approved in this Plan; the build verifie
     └── tests/
         ├── fixtures/bronze/                          (modified)           `station_information` of both systems, trimmed by `trim_fixtures.py`, and the manifest
         ├── unit/core/test_closed_day_gold.py         (new)
-        ├── unit/core/                                (modified)           Tests of batching, settings, events and the published file
-        └── integration/                              (modified)           The run with both feeds and the daily update; the published file's contract; new tests of `load_gold.py`
+        ├── unit/core/                                (modified)           Tests of batching, settings, events, Delta maintenance and the published file
+        └── integration/                              (modified)           The run with both feeds and the daily update; the readers, MERGEs and writes of the new tables (`test_delta.py`) and their hand-off to dbt (`test_duckdb_session.py`); the catalog's entry of each new table (`test_lakehouse_catalog.py`); the published file's contract; new tests of `load_gold.py`
 ```
 
 ### 2.5 Components
