@@ -21,8 +21,8 @@ Current: where work resumes (the step being implemented, or the block and sectio
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
 - Current: Plan, Test plan, written up to R21; then the Plan approval. Breaking changes and What does not change do not apply.
-  - **Latest fleet use and the acceptance script,** decided in the Test plan and written in Table map, Daily fleet, Latest fleet use, Tests and File layout, still need, in this order: the worksheet `docs/data-model/latest-fleet-use.md` and its rows in `docs/data-model.md` (Gold tables, the entity-to-worksheet table); in Components › `delta`, `system_captures` over a collection of days and the readers of `fct_daily_fleet` whole, of `fct_episode` by start date and of each system's latest complete day; the contract of `run_question_acceptance.py`, with its lakehouse extracts in `models/sources.yml`.
-  - **Test plan, then:** the groups +P list, Quality of the feeds and alerts, and Published answers and stored counts (R27–R38), one `####` per group of Requirements.
+  - **Test plan, next:** the groups +P list, Quality of the feeds and alerts, and Published answers and stored counts (R27–R38), one `####` per group of Requirements.
+  - **A new function needs its reason:** the owner approves one only when no existing function covers the case; each proposal names the functions it reuses.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal. One name per table, the one in the Table map.
   - **When the owner asks something:** answer it and say in which concern it is handled; a question does not open that decision before its turn.
   - **How to ask:** start by recalling which guiding question it answers, for whom, and how the answer could look on the page, as orientation only. Then explain the problem in plain words, with an example, before the options.
