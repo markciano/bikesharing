@@ -20,9 +20,8 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, Components › `delta`, which already holds the schemas, `add_columns`, the readers, the MERGEs and the write of the fixed tables. One concern is left, settled by Approach › Storage of the new tables:
-  - **The writer that relinks `station_stock.station_key`,** and the read of the noted version, lineage included, that the link's check compares every row with (Counts already stored), which none of the readers returns.
-  - **Then:** `run.py` (`closed_day_gold`, `batching`, `events` and `published_file` are written); then, in Deployment, the run's capacity with the new work (memory, CPU, time budget), measured with a one-off run on Modal before production rather than estimated; then Test plan, and the Plan approval. Breaking changes and What does not change do not apply.
+- Current: Plan, Components › `run.py` (`closed_day_gold`, `batching`, `events`, `published_file` and `delta` are written).
+  - **Then:** in Deployment, the run's capacity with the new work (memory, CPU, time budget), measured with a one-off run on Modal before production rather than estimated; then Test plan, and the Plan approval. Breaking changes and What does not change do not apply.
   - **Parked for `run.py`:** the order of the writes to `dim_station`, `station_stock`, `latest_station_count`, `fct_system_capture` and `processed_objects` within a batch, and what a batch cut halfway leaves; which tables join `MERGED_TABLES`; how the tables with no partitions are compacted at their threshold, since `_compact_table` reads `DATE_PARTITION`, which lists only the date-partitioned ones.
   - **Test plan:** it covers the 30-day limit of R2, computed in `published_file.py` when the file is built.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal. One name per table, the one in the Table map.
@@ -982,7 +981,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
     │   │   ├── events.py                             (modified)           The daily update's events; `batch_started` and `batch_failed` with their feed; `objects_discovered` once per feed
     │   │   ├── published_file.py                     (modified)           The new fields and the list of absent stations, from the rows of `published_station_count` (Published file)
     │   │   └── settings.py                           (modified)           The daily update's local time and attempts, read by the pipeline alone; `DIMENSION_FEEDS`, `FACT_FEEDS` and `FEEDS`, which replace `FEED`; the name and path of each new table in `TABLE_PATHS`, and its `CHECKPOINT_INTERVAL` and `COMPACTION_THRESHOLD`; `ABSENCE_LIMIT`, the 30 days of R2
-    │   ├── shell/delta.py                            (modified)           The schema, partitions, readers and MERGE of each new table; the write of the fixed dimensions and `plus_p_list` once per deployed version, checked on the log's statistics of `code_version`; the writer that relinks `station_stock.station_key`
+    │   ├── shell/delta.py                            (modified)           The schema, partitions, readers and MERGE of each new table; the write of the fixed dimensions and `plus_p_list` once per deployed version, checked on the log's statistics of `code_version`; the writer that relinks `station_stock.station_key`; the version, the read by time travel and the restore of the link's script
     │   ├── shell/duckdb_session.py                   (modified)           Hands dbt, as Parquet files, the rows each step reads from the lakehouse; reads the published file's rows from `published_station_count`
     │   └── shell/run.py                              (modified)           Runs the `station_information` batches, then the counts, then the daily update; a failed `station_information` batch or daily update does not stop the run
     ├── dbt/
@@ -1582,15 +1581,19 @@ def _merge(
     rows: ArrowStream | Table,
     *,
     predicate: str,
-    when_matched: Literal["update_all", "ignore"],
+    when_matched: Literal["update_all", "ignore"] | Mapping[str, str],
     matched_condition: str | None = None,
+    insert_unmatched: bool = True,
+    commit_metadata: Mapping[str, str] | None = None,
     attempts: int = 3,
 ) -> MergeMetrics:
-    """Merge rows into table on predicate: insert those with no match; update the
-    matched ones with every column when when_matched is update_all, and only
-    where matched_condition holds when it is given. A commit that conflicts with
-    another writer's is retried on the run's handle refreshed (d008, Delta
-    writes); merge_station_stock uses it too.
+    """Merge rows into table on predicate: insert those with no match unless
+    insert_unmatched is false; update the matched ones with every column when
+    when_matched is update_all, or only the columns a mapping names, each to its
+    SQL expression; and only where matched_condition holds when it is given.
+    commit_metadata goes into the commit's custom metadata. A commit that
+    conflicts with another writer's is retried on the run's handle refreshed
+    (d008, Delta writes); merge_station_stock uses it too.
 
     Raises CommitFailedError if the commit still conflicts on the last attempt."""
 
@@ -1673,6 +1676,45 @@ def overwrite_fixed_table(
 
     Raises ValueError if table is not in FIXED_TABLES, before any commit.
     Raises CommitFailedError if the commit still conflicts on the last attempt."""
+
+
+def relink_station_stock(
+    tables: Tables,
+    rows: ArrowStream,
+    *,
+    first_capture: datetime,
+    last_capture: datetime,
+    local_dates: Collection[date],
+    run_id: str,
+    code_version: str,
+) -> MergeMetrics:
+    """Set the station_key of counts already in station_stock, from rows of
+    system, station_id, captured_at, local_date, station_key and
+    is_from_archive, with a MERGE on system, station_id and captured_at bounded
+    as merge_station_stock is. A matched count takes the incoming station_key,
+    and is_from_archive only where it is null; no other column changes, its
+    lineage included, and no row is inserted. The commit's custom metadata
+    names run_id and code_version (d016, Station stock)."""
+
+
+def table_version(tables: Tables, table: TableName) -> int:
+    """Return the table's current version, as the run's handle loaded it."""
+
+
+def station_stock_day_rows(
+    tables: Tables, local_date: date, *, version: int | None = None
+) -> ArrowStream:
+    """Return every row of station_stock of one local day with every column of
+    STATION_STOCK_SCHEMA, its lineage included, pruned by the day's partition;
+    of the table's version when it is given, by time travel, or of the current
+    one otherwise."""
+
+
+def restore_table(
+    tables: Tables, table: TableName, version: int, *, code_version: str
+) -> None:
+    """Restore the table to version in one commit that copies no data, whose
+    custom metadata names code_version; it takes away the columns added since."""
 ```
 
 - **The Delta schema follows the model's dbt contract,** column by column and in its order, as `STATION_STOCK_SCHEMA` does: DuckDB's `varchar`, `smallint`, `integer`, `double`, `timestamptz`, `date` and `boolean` are Delta's `string`, `short`, `integer`, `double`, `timestamp`, `date` and `boolean`. A column is nullable where its section says it can be null.
@@ -1690,6 +1732,10 @@ def overwrite_fixed_table(
 - **The fixed tables are checked before dbt builds them:** the run builds and overwrites only those `stale_fixed_tables` returns, so a run between deployments builds none. `deltalake` collects statistics for the first 32 columns by default, and every fixed table has fewer; an integration test fixes that the check finds the version of a table just written.
 - **`overwrite_fixed_table` writes even rows equal to those stored,** so the rows' lineage names the version deployed and the next run's check passes; there is no comparison of rows.
 - **T060.3 changes the rows of `dim_time_of_day`, not this mechanism:** its deployment rewrites the table. A new fixed table joins `FIXED_TABLES`.
+- **`relink_station_stock` serves both links,** a change of a station processed late in a run and the [counts already stored](#counts-already-stored) one day at a time; it can change `station_key` alone of the observed row, the one exception of DQR2, and fills `is_from_archive` only in the link of the stored counts, the one time it is null.
+- **A relinked count keeps the lineage of the run that observed it,** as step 5 of the link checks; who relinked it is in the commit's custom metadata.
+- **`table_version`, `station_stock_day_rows` and `restore_table` serve the link's script,** which reaches Delta only through this module ([ADR-0052](../decisions/0052-delta-maintenance-and-access-pattern.md)): the noted version, the comparison of every row with it, and the restore. `station_stock_day_rows` is the one reader that returns the lineage, since it feeds the check, not dbt.
+- **Later tasks:** T060.4 writes `is_from_archive` true when it inserts the archive's counts, through `merge_station_stock`; a new version of a station that T060.6 adds relinks its counts through `relink_station_stock`.
 
 ### 2.6 Test plan
 
