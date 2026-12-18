@@ -20,8 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [ ] Steps review
-- Current: Steps review, fixes. Applied: B1, B2, I1, I2, I3, I4, I5, I6, I7, I8. Accepted by the owner and still to apply, all with no decision left:
-  - **I9:** Steps 2 and 3 change `run.py` (the call to `plan_batches`; the callers of the events), and Step 3 likely `test_run.py` (`rows_inserted`): add them to their Scope.
+- Current: Steps review, fixes. Applied: B1, B2, I1–I9. Accepted by the owner and still to apply, all with no decision left:
   - **Minor:** Steps 6, 9, 30, 31 and 33 exceed 2–3 files (split 33: the view and `dbt_compile`, then the queries and the script); Step 33's R lacks R16, R18 and R21, and no step names R21; Step 7's R names R27 and R28, tested in Step 8; Step 14 lacks Records (the deployment's date, the first run's `fixed_table_written`, when the backlog reached 0); Step 18 «Object Read» is R2's «Object Read only»; `STATION_KEY_FIELDS` (Step 15) is missing from the [`delta`](#delta) contract; File layout lacks `tests/unit/shell/`; Step 39 revokes both one-day tokens if Step 38 created a second; Step 41's Check lacks the inspection of R31.
   - Then the review's close, as `.claude/skills/design/review-steps.md` › Close sets.
 - From the owner:
@@ -2311,6 +2310,7 @@ The pipeline's fixtures gain one `station_information` object per system, so the
 
 - `pipeline/src/bikesharing/core/settings.py` (modified): `DIMENSION_FEEDS`, `FACT_FEEDS` and `FEEDS` replace `FEED` ([`batching`](#batching)); each caller of `FEED` reads `FEEDS` or `FACT_FEEDS`, keeping today's behaviour for `station_status`.
 - `pipeline/src/bikesharing/core/batching.py` (modified): `Batch.feed` and `plan_batches` with `feeds`.
+- `pipeline/src/bikesharing/shell/run.py` (modified): its call to `plan_batches` passes `settings.FACT_FEEDS`, keeping today's behaviour; Step 11 passes `settings.FEEDS`.
 - `pipeline/tests/unit/core/test_batching.py`, `test_settings.py` (modified): batches never mix feeds, those of `station_information` come first, numbering runs across feeds, and the feeds' constants.
 
 #### Reads
@@ -2322,11 +2322,11 @@ The pipeline's fixtures gain one `station_information` object per system, so the
 #### Do
 
 1. Write the tests of `plan_batches` and the settings.
-2. Implement the settings and `plan_batches`, and update the callers of `FEED`.
+2. Implement the settings and `plan_batches`, and update the callers of `FEED` and of `plan_batches`.
 
 #### Check
 
-- `uv run --directory pipeline pytest tests/unit` passes.
+- `uv run --directory pipeline pytest` passes, `test_run.py` included.
 
 ### Step 3 — Events by feed and of the fixed tables
 
@@ -2343,6 +2343,8 @@ The pipeline's fixtures gain one `station_information` object per system, so the
 - `contracts/log-events.registry.json` (modified): the same events, levels, fields and descriptions, `fixed_table_failed` listing ALR1.
 - `docs/observability.md` (modified): the event catalog's rows of these events.
 - `pipeline/tests/unit/core/test_events.py` (modified); `test_log_events_registry_contract.py` checks the registry unchanged in code.
+- `pipeline/src/bikesharing/shell/run.py` (modified): the callers of these events, with `feed` from the batch, and `run_finished` without `rows_inserted`.
+- `pipeline/tests/integration/test_run.py` (modified): its checks of `run_finished`'s `rows_inserted` removed; those of `batch_committed` stay.
 
 #### Reads
 
@@ -2589,7 +2591,7 @@ Today each batch builds `--select silver` and publishing `--select gold`, every 
 
 - `pipeline/src/bikesharing/shell/run.py` (modified), of [`run.py`](#runpy) only what A needs:
   - the fixed tables phase, `_write_fixed_tables`;
-  - `_discover` per feed; batches of both feeds; a failed `station_information` batch skips its feed and the run goes on;
+  - `_discover` per feed; batches of both feeds, `plan_batches` called with `settings.FEEDS`; a failed `station_information` batch skips its feed and the run goes on;
   - `_write_station_information`, which merges `dim_station` and then records `processed_objects`; the relink comes in Step 20;
   - `_write_station_status`, which merges the inferred members into `dim_station` before `station_stock`;
   - `_BATCH_TABLES` and `_compact_table` with `table_due`, for `dim_station`;
