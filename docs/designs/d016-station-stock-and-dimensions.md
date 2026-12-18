@@ -883,7 +883,7 @@ The catalogs are corrected to what this design decides:
 | [data-quality › DQR2](../data-quality.md#facts) | Gains the exception of `station_key` ([`station_stock`](#station_stock)) |
 | [data-quality › Dimensions](../data-quality.md#dimensions) | Gains DQR15, one version in force per station at each instant ([`dim_station`](#dim_station)) |
 | [data-quality › Facts](../data-quality.md#facts), [Runs and published files](../data-quality.md#runs-and-published-files) | Gain the grain of each gold table: DQR16 to DQR18 for the facts, DQR20 for `latest_station_count` |
-| [data-quality › DQM5, DQM7, DQM8, DQM9](../data-quality.md#quality-indicators) | Built in names `fct_system_capture`; DQM4 is left to T060.3. DQM5 takes the frozen count from TR69 |
+| [data-quality › DQM5, DQM7, DQM8, DQM9](../data-quality.md#quality-indicators) | Built in names `fct_system_capture` and the query that gives the value, `pipeline/dbt/analyses/q2_feed_quality.sql`; DQM4 is left to T060.3. DQM5 takes the frozen count from TR69 |
 | [data-model › Drill-across, service and timeliness](../data-model.md#drill-across-service-and-timeliness) | Gains TR69, the frozen count (D2), shared by `fct_system_capture`, `latest_station_count` and `fct_episode` |
 | [data-model › Business processes](../data-model.md#business-processes) | Q5 uses complete days (D4) |
 
