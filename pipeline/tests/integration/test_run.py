@@ -8,6 +8,7 @@ no network beyond the loopback (d008, Tests and CI).
 
 import functools
 import gzip
+import io
 import json
 import shutil
 import stat
@@ -21,21 +22,32 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+import duckdb
 import pytest
 from arro3.core import Table
 from deltalake import DeltaTable, QueryBuilder
 from obstore.store import LocalStore
 
+from bikesharing.core.batching import Batch
 from bikesharing.core.discovery import parse_bronze_key, parse_exclusion_list
+from bikesharing.core.events import RunContext
 from bikesharing.core.settings import TABLE_PATHS
 from bikesharing.core.verdict import NodeResult
-from bikesharing.shell.dbt_runner import dbt_build
-from bikesharing.shell.delta import local_lakehouse
+from bikesharing.shell.dbt_runner import DbtPaths, dbt_build
+from bikesharing.shell.delta import (
+    ensure_tables,
+    local_lakehouse,
+    merge_station_versions,
+)
+from bikesharing.shell.event_log import EventLog
 from bikesharing.shell.heartbeat import PingFailure, Signal
 from bikesharing.shell.otlp_exporter import OtlpTarget, send_logs
 from bikesharing.shell.run import (
     PublishTarget,
     RunConfig,
+    _commit_batch,
+    _Inputs,
+    _Run,
     one_off_config,
     run,
     scheduled_config,
@@ -1157,3 +1169,111 @@ def test_each_one_off_config_starts_from_its_own_empty_lakehouse() -> None:
     assert first.lakehouse.uri != second.lakehouse.uri
     assert not Path(first.lakehouse.uri).exists()
     assert not Path(second.lakehouse.uri).exists()
+
+
+class _BuildReached(Exception):
+    """Raised by the stand-in for dbt once it has seen the batch's inputs."""
+
+
+# The versions of two stations in the lakehouse: ambici 1 has three, the first
+# and the second ended before the captures, and bicing 1 has one inferred member.
+_STORED_VERSIONS = [
+    ("k1", "ambici", "1", 20, datetime(2026, 10, 1, tzinfo=UTC), datetime(2026, 10, 5, tzinfo=UTC)),
+    ("k2", "ambici", "1", 22, datetime(2026, 10, 5, tzinfo=UTC), datetime(2026, 10, 10, tzinfo=UTC)),
+    ("k3", "ambici", "1", 24, datetime(2026, 10, 10, tzinfo=UTC), None),
+    ("k4", "bicing", "1", None, datetime(2026, 10, 20, tzinfo=UTC), None),
+]  # fmt: skip
+
+
+def _seed_station_versions(config: RunConfig) -> None:
+    """Store ``_STORED_VERSIONS`` in ``dim_station``."""
+    con = duckdb.connect()
+    con.execute(
+        "create table v (station_key varchar, system varchar, station_id varchar, "
+        "name varchar, latitude double, longitude double, capacity integer, "
+        "has_plus_p boolean, is_inferred boolean, valid_from timestamptz, "
+        "valid_to timestamptz, run_id varchar, code_version varchar)"
+    )
+    for key, system, station_id, capacity, valid_from, valid_to in _STORED_VERSIONS:
+        con.execute(
+            "insert into v values (?, ?, ?, 'Station', 41.4, 2.1, ?, false, ?, ?, ?, "
+            "'run-1', 'abc123')",
+            [key, system, station_id, capacity, capacity is None, valid_from, valid_to],
+        )
+    merge_station_versions(ensure_tables(config.lakehouse), con.table("v"))
+
+
+def _handed_over_keys(
+    config: RunConfig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, keys: list[str]
+) -> set[str]:
+    """Commit one batch of ``keys`` and return the station keys dbt is handed.
+
+    The stand-in for dbt reads ``dim_station_batch`` as it stands before the
+    first build and stops the batch there, so no later step's work is needed.
+    """
+    seen: set[str] = set()
+
+    def stop_at_the_build(*args: Any, **kwargs: Any) -> list[NodeResult]:
+        path = kwargs["variables"]["dim_station_batch_file"]
+        rows = duckdb.connect().execute(f"select station_key from '{path}'").fetchall()
+        seen.update(row[0] for row in rows)
+        raise _BuildReached
+
+    monkeypatch.setattr("bikesharing.shell.run.dbt_build", stop_at_the_build)
+    _seed_station_versions(config)
+    work = tmp_path / "work"
+    folder = work / "batch-1"
+    folder.mkdir(parents=True)
+    batch = Batch(
+        number=1,
+        feed=parse_bronze_key(keys[0]).feed,
+        objects=tuple(parse_bronze_key(key) for key in keys),
+    )
+    state = _Run(
+        config=config,
+        run_id="run-test",
+        log=EventLog(
+            RunContext(run_id="run-test", version=VERSION), frozenset(), io.StringIO()
+        ),
+        paths=DbtPaths(
+            project_dir=DBT_PROJECT,
+            scratch_database=work / "scratch.duckdb",
+            allowed_directory=work,
+            temp_directory=work / "spill",
+            duckdb_memory_limit_mib=256,
+        ),
+        inputs=_Inputs(
+            empty=work / "empty.json",
+            processed_objects_recent=work / "processed_objects_recent.parquet",
+            station_stock_latest=work / "station_stock_latest.parquet",
+            dim_station_batch=work / "dim_station_batch.parquet",
+        ),
+    )
+    state.inputs.empty.touch()
+    with pytest.raises(_BuildReached):
+        _commit_batch(state, ensure_tables(config.lakehouse), batch, folder)
+    return seen
+
+
+# Verifies d016 R20
+def test_a_station_information_batch_hands_dbt_every_stored_version(
+    config: RunConfig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    keys = [
+        "raw/ambici/station_information/2026-10-19/20261019T081745Z.json.gz",
+        "raw/bicing/station_information/2026-10-22/20261022T071719Z.json.gz",
+    ]
+
+    seen = _handed_over_keys(config, tmp_path, monkeypatch, keys)
+
+    assert seen == {"k1", "k2", "k3", "k4"}
+
+
+# Verifies d016 R20
+def test_a_station_status_batch_hands_dbt_the_versions_in_force_and_each_first_one(
+    config: RunConfig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen = _handed_over_keys(config, tmp_path, monkeypatch, BATCH_2)
+
+    # k2 ended before the batch's captures and is not its station's first.
+    assert seen == {"k1", "k3", "k4"}
