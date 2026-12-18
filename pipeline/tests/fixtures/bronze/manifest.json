@@ -54,5 +54,20 @@
     "variety": "a station with a field outside the read schema",
     "derived": "`added_field` added to the first station",
     "attribution": "Bicing GBFS feed (system_id bike_barcelona), Barcelona. The feed has no licence fields (CC0 by the GBFS 3.0 default); attributed as good practice."
+  },
+  {
+    "key": "raw/ambici/station_information/2026-10-19/20261019T081745Z.json.gz",
+    "source": "ambici",
+    "feed": "station_information",
+    "captured_at": "2026-10-19T08:17:45Z",
+    "variety": "the attributes of the stations but 444880309, which has counts and no attributes"
+  },
+  {
+    "key": "raw/bicing/station_information/2026-10-22/20261022T071719Z.json.gz",
+    "source": "bicing",
+    "feed": "station_information",
+    "captured_at": "2026-10-22T07:17:19Z",
+    "variety": "the attributes of the stations but 245, which has counts and no attributes",
+    "attribution": "Bicing GBFS feed (system_id bike_barcelona), Barcelona. The feed has no licence fields (CC0 by the GBFS 3.0 default); attributed as good practice."
   }
 ]
