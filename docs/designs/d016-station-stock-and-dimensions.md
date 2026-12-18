@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [ ] Steps · [ ] Steps review
-- Current: Steps, 3.1 Prerequisites. From the owner:
+- Current: Steps, every step written; awaiting the owner's approval of the Steps block. From the owner:
   - **A new function needs its reason:** the owner approves one only when no existing function covers the case; each proposal names the functions it reuses.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal.
   - **When the owner asks something:** answer it and say in which concern it is handled; a question does not open that decision before its turn.
@@ -2242,58 +2242,19 @@ Each step is one reviewable result and one commit, touching at most 2–3 files.
 
 The lakehouse's read-only token is created at the rehearsal of the link, which first needs it, and the one-day token that writes to the lakehouse (D11, `TH4`) at the link, since it expires after a day. No tool is installed on the local machine: `dbt_utils` is installed by `dbt deps` from the repository's lock.
 
-### 3.2 Step overview
+### 3.2 Pull requests
 
-Four pull requests reach production, in the order of [Deployment](#deployment), each with `Refs` to the task's issue: A, the dimensions, deployed; B, what the link needs, merged without a deployment of its own; the pause; and C, what reads the dimensions, merged once the link has passed and deployed after the first load of gold. `main` stays deployable as after A until the link passes, so that a failed link is followed by a deployment that returns the schedule. The rehearsals run on a local copy before the pause, the link's from `main` and the load's from C's branch, so that they measure how long the pause lasts. Who: C Claude, O owner.
+The steps reach production in the order of [Deployment](#deployment), through five pull requests, each with `Refs` to the task's issue but the last:
 
-| Step | Title | Who | R | Files |
-|---|---|---|---|---|
-| **A** | **The dimensions** | | | |
-| 1 | Fixtures of `station_information` | C | — | `trim_fixtures.py`, `tests/fixtures/bronze/` |
-| 2 | The feeds in settings and batching | C | — | `settings.py`, `batching.py`, their unit tests |
-| 3 | Events by feed and of the fixed tables | C | — | `events.py`, `log-events.registry.json`, `observability.md`, unit test |
-| 4 | `dbt_utils` locked and installed in checks | C | — | `packages.yml`, `package-lock.yml`, `.gitignore`, `check-pipeline.sh`, `generate_docs_site.py` |
-| 5 | `dbt deps` in the Modal image | C | — | `modal_image.py` |
-| 6 | Staging of `station_information` | C | R36 | `sources.yml`, `stg_*__station_information.sql`, `read_schema.py`, `silver.yml`, `run.py` |
-| 7 | Fixed dimensions and `plus_p_list` | C | R27, R28 | `dim_date.sql`, `dim_time_of_day.sql`, `dim_system.sql`, `seeds/`, `silver.yml` |
-| 8 | `dim_station` | C | R3, R4, R27, R28, R36 | `dim_station.sql`, `sources.yml`, `silver.yml` |
-| 9 | Delta tables of the dimensions | C | R4 | `delta.py`, `settings.py`, `delta_maintenance.py`, `lakehouse.md`, tests |
-| 10 | Hand-off of the dimensions to dbt | C | — | `duckdb_session.py`, integration test |
-| 11 | The run reads `station_information` and writes the dimensions | C | — | `run.py`, `architecture.md`, integration test |
-| 12 | Monitoring by feed and by event | C | R30, R31 | `pipeline.tf`, `observability.md`, `monitoring/tests/` |
-| 13 | Runbook of the rollout | C | — | `d016-production-rollout.md` |
-| 14 | A merged and deployed; the dimensions checked | O | — | — |
-| **B** | **What the link needs** | | | |
-| 15 | Delta access of the link | C | R37, R38 | `delta.py`, `test_delta.py` |
-| 16 | `station_stock_relink` | C | R37 | `station_stock_relink.sql`, `sources.yml`, `silver.yml` |
-| 17 | Link script | C | R37, R38 | `backfill/link_station_stock.py`, `backfill/README.md`, integration test |
-| 18 | B merged; rehearsal of the link on a local copy | O, C | R37, R38 | — |
-| **C** | **What reads the dimensions** | | | |
-| 19 | `station_stock` linked | C | R3, R37 | `station_stock.sql`, `silver.yml`, `delta.py` |
-| 20 | The relink in the run | C | R37 | `run.py`, `duckdb_session.py`, `delta.py`, integration tests |
-| 21 | `is_frozen_count` and `fct_system_capture` | C | R5, R6, R14, R18, R29 | `is_frozen_count.sql`, `fct_system_capture.sql`, `gold.yml` |
-| 22 | `fct_daily_fleet` | C | R15–R20 | `fct_daily_fleet.sql`, `gold.yml` |
-| 23 | `fct_episode` | C | R7–R13 | `fct_episode.sql`, `gold.yml` |
-| 24 | `latest_station_count` and `published_station_count` | C | R1, R3, R33–R35 | both models, `gold.yml` |
-| 25 | Delta tables of gold | C | R1, R12, R13 | `delta.py`, `settings.py`, `lakehouse.md`, tests |
-| 26 | Gold in the batches | C | — | `run.py`, `duckdb_session.py`, integration test |
-| 27 | `closed_day_gold` | C | R19 | `closed_day_gold.py`, `settings.py`, unit test |
-| 28 | The daily update in the run | C | R19, R30, R31 | `run.py`, `events.py`, `dbt_runner.py`, `log-events.registry.json`, `observability.md`, `pipeline.tf`, `architecture.md` |
-| 29 | Published file | C | R2, R32–R36 | `published_file.py`, `run.py`, `contracts/latest-station-count.*`, tests |
-| 30 | Sizing of the run | C | R31 | `modal_app.py`, `modal_image.py`, `run_settings.json`, `locals.tf`, `monitoring/tests/`, `observability.md` |
-| 31 | First load of gold script | C | — | `backfill/load_gold.py`, `backfill/README.md`, integration test |
-| 32 | Acceptance queries | C | R29 | `analyses/`, `latest_fleet_use.sql`, `dbt_runner.py`, `run_question_acceptance.py`, tests |
-| **Rollout** | **Pause, link, load and second deployment** | | | |
-| 33 | Rehearsal of the first load of gold on the linked copy | O, C | — | — |
-| 34 | Pause: the app without its schedule | C, O | — | `modal_app.py` |
-| 35 | Link in production | O | R37, R38 | — |
-| 36 | The schedule back in C | C | — | `modal_app.py` |
-| 37 | C merged; first load of gold in production | O | — | — |
-| 38 | Second deployment; the token revoked; ALR19 and ALR20 checked | O | R31 | — |
-| **After** | **Checks on production** | | | |
-| 39 | Acceptance queries and targets of DQM5, DQM7, DQM8 and DQM9 | O, C | R29 | `data-quality.md` |
-| 40 | The run's CPU and memory set from production | O, C | R31 | `modal_app.py`, `modal_image.py`, `locals.tf`, `monitoring/tests/`, `observability.md` |
-| 41 | Link script removed | C | — | `backfill/link_station_stock.py`, `backfill/README.md` |
+| PR | Steps | What it ships | Reaches production |
+|---|---|---|---|
+| A | 1–13 | The dimensions | Deployed at Step 14 |
+| B | 15–17 | What the link needs; no run calls it | Merged at Step 18, with no deployment |
+| Pause | 35 | The app without its schedule | Deployed at Step 35 |
+| C | 19–33, 37 | What reads the dimensions | Merged at Step 38, deployed at Step 39 |
+| Last | 40–42 | The targets reviewed; the run's sizing set from production; the link script removed; `Closes` the issue | Deployed after Step 42 |
+
+`main` stays deployable as after A until the link passes, so that a failed link is followed by a deployment that returns the schedule. The rehearsals run on a local copy before the pause, the link's from `main` and the load's from C's branch, so that they measure how long the pause lasts.
 
 ### Step 1 — Fixtures of `station_information`
 
@@ -2684,12 +2645,12 @@ The pipeline's fixtures gain one `station_information` object per system, so the
 
 #### Scope
 
-- `docs/designs/d016-production-rollout.md` (new): one section per Owner step of this design, from Step 14 to Step 40, in order: its command, what to check, what to do if it fails, and a Result line filled during the rollout ([Deployment](#deployment)). It also holds the contingency of a failed link and the corrections of a fault after the second deployment.
+- `docs/designs/d016-production-rollout.md` (new): one section per Owner step of this design, from Step 14 to Step 41, in order: its command, what to check, what to do if it fails, and a Result line filled during the rollout ([Deployment](#deployment)). It also holds the contingency of a failed link and the corrections of a fault after the second deployment.
 
 #### Reads
 
 - [Deployment](#deployment), [Counts already stored](#counts-already-stored), [First load of gold](#first-load-of-gold).
-- The Do and Check of Steps 14 to 40.
+- The Do and Check of Steps 14 to 41.
 - `pipeline/scripts/deploy.sh`: the deployment command.
 
 #### Do
@@ -2805,7 +2766,7 @@ A in production, following `d016-production-rollout.md` › First deployment: th
   - `main()`: on R2, it refuses unless the working tree is clean, untracked files included, and HEAD is `origin/main`, and takes HEAD's full SHA as its code version, as d010's migration did; it reads `BACKFILL_R2_ACCESS_KEY_ID` and `BACKFILL_R2_SECRET_ACCESS_KEY` and builds the lakehouse with `r2_lakehouse`. With `--local <folder>` it works on a local copy with `local_lakehouse`, from any commit. `--inject-failure <check>`, accepted only with `--local`, makes that check fail, for the rehearsal's demonstration of R38. It exits non-zero naming each failed check.
   - `link`: prints the noted version of `station_stock` first; adds `STATION_KEY_FIELDS` with `add_columns`; for each local day with counts, oldest first, reads `station_versions_in_force` with no stations and `station_stock_day` with no lookback, builds `station_stock_relink` with dbt through `duckdb_session` and `dbt_runner`, and writes its rows with `relink_station_stock`; then checks every row against the noted version with `station_stock_day_rows`, and the link; on any failed check, restores the noted version with `restore_table`.
   - every commit carries the code version in its custom metadata.
-- `pipeline/scripts/backfill/README.md` (new): what each script of the folder does and when, its credentials, commands and checks; `load_gold.py` joins it in Step 31.
+- `pipeline/scripts/backfill/README.md` (new): what each script of the folder does and when, its credentials, commands and checks; `load_gold.py` joins it in Step 32.
 - `pipeline/tests/integration/test_link_station_stock.py` (new), on local Delta tables: a link that passes leaves every count linked and every other value unchanged (R37); one case per check made to fail, each naming its check and restoring the noted version, the added columns removed (R38); a link cut after some days and run again from the restored version passes.
 
 #### Reads
@@ -2855,6 +2816,726 @@ B merged, the lakehouse's read-only token created, and the link rehearsed on a c
 
 - The first run passes every check and every count of the copy has its `station_key` and `is_from_archive`.
 - The second names the injected check, and the copy is back at its noted version, without the two columns.
+
+### Step 19 — `station_stock` linked
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s19 link each new count to its station's version`
+- **R:** R3, R37
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+From here on, C's branch, created from `main` after B: its code needs the link done before it is deployed.
+
+- `pipeline/dbt/models/silver/station_stock.sql` (modified): `station_key`, of the station's version in force at `captured_at` among those of `dim_station_batch` and the inferred members `dim_station` builds for the batch, and `is_from_archive` false ([`station_stock`](#station_stock)).
+- `pipeline/dbt/models/silver/silver.yml` (modified): both columns in the contract, never null; unit tests: a count of a station with no attributes yet is linked to its inferred version (R3), and a count after a change to the new version.
+- `pipeline/src/bikesharing/shell/delta.py` (modified): `STATION_STOCK_SCHEMA` ends with `STATION_KEY_FIELDS`; `_STATION_STOCK_DAY_COLUMNS` and the existing readers of `station_stock` as [`delta`](#delta) lists them.
+
+#### Reads
+
+- [`station_stock`](#station_stock), [`dim_station`](#dim_station).
+- `docs/data-model/station-stock.md`: the worksheet, verified against the model.
+
+#### Do
+
+1. Write the unit tests.
+2. Implement the model's columns and the schema.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+
+### Step 20 — The relink in the run
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s20 relink the counts a late station change affects`
+- **R:** R37
+- **Model:** opus · high
+- **Review:** no
+
+#### Scope
+
+- `pipeline/src/bikesharing/shell/delta.py` (modified): `station_keys_since`.
+- `pipeline/src/bikesharing/shell/duckdb_session.py` (modified): the `station_stock_since` Parquet file.
+- `pipeline/src/bikesharing/shell/run.py` (modified): `_Run.latest_status`; `_relink_since`; `_write_station_information` relinks with `relink_station_stock` when `station_stock_relink` returns rows; `_BATCH_TABLES` with `station_stock` for `station_information` ([`run.py`](#runpy)).
+- Tests: `tests/integration/test_delta.py` (`station_keys_since` reads from the earliest instant's partition on), `test_duckdb_session.py`, `test_run.py` (a `station_information` batch processed after counts it changes relinks them, R37; repeated, it writes nothing; with `station_information` up to date, `station_keys_since` is not called).
+
+#### Reads
+
+- [`run.py`](#runpy): The relink is derived from the data.
+- `pipeline/src/bikesharing/shell/run.py`: what Step 11 wrote of `_write_station_information`.
+
+#### Do
+
+1. Write the integration tests.
+2. Implement the reader, the hand-off and the relink in the run.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+
+### Step 21 — `is_frozen_count` and `fct_system_capture`
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s21 add fct_system_capture and the frozen count rule`
+- **R:** R5, R6, R14, R18, R29
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+- `pipeline/dbt/macros/is_frozen_count.sql` (new): TR69 ([D2](#d2-frozen-count)).
+- `pipeline/dbt/models/gold/fct_system_capture.sql` (new): one row per capture of the batch, with its columns ([`fct_system_capture`](#fct_system_capture), [Captures with a volume drop](#captures-with-a-volume-drop)).
+- `pipeline/dbt/models/gold/gold.yml` (modified): contract, the data quality rules of `docs/data-quality.md` it carries, and the unit tests of R5, R6, R14, R18 and R29's first row of the [Test plan](#26-test-plan).
+
+#### Reads
+
+- [`fct_system_capture`](#fct_system_capture), [Captures with a volume drop](#captures-with-a-volume-drop), [D2](#d2-frozen-count), [D5](#d5-measures-of-the-feeds-quality).
+- `docs/data-model/fct-system-capture.md`; `docs/data-quality.md`: the rules and measures it names, with `grep -n` first.
+
+#### Do
+
+1. Write the unit tests.
+2. Implement the macro and the model.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+
+### Step 22 — `fct_daily_fleet`
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s22 add fct_daily_fleet`
+- **R:** R15–R20
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+- `pipeline/dbt/models/gold/fct_daily_fleet.sql` (new): one row per system and local day, from that day's `fct_system_capture_day` and `dim_date_days` ([`fct_daily_fleet`](#fct_daily_fleet)).
+- `pipeline/dbt/models/sources.yml` (modified): the `fct_system_capture_day` and `dim_date_days` extracts.
+- `pipeline/dbt/models/gold/gold.yml` (modified): contract, rules and the unit tests of R15–R20.
+
+#### Reads
+
+- [`fct_daily_fleet`](#fct_daily_fleet), [D4](#d4-estimated-fleet-and-its-share-in-use).
+- `docs/data-model/fct-daily-fleet.md`.
+
+#### Do
+
+1. Write the unit tests.
+2. Implement the model and its extracts.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+
+### Step 23 — `fct_episode`
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s23 add fct_episode`
+- **R:** R7–R13
+- **Model:** opus · high
+- **Review:** no
+
+#### Scope
+
+- `pipeline/dbt/models/gold/fct_episode.sql` (new): the episodes of one system and local day, from `station_stock_day`, with the counts of `episode_max_gap_minutes` before the day, and `fct_episode_running` ([`fct_episode`](#fct_episode)).
+- `pipeline/dbt/models/sources.yml` (modified): the `station_stock_day` and `fct_episode_running` extracts.
+- `pipeline/dbt/models/gold/gold.yml` (modified): contract, rules and the unit tests of R7–R13.
+
+#### Reads
+
+- [`fct_episode`](#fct_episode), [D3](#d3-empty-and-full-episodes).
+- `docs/data-model/fct-episode.md`.
+
+#### Do
+
+1. Write the unit tests.
+2. Implement the model and its extracts.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+
+### Step 24 — `latest_station_count` and `published_station_count`
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s24 keep the latest count per station and the view that publishes it`
+- **R:** R1, R3, R33–R35
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+- `pipeline/dbt/models/gold/latest_station_count.sql` (modified): each station's latest count of the batch, for its upsert ([`latest_station_count`](#latest_station_count)).
+- `pipeline/dbt/models/gold/published_station_count.sql` (new): a view of each station's latest count with the attributes of its version in force and `is_frozen`, only the fields of R33 and R34 ([Published file](#published-file)).
+- `pipeline/dbt/models/sources.yml` (modified): the `latest_station_count_all` and `dim_station_current` extracts; `station_stock_latest` removed.
+- `pipeline/dbt/models/gold/gold.yml` (modified): contracts and the unit tests of R1 and R3.
+
+#### Reads
+
+- [`latest_station_count`](#latest_station_count), [Published file](#published-file), [D1](#d1-current-count-of-a-station).
+- `docs/data-model/latest-station-count.md`, `published-station-count.md`.
+
+#### Do
+
+1. Write the unit tests.
+2. Implement both models and their extracts.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+
+### Step 25 — Delta tables of gold
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s25 store the gold tables in the lakehouse`
+- **R:** R1, R12, R13
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+- `pipeline/src/bikesharing/core/settings.py` (modified): the four gold tables and `computed_days` in `TableName` and `TABLE_PATHS`, with their `CHECKPOINT_INTERVAL` and `COMPACTION_THRESHOLD`.
+- `pipeline/src/bikesharing/shell/delta.py` (modified), from [`delta`](#delta): their schemas, partitions and `DATE_PARTITION`; the readers `current_station_versions`, `latest_station_counts`, `system_captures`, `daily_fleet`, `latest_complete_day`, `episodes_started`, `dates`, `computed_local_dates` and `running_episodes`; the MERGEs `merge_latest_station_counts`, `merge_system_captures`, `merge_daily_fleet`, `merge_episodes` and `record_computed_day`; `station_stock_latest` removed.
+- `docs/lakehouse.md` (modified): a row and an entry per table.
+- Tests: `tests/integration/test_delta.py` (`merge_latest_station_counts` keeps a later count against an earlier one, R1; `merge_episodes` replaces a running episode with no second row, R12; `record_computed_day` twice adds one row), `test_lakehouse_catalog.py`.
+
+#### Reads
+
+- [`delta`](#delta), [Storage of the new tables](#storage-of-the-new-tables).
+- [lakehouse › Adding a table](../lakehouse.md#adding-a-table).
+
+#### Do
+
+1. Write the tests.
+2. Implement the settings and the Delta access.
+3. Update `lakehouse.md`.
+
+#### Check
+
+- `uv run --directory pipeline pytest` passes.
+
+### Step 26 — Gold in the batches
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s26 write fct_system_capture and latest_station_count in each batch`
+- **R:** —
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+- `pipeline/src/bikesharing/shell/run.py` (modified): `_write_station_status` writes `fct_system_capture` and `latest_station_count` after the check of DQR2; `MERGED_TABLES` gains `fct_system_capture`; `_BATCH_TABLES` and compaction as [`run.py`](#runpy) sets.
+- `pipeline/src/bikesharing/shell/duckdb_session.py` (modified): any extract the batch's gold models read.
+- `pipeline/tests/integration/test_run.py` (modified): a run on the fixtures writes one `fct_system_capture` row per capture and one `latest_station_count` row per station; a batch cut after `station_stock` and run again gives the same rows.
+
+#### Reads
+
+- [`run.py`](#runpy): Writes of a `station_status` batch, A batch cut between two commits, Compaction.
+
+#### Do
+
+1. Write the integration tests.
+2. Implement the writes.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+
+### Step 27 — `closed_day_gold`
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s27 decide when the daily update runs and which days it misses`
+- **R:** R19
+- **Model:** sonnet · high
+- **Review:** no
+
+#### Scope
+
+- `pipeline/src/bikesharing/core/settings.py` (modified): `DAILY_UPDATE_LOCAL_TIME`, `DAILY_UPDATE_ATTEMPTS`, `EPISODE_MAX_GAP`.
+- `pipeline/src/bikesharing/core/closed_day_gold.py` (new): [`closed_day_gold`](#closed_day_gold).
+- `pipeline/tests/unit/core/test_closed_day_gold.py` (new): the window and its last slot, on the days of a clock change too; `missing_days` empty with nothing computed, with gaps, and never a day not ended in the system's time zone (R19).
+
+#### Reads
+
+- [`closed_day_gold`](#closed_day_gold), [When gold is updated](#when-gold-is-updated).
+
+#### Do
+
+1. Write the unit tests.
+2. Implement the settings and the module.
+
+#### Check
+
+- `uv run --directory pipeline pytest tests/unit` passes.
+
+### Step 28 — Events and alert of the daily update
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s28 add the daily update's events and alert on its last failed attempt`
+- **R:** R30, R31
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+- `pipeline/src/bikesharing/core/events.py` (modified): `gold_day_computed` and `gold_day_failed` ([`events`](#events)).
+- `contracts/log-events.registry.json` (modified): both events, `gold_day_failed` listing ALR1.
+- `docs/observability.md` (modified): both events in the catalog; ALR1 also fires on `gold_day_failed` with `status` `given_up`.
+- `monitoring/pipeline.tf` (modified): ALR1's query selects `gold_day_failed` only with `status` `given_up`; no alert rule added.
+- Tests: `tests/unit/core/test_events.py`; `monitoring/tests/alerting_pipeline.tftest.hcl` (ALR1 fires on `given_up` and not on `retrying`).
+
+#### Reads
+
+- [`events`](#events), [When gold is updated](#when-gold-is-updated).
+- `monitoring/pipeline.tf`: ALR1, as Step 12 left it.
+
+#### Do
+
+1. Write the tests.
+2. Implement the events and update the registry, `observability.md` and `pipeline.tf`.
+
+#### Check
+
+- `uv run --directory pipeline pytest` passes.
+- `bash monitoring/scripts/check-monitoring.sh` passes.
+- Inspection (R30, R31): the diff of `monitoring/` adds and removes no alert rule.
+
+### Step 29 — The daily update in the run
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s29 compute the closed days of fct_daily_fleet and fct_episode`
+- **R:** R19
+- **Model:** opus · high
+- **Review:** code
+
+#### Scope
+
+- `pipeline/src/bikesharing/shell/run.py` (modified): `_daily_update` and `_compute_day`, the phase after the daily maintenance; `_DAILY_TABLES`; `_build` with any node selection; the run fails on a day `given_up` ([`run.py`](#runpy)).
+- `pipeline/src/bikesharing/shell/dbt_runner.py` (modified): `dbt_build` passes any node selection ([`dbt_runner`](#dbt_runner)).
+- `pipeline/src/bikesharing/core/delta_maintenance.py` (modified): the partitions of `fct_episode` to compact after the daily update.
+- `docs/architecture.md` (modified): the gold tables and the daily update.
+- Tests: `tests/integration/test_run.py` (a run in the window computes each missing closed day of both tables, oldest first, records it and emits `gold_day_computed`; outside the window none; a failed day stops its table and system, `retrying` before the last slot and `given_up` in it), `tests/unit/core/test_delta_maintenance.py`, `tests/unit/shell/test_dbt_runner.py`.
+
+#### Reads
+
+- [`run.py`](#runpy): The daily update, Phases of a run; [When gold is updated](#when-gold-is-updated).
+- `docs/architecture.md`: the pipeline's section, with `grep -n` first.
+
+#### Do
+
+1. Write the tests.
+2. Implement the daily update, `dbt_build`'s selection and the compaction of `fct_episode`.
+3. Update `architecture.md`.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+
+### Step 30 — Published file
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s30 publish each station's attributes and the absent stations`
+- **R:** R2, R32–R36
+- **Model:** sonnet · high
+- **Review:** code and security
+
+#### Scope
+
+- `pipeline/src/bikesharing/core/settings.py` (modified): `ABSENCE_LIMIT`.
+- `pipeline/src/bikesharing/core/published_file.py` (modified): `STATION_FIELDS`, `ABSENT_STATION_FIELDS` and `build_published_file` ([`published_file`](#published_file)).
+- `pipeline/src/bikesharing/shell/run.py` (modified): `_publish` reads `latest_station_counts` and `current_station_versions`, builds `published_station_count` and calls `build_published_file`.
+- `contracts/latest-station-count.schema.json`, `latest-station-count.json` (modified): the new fields and `stations_absent_from_latest_capture`.
+- Tests: `tests/unit/core/test_published_file.py` (R2, R33, R34, R35, R36), `tests/integration/test_latest_station_count_contract.py` and `test_publishing.py` (the file validates with both lists, R33, R34).
+
+#### Reads
+
+- [`published_file`](#published_file), [Published file](#published-file), [D11](#d11-security-threats) › `TH1` and `TH2`.
+
+#### Do
+
+1. Update the schema and the example, and write the tests.
+2. Implement the settings, the builder and `_publish`.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+- Inspection (R32): `run.py` publishes only `latest-station-count.json`.
+
+### Step 31 — Sizing of the run
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s31 size the run generously until production measures it`
+- **R:** R31
+- **Model:** sonnet · low
+- **Review:** no
+
+#### Scope
+
+The first point of [Deployment](#deployment)'s sizing, **#6**:
+
+- `pipeline/modal_app.py` (modified): 2 CPU cores.
+- `pipeline/modal_image.py` (modified): memory request 4096 MiB.
+- `pipeline/src/bikesharing/core/run_settings.json` (modified): `container_memory_mib` 8192.
+- `monitoring/locals.tf` (modified): ALR21's threshold at 80% of 4096 MiB.
+- `docs/observability.md` (modified): ALR7's and ALR21's thresholds.
+- Tests: `monitoring/tests/alerting_pipeline.tftest.hcl` (ALR21's threshold), `dsh4_pipeline.tftest.hcl` (Peak memory draws both thresholds); `tests/unit/shell/test_run_settings.py`.
+
+#### Reads
+
+- [Deployment](#deployment): the sizing.
+- [d011 › D2](d011-modal-run-cost.md#d2-memory-request-of-2-gib-under-the-4-gib-limit): why the request stays at half the limit.
+
+#### Do
+
+1. Update the tests.
+2. Update the values and `observability.md`.
+
+#### Check
+
+- `uv run --directory pipeline pytest` passes.
+- `bash monitoring/scripts/check-monitoring.sh` passes.
+- Inspection (R31): the diff of `monitoring/` removes no alert rule.
+
+### Step 32 — First load of gold script
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s32 add the script that loads gold from the stored counts`
+- **R:** —
+- **Model:** opus · high
+- **Review:** code and security
+
+#### Scope
+
+- `pipeline/scripts/backfill/load_gold.py` (new), [First load of gold](#first-load-of-gold):
+  - `main()`: the same code check, credentials and `--local <folder>` as `link_station_stock.py`; `--tables` and `--from`/`--to` local days choose what to load, all four tables and every day with counts by default.
+  - `load`: one local day at a time, oldest first: `latest_station_count` and `fct_system_capture` from `station_stock_day` with no lookback, through their models and MERGEs; then `fct_daily_fleet` and `fct_episode` through the same `_compute_day` the runs call, each day recorded in `computed_days`. `fct_system_capture` goes before `fct_daily_fleet`.
+  - `check`: the automatic queries of the whole history over every table: days with no row, duplicates, negative durations, overlapping episodes and totals that differ from `station_stock`; it exits non-zero naming each failed query.
+  - `--delete`: deletes the tables it loads, for a load that failed its check; refuses `station_stock`.
+- `pipeline/scripts/backfill/README.md` (modified): the script.
+- `pipeline/tests/integration/test_load_gold.py` (new), on local Delta tables from the fixtures: a load gives the same rows as the runs; loaded twice, the same rows; each automatic query fails on a table altered for it.
+
+#### Reads
+
+- [First load of gold](#first-load-of-gold), [D11](#d11-security-threats) › `TH4`.
+- `pipeline/scripts/backfill/link_station_stock.py`: `main()`, to share its form.
+
+#### Do
+
+1. Write the integration tests.
+2. Implement the script.
+3. Update the README.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+
+### Step 33 — Acceptance queries
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s33 add the acceptance queries of Q1, Q2, Q3 and Q5`
+- **R:** R29
+- **Model:** opus · medium
+- **Review:** code
+
+#### Scope
+
+- `pipeline/dbt/analyses/q1_latest_station_count.sql`, `q2_feed_quality.sql`, `q3_empty_and_full_episodes.sql`, `q5_fleet_in_use.sql` (new) ([Tests](#tests)).
+- `pipeline/dbt/models/gold/latest_fleet_use.sql` (new), a view built only by the script ([`latest_fleet_use`](#latest_fleet_use)); `gold.yml` (modified): its unit tests of R16, R18 and R21.
+- `pipeline/dbt/models/sources.yml` (modified): `fct_system_capture_month`, `fct_episode_month` and `fct_daily_fleet_all`.
+- `pipeline/src/bikesharing/shell/dbt_runner.py` (modified): `dbt_compile`.
+- `pipeline/scripts/run_question_acceptance.py` (new): [`run_question_acceptance.py`](#run_question_acceptancepy).
+- Tests: `tests/unit/scripts/test_run_question_acceptance.py` (`last_whole_month`, a 31-day month and the turn of the year), `tests/integration/test_run_question_acceptance.py` (each query returns rows on local Delta tables; Q2 gives DQM7 with an archive capture not counting, R29), `tests/integration/test_dbt_runner.py` (`dbt_compile`).
+
+#### Reads
+
+- [`run_question_acceptance.py`](#run_question_acceptancepy), [`dbt_runner`](#dbt_runner), [Tests](#tests), [`latest_fleet_use`](#latest_fleet_use).
+
+#### Do
+
+1. Write the tests.
+2. Implement `dbt_compile`, the view, the queries and the script.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+
+### Step 34 — Rehearsal of the first load of gold on the linked copy
+
+- **Status:** 💤 todo
+- **Who:** Owner, guided by Claude
+- **Commit:** —
+- **R:** —
+- **Model:** opus · medium
+- **Review:** no
+- **Records:** how long each stage's load took, the result of each check, and the expected length of the pause: Step 18's link plus this whole-history load.
+
+#### Scope
+
+The stages of [First load of gold](#first-load-of-gold), run from C's branch with `load_gold.py --local` on the copy that Step 18 linked, following `d016-production-rollout.md` › Rehearsal of the first load.
+
+#### Reads
+
+- `d016-production-rollout.md` › Rehearsal of the first load.
+- [First load of gold](#first-load-of-gold).
+
+#### Do
+
+1. Load one day; check with Claude, over a few stations, each row against the counts it comes from.
+2. Delete the tables and load one week; check with Claude what goes on from one day to the next, such as an episode that crosses midnight.
+3. Delete the tables and load the whole history; run `load_gold.py --local <folder> check`.
+
+#### Check
+
+- Each stage's check passes; a failed one is fixed in C's branch and the stage repeated.
+
+### Step 35 — Pause: the app without its schedule
+
+- **Status:** 💤 todo
+- **Who:** Claude, then Owner
+- **Commit:** `chore: d016.s35 remove the pipeline's schedule for the link`
+- **R:** —
+- **Model:** sonnet · low
+- **Review:** no
+
+#### Scope
+
+- `pipeline/modal_app.py` (modified), on a branch created from `main`: the scheduled function without its schedule ([Deployment](#deployment)).
+
+#### Reads
+
+- `pipeline/modal_app.py`: the schedule.
+- `d016-production-rollout.md` › Pause.
+
+#### Do
+
+1. Remove the schedule (Claude).
+2. Push, open the PR with `Refs` to the task's issue, merge it by rebase once its checks pass, and deploy with `pipeline/scripts/deploy.sh` (owner).
+
+#### Check
+
+- The run the deployment launches has ended, and no run starts at the next scheduled time.
+
+### Step 36 — Link in production
+
+- **Status:** 💤 todo
+- **Who:** Owner, guided by Claude
+- **Commit:** —
+- **R:** R37, R38
+- **Model:** sonnet · medium
+- **Review:** no
+- **Records:** the noted version of `station_stock`, the link's length, its days and counts, and the result of each check.
+
+#### Scope
+
+The counts already stored linked in production, following `d016-production-rollout.md` › Link, with the one-day token of [D11](#d11-security-threats) › `TH4`.
+
+#### Reads
+
+- `d016-production-rollout.md` › Link, and its contingency.
+
+#### Do
+
+1. Create the R2 API token `bikesharing-lakehouse-backfill`, Object Read & Write on `bikesharing-lakehouse` only, expiring after one day, and set `BACKFILL_R2_ACCESS_KEY_ID` and `BACKFILL_R2_SECRET_ACCESS_KEY` in the shell.
+2. Run `link_station_stock.py` from the updated `main` with a clean working tree; note the version it prints.
+
+#### Check
+
+- The script passes every check. If it fails, the table is back at the noted version, and the runbook's contingency returns the schedule.
+
+### Step 37 — The schedule back in C
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `chore: d016.s37 restore the pipeline's schedule`
+- **R:** —
+- **Model:** sonnet · low
+- **Review:** no
+
+#### Scope
+
+- `pipeline/modal_app.py` (modified), on C's branch rebased by the owner on `origin/main`: the schedule as it was before Step 35.
+
+#### Reads
+
+- `git show` of Step 35's commit.
+
+#### Do
+
+1. Restore the schedule.
+
+#### Check
+
+- `git diff` of `pipeline/modal_app.py` against the commit before Step 35's shows only the CPU of Step 31.
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+
+### Step 38 — C merged; first load of gold in production
+
+- **Status:** 💤 todo
+- **Who:** Owner, guided by Claude
+- **Commit:** —
+- **R:** —
+- **Model:** sonnet · medium
+- **Review:** no
+- **Records:** the load's length, rows per table, and the result of each automatic query.
+
+#### Scope
+
+C on `main`, not deployed, and the four gold tables loaded from it, following `d016-production-rollout.md` › First load of gold.
+
+#### Reads
+
+- `d016-production-rollout.md` › First load of gold.
+
+#### Do
+
+1. Push C's branch, open the PR with `Refs` to the task's issue, and merge it by rebase once its checks pass.
+2. Run `load_gold.py` from the updated `main` with the one-day token, or a new one like it if it has expired.
+3. Run `load_gold.py check`.
+
+#### Check
+
+- Every automatic query passes; if one fails, the loaded tables are deleted with `--delete` and loaded again.
+
+### Step 39 — Second deployment; the token revoked; ALR19 and ALR20 checked
+
+- **Status:** 💤 todo
+- **Who:** Owner, guided by Claude
+- **Commit:** —
+- **R:** R31
+- **Model:** sonnet · medium
+- **Review:** no
+- **Records:** the first runs' outcome, and whether ALR19 or ALR20 fired and the baseline set.
+
+#### Scope
+
+C deployed, so the scheduled runs start again and catch up, following `d016-production-rollout.md` › Second deployment.
+
+#### Reads
+
+- `d016-production-rollout.md` › Second deployment.
+
+#### Do
+
+1. Deploy with `pipeline/scripts/deploy.sh`.
+2. Run `terraform apply` in `monitoring/`.
+3. Revoke the one-day token.
+4. Follow the runs until DSH4's discovery backlog is drained.
+5. Check ALR19 and ALR20; if either fires because each run does more work, set its baseline again as its runbook says.
+
+#### Check
+
+- The runs succeed, the published file holds the new fields and the absent stations' list, and the token is no longer listed in R2's API tokens.
+
+### Step 40 — Acceptance queries and targets of DQM5, DQM7, DQM8 and DQM9
+
+- **Status:** 💤 todo
+- **Who:** Owner, then Claude
+- **Commit:** `docs: d016.s40 review the targets of the feeds' quality measures`
+- **R:** R29
+- **Model:** opus · medium
+- **Review:** no
+- **Records:** each acceptance query's answer, and each measure's value against its target.
+
+#### Scope
+
+The two checks of [Done when](#14-done-when) on production data:
+
+- the acceptance queries of Q1, Q2, Q3 and Q5, run by the owner with `run_question_acceptance.py` and the read-only token;
+- the targets of DQM5, DQM7, DQM8 and DQM9, reviewed against the counts stored since October 2026, and `docs/data-quality.md` (modified) where a target changes.
+
+#### Reads
+
+- [Done when](#14-done-when); `docs/data-quality.md`: the four measures, with `grep -n` first.
+
+#### Do
+
+1. Run `uv run --directory pipeline python scripts/run_question_acceptance.py` (owner).
+2. Compare each measure's value with its target and update `data-quality.md` where it changes (Claude).
+
+#### Check
+
+- The script exits 0, with rows for every query.
+
+### Step 41 — The run's CPU and memory set from production
+
+- **Status:** 💤 todo
+- **Who:** Owner, then Claude
+- **Commit:** `feat: d016.s41 set the run's CPU and memory from production`
+- **R:** R31
+- **Model:** sonnet · medium
+- **Review:** no
+- **Records:** the peak memory and CPU over the window measured, its dates, and the requests set.
+
+#### Scope
+
+The measure and adjustment of [Deployment](#deployment)'s sizing, **#6**, on a branch created from `main`:
+
+- `pipeline/modal_app.py`, `pipeline/modal_image.py` (modified): CPU and memory requests at the peak plus 50%, memory rounded up to 256 MiB and CPU to 0.25 cores; the limit stays at 8192 MiB.
+- `monitoring/locals.tf` (modified): ALR21's threshold at 80% of the new request.
+- `docs/observability.md` (modified): ALR21's threshold.
+- `monitoring/tests/alerting_pipeline.tftest.hcl`, `dsh4_pipeline.tftest.hcl` (modified).
+
+#### Reads
+
+- [Deployment](#deployment): Measure and Adjust.
+
+#### Do
+
+1. Read, from the end of the catch-up and for at least one whole day with a daily update, `peak_memory_mb` of `run_finished` and Modal's container CPU (owner).
+2. Update the requests, the threshold and their tests (Claude).
+
+#### Check
+
+- `uv run --directory pipeline pytest` passes.
+- `bash monitoring/scripts/check-monitoring.sh` passes.
+
+### Step 42 — Link script removed
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `chore: d016.s42 remove the link script once the link has passed`
+- **R:** —
+- **Model:** sonnet · low
+- **Review:** code
+
+#### Scope
+
+- `pipeline/scripts/backfill/link_station_stock.py` and `pipeline/tests/integration/test_link_station_stock.py` (removed); `pipeline/scripts/backfill/README.md` (modified): only `load_gold.py`.
+
+This step, Step 40 and Step 41 ship in the task's last PR, with `Closes` to its issue; the owner merges it, deploys and runs `terraform apply`.
+
+#### Reads
+
+- `pipeline/scripts/backfill/README.md`.
+
+#### Do
+
+1. Remove the script and its test, and update the README.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+- `grep -rn "link_station_stock" pipeline docs` finds only this design and the runbook.
 
 ## 4. Close
 
