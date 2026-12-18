@@ -26,7 +26,7 @@ General comment rules are in `general.md`.
 - Sources are read only through `source()`, declared in `models/sources.yml`; models only through `ref()`. No relation name is written by hand.
 - Every model the shell or a consumer reads has an enforced model contract, with every column's `data_type`.
 - Each model goes to the schema of its layer, set by folder in `dbt_project.yml`. A model that only checks quality goes to the schema `quality`, in `models/silver/quality/`: inside `silver/`, since the pipeline builds silver by folder and would otherwise stop running it with no error.
-- A model that reads a lakehouse extract of a table dbt builds declares that table's model with `-- depends_on: {{ ref('<model>') }}`, so that the lineage graph is not cut at the lakehouse. Its unit tests declare that input with `rows: []`.
+- A model that reads a lakehouse extract of a table another model builds declares that table's model with `-- depends_on: {{ ref('<model>') }}`, so that the lineage graph is not cut at the lakehouse. Its unit tests declare that input with `rows: []`.
 
 ## Sources
 
@@ -53,4 +53,4 @@ The site's reader works with data but may not know dbt or this project.
 General principles are in `testing.md`; reasons and detail in the [testing strategy](../../../docs/testing-strategy.md) (SQL in dbt section).
 
 - Data tests: each one's `name` is its rule's ID in [data-quality.md](../../../docs/data-quality.md) (e.g. `DQR13`).
-- Unit tests: dbt unit tests in the model's YAML file, on hand-written rows that replace its inputs, one or more per model's logic. dbt builds the upstream relations first with `dbt run --empty`.
+- Unit tests: dbt unit tests in the model's YAML file, on hand-written rows that replace its inputs, one or more per model's logic. dbt builds the upstream relations first with `dbt seed` and `dbt run --empty`, since `dbt run` loads no seed.

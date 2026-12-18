@@ -46,7 +46,10 @@ echo "== sqlfluff"
 uv run sqlfluff lint dbt
 echo "== dbt parse"
 uv run dbt parse "${dbt_dirs[@]}"
-# Unit tests need their upstream relations, which dbt builds with no rows.
+# Unit tests need their upstream relations, which dbt builds with no rows; a model
+# that reads a seed needs the seed loaded first, which `run` does not do.
+echo "== dbt seed"
+uv run dbt seed "${dbt_dirs[@]}"
 echo "== dbt run --empty"
 uv run dbt run --empty "${dbt_dirs[@]}"
 echo "== dbt unit tests"

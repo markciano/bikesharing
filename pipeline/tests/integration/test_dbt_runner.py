@@ -52,7 +52,28 @@ STATION_STOCK_LATEST_COLUMNS = {
     "code_version": "varchar",
 }
 
+DIM_STATION_BATCH_COLUMNS = {
+    "station_key": "varchar",
+    "system": "varchar",
+    "station_id": "varchar",
+    "name": "varchar",
+    "latitude": "double",
+    "longitude": "double",
+    "capacity": "integer",
+    "has_plus_p": "boolean",
+    "is_inferred": "boolean",
+    "valid_from": "timestamptz",
+    "valid_to": "timestamptz",
+}
+
+# Silver's folder and the seed its station dimension reads, which is no model of it.
+SILVER = "silver plus_p_list"
+
 SILVER_NODES = {
+    "plus_p_list",
+    "unique_plus_p_list_station_id",
+    "not_null_plus_p_list_station_id",
+    "not_null_plus_p_list_name",
     "stg_ambici__station_status",
     "stg_bicing__station_status",
     "stg_ambici__station_information",
@@ -60,6 +81,7 @@ SILVER_NODES = {
     "dim_date",
     "dim_time_of_day",
     "dim_system",
+    "dim_station",
     "station_stock",
     "capture_volume",
     "schema_drift",
@@ -70,6 +92,7 @@ SILVER_NODES = {
     "DQR11",
     "DQR12",
     "DQR13",
+    "DQR15",
 }
 
 
@@ -128,6 +151,9 @@ def batch_variables(tmp_path: Path, bronze_folder: Path) -> dict[str, Any]:
         "station_stock_latest_file": write_empty_parquet(
             tmp_path / "station_stock_latest.parquet", STATION_STOCK_LATEST_COLUMNS
         ),
+        "dim_station_batch_file": write_empty_parquet(
+            tmp_path / "dim_station_batch.parquet", DIM_STATION_BATCH_COLUMNS
+        ),
         "run_id": "test",
         "code_version": "test",
     }
@@ -145,7 +171,7 @@ def test_dbt_build_returns_each_node_with_its_status(
     reported: list[NodeResult] = []
 
     results = dbt_build(
-        paths, select="silver", variables=batch_variables, on_node=reported.append
+        paths, select=SILVER, variables=batch_variables, on_node=reported.append
     )
 
     nodes = by_name(results)
@@ -185,7 +211,7 @@ def test_dbt_build_ends_a_failing_data_test_in_fail_and_runs_the_others(
     )
 
     results = dbt_build(
-        paths, select="silver", variables=batch_variables, on_node=lambda _: None
+        paths, select=SILVER, variables=batch_variables, on_node=lambda _: None
     )
 
     nodes = by_name(results)
@@ -218,7 +244,7 @@ def test_dbt_build_raises_on_a_parse_error(
 
     with pytest.raises(DbtInvocationError):
         dbt_build(
-            broken, select="silver", variables=batch_variables, on_node=lambda _: None
+            broken, select=SILVER, variables=batch_variables, on_node=lambda _: None
         )
 
 
@@ -232,7 +258,7 @@ def test_dbt_build_reads_an_empty_file_as_a_system_with_no_object(
     batch_variables["bronze_files"]["station_status"]["ambici"] = [str(empty)]
 
     results = dbt_build(
-        paths, select="silver", variables=batch_variables, on_node=lambda _: None
+        paths, select=SILVER, variables=batch_variables, on_node=lambda _: None
     )
 
     nodes = by_name(results)
@@ -244,7 +270,7 @@ def test_dbt_build_reads_an_empty_file_as_a_system_with_no_object(
 def test_dbt_build_leaves_the_scratch_database_openable_by_connect(
     paths: DbtPaths, batch_variables: dict[str, Any]
 ) -> None:
-    dbt_build(paths, select="silver", variables=batch_variables, on_node=lambda _: None)
+    dbt_build(paths, select=SILVER, variables=batch_variables, on_node=lambda _: None)
 
     con = connect(
         paths.scratch_database,
@@ -263,7 +289,7 @@ def test_dbt_build_runs_two_batches_in_one_process(
 ) -> None:
     for _ in range(2):
         results = dbt_build(
-            paths, select="silver", variables=batch_variables, on_node=lambda _: None
+            paths, select=SILVER, variables=batch_variables, on_node=lambda _: None
         )
 
         assert judge_batch(results).commit

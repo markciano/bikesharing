@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 8, on A's branch.
+- Current: Step 9, on A's branch. Open decision, to settle before it starts: a `station_status` capture processed late, earlier than a station's first version that starts after the batch's captures, finds that version outside `station_versions_in_force`, so `dim_station` adds an inferred member that overlaps it and DQR15 cannot see. Recommended: `station_versions_in_force` also returns each station's first version, so the model ends the inferred member where it starts; the alternative is a known gap in 4.2.
 - From the owner:
   - **A new function needs its reason:** the owner approves one only when no existing function covers the case; each proposal names the functions it reuses.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal.
@@ -987,6 +987,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
 .
 ├── .claude/rules/
 │   ├── code/dependencies.md                          (modified, written)  Gains the row of dbt packages and their paths
+│   ├── code/sql.md                                   (modified)           Unit tests' upstream relations: the seeds loaded before `dbt run --empty` **DI2**
 │   └── docs/data-model.md                            (modified, written)  Type gains reference data (a dbt seed) and current state
 ├── .gitignore                                        (modified)           Ignores `pipeline/dbt/dbt_packages/`, where `dbt deps` installs the packages
 ├── contracts/
@@ -999,6 +1000,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
 │   ├── data-quality.md                               (modified, written)  DQR2's exception, DQR15 to DQR18 and DQR20, Built in of DQM5, DQM7, DQM8, DQM9
 │   ├── lakehouse.md                                  (modified)           A row and an entry for each new Delta table: its partitions, compaction, retention and log (Storage of the new tables)
 │   ├── observability.md                              (modified)           ALR1 also fires on the fourth failed daily update and on a failed fixed table, and groups by event (R30), and its Means tells a failed batch by feed; the new events; `run_finished` without `rows_inserted`; the `feed` of `batch_started`, `batch_failed` and `objects_discovered`; REC10 by system and feed; ALR7's and ALR21's memory thresholds with the new limit and request (Deployment)
+│   ├── testing-strategy.md                           (modified)           The SQL checks' runs load the seeds before `dbt run --empty` **DI2**
 │   ├── data-model/                                   (modified, written)  The 12 worksheets of the Table map
 │   │   ├── station-stock.md                          (modified, written)
 │   │   ├── dim-date.md, dim-time-of-day.md, dim-system.md, dim-station.md, plus-p-list.md   (new, written)
@@ -1014,6 +1016,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
 └── pipeline/
     ├── modal_app.py                                  (modified)           The CPU at 2 cores (Deployment)
     ├── modal_image.py                                (modified)           Installs the dbt packages (`dbt deps`) when the image is built; the memory request at 4096 MiB (Deployment)
+    ├── pyproject.toml                                (modified)           SQLFluff's value of each new dbt variable **DI1**
     ├── src/bikesharing/
     │   ├── core/
     │   │   ├── batching.py                           (modified)           Batches of `station_information` before those of `station_status` (Reading `station_information`)
@@ -1031,7 +1034,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
     ├── dbt/
     │   ├── packages.yml, package-lock.yml            (new)                `dbt_utils`, locked
     │   ├── seeds/plus_p_list.csv                     (new)                The +P list of d005 › D18, from `spikes/d005-data-model/plus-p/plus_p.csv`
-    │   ├── seeds/seeds.yml                           (new)                The seed's description, tests and `column_types`, with `station_id` as `varchar` (`plus_p_list`)
+    │   ├── seeds/seeds.yml                           (new)                The seed's description, tests and `column_types`, with `station_id` as `varchar` (`plus_p_list`); `fast: false` **DI2**
     │   ├── models/sources.yml                        (modified)           `station_information` of both systems; `bronze_files` and `read_columns` keyed by feed and then system; in `lakehouse_extracts`, one per field of `_Inputs` but `empty` (`run.py`) and `fct_system_capture_month`, `fct_episode_month` and `fct_daily_fleet_all` (`run_question_acceptance.py`), without `station_stock_latest`
     │   ├── models/silver/
     │   │   ├── stg_ambici__station_information.sql   (new)                AMBici's station attributes
@@ -1050,11 +1053,13 @@ Files marked *written* were written and approved in this Plan; the build verifie
     │   │   └── gold.yml                              (modified)           Contracts, tests and unit tests of the gold tables
     │   ├── macros/is_frozen_count.sql                (new)                TR69, shared by `fct_system_capture`, `fct_episode` and `published_station_count`
     │   ├── tests/generic/has_exactly_values.sql, unique_with_row_count.sql   (new)  The generic tests of DQR7 and DQR9
+    │   ├── tests/generic/has_one_version_in_force.sql   (new)             The generic test of DQR15 **DI2**
     │   └── analyses/                                 (new)                The acceptance queries, run by `run_question_acceptance.py` after the second deployment (Tests)
     │       └── q1_latest_station_count.sql, q2_feed_quality.sql, q3_empty_and_full_episodes.sql, q5_fleet_in_use.sql
     ├── scripts/
-    │   ├── check-pipeline.sh                         (modified)           Runs `dbt deps` before dbt, for CI and local checks
-    │   ├── generate_docs_site.py                     (modified)           Runs `dbt deps` before dbt, for the docs site
+    │   ├── check-pipeline.sh                         (modified)           Runs `dbt deps` before dbt, for CI and local checks; `dbt seed` before `dbt run --empty` **DI2**
+    │   ├── dbt_check_vars.py                         (modified)           An empty Parquet file for each new extract, with its columns **DI1**
+    │   ├── generate_docs_site.py                     (modified)           Runs `dbt deps` before dbt, for the docs site; `dbt seed` before `dbt run --empty` **DI2**
     │   ├── run_question_acceptance.py                (new)                Runs the acceptance queries on production data, read with the read-only token (Tests)
     │   └── trim_fixtures.py                          (modified)           Trims the fixtures of `station_information` too
     ├── scripts/backfill/                             (new)
@@ -2158,7 +2163,7 @@ def main() -> int:
 | R1 | Test | `latest_station_count` takes each station's row of its system's latest capture, a capture days old and a station out of service included, with its capture time, `is_renting` and `is_returning` | unit (dbt) |
 | R1 | Test | `merge_latest_station_counts` replaces a station's row with a later count and keeps it against an earlier one, on a local Delta table | integration |
 | R2 | Test | In `build_published_file`, a station missing from its system's latest capture, last seen 29 days before it, is published with no count and its last-seen time; one last seen 30 days before is not published | unit |
-| R3 | Test | A count of a station with no attributes yet is stored, linked to an inferred version of `dim_station` with name, latitude, longitude and capacity null | unit (dbt) |
+| R3 | Test | A count of a station with no attributes yet is stored, linked to an inferred version of `dim_station` named `Unknown`, with latitude, longitude and capacity null | unit (dbt) |
 | R4 | Test | When the attributes arrive, `dim_station` completes the inferred version with the same `station_key`, and `merge_station_versions` replaces it on a local Delta table, so the earlier counts read the attributes | unit (dbt), integration |
 | R5 | Test | `fct_system_capture` counts in `num_stations_frozen` a Bicing count with `last_reported` 1 h and 1 s before its capture, not one at exactly 1 h, and never an AMBici one, each count judged on its own | unit (dbt) |
 | R5 | Test | `published_station_count` sets `is_frozen` on the same cases with the same outcome | unit (dbt) |
@@ -2495,7 +2500,7 @@ Today each batch builds `--select silver` and publishing `--select gold`, every 
 
 ### Step 8 — `dim_station`
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d016.s8 add dim_station with its versions and inferred members`
 - **R:** R3, R4, R27, R28, R36
@@ -2506,6 +2511,9 @@ Today each batch builds `--select silver` and publishing `--select gold`, every 
 
 - `pipeline/dbt/models/silver/dim_station.sql` (new): from a batch of either feed, the new or completed versions of its stations against those stored in `dim_station_batch`: inferred members for stations first seen in `station_status`, their completion when attributes arrive, a new version when an attribute or `has_plus_p` changes, the `valid_to` of the version it closes, and a change processed late placed in its history, with `station_key` from `dbt_utils.generate_surrogate_key` ([`dim_station`](#dim_station)).
 - `pipeline/dbt/models/sources.yml` (modified): the `dim_station_batch` extract.
+- Its variable, `dim_station_batch_file`, in every invocation of dbt, since dbt renders a source's location when it parses the project **DI1**: `pipeline/src/bikesharing/shell/run.py` (modified), `_Inputs.dim_station_batch`, a path in the work folder that `_build` passes, not yet written, as no phase selects `dim_station` until Step 11; `pipeline/scripts/dbt_check_vars.py` and `pipeline/tests/integration/test_dbt_runner.py` (modified), an empty Parquet file with its columns; `pipeline/pyproject.toml` (modified), its value for SQLFluff.
+- `plus_p_list` loaded with `dbt seed` before `dbt run --empty`, since `dim_station` is the first model that reads a seed **DI2**: `pipeline/dbt/seeds/seeds.yml` (modified), `fast: false`, so that dbt inserts the rows and DuckDB, which reads only inside the work folder, does not read the file; `pipeline/scripts/check-pipeline.sh` and `generate_docs_site.py` (modified); `pipeline/tests/integration/test_dbt_runner.py` (modified), the seed in its selection; `docs/testing-strategy.md` and `.claude/rules/code/sql.md` (modified), the checks' runs.
+- `pipeline/dbt/tests/generic/has_one_version_in_force.sql` (new): the generic test of DQR15, over the model's rows applied to the stored versions **DI2**.
 - `pipeline/dbt/models/silver/silver.yml` (modified): contract; the data test of DQR15, one version in force per station and instant, with no gap or overlap, over the versions of `dim_station_batch` with the model's rows applied (those with the same `station_key` replaced, the new ones added), since the model alone holds only the batch's new and completed versions and a late change could overlap a stored one; unit tests of R3, R4 (the dbt half), R27, R28, R36 and the key of the example in [`dim_station`](#dim_station).
 
 #### Reads
@@ -2567,7 +2575,7 @@ Today each batch builds `--select silver` and publishing `--select gold`, every 
 
 #### Scope
 
-- `pipeline/src/bikesharing/shell/run.py` (modified): `_Inputs.dim_station_batch`; `_commit_batch` writes with `write_parquet`, as `_publish` writes its extract today, `station_versions` for a batch of `station_information` and `station_versions_in_force` over the batch's captures for one of `station_status`; `_build` passes it as `dim_station_batch_file`.
+- `pipeline/src/bikesharing/shell/run.py` (modified): `_commit_batch` writes to `_Inputs.dim_station_batch` with `write_parquet`, as `_publish` writes its extract today, `station_versions` for a batch of `station_information` and `station_versions_in_force` over the batch's captures for one of `station_status` (the field and its variable come from Step 8, **DI1**).
 - `pipeline/tests/integration/test_run.py` (modified): after a batch of each feed, its `dim_station_batch` file holds the stored versions its feed reads.
 
 #### Reads
@@ -3617,4 +3625,5 @@ This step, Step 41 and Step 42 ship in the task's last PR, with `Closes` to its 
 
 | # | Applies to | Decision | Reason | Decided at |
 |---|---|---|---|---|
-| | | | | |
+| DI1 | [Step 8](#step-8--dim_station), [Step 10](#step-10--hand-off-of-the-dimensions-to-dbt), [File layout](#24-file-layout) | `dim_station_batch_file` reaches every invocation of dbt from Step 8, the run's as a path not yet written and the checks' as an empty Parquet file; Step 10 only writes it | dbt renders a source's location when it parses the project, so without the variable every invocation of dbt fails from the step that declares the extract | Step 8 |
+| DI2 | [Step 8](#step-8--dim_station), [File layout](#24-file-layout) | The checks and the docs site load `plus_p_list` with `dbt seed` before `dbt run --empty`, and dbt inserts its rows (`fast: false`); DQR15 is a generic test of the project | `dbt run --empty` builds no seed, and `dim_station` is the first model that reads one; DuckDB reads no file outside the work folder, so it cannot load the CSV itself; no test of dbt or `dbt_utils` applies a batch's versions to the stored ones before checking them | Step 8 |

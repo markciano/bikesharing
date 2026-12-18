@@ -286,3 +286,42 @@ sources:
             description: The ID of the pipeline run that wrote the row.
           - name: code_version
             description: The version of the code that wrote the row, a Git commit.
+      - name: dim_station_batch
+        description: >-
+          One row per version of a station already saved, among those the current
+          batch may change: every version for a batch of station attributes, and the
+          versions in force during the batch's captures for a batch of station status.
+          It carries the main flow: `dim_station` compares the batch with it to find
+          the versions to add, complete or close. It is a part of the lakehouse table
+          `silver/dim_station`, where the model `dim_station` is saved; the model holds
+          only the versions the batch changes, so the rest of the history comes from
+          here.
+        config:
+          meta:
+            external_location: "read_parquet('{{ var('dim_station_batch_file') }}')"
+            formatter: template
+        columns:
+          - name: station_key
+            description: The version's key.
+          - name: system
+            description: The bike sharing system, `ambici` or `bicing`.
+          - name: station_id
+            description: The station's ID in its system; both systems can use the same ID.
+          - name: name
+            description: The station's public name; `Unknown` until its attributes arrive.
+          - name: latitude
+            description: The station's latitude, in WGS 84 degrees; null until it arrives.
+          - name: longitude
+            description: The station's longitude, in WGS 84 degrees; null until it arrives.
+          - name: capacity
+            description: The station's docks, as its system counts them; null until it arrives.
+          - name: has_plus_p
+            description: Whether the station is one of AMBici's +P stations.
+          - name: is_inferred
+            description: Whether the version was created before the station's attributes arrived.
+          - name: valid_from
+            description: The instant from which the version is in force, in UTC.
+          - name: valid_to
+            description: >-
+              The instant from which the next version is in force, in UTC; null in the
+              version in force.

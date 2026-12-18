@@ -429,6 +429,7 @@ class _Inputs:
     empty: Path
     processed_objects_recent: Path
     station_stock_latest: Path
+    dim_station_batch: Path
 
 
 @dataclass
@@ -514,6 +515,7 @@ def run(config: RunConfig) -> Literal["succeeded", "failed"]:
             empty=work / "empty.json",
             processed_objects_recent=work / "processed_objects_recent.parquet",
             station_stock_latest=work / "station_stock_latest.parquet",
+            dim_station_batch=work / "dim_station_batch.parquet",
         ),
     )
     error: Exception | None = None
@@ -999,6 +1001,10 @@ def _build(
         },
         "processed_objects_recent_file": str(inputs.processed_objects_recent),
         "station_stock_latest_file": str(inputs.station_stock_latest),
+        # dbt renders every source's location when it parses the project, so
+        # each invocation names the file, even one whose selection does not
+        # read it (d016, Reading station_information).
+        "dim_station_batch_file": str(inputs.dim_station_batch),
         "run_id": state.run_id,
         "code_version": state.config.version,
     }

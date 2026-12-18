@@ -18,6 +18,10 @@ seeds:
       tags: [silver]
       docs:
         node_color: "#4b5563"
+      # dbt reads the file and inserts its rows, instead of DuckDB reading it: the
+      # scratch database reads only inside the run's work folder (d008, Bronze
+      # reading).
+      fast: false
       column_types:
         # dbt infers a column's type from its values, and the IDs are numbers.
         station_id: varchar
