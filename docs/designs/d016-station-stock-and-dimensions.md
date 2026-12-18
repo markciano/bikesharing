@@ -2235,31 +2235,501 @@ Each step is one reviewable result and one commit, touching at most 2–3 files.
 
 <!-- Owner actions outside the repo, each with its exact version or value and how to verify it. Write "None" when empty. -->
 
-### Step 1 — `<Title>`
+| # | Prerequisite | Version or value | Verification |
+|---|---|---|---|
+| P1 | The sample of bronze objects that `trim_fixtures.py` reads ([Tests](#tests)): `spikes/cloudflare-capture-spike/data/V4/raw/`, outside Git, which holds every feed of the spike's capture | AMBici's 2026-10-19 and Bicing's 2026-10-22, the days of the fixtures in the repository | ✅ both days hold `station_status` and 24 objects of `station_information` each, one per hour |
+| P2 | Room in Modal's usage limit for the generous sizing of the run until its adjustment ([Deployment](#deployment), #6) | the usage limit on Modal's billing page, unchanged | ✅ since 2026-12-01 the run spends $0.07 a day of CPU and $0.02 of memory, about $2.70 a month, so twice that stays far below the limit |
+
+The lakehouse's read-only token is created at the rehearsal of the link, which first needs it, and the one-day token that writes to the lakehouse (D11, `TH4`) at the link, since it expires after a day. No tool is installed on the local machine: `dbt_utils` is installed by `dbt deps` from the repository's lock.
+
+### 3.2 Step overview
+
+Four pull requests reach production, in the order of [Deployment](#deployment), each with `Refs` to the task's issue: A, the dimensions, deployed; B, what the link needs, merged without a deployment of its own; the pause; and C, what reads the dimensions, merged once the link has passed and deployed after the first load of gold. `main` stays deployable as after A until the link passes, so that a failed link is followed by a deployment that returns the schedule. The rehearsals run on a local copy before the pause, the link's from `main` and the load's from C's branch, so that they measure how long the pause lasts. Who: C Claude, O owner.
+
+| Step | Title | Who | R | Files |
+|---|---|---|---|---|
+| **A** | **The dimensions** | | | |
+| 1 | Fixtures of `station_information` | C | — | `trim_fixtures.py`, `tests/fixtures/bronze/` |
+| 2 | The feeds in settings and batching | C | — | `settings.py`, `batching.py`, their unit tests |
+| 3 | Events by feed and of the fixed tables | C | — | `events.py`, `log-events.registry.json`, `observability.md`, unit test |
+| 4 | `dbt_utils` locked and installed in checks | C | — | `packages.yml`, `package-lock.yml`, `.gitignore`, `check-pipeline.sh`, `generate_docs_site.py` |
+| 5 | `dbt deps` in the Modal image | C | — | `modal_image.py` |
+| 6 | Staging of `station_information` | C | R36 | `sources.yml`, `stg_*__station_information.sql`, `read_schema.py`, `silver.yml`, `run.py` |
+| 7 | Fixed dimensions and `plus_p_list` | C | R27, R28 | `dim_date.sql`, `dim_time_of_day.sql`, `dim_system.sql`, `seeds/`, `silver.yml` |
+| 8 | `dim_station` | C | R3, R4, R27, R28, R36 | `dim_station.sql`, `sources.yml`, `silver.yml` |
+| 9 | Delta tables of the dimensions | C | R4 | `delta.py`, `settings.py`, `delta_maintenance.py`, `lakehouse.md`, tests |
+| 10 | Hand-off of the dimensions to dbt | C | — | `duckdb_session.py`, integration test |
+| 11 | The run reads `station_information` and writes the dimensions | C | — | `run.py`, `architecture.md`, integration test |
+| 12 | Monitoring by feed and by event | C | R30, R31 | `pipeline.tf`, `observability.md`, `monitoring/tests/` |
+| 13 | Runbook of the rollout | C | — | `d016-production-rollout.md` |
+| 14 | A merged and deployed; the dimensions checked | O | — | — |
+| **B** | **What the link needs** | | | |
+| 15 | Delta access of the link | C | R37, R38 | `delta.py`, `test_delta.py` |
+| 16 | `station_stock_relink` | C | R37 | `station_stock_relink.sql`, `sources.yml`, `silver.yml` |
+| 17 | Link script | C | R37, R38 | `backfill/link_station_stock.py`, `backfill/README.md`, integration test |
+| 18 | B merged; rehearsal of the link on a local copy | O, C | R37, R38 | — |
+| **C** | **What reads the dimensions** | | | |
+| 19 | `station_stock` linked | C | R3, R37 | `station_stock.sql`, `silver.yml`, `delta.py` |
+| 20 | The relink in the run | C | R37 | `run.py`, `duckdb_session.py`, `delta.py`, integration tests |
+| 21 | `is_frozen_count` and `fct_system_capture` | C | R5, R6, R14, R18, R29 | `is_frozen_count.sql`, `fct_system_capture.sql`, `gold.yml` |
+| 22 | `fct_daily_fleet` | C | R15–R20 | `fct_daily_fleet.sql`, `gold.yml` |
+| 23 | `fct_episode` | C | R7–R13 | `fct_episode.sql`, `gold.yml` |
+| 24 | `latest_station_count` and `published_station_count` | C | R1, R3, R33–R35 | both models, `gold.yml` |
+| 25 | Delta tables of gold | C | R1, R12, R13 | `delta.py`, `settings.py`, `lakehouse.md`, tests |
+| 26 | Gold in the batches | C | — | `run.py`, `duckdb_session.py`, integration test |
+| 27 | `closed_day_gold` | C | R19 | `closed_day_gold.py`, `settings.py`, unit test |
+| 28 | The daily update in the run | C | R19, R30, R31 | `run.py`, `events.py`, `dbt_runner.py`, `log-events.registry.json`, `observability.md`, `pipeline.tf`, `architecture.md` |
+| 29 | Published file | C | R2, R32–R36 | `published_file.py`, `run.py`, `contracts/latest-station-count.*`, tests |
+| 30 | Sizing of the run | C | R31 | `modal_app.py`, `modal_image.py`, `run_settings.json`, `locals.tf`, `monitoring/tests/`, `observability.md` |
+| 31 | First load of gold script | C | — | `backfill/load_gold.py`, `backfill/README.md`, integration test |
+| 32 | Acceptance queries | C | R29 | `analyses/`, `latest_fleet_use.sql`, `dbt_runner.py`, `run_question_acceptance.py`, tests |
+| **Rollout** | **Pause, link, load and second deployment** | | | |
+| 33 | Rehearsal of the first load of gold on the linked copy | O, C | — | — |
+| 34 | Pause: the app without its schedule | C, O | — | `modal_app.py` |
+| 35 | Link in production | O | R37, R38 | — |
+| 36 | The schedule back in C | C | — | `modal_app.py` |
+| 37 | C merged; first load of gold in production | O | — | — |
+| 38 | Second deployment; the token revoked; ALR19 and ALR20 checked | O | R31 | — |
+| **After** | **Checks on production** | | | |
+| 39 | Acceptance queries and targets of DQM5, DQM7, DQM8 and DQM9 | O, C | R29 | `data-quality.md` |
+| 40 | The run's CPU and memory set from production | O, C | R31 | `modal_app.py`, `modal_image.py`, `locals.tf`, `monitoring/tests/`, `observability.md` |
+| 41 | Link script removed | C | — | `backfill/link_station_stock.py`, `backfill/README.md` |
+
+### Step 1 — Fixtures of `station_information`
 
 - **Status:** 💤 todo
-- **Who:** Owner
-- **Commit:** following the Git conventions in CLAUDE.md, with the design and step ID first in the description: `<type>: dNNN.sN <description>`.
-- **R:** R1, R3 (or —)
-- **Model:** `<model · effort>` (or —)
-- **Review:** `<code | security | code and security | no>`
-- **Records:** `<what the step writes in 4.1 Implemented>` (optional)
+- **Who:** Claude
+- **Commit:** `test: d016.s1 add the station_information fixtures`
+- **R:** —
+- **Model:** sonnet · medium
+- **Review:** no
 
 #### Scope
 
 <!-- The result of the step. List the components, the files created or changed (code, tests, docs), and the tests from the Test plan that cover it. A reviewer should know what the diff will contain from this section alone. -->
 
+The pipeline's fixtures gain one `station_information` object per system, so the integration tests of later steps run both feeds ([Tests](#tests)).
+
+- `pipeline/scripts/trim_fixtures.py` (modified): also writes, for each system, the `station_information` object of the fixtures' day captured last before its first `station_status` fixture (AMBici `20261019T081745Z`, Bicing `20261022T071719Z`), trimmed to the stations of that system's `station_status` fixtures but one, so that a count with no attributes yet (R3) reaches the run; and records them in the manifest.
+- `pipeline/tests/fixtures/bronze/` (modified): the two new objects, at their bronze keys, and `manifest.json`, written by the script; the `station_status` fixtures come out unchanged.
+
 #### Reads
 
 <!-- List of reads containing what to read (be specific with paragraph or line), what contains the read, and why it is interesting here.  -->
+
+- `pipeline/scripts/trim_fixtures.py`, whole: how a fixture is sampled, trimmed and recorded, to extend it with a second feed.
+- [ADR-0037](../decisions/0037-test-fixtures-per-component.md), Decision: what a fixture and its manifest must hold.
 
 #### Do
 
 <!-- Numbered actions in execution order, one verb each (write, implement, update, run). Every file named here must appear in Scope; add nothing Scope does not list. -->
 
+1. Update `trim_fixtures.py` to read `station_information` from the sample and write its two fixtures and their manifest entries, with `FEED` replaced by the two feeds.
+2. Run `uv run --directory pipeline python scripts/trim_fixtures.py <sample folder>` with P1's folder (owner, in their shell).
+
 #### Check
 
 <!-- command/s or verification with a yes/no result. -->
+
+- `git status` shows the two new objects and `manifest.json` changed, and no `station_status` fixture changed.
+- `uv run --directory pipeline pytest` passes.
+
+### Step 2 — The feeds in settings and batching
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s2 plan batches of one feed each, dimensions first`
+- **R:** —
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+- `pipeline/src/bikesharing/core/settings.py` (modified): `DIMENSION_FEEDS`, `FACT_FEEDS` and `FEEDS` replace `FEED` ([`batching`](#batching)); each caller of `FEED` reads `FEEDS` or `FACT_FEEDS`, keeping today's behaviour for `station_status`.
+- `pipeline/src/bikesharing/core/batching.py` (modified): `Batch.feed` and `plan_batches` with `feeds`.
+- `pipeline/tests/unit/core/test_batching.py`, `test_settings.py` (modified): batches never mix feeds, those of `station_information` come first, numbering runs across feeds, and the feeds' constants.
+
+#### Reads
+
+- [`batching`](#batching): the contract.
+- [Reading `station_information`](#reading-station_information): why dimensions go first.
+- `grep -rn "FEED\b" pipeline/src pipeline/tests`: the callers of `FEED`.
+
+#### Do
+
+1. Write the tests of `plan_batches` and the settings.
+2. Implement the settings and `plan_batches`, and update the callers of `FEED`.
+
+#### Check
+
+- `uv run --directory pipeline pytest tests/unit` passes.
+
+### Step 3 — Events by feed and of the fixed tables
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s3 add the feed to the batch events and the fixed tables' events`
+- **R:** —
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+- `pipeline/src/bikesharing/core/events.py` (modified): `batch_started` and `batch_failed` with `feed`, `objects_discovered` per feed, `run_finished` without `rows_inserted`, and the new `fixed_table_written` and `fixed_table_failed` ([`events`](#events)). The daily update's events come in Step 28.
+- `contracts/log-events.registry.json` (modified): the same events, levels, fields and descriptions, `fixed_table_failed` listing ALR1.
+- `docs/observability.md` (modified): the event catalog's rows of these events.
+- `pipeline/tests/unit/core/test_events.py` (modified); `test_log_events_registry_contract.py` checks the registry unchanged in code.
+
+#### Reads
+
+- [`events`](#events): the contract and the table of events.
+- `docs/observability.md`: `grep -n "batch_failed\|objects_discovered\|run_finished"` and the rows found, for the catalog's form.
+
+#### Do
+
+1. Write the tests of the changed and new events.
+2. Implement them in `events.py`, and update their callers in `run.py` only as far as their signature asks, with `feed` from the batch.
+3. Update the registry and the catalog in `observability.md`.
+
+#### Check
+
+- `uv run --directory pipeline pytest` passes, the registry's contract test included.
+
+### Step 4 — `dbt_utils` locked and installed in checks
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `build: d016.s4 add dbt_utils, locked and installed before dbt runs`
+- **R:** —
+- **Model:** sonnet · low
+- **Review:** no
+
+#### Scope
+
+- `pipeline/dbt/packages.yml` (new) and `package-lock.yml` (new, written by `dbt deps`): `dbt_utils`, at its latest release that supports the project's dbt version, as `.claude/rules/code/dependencies.md` › dbt packages sets.
+- `.gitignore` (modified): ignores `pipeline/dbt/dbt_packages/`.
+- `pipeline/scripts/check-pipeline.sh`, `pipeline/scripts/generate_docs_site.py` (modified): `dbt deps` before dbt.
+
+#### Reads
+
+- `.claude/rules/code/dependencies.md`: the row of dbt packages, how they are pinned and locked.
+- `pipeline/scripts/check-pipeline.sh` and `generate_docs_site.py`: where dbt is first invoked.
+
+#### Do
+
+1. Write `packages.yml` with the version the rule gives.
+2. Run `dbt deps` to write `package-lock.yml` (owner, if it is not allowed to Claude).
+3. Update `.gitignore`, `check-pipeline.sh` and `generate_docs_site.py`.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes from a clean `dbt_packages/`.
+- `git status` does not list `pipeline/dbt/dbt_packages/`.
+
+### Step 5 — `dbt deps` in the Modal image
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `build: d016.s5 install the dbt packages in the Modal image`
+- **R:** —
+- **Model:** sonnet · low
+- **Review:** no
+
+#### Scope
+
+- `pipeline/modal_image.py` (modified): runs `dbt deps` when the image is built, after the dbt project is copied, so the image holds the locked packages and a run reaches no network for them.
+
+#### Reads
+
+- `pipeline/modal_image.py`, whole: how the dbt project enters the image.
+
+#### Do
+
+1. Update `modal_image.py`.
+
+#### Check
+
+- `uv run --directory pipeline pytest tests/integration/test_platform_separation.py` passes.
+- The image builds: the owner runs the one-off app (`modal run`) with the command `d016-production-rollout.md` gives, at Step 14.
+
+### Step 6 — Staging of `station_information`
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s6 stage station_information of both systems`
+- **R:** R36
+- **Model:** sonnet · high
+- **Review:** no
+
+#### Scope
+
+- `pipeline/src/bikesharing/core/read_schema.py` (modified): `STATION_INFORMATION_COLUMNS` ([`run.py`](#runpy)).
+- `pipeline/dbt/models/sources.yml` (modified): `station_information` of both systems; `bronze_files` and `read_columns` keyed by feed and then system.
+- `pipeline/src/bikesharing/shell/run.py` (modified): `_build` passes `bronze_files` and `read_columns` keyed by feed, the batch's feed holding its files and every other list the empty file.
+- `pipeline/dbt/models/silver/stg_ambici__station_information.sql`, `stg_bicing__station_information.sql` (new): the attributes of D8 and TR32's Catalan name for Bicing.
+- `pipeline/dbt/models/silver/silver.yml` (modified): the two models' contracts and tests, and a unit test that a name with markup, quotes and SQL is kept as text (R36).
+- `pipeline/tests/unit/core/test_read_schema.py` (modified).
+
+#### Reads
+
+- [Reading `station_information`](#reading-station_information), [`dim_station`](#dim_station) › its columns: what is read.
+- `docs/data-model/dim-station.md`: the worksheet's sources and TR rules.
+- `stg_bicing__station_status.sql` and its `silver.yml` entry: the staging pattern to follow.
+
+#### Do
+
+1. Write the unit tests of the read columns and of the models.
+2. Implement `STATION_INFORMATION_COLUMNS`, the sources, `_build`'s variables and the two models.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+
+### Step 7 — Fixed dimensions and `plus_p_list`
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s7 add dim_date, dim_time_of_day, dim_system and the +P seed`
+- **R:** R27, R28
+- **Model:** sonnet · high
+- **Review:** no
+
+#### Scope
+
+- `pipeline/dbt/models/silver/dim_date.sql`, `dim_time_of_day.sql`, `dim_system.sql` (new): the rows and columns of [`dim_date`, `dim_time_of_day` and `dim_system`](#dim_date-dim_time_of_day-and-dim_system), the holidays from their two rules.
+- `pipeline/dbt/seeds/plus_p_list.csv` (new), copied from `spikes/d005-data-model/plus-p/plus_p.csv`; `pipeline/dbt/seeds/seeds.yml` (new): description, tests and `column_types` with `station_id` as `varchar` ([`plus_p_list`](#plus_p_list)).
+- `pipeline/dbt/models/silver/silver.yml` (modified): contracts and unit tests: `hours_in_day` 23 and 25 on the clock changes, a holiday on a Sunday not marked, Good Friday and Easter Monday of two years.
+
+#### Reads
+
+- [`dim_date`, `dim_time_of_day` and `dim_system`](#dim_date-dim_time_of_day-and-dim_system), [`plus_p_list`](#plus_p_list).
+- `docs/data-model/dim-date.md`, `dim-time-of-day.md`, `dim-system.md`, `plus-p-list.md`: the worksheets, verified against the models.
+
+#### Do
+
+1. Write the unit tests.
+2. Implement the three models and the seed.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+
+### Step 8 — `dim_station`
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s8 add dim_station with its versions and inferred members`
+- **R:** R3, R4, R27, R28, R36
+- **Model:** opus · high
+- **Review:** no
+
+#### Scope
+
+- `pipeline/dbt/models/silver/dim_station.sql` (new): from a batch of either feed, the new or completed versions of its stations against those stored in `dim_station_batch`: inferred members for stations first seen in `station_status`, their completion when attributes arrive, a new version when an attribute or `has_plus_p` changes, the `valid_to` of the version it closes, and a change processed late placed in its history, with `station_key` from `dbt_utils.generate_surrogate_key` ([`dim_station`](#dim_station)).
+- `pipeline/dbt/models/sources.yml` (modified): the `dim_station_batch` extract.
+- `pipeline/dbt/models/silver/silver.yml` (modified): contract; the test of one version in force per station and instant, with no gap or overlap; unit tests of R3, R4 (the dbt half), R27, R28, R36 and the key of the example in [`dim_station`](#dim_station).
+
+#### Reads
+
+- [`dim_station`](#dim_station), [`plus_p_list`](#plus_p_list), [Reading `station_information`](#reading-station_information).
+- `docs/data-model/dim-station.md`: the worksheet, verified against the model.
+- [Test plan](#26-test-plan): the rows of R3, R4, R27, R28 and R36.
+
+#### Do
+
+1. Write the unit tests.
+2. Implement the model and its extract.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+
+### Step 9 — Delta tables of the dimensions
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s9 store the dimensions in the lakehouse`
+- **R:** R4
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+- `pipeline/src/bikesharing/core/settings.py` (modified): `TableName` and `TABLE_PATHS` with the five tables of silver, and their `CHECKPOINT_INTERVAL` and `COMPACTION_THRESHOLD` ([Storage of the new tables](#storage-of-the-new-tables)).
+- `pipeline/src/bikesharing/shell/delta.py` (modified): the schemas and partitions of `dim_date`, `dim_time_of_day`, `dim_system`, `dim_station` and `plus_p_list`; `station_versions`; `_merge`, with `merge_station_stock` moved onto it; `merge_station_versions`; `FIXED_TABLES`, `stale_fixed_tables` and `overwrite_fixed_table` ([`delta`](#delta)).
+- `pipeline/src/bikesharing/core/delta_maintenance.py` (modified): `table_due`.
+- `docs/lakehouse.md` (modified): a row and an entry per table.
+- Tests: `tests/integration/test_delta.py` (`merge_station_versions` completes an inferred version in place, R4; `stale_fixed_tables` finds a table just written; the retry of `_merge`), `test_lakehouse_catalog.py`, `tests/unit/core/test_delta_maintenance.py`.
+
+#### Reads
+
+- [`delta`](#delta): the contract and its notes; [Storage of the new tables](#storage-of-the-new-tables).
+- [lakehouse › Adding a table](../lakehouse.md#adding-a-table): what each new table needs.
+- `pipeline/src/bikesharing/shell/delta.py`: `merge_station_stock` and `ensure_tables`, with `grep -n` first.
+
+#### Do
+
+1. Write the tests.
+2. Implement the settings, `table_due` and the Delta access.
+3. Update `lakehouse.md`.
+
+#### Check
+
+- `uv run --directory pipeline pytest` passes.
+
+### Step 10 — Hand-off of the dimensions to dbt
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s10 hand dbt the stored versions of the batch's stations`
+- **R:** —
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+- `pipeline/src/bikesharing/shell/duckdb_session.py` (modified): writes the `station_versions` of a batch's stations as the `dim_station_batch` Parquet file, as it does for the other reads.
+- `pipeline/tests/integration/test_duckdb_session.py` (modified).
+
+#### Reads
+
+- `pipeline/src/bikesharing/shell/duckdb_session.py`: `write_parquet` and how an extract is written.
+- [`run.py`](#runpy): `_Inputs`.
+
+#### Do
+
+1. Write the test.
+2. Implement the hand-off.
+
+#### Check
+
+- `uv run --directory pipeline pytest tests/integration/test_duckdb_session.py` passes.
+
+### Step 11 — The run reads `station_information` and writes the dimensions
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s11 process station_information and write the dimensions in each run`
+- **R:** —
+- **Model:** opus · high
+- **Review:** code
+
+#### Scope
+
+- `pipeline/src/bikesharing/shell/run.py` (modified), of [`run.py`](#runpy) only what A needs:
+  - the fixed tables phase, `_write_fixed_tables`;
+  - `_discover` per feed; batches of both feeds; a failed `station_information` batch skips its feed and the run goes on;
+  - `_write_station_information`, which merges `dim_station` and then records `processed_objects`; the relink comes in Step 20;
+  - `_write_station_status`, which merges the inferred members into `dim_station` before `station_stock`;
+  - `_BATCH_TABLES` and `_compact_table` with `table_due`, for `dim_station`; `_Inputs` with `dim_station_batch`.
+- `docs/architecture.md` (modified): `station_information` read by the pipeline, the dimensions, and a run's phases.
+- `pipeline/tests/integration/test_run.py` (modified): a run on the fixtures writes the fixed tables once and not again in a second run of the same version, processes both feeds, gives the trimmed-out station an inferred version, and goes on with the counts when a `station_information` batch fails.
+
+#### Reads
+
+- [`run.py`](#runpy): phases, writes of each batch and their order.
+- [Reading `station_information`](#reading-station_information).
+- `pipeline/src/bikesharing/shell/run.py`: `_execute`, `_commit_batch` and `_discover`, with `grep -n` first.
+- `docs/architecture.md`: the pipeline's section, with `grep -n` first.
+
+#### Do
+
+1. Write the integration tests.
+2. Implement the run's changes.
+3. Update `architecture.md`.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+
+### Step 12 — Monitoring by feed and by event
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s12 group the pipeline's alert by event and the backlog by feed`
+- **R:** R30, R31
+- **Model:** sonnet · medium
+- **Review:** code
+
+#### Scope
+
+- `monitoring/pipeline.tf` (modified): ALR1 groups by event and names it in its summary; REC10 groups by system and feed; DSH4's Discovery backlog panel draws one line per system and feed, labelled `{{system}} · {{feed}}` ([`events`](#events)). No alert rule added or removed.
+- `docs/observability.md` (modified): ALR1's Means tells what a failed batch of each feed stops, and that it also fires on `fixed_table_failed`; REC10 by system and feed.
+- `monitoring/tests/alerting_pipeline.tftest.hcl` (ALR1 fires once per event, on `fixed_table_failed` too), `recording_rules.tftest.hcl` (REC10 by system and feed), `dsh4_pipeline.tftest.hcl` (the panel's legend) (modified).
+
+#### Reads
+
+- [`events`](#events): Labels of REC4 and `objects_discovered`.
+- `monitoring/pipeline.tf`: ALR1, REC10 and the panel, with `grep -n` first.
+- `docs/observability.md`: ALR1 and REC10, with `grep -n` first.
+
+#### Do
+
+1. Write the Terraform tests.
+2. Update `pipeline.tf` and `observability.md`.
+
+#### Check
+
+- `bash monitoring/scripts/check-monitoring.sh` passes.
+- Inspection (R30, R31): the diff of `monitoring/` adds and removes no alert rule, and leaves ALR6 as it was.
+
+### Step 13 — Runbook of the rollout
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `docs: d016.s13 write the runbook of the production rollout`
+- **R:** —
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+- `docs/designs/d016-production-rollout.md` (new): one section per Owner step of this design, from Step 14 to Step 40, in order: its command, what to check, what to do if it fails, and a Result line filled during the rollout ([Deployment](#deployment)). It also holds the contingency of a failed link and the corrections of a fault after the second deployment.
+
+#### Reads
+
+- [Deployment](#deployment), [Counts already stored](#counts-already-stored), [First load of gold](#first-load-of-gold).
+- The Do and Check of Steps 14 to 40.
+- `pipeline/scripts/deploy.sh`: the deployment command.
+
+#### Do
+
+1. Write the runbook.
+
+#### Check
+
+- Each Owner step of this design has its section, and each command in it exists in the repository or in Modal's or R2's documented CLI.
+
+### Step 14 — A merged and deployed; the dimensions checked
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **Commit:** —
+- **R:** —
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+A in production, following `d016-production-rollout.md` › First deployment: the PR merged, the pipeline deployed, `terraform apply` of `monitoring/`, and the dimensions loaded from the `station_information` captured since October 2026 by the scheduled runs.
+
+#### Reads
+
+- `d016-production-rollout.md` › First deployment.
+
+#### Do
+
+1. Push the branch, open the PR with `Refs` to the task's issue, and merge it by rebase once its checks pass.
+2. Run the one-off app from the updated `main`, with the runbook's command, to check that the image builds with the dbt packages and a run passes on it.
+3. Deploy with `pipeline/scripts/deploy.sh`.
+4. Run `terraform apply` in `monitoring/`.
+5. Follow the runs until DSH4's Discovery backlog of `station_information` reaches 0 for both systems.
+
+#### Check
+
+- The first run emits `fixed_table_written` for the four fixed tables, and the next one none.
+- No `batch_failed` or `fixed_table_failed` since the deployment, and ALR1 has not fired.
+- DSH4's `station_information` lines reach 0 and the `station_status` ones stay as before.
 
 ## 4. Close
 
