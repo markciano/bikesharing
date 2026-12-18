@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The pipeline's checks, fastest first, stopping at the first failure: ruff, mypy,
-# import-linter, SQLFluff, dbt's parse and unit tests, and pytest. It is the check of
+# import-linter, SQLFluff, dbt's parse and unit tests, and pytest, after installing
+# the locked dbt packages. It is the check of
 # every code step and the command of the pipeline's CI job (d008, Tests and CI).
 # Runs from any folder.
 set -euo pipefail
@@ -23,6 +24,11 @@ dbt_dirs=(--project-dir dbt --profiles-dir dbt)
 # must load without.
 echo "== uv sync"
 uv sync --locked
+
+# The locked dbt packages, before SQLFluff's dbt templater and dbt itself load the
+# project, which fail without them.
+echo "== dbt deps"
+uv run dbt deps "${dbt_dirs[@]}"
 
 # dbt's variables, as the shell passes them, over the bronze fixtures copied to the
 # throwaway work folder and empty Parquet inputs.

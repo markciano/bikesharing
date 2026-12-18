@@ -36,6 +36,7 @@ htmlcov/
 # dbt
 pipeline/dbt/target/
 pipeline/dbt/logs/
+pipeline/dbt/dbt_packages/
 pipeline/dbt/.user.yml
 
 # Terraform (the state stays on the owner's machine, ADR-0051)
