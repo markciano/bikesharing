@@ -730,8 +730,9 @@ dbt builds each step in a DuckDB database that starts empty, with the batch's br
 | A batch of `station_status` | Each station's latest count, for `latest_station_count` | Nothing | — (the MERGE compares `captured_at` with the stored row) |
 | Publishing the file | `published_station_count` | `latest_station_count`, `dim_station` | The first whole; the versions in force of the second |
 | The daily update, per system and day | `fct_daily_fleet` | `fct_system_capture`, `dim_date` | That system and day |
-| The daily update, per system and day | `fct_episode` | `station_stock`, `fct_episode` | That system and day of the first; the system's running episodes of the second |
+| The daily update, per system and day | `fct_episode` | `station_stock`, `fct_episode` | That system and day of the first, with the counts of the `EPISODE_MAX_GAP` before the day; the system's running episodes of the second |
 
+- **The episodes of a day also read the 10 min before it,** `EPISODE_MAX_GAP` of D3: R13 judges an episode's start by the station's previous count, which for the first counts of a day lies in the day before. Those counts give only that context: the episodes of their day were computed with it, and the model writes none of them.
 - **A batch of `station_status` also writes `dim_station`** when it brings a station whose attributes have not arrived, the inferred member of [`dim_station`](#dim_station).
 - **What is written does not depend on what was read:** each MERGE rewrites only the files that hold a row it changes and adds files for the rows it inserts. A table for which dbt returns no row is not merged, so it gets no commit.
 
@@ -1007,7 +1008,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
     │   │   ├── published_file.py                     (modified)           The new fields and the list of absent stations, from the rows of `published_station_count` (Published file)
     │   │   ├── read_schema.py                        (modified)           `STATION_INFORMATION_COLUMNS`, the columns read from each system's `station_information` (`run.py`)
     │   │   ├── run_settings.json                     (modified)           `container_memory_mib`, the memory limit, at 8192 (Deployment)
-    │   │   └── settings.py                           (modified)           The daily update's local time and attempts, read by the pipeline alone; `DIMENSION_FEEDS`, `FACT_FEEDS` and `FEEDS`, which replace `FEED`; the name and path of each new table in `TABLE_PATHS`, and its `CHECKPOINT_INTERVAL` and `COMPACTION_THRESHOLD`; `ABSENCE_LIMIT`, the 30 days of R2
+    │   │   └── settings.py                           (modified)           The daily update's local time and attempts, read by the pipeline alone; `DIMENSION_FEEDS`, `FACT_FEEDS` and `FEEDS`, which replace `FEED`; the name and path of each new table in `TABLE_PATHS`, and its `CHECKPOINT_INTERVAL` and `COMPACTION_THRESHOLD`; `ABSENCE_LIMIT`, the 30 days of R2; `EPISODE_MAX_GAP`, the 10 min of D3
     │   ├── shell/delta.py                            (modified)           The schema, partitions, readers and MERGE of each new table; the write of the fixed dimensions and `plus_p_list` once per deployed version, checked on the log's statistics of `code_version`; the writer that relinks `station_stock.station_key`; the version, the read by time travel and the restore of the link's script
     │   ├── shell/dbt_runner.py                       (modified)           `dbt_build` on any node selection; `dbt_compile`, the compiled SQL of the acceptance queries (`dbt_runner`)
     │   ├── shell/duckdb_session.py                   (modified)           Hands dbt, as Parquet files, the rows each step reads from the lakehouse; reads the published file's rows from `published_station_count`
@@ -1064,6 +1065,10 @@ Files marked *written* were written and approved in this Plan; the build verifie
 # settings.py
 DAILY_UPDATE_LOCAL_TIME: Final = time(5, 0)
 DAILY_UPDATE_ATTEMPTS: Final = 4
+# The longest gap between two counts of a station that does not cut an episode
+# (d016 D3); the daily update also reads the counts of this gap before each day
+# (d016, Storage of the new tables).
+EPISODE_MAX_GAP: Final = timedelta(minutes=10)
 
 
 # closed_day_gold.py
@@ -1650,10 +1655,16 @@ def dates(tables: Tables, local_dates: Collection[date]) -> ArrowStream:
 
 
 def station_stock_day(
-    tables: Tables, local_date: date, *, systems: Collection[System]
+    tables: Tables,
+    local_date: date,
+    *,
+    systems: Collection[System],
+    lookback: timedelta = timedelta(0),
 ) -> ArrowStream:
     """Return the counts of station_stock of one local day and the given systems,
-    pruned by the day's partition, in _STATION_STOCK_DAY_COLUMNS."""
+    and those captured within lookback before the day's start, pruned by the
+    day's partition and, with a lookback, the day before's, in
+    _STATION_STOCK_DAY_COLUMNS."""
 
 
 def station_keys_since(
@@ -1830,7 +1841,7 @@ def restore_table(
 - **`add_columns` stays after the link,** for the later tasks that add columns to a table with rows: T060.6 the places to `dim_station`, T060.3 the counts by vehicle type. Each adds the fields to the table's schema and a step of its own that calls `add_columns`. T060.4 only fills `is_from_archive`.
 - **One reader per read of [Storage of the new tables](#storage-of-the-new-tables),** each stating its range, as [lakehouse › Adding a table](../lakehouse.md#adding-a-table) asks. The shell hands each result to dbt as a Parquet file of the run's work folder, as it does today.
 - **`station_stock_latest` and `_STATION_STOCK_LATEST_COLUMNS` are removed:** the published file comes from `latest_station_count`, so there is one way to read a station's latest count.
-- **`station_versions_in_force` with no stations** serves the link of the [counts already stored](#counts-already-stored), one day at a time, and `station_stock_day` gives it the day's counts. The first load of `latest_station_count` in `load_gold.py` also reads `station_stock_day`, one day at a time, through the same MERGE as the runs.
+- **`station_versions_in_force` with no stations** serves the link of the [counts already stored](#counts-already-stored), one day at a time, and `station_stock_day` gives it the day's counts, with no lookback. The first load of `latest_station_count` in `load_gold.py` also reads `station_stock_day`, one day at a time and with no lookback, through the same MERGE as the runs; the daily update of `fct_episode` reads it with `EPISODE_MAX_GAP`.
 - **Later tasks reuse the readers by day:** T060.4 and T060.5, which compute gold again from a given day, and T060.3's daily tables. T060.6 adds the places to `_STATION_VERSION_COLUMNS`.
 - **One MERGE per table, with the key and the rule of [Storage of the new tables](#storage-of-the-new-tables),** and its predicate bounded by the range it writes, as `merge_station_stock` is. Their retry loop lives once, in `_merge`.
 - **`merge_station_versions` serves both feeds:** a batch of `station_information` merges new and completed versions, and one of `station_status` the inferred members it brings.
@@ -2072,7 +2083,7 @@ def table_due(files: int, *, threshold: int | None) -> bool:
 
 - **The daily update,** when `is_daily_update_run` holds for the run's start ([When gold is updated](#when-gold-is-updated)):
   1. **Per table and system,** each on its own: `computed` from `computed_local_dates`, the closed days from `first_open_day`, and `missing_days`, oldest first.
-  2. **Per missing day,** if `may_start_batch` still allows it: the reads of [Storage of the new tables](#storage-of-the-new-tables), a dbt build of that table's model alone, its MERGE, `record_computed_day` and `gold_day_computed`.
+  2. **Per missing day,** if `may_start_batch` still allows it: the reads of [Storage of the new tables](#storage-of-the-new-tables), a dbt build of that table's model alone, its MERGE, `record_computed_day` and `gold_day_computed`. The build of `fct_episode` gets `EPISODE_MAX_GAP` as the dbt variable `episode_max_gap_minutes`, so the model's cut and the read before the day share one value.
   - **A failed day stops its table and system there,** with `gold_day_failed`, `given_up` on `is_last_attempt` and `retrying` otherwise: a day's episodes go on from the running ones of the day before, so no later day is computed past a missing one; `fct_daily_fleet` follows the same rule, so there is one.
   - **A day not started for lack of time stays missing,** and the next attempt takes it, so a catch-up of many days stays within the run's time budget ([ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md)).
   - **The latest processed `station_status` capture of each system** is that of discovery, moved forward by the last capture of each `station_status` batch the run committed, so a day whose last captures arrive in the same run counts as closed.
@@ -2145,6 +2156,8 @@ def main() -> int:
 | R12 | Test | The duration runs from the first count to the count that ends the episode, or to its last count when it was cut or is still running | unit (dbt) |
 | R12 | Test | A running episode that the next batch extends is replaced in `fct_episode` by `merge_episodes` with its new last count and duration, with no second row, on a local Delta table | integration |
 | R13 | Test | The duration is a minimum for an episode at the start of a station's history, after a previous count 10 min and 1 s earlier, after one without the service flag, frozen, or showing none available, and for one cut or still running; it is not a minimum when both its end and its start were seen | unit (dbt) |
+| R13 | Test | An episode that starts at a station's first count of a day has its start seen from a count of the day before within `episode_max_gap_minutes`, and the counts of the day before give no episode | unit (dbt) |
+| R13 | Test | `station_stock_day` with a lookback of 10 min returns the day's counts and those of the 10 min before it, from the day before's partition, and no earlier one | integration |
 
 #### Estimated fleet and its use
 
