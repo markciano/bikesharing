@@ -32,7 +32,10 @@ paths: # mirrors the lint scope (globs) in .markdownlint-cli2.yaml; keep both in
 - **Same document:** the ID in plain text (`#22`, `F12`); link only when naming a section or a citable item, e.g. `[Probe A](#probe-a)`.
 - **Other document:** name the document and, after `›`, the section or the items; the target is the section's anchor when there is one, the file otherwise. E.g. `[s010 › #22, F12](spikes/s010-storage-table-format.md#23-decision-log)`, `[d002 › Guiding questions](designs/d002-requirements.md#guiding-questions)`. A task is cited by its ID alone, e.g. `T036`, with no link.
 - **ADR:** by number, linking to the file, e.g. `[ADR-0018](decisions/0018-medallion-architecture.md)`.
-- **Tables, views and feeds:** named by their physical name in backticks (`fct_system_capture`, `station_status`), never by a business name, and said what they are (table, view, feed, seed) where the context does not make it obvious. `docs/lakehouse.md` › Tables lists every table of the lakehouse.
+- **Identifiers:** a name written as it exists in the system, such as a file or path, a command, a code element, a setting, an environment variable, a table, a column or an event, goes in backticks, as the code font of Google's developer documentation style guide sets.
+- **Tables, views, seeds and feeds:** named by their physical name (`fct_system_capture`, `station_status`), never by a business name, and said what they are (table, view, seed, feed) where the context does not make it obvious. `docs/lakehouse.md` › Tables lists every table of the lakehouse.
+  - A business process of the data model keeps its name ([data-model › Business processes](../../../docs/data-model.md#business-processes)), since Kimball tells a process from its fact table: the physical name is used only where the text means the table.
+  - A table not built yet keeps its business name until the task that builds it names it.
 
 ## Tone & writing style guidelines
 
