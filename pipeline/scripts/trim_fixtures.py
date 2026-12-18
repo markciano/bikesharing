@@ -1,7 +1,7 @@
 """Write the pipeline's bronze fixtures and their manifest from a local sample.
 
-The sample is a folder of bronze ``station_status`` objects at their bronze
-keys as relative paths. Each fixture is one sampled object, kept at its key,
+The sample is a folder of bronze ``station_status`` and ``station_information``
+objects at their bronze keys as relative paths. Each fixture is one sampled object, kept at its key,
 trimmed to a few stations and gzip-compressed; a variety no sampled object
 carries is a copy of a sampled object with one change, marked as derived in
 the manifest (ADR-0037, Trimmed source samples are committed as test
@@ -23,7 +23,6 @@ from typing import Any
 
 FIXTURES_DIR = Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "bronze"
 MANIFEST = "manifest.json"
-FEED = "station_status"
 ADDED_FIELD = "added_field"
 BICING_ATTRIBUTION = (
     "Bicing GBFS feed (system_id bike_barcelona), Barcelona. The feed has no "
@@ -121,6 +120,20 @@ FIXTURES: tuple[Fixture, ...] = (
         derived=f"`{ADDED_FIELD}` added to the first station",
         change=_add_field,
     ),
+    # Each system's station_information is the one captured last before its
+    # first station_status fixture, and leaves out one station of those
+    # fixtures, so that a count with no attributes yet reaches the run (d016,
+    # Tests).
+    Fixture(
+        key="raw/ambici/station_information/2026-10-19/20261019T081745Z.json.gz",
+        stations=("189004148", "563557729"),
+        variety="the attributes of the stations but 444880309, which has counts and no attributes",
+    ),
+    Fixture(
+        key="raw/bicing/station_information/2026-10-22/20261022T071719Z.json.gz",
+        stations=("1", "396"),
+        variety="the attributes of the stations but 245, which has counts and no attributes",
+    ),
 )
 
 
@@ -194,11 +207,11 @@ def _manifest_entry(fixture: Fixture) -> dict[str, str]:
         Its key, source, feed, capture instant, variety, change if derived,
         and attribution for Bicing.
     """
-    source = fixture.key.split("/")[1]
+    _, source, feed, *_ = fixture.key.split("/")
     entry = {
         "key": fixture.key,
         "source": source,
-        "feed": FEED,
+        "feed": feed,
         "captured_at": _captured_at(fixture.key),
         "variety": fixture.variety,
     }
