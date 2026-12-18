@@ -20,8 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [ ] Steps review
-- Current: Steps review, fixes. Applied: B1, B2, I1, I2, I3, I8. Accepted by the owner and still to apply, all with no decision left:
-  - **I4:** Step 13's Check («each command in it exists in the repository») cannot pass, since `link_station_stock.py`, `load_gold.py` and `run_question_acceptance.py` come in Steps 17, 32 and 33: the Check accepts a command specified in a later step's Scope.
+- Current: Steps review, fixes. Applied: B1, B2, I1, I2, I3, I4, I8. Accepted by the owner and still to apply, all with no decision left:
   - **I5:** Step 15 defines `_STATION_STOCK_DAY_COLUMNS` with `station_key` and `is_from_archive`, which the link reads, null, after `add_columns`; Step 19 changes only `STATION_STOCK_SCHEMA`.
   - **I6:** Step 17's check of the link: after linking, `station_stock_relink` built again for each day returns no row, and no count has `station_key` or `is_from_archive` null.
   - **I7:** Test plan rows R5 and R6 name `station_stock`, which has no frozen column (RDM1): R5 is tested through `is_frozen_count` in `fct_system_capture` and `published_station_count`; R6, `published_station_count` publishing a frozen count's values as stored. Step 21's tests follow them.
@@ -2673,7 +2672,7 @@ Today each batch builds `--select silver` and publishing `--select gold`, every 
 
 #### Check
 
-- Each Owner step of this design has its section, and each command in it exists in the repository or in Modal's or R2's documented CLI.
+- Each Owner step of this design has its section, and each command in it exists in the repository, is specified in a later step's Scope (`link_station_stock.py` in Step 17, `load_gold.py` in Step 32, `run_question_acceptance.py` in Step 33), or is in Modal's or R2's documented CLI.
 
 ### Step 14 — A merged and deployed; the dimensions checked
 
