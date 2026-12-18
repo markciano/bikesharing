@@ -382,7 +382,7 @@ def test_a_failed_gold_build_logs_the_nodes_that_failed_it_with_their_causes(
     # skips are made up beside its real model.
     def build_with_a_failed_gold(*args: Any, **kwargs: Any) -> list[NodeResult]:
         results = dbt_build(*args, **kwargs)
-        if kwargs["select"] != "gold":
+        if kwargs["select"] != "latest_station_count":
             return results
         model = next(r for r in results if r.resource_type == "model")
         rule = replace(

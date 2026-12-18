@@ -137,11 +137,11 @@ def _node_result(
 def dbt_build(
     paths: DbtPaths,
     *,
-    select: Literal["silver", "gold"],
+    select: str,
     variables: Mapping[str, object],
     on_node: Callable[[NodeResult], None],
 ) -> list[NodeResult]:
-    """Run ``dbt build`` over one layer and return every node's outcome.
+    """Run ``dbt build`` over the selected nodes and return every node's outcome.
 
     The build has no fail-fast, so a failing data test does not stop the other
     nodes, and it leaves out dbt's unit tests, which run in CI.
@@ -151,8 +151,10 @@ def dbt_build(
     paths : DbtPaths
         The dbt project and the run's folders and limits; they reach
         ``profiles.yml`` through environment variables for the call's duration.
-    select : {"silver", "gold"}
-        The layer to build.
+    select : str
+        Any node selection of dbt, passed as is to ``--select``, such as
+        ``"+station_stock capture_volume"``: each phase of the run builds only the
+        models it hands inputs to, and their parents (d016, dbt_runner).
     variables : Mapping[str, object]
         The batch's dbt variables, as JSON-serialisable values.
     on_node : Callable[[NodeResult], None]
