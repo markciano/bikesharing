@@ -538,7 +538,9 @@ def _execute(state: _Run, started_at: datetime) -> None:
         state.emit(events.stage_drained(state.now(), end_instant=config.end_instant))
     state.inputs.empty.touch()
     batches = plan_batches(
-        within_end_instant(pending, config.end_instant), config.max_objects
+        within_end_instant(pending, config.end_instant),
+        feeds=settings.FACT_FEEDS,
+        max_objects=config.max_objects,
     )
     committed = True
     for batch in batches:
@@ -567,7 +569,7 @@ def _discover(
     # Each feed's keys are read from its latest capture minus the lookback, the
     # instant its listing starts after (d010 D3, Discovery keeps a watermark per
     # system and feed).
-    feeds = [(system, settings.FEED) for system in SYSTEMS]
+    feeds = [(system, feed) for system in SYSTEMS for feed in settings.FACT_FEEDS]
     processed = processed_keys(
         tables,
         {feed: latest[feed] - config.lookback for feed in feeds if feed in latest},
@@ -871,7 +873,7 @@ def _publish(state: _Run, tables: Tables) -> None:
     latest = {
         system: captured_at
         for (system, feed), captured_at in latest_processed(tables).items()
-        if feed == settings.FEED
+        if feed in settings.FACT_FEEDS
     }
     if not latest:
         return

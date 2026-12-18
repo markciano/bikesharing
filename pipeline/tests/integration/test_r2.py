@@ -41,7 +41,7 @@ def _plan(prefix: str, start_after: str | None) -> ListingPlan:
 
 def _batch(keys: list[str]) -> Batch:
     objects: tuple[BronzeObject, ...] = tuple(parse_bronze_key(key) for key in keys)
-    return Batch(number=1, objects=objects)
+    return Batch(number=1, feed="station_status", objects=objects)
 
 
 def _s3_config(store: ObjectStore) -> S3Config:

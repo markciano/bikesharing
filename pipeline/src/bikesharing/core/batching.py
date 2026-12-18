@@ -23,11 +23,14 @@ class Batch:
     ----------
     number : int
         The batch's number within the run, from 1.
+    feed : str
+        The feed of every object of the batch.
     objects : tuple[BronzeObject, ...]
         Its objects, oldest first.
     """
 
     number: int
+    feed: str
     objects: tuple[BronzeObject, ...]
 
     @property
@@ -67,32 +70,53 @@ def within_end_instant(
     return sorted(kept, key=lambda obj: (obj.captured_at, obj.key))
 
 
-def plan_batches(objects: Sequence[BronzeObject], max_objects: int) -> list[Batch]:
-    """Split the objects into batches of at most ``max_objects``, in their order.
+def plan_batches(
+    objects: Sequence[BronzeObject], *, feeds: Sequence[str], max_objects: int
+) -> list[Batch]:
+    """Split the objects into batches of one feed each, in the feeds' order.
+
+    Every batch of ``feeds[0]`` comes first, then those of ``feeds[1]``, and so
+    on, since a count looks up its station's attributes when it is loaded
+    (d016, Reading station_information).
 
     Parameters
     ----------
     objects : Sequence[BronzeObject]
         The objects to process, oldest first.
+    feeds : Sequence[str]
+        The feeds of the objects, in processing order.
     max_objects : int
         The batch bound.
 
     Returns
     -------
     list[Batch]
-        The batches, numbered from 1; none when there are no objects.
+        The batches, numbered from 1 across the feeds; within a feed, at most
+        ``max_objects`` each and in the objects' order; none when there are no
+        objects.
 
     Raises
     ------
     ValueError
-        If ``max_objects`` is below 1.
+        If ``max_objects`` is below 1, or an object's feed is not in ``feeds``.
     """
     if max_objects < 1:
         raise ValueError(f"max_objects must be at least 1, not {max_objects}")
-    return [
-        Batch(number=number, objects=tuple(objects[start : start + max_objects]))
-        for number, start in enumerate(range(0, len(objects), max_objects), start=1)
-    ]
+    unlisted = {obj.feed for obj in objects} - set(feeds)
+    if unlisted:
+        raise ValueError(f"objects of feeds not listed: {sorted(unlisted)}")
+    batches: list[Batch] = []
+    for feed in feeds:
+        of_feed = [obj for obj in objects if obj.feed == feed]
+        for start in range(0, len(of_feed), max_objects):
+            batches.append(
+                Batch(
+                    number=len(batches) + 1,
+                    feed=feed,
+                    objects=tuple(of_feed[start : start + max_objects]),
+                )
+            )
+    return batches
 
 
 def may_start_batch(*, run_started: datetime, now: datetime, budget: timedelta) -> bool:

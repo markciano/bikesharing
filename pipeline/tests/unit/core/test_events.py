@@ -110,7 +110,9 @@ def test_objects_discovered_holds_each_systems_counts() -> None:
 
 
 def test_batch_started_holds_its_size_and_capture_range() -> None:
-    batch = Batch(number=3, objects=(_bronze(1), _bronze(5), _bronze(9)))
+    batch = Batch(
+        number=3, feed="station_status", objects=(_bronze(1), _bronze(5), _bronze(9))
+    )
 
     record = _line(events.batch_started(TS, batch=batch))
 

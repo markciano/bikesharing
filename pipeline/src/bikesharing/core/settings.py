@@ -22,7 +22,11 @@ type SystemFeed = tuple[System, str]
 COMPONENT: Final = "pipeline"
 UNRELEASED_VERSION: Final = "unreleased"
 SYSTEMS: Final[tuple[System, ...]] = ("ambici", "bicing")
-FEED: Final = "station_status"
+# A failed batch of a dimension feed skips that feed and the run goes on; one of
+# a fact feed halts the pipeline (d016, Reading station_information).
+DIMENSION_FEEDS: Final = ("station_information",)
+FACT_FEEDS: Final = ("station_status",)
+FEEDS: Final = DIMENSION_FEEDS + FACT_FEEDS  # processing order: dimensions before facts
 LOCAL_TIMEZONE: Final = ZoneInfo("Europe/Madrid")
 
 # The owner's Cloudflare account ID: it identifies the account, and grants no
