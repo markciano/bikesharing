@@ -575,7 +575,7 @@ def _discover(
         {feed: latest[feed] - config.lookback for feed in feeds if feed in latest},
     )
     pending: list[BronzeObject] = []
-    found: dict[System, SystemDiscovery] = {}
+    found: dict[str, dict[System, SystemDiscovery]] = {}
     for system, feed in feeds:
         plan = plan_listing(
             system, feed, latest.get((system, feed)), lookback=config.lookback
@@ -583,10 +583,11 @@ def _discover(
         listed = list_keys(config.bronze, plan)
         objects = pending_objects(listed, processed, excluded)
         pending.extend(objects)
-        found[system] = SystemDiscovery(
+        found.setdefault(feed, {})[system] = SystemDiscovery(
             listed=len(listed), pending=len(objects), full_sweep=plan.full_sweep
         )
-    state.emit(events.objects_discovered(state.now(), systems=found))
+    for feed, systems in found.items():
+        state.emit(events.objects_discovered(state.now(), feed=feed, systems=systems))
     return pending
 
 
@@ -602,6 +603,7 @@ def _process_batch(state: _Run, tables: Tables, batch: Batch) -> bool:
             events.batch_failed(
                 state.now(),
                 batch=batch.number,
+                feed=batch.feed,
                 reason="exception",
                 error_type=type(error).__name__,
                 error=str(error),
@@ -636,6 +638,7 @@ def _commit_batch(state: _Run, tables: Tables, batch: Batch, folder: Path) -> bo
             events.batch_failed(
                 state.now(),
                 batch=batch.number,
+                feed=batch.feed,
                 reason="nodes_failed",
                 error_type=None,
                 # Only a node in error has a cause to repeat: one in fail ran,
@@ -693,6 +696,7 @@ def _commit_batch(state: _Run, tables: Tables, batch: Batch, folder: Path) -> bo
             events.batch_failed(
                 state.now(),
                 batch=batch.number,
+                feed=batch.feed,
                 reason="not_insert_only",
                 error_type=None,
                 error=None,
@@ -1055,7 +1059,6 @@ def _finish(
             state.now(),
             outcome=outcome,
             batches=state.batches,
-            rows_inserted=sum(state.rows_added.values()),
             # The run's wall-clock time, from the clock it is given, so that
             # tests fix it (d008, Observability).
             duration_s=(state.now() - started_at).total_seconds(),

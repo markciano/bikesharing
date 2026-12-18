@@ -68,7 +68,6 @@ def test_body_holds_every_event_in_order_as_json_lines() -> None:
             TS,
             outcome="succeeded",
             batches=1,
-            rows_inserted=10,
             duration_s=1.5,
             peak_memory_mb=200.0,
             error_type=None,
@@ -132,6 +131,7 @@ def test_lines_redact_a_secret_they_would_carry() -> None:
         events.batch_failed(
             TS,
             batch=1,
+            feed="station_status",
             reason="exception",
             error_type="HTTPError",
             error="401 with Basic otlp-token-value",
@@ -151,6 +151,7 @@ def test_emit_redacts_a_secret_in_the_stream_and_in_the_body() -> None:
         events.batch_failed(
             TS,
             batch=1,
+            feed="station_status",
             reason="exception",
             error_type="HTTPError",
             error="403 for https://hc-ping.example/s3cr3t-token",
