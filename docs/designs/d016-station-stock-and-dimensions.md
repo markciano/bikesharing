@@ -20,8 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [ ] Steps review
-- Current: Steps review, fixes. Applied: B1, B2, I1, I2, I3, I4, I5, I6, I8. Accepted by the owner and still to apply, all with no decision left:
-  - **I7:** Test plan rows R5 and R6 name `station_stock`, which has no frozen column (RDM1): R5 is tested through `is_frozen_count` in `fct_system_capture` and `published_station_count`; R6, `published_station_count` publishing a frozen count's values as stored. Step 21's tests follow them.
+- Current: Steps review, fixes. Applied: B1, B2, I1, I2, I3, I4, I5, I6, I7, I8. Accepted by the owner and still to apply, all with no decision left:
   - **I9:** Steps 2 and 3 change `run.py` (the call to `plan_batches`; the callers of the events), and Step 3 likely `test_run.py` (`rows_inserted`): add them to their Scope.
   - **Minor:** Steps 6, 9, 30, 31 and 33 exceed 2–3 files (split 33: the view and `dbt_compile`, then the queries and the script); Step 33's R lacks R16, R18 and R21, and no step names R21; Step 7's R names R27 and R28, tested in Step 8; Step 14 lacks Records (the deployment's date, the first run's `fixed_table_written`, when the backlog reached 0); Step 18 «Object Read» is R2's «Object Read only»; `STATION_KEY_FIELDS` (Step 15) is missing from the [`delta`](#delta) contract; File layout lacks `tests/unit/shell/`; Step 39 revokes both one-day tokens if Step 38 created a second; Step 41's Check lacks the inspection of R31.
   - Then the review's close, as `.claude/skills/design/review-steps.md` › Close sets.
@@ -2157,8 +2156,9 @@ def main() -> int:
 | R2 | Test | In `build_published_file`, a station missing from its system's latest capture, last seen 29 days before it, is published with no count and its last-seen time; one last seen 30 days before is not published | unit |
 | R3 | Test | A count of a station with no attributes yet is stored, linked to an inferred version of `dim_station` with name, latitude, longitude and capacity null | unit (dbt) |
 | R4 | Test | When the attributes arrive, `dim_station` completes the inferred version with the same `station_key`, and `merge_station_versions` replaces it on a local Delta table, so the earlier counts read the attributes | unit (dbt), integration |
-| R5 | Test | `station_stock` marks a Bicing count frozen at `last_reported` 1 h and 1 s before its capture, not at exactly 1 h, and never an AMBici one, each count judged on its own | unit (dbt) |
-| R6 | Test | A frozen count keeps every value of its source row | unit (dbt) |
+| R5 | Test | `fct_system_capture` counts in `num_stations_frozen` a Bicing count with `last_reported` 1 h and 1 s before its capture, not one at exactly 1 h, and never an AMBici one, each count judged on its own | unit (dbt) |
+| R5 | Test | `published_station_count` sets `is_frozen` on the same cases with the same outcome | unit (dbt) |
+| R6 | Test | `published_station_count` publishes a frozen count with every value as stored in `latest_station_count` | unit (dbt) |
 
 #### Empty and full episodes
 
@@ -2893,7 +2893,7 @@ From here on, C's branch, created from `main` after B: its code needs the link d
 - **Status:** 💤 todo
 - **Who:** Claude
 - **Commit:** `feat: d016.s21 add fct_system_capture and the frozen count rule`
-- **R:** R5, R6, R14, R18, R29
+- **R:** R5, R14, R18, R29
 - **Model:** opus · medium
 - **Review:** no
 
@@ -2901,7 +2901,7 @@ From here on, C's branch, created from `main` after B: its code needs the link d
 
 - `pipeline/dbt/macros/is_frozen_count.sql` (new): TR69 ([D2](#d2-frozen-count)).
 - `pipeline/dbt/models/gold/fct_system_capture.sql` (new): one row per capture, from the counts of `station_stock` and of the `station_stock_day` extract, one of the two empty, with its columns ([`fct_system_capture`](#fct_system_capture), [Captures with a volume drop](#captures-with-a-volume-drop), [First load of gold](#first-load-of-gold)).
-- `pipeline/dbt/models/gold/gold.yml` (modified): contract, the data quality rules of `docs/data-quality.md` it carries, and the unit tests of R5, R6, R14, R18 and R29's first row of the [Test plan](#26-test-plan), and one with its counts from `station_stock_day` alone.
+- `pipeline/dbt/models/gold/gold.yml` (modified): contract, the data quality rules of `docs/data-quality.md` it carries, and the unit tests of R5's first row, R14, R18 and R29's first row of the [Test plan](#26-test-plan), and one with its counts from `station_stock_day` alone.
 - `pipeline/dbt/models/silver/quality/capture_volume.sql`, `quality.yml` (modified): the captures of the `processed_objects_day` extract count as the batch's; a unit test that one of them is marked against the 7 days before it with no bronze file.
 - `pipeline/dbt/models/sources.yml` (modified): the `station_stock_day` and `processed_objects_day` extracts.
 
@@ -3078,13 +3078,13 @@ The model of `latest_station_count` and the publishing change together: today's 
 - **Status:** 💤 todo
 - **Who:** Claude
 - **Commit:** `feat: d016.s27 publish each station's attributes and the absent stations`
-- **R:** R2, R3, R32–R36
+- **R:** R2, R3, R5, R6, R32–R36
 - **Model:** opus · high
 - **Review:** code and security
 
 #### Scope
 
-- `pipeline/dbt/models/gold/published_station_count.sql`, `gold.yml`, `sources.yml` (modified): the view adds the attributes of each station's version in force, from the `dim_station_current` extract, and `is_frozen` from `is_frozen_count`, only the fields of R33 and R34 ([Published file](#published-file)); the unit test of R3, a station with no attributes yet published with them unknown.
+- `pipeline/dbt/models/gold/published_station_count.sql`, `gold.yml`, `sources.yml` (modified): the view adds the attributes of each station's version in force, from the `dim_station_current` extract, and `is_frozen` from `is_frozen_count`, only the fields of R33 and R34 ([Published file](#published-file)); the unit tests of R3, a station with no attributes yet published with them unknown, of R5's second row and of R6.
 - `pipeline/src/bikesharing/core/settings.py`, `published_file.py` (modified): `ABSENCE_LIMIT`; `STATION_FIELDS`, `ABSENT_STATION_FIELDS` and `build_published_file` ([`published_file`](#published_file)).
 - `pipeline/src/bikesharing/shell/run.py` (modified): `_publish` also writes `current_station_versions` as the `dim_station_current` Parquet file, and calls `build_published_file` with `settings.ABSENCE_LIMIT`.
 - `contracts/latest-station-count.schema.json`, `latest-station-count.json` (modified): the new fields and `stations_absent_from_latest_capture`.
