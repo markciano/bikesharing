@@ -32,7 +32,14 @@ from pathlib import Path
 from typing import Any, Final, Literal
 
 from arro3.core import Array, ChunkedArray, DataType, Table
-from deltalake import DeltaTable, Field, QueryBuilder, Schema
+from deltalake import (
+    CommitProperties,
+    DeltaTable,
+    Field,
+    QueryBuilder,
+    Schema,
+    write_deltalake,
+)
 from deltalake.exceptions import CommitFailedError
 from deltalake.schema import PrimitiveType
 
@@ -148,6 +155,10 @@ def _field(name: str, kind: str, *, nullable: bool = False) -> Field:
     return Field(name, PrimitiveType(kind), nullable=nullable)
 
 
+# Every row of silver and gold names the run and the code version that wrote it
+# (ADR-0043, Lineage at four levels).
+_LINEAGE: Final = (_field("run_id", "string"), _field("code_version", "string"))
+
 # The columns of station_stock's dbt contract, in its order, with Delta's type
 # for DuckDB's (d008, dbt model contracts).
 STATION_STOCK_SCHEMA: Final = Schema(
@@ -166,8 +177,7 @@ STATION_STOCK_SCHEMA: Final = Schema(
         _field("is_returning", "boolean"),
         _field("last_reported", "timestamp"),
         _field("last_updated", "timestamp"),
-        _field("run_id", "string"),
-        _field("code_version", "string"),
+        *_LINEAGE,
     ]
 )
 
@@ -185,19 +195,89 @@ PROCESSED_OBJECTS_SCHEMA: Final = Schema(
     ]
 )
 
+# The columns of each dimension's dbt contract, in its order, with Delta's type
+# for DuckDB's; a column is nullable where the model can leave it null (d016,
+# delta).
+DIM_DATE_SCHEMA: Final = Schema(
+    [
+        _field("local_date", "date"),
+        _field("year", "short"),
+        _field("month", "short"),
+        _field("day", "short"),
+        _field("iso_weekday", "short"),
+        _field("is_weekend", "boolean"),
+        _field("is_holiday", "boolean"),
+        _field("hours_in_day", "short"),
+        *_LINEAGE,
+    ]
+)
+
+DIM_TIME_OF_DAY_SCHEMA: Final = Schema(
+    [
+        _field("local_minute", "short"),
+        _field("hour", "short"),
+        _field("minute", "short"),
+        *_LINEAGE,
+    ]
+)
+
+DIM_SYSTEM_SCHEMA: Final = Schema(
+    [
+        _field("system", "string"),
+        _field("name", "string"),
+        *_LINEAGE,
+    ]
+)
+
+DIM_STATION_SCHEMA: Final = Schema(
+    [
+        _field("station_key", "string"),
+        _field("system", "string"),
+        _field("station_id", "string"),
+        _field("name", "string"),
+        _field("latitude", "double", nullable=True),
+        _field("longitude", "double", nullable=True),
+        _field("capacity", "integer", nullable=True),
+        _field("has_plus_p", "boolean"),
+        _field("is_inferred", "boolean"),
+        _field("valid_from", "timestamp"),
+        _field("valid_to", "timestamp", nullable=True),
+        *_LINEAGE,
+    ]
+)
+
+PLUS_P_LIST_SCHEMA: Final = Schema(
+    [
+        _field("station_id", "string"),
+        _field("name", "string"),
+        *_LINEAGE,
+    ]
+)
+
 TABLE_SCHEMAS: Final[Mapping[TableName, Schema]] = {
     "station_stock": STATION_STOCK_SCHEMA,
     "processed_objects": PROCESSED_OBJECTS_SCHEMA,
+    "dim_date": DIM_DATE_SCHEMA,
+    "dim_time_of_day": DIM_TIME_OF_DAY_SCHEMA,
+    "dim_system": DIM_SYSTEM_SCHEMA,
+    "dim_station": DIM_STATION_SCHEMA,
+    "plus_p_list": PLUS_P_LIST_SCHEMA,
 }
 
-# Each table is partitioned by the range its readers filter by (d010,
-# processed_objects layout).
+# Each table is partitioned by the range its readers filter by; a small table
+# read whole is not, since partitions would only split it into tiny files (d010,
+# processed_objects layout; d016, Storage of the new tables).
 PARTITION_COLUMNS: Final[Mapping[TableName, tuple[str, ...]]] = {
     "station_stock": ("local_date",),
     "processed_objects": ("system", "feed", "utc_date"),
+    "dim_date": (),
+    "dim_time_of_day": (),
+    "dim_system": (),
+    "dim_station": (),
+    "plus_p_list": (),
 }
 
-# Each table's date partition, and the time zone its dates are in.
+# Each date-partitioned table's date partition, and the time zone its dates are in.
 DATE_PARTITION: Final[Mapping[TableName, tuple[str, tzinfo]]] = {
     "station_stock": ("local_date", LOCAL_TIMEZONE),
     "processed_objects": ("utc_date", UTC),
@@ -235,6 +315,22 @@ _STATION_STOCK_LATEST_COLUMNS: Final = (
     "last_updated",
     "run_id",
     "code_version",
+)
+
+# The columns the readers of dim_station return, those its model reads: never
+# the lineage, which the run that writes a row sets (d010, Common table access).
+_STATION_VERSION_COLUMNS: Final = (
+    "station_key",
+    "system",
+    "station_id",
+    "name",
+    "latitude",
+    "longitude",
+    "capacity",
+    "has_plus_p",
+    "is_inferred",
+    "valid_from",
+    "valid_to",
 )
 
 
@@ -561,19 +657,102 @@ def merge_station_stock(
         f"and target.captured_at <= {_timestamp(last_capture)} "
         f"and target.local_date in ({dates})"
     )
-    handle = tables._handles["station_stock"]
+    return _merge(
+        tables,
+        "station_stock",
+        rows,
+        predicate=predicate,
+        when_matched="ignore",
+        attempts=attempts,
+    )
+
+
+def merge_station_versions(
+    tables: Tables, rows: ArrowStream, *, attempts: int = 3
+) -> MergeMetrics:
+    """Merge the new or completed versions of ``dim_station`` on ``station_key``.
+
+    A matched version is replaced, which sets the ``valid_to`` of the version
+    that stops being in force or completes an inferred one with its key and
+    start kept; a new one is inserted (d016, dim_station). The table has no
+    partitions and is small, so the MERGE reads it whole.
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+    rows : ArrowStream
+        The versions, in ``DIM_STATION_SCHEMA``'s columns, at least one. It is
+        exported once per attempt, so it must export afresh each time.
+    attempts : int
+        The attempts in all, the first included.
+
+    Returns
+    -------
+    MergeMetrics
+        The rows the MERGE inserted, updated and deleted.
+
+    Raises
+    ------
+    CommitFailedError
+        If the commit still conflicts on the last attempt.
+    """
+    return _merge(
+        tables,
+        "dim_station",
+        rows,
+        predicate="target.station_key = source.station_key",
+        when_matched="update_all",
+        attempts=attempts,
+    )
+
+
+def _merge(
+    tables: Tables,
+    table: TableName,
+    rows: ArrowStream | Table,
+    *,
+    predicate: str,
+    when_matched: Literal["update_all", "ignore"] | Mapping[str, str],
+    matched_condition: str | None = None,
+    insert_unmatched: bool = True,
+    commit_metadata: Mapping[str, str] | None = None,
+    attempts: int = 3,
+) -> MergeMetrics:
+    """Merge rows into ``table`` on ``predicate``.
+
+    Rows with no match are inserted unless ``insert_unmatched`` is false. A
+    matched row is replaced whole with ``update_all``, left as it is with
+    ``ignore``, or has only the columns a mapping names set, each to its SQL
+    expression; only where ``matched_condition`` holds, when given.
+    ``commit_metadata`` goes into the commit's custom metadata. A commit that
+    conflicts with another writer's is retried on the run's handle refreshed,
+    which reads that writer's rows (d008, Delta writes).
+    """
+    handle = tables._handles[table]
+    properties = (
+        CommitProperties(custom_metadata=dict(commit_metadata))
+        if commit_metadata
+        else None
+    )
     for attempt in range(1, attempts + 1):
         try:
-            metrics = (
-                handle.merge(
-                    source=rows,
-                    predicate=predicate,
-                    source_alias="source",
-                    target_alias="target",
-                )
-                .when_not_matched_insert_all()
-                .execute()
+            merger = handle.merge(
+                source=rows,
+                predicate=predicate,
+                source_alias="source",
+                target_alias="target",
+                commit_properties=properties,
             )
+            if when_matched == "update_all":
+                merger = merger.when_matched_update_all(predicate=matched_condition)
+            elif when_matched != "ignore":
+                merger = merger.when_matched_update(
+                    dict(when_matched), predicate=matched_condition
+                )
+            if insert_unmatched:
+                merger = merger.when_not_matched_insert_all()
+            metrics = merger.execute()
         except CommitFailedError:
             if attempt == attempts:
                 raise
@@ -689,6 +868,161 @@ def station_stock_latest(
     )
 
 
+def station_versions(tables: Tables) -> ArrowStream:
+    """Return every version of every station in ``dim_station``.
+
+    A batch of ``station_information`` reads them all, since a change processed
+    late takes its place in the history; the table is small and has no
+    partitions, so it is read whole (d016, delta).
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+
+    Returns
+    -------
+    ArrowStream
+        The versions, in the columns ``dim_station``'s model reads.
+    """
+    return _query(
+        tables, "dim_station", f"select {', '.join(_STATION_VERSION_COLUMNS)} from t"
+    )
+
+
+def station_versions_in_force(
+    tables: Tables, *, first_capture: datetime, last_capture: datetime
+) -> ArrowStream:
+    """Return the versions in force at some instant of a batch's captures, and each station's first.
+
+    A version is in force at some instant of ``[first_capture, last_capture]``
+    when it starts at or before ``last_capture`` and ends after
+    ``first_capture`` or not at all. Each station's first version is returned
+    too, so that a count processed late, earlier than a first version that
+    starts after the batch, gets an inferred member that ends where that
+    version starts (d016 DI3, delta).
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+    first_capture : datetime
+        The batch's earliest capture instant.
+    last_capture : datetime
+        The batch's latest capture instant.
+
+    Returns
+    -------
+    ArrowStream
+        The versions, in the columns ``dim_station``'s model reads.
+    """
+    columns = ", ".join(_STATION_VERSION_COLUMNS)
+    return _query(
+        tables,
+        "dim_station",
+        f"select {columns} from ("
+        f"select {columns}, min(valid_from) over "
+        "(partition by system, station_id) as first_valid_from from t"
+        ") where valid_from = first_valid_from "
+        f"or (valid_from <= {_timestamp(last_capture)} "
+        f"and (valid_to is null or valid_to > {_timestamp(first_capture)}))",
+    )
+
+
+# The tables that change only with the code deployed, written whole once per
+# deployed version (d016, Storage of the new tables).
+FIXED_TABLES: Final[tuple[TableName, ...]] = (
+    "dim_date",
+    "dim_time_of_day",
+    "dim_system",
+    "plus_p_list",
+)
+
+
+def stale_fixed_tables(tables: Tables, code_version: str) -> tuple[TableName, ...]:
+    """Return the fixed tables that ``code_version`` did not write.
+
+    The version that wrote a table is that of its rows' lineage, whose minimum
+    and maximum the log holds for each data file, so the check reads only the
+    log already loaded. A table with no data file, or with a file whose
+    statistics of ``code_version`` are missing or differ, is stale (d016,
+    Storage of the new tables).
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+    code_version : str
+        The run's code version.
+
+    Returns
+    -------
+    tuple[TableName, ...]
+        The stale tables, in the order of ``FIXED_TABLES``.
+    """
+    stale: list[TableName] = []
+    for table in FIXED_TABLES:
+        actions = Table.from_arrow(tables._handles[table].get_add_actions(flatten=True))
+        bounds = ("min.code_version", "max.code_version")
+        written = (
+            actions.num_rows > 0
+            and all(bound in actions.column_names for bound in bounds)
+            and all(
+                value == code_version
+                for bound in bounds
+                for value in _values(actions[bound])
+            )
+        )
+        if not written:
+            stale.append(table)
+    return tuple(stale)
+
+
+def overwrite_fixed_table(
+    tables: Tables, table: TableName, rows: ArrowStream | Table, *, attempts: int = 3
+) -> None:
+    """Replace every row of a fixed table, in one commit.
+
+    The rows are written even when equal to those stored, so that their lineage
+    names the version deployed and the next run's check finds the table
+    current. A commit that conflicts with another writer's is retried on the
+    run's handle refreshed, as ``_merge`` does (d016, Storage of the new tables).
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+    table : TableName
+        One of ``FIXED_TABLES``.
+    rows : ArrowStream | Table
+        Every row of the table, in its schema's columns, with the run's lineage.
+        A stream is exported once per attempt, so it must export afresh each time.
+    attempts : int
+        The attempts in all, the first included.
+
+    Raises
+    ------
+    ValueError
+        If ``table`` is not a fixed table, before any commit.
+    CommitFailedError
+        If the commit still conflicts on the last attempt.
+    """
+    if table not in FIXED_TABLES:
+        raise ValueError(f"{table} is not a fixed table")
+    handle = tables._handles[table]
+    for attempt in range(1, attempts + 1):
+        try:
+            write_deltalake(handle, rows, mode="overwrite")
+        except CommitFailedError:
+            if attempt == attempts:
+                raise
+            handle.update_incremental()
+            continue
+        handle.update_incremental()
+        return
+    raise ValueError(f"attempts must be at least 1, got {attempts}")
+
+
 def _partition_value(value: object) -> str:
     """Return a partition value as the log writes it: a date in ISO format."""
     return value.isoformat() if isinstance(value, date) else str(value)
@@ -775,6 +1109,53 @@ def compact(
         added += metrics["numFilesAdded"]
     return CompactionMetrics(
         partitions=compacted, files_removed=removed, files_added=added
+    )
+
+
+def table_files(tables: Tables, table: TableName) -> int:
+    """Return the data files of a table with no partitions, reading no data file.
+
+    Any batch may write such a table, so it is one partition always open, whose
+    files decide its compaction (d016, Storage of the new tables).
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+    table : TableName
+        A table with no partition columns.
+
+    Returns
+    -------
+    int
+        The add actions of the log the run's handle holds.
+    """
+    return Table.from_arrow(tables._handles[table].get_add_actions()).num_rows
+
+
+def compact_table(tables: Tables, table: TableName) -> CompactionMetrics:
+    """Compact a table with no partitions into as few data files as its size allows, in one commit.
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+    table : TableName
+        A table with no partition columns.
+
+    Returns
+    -------
+    CompactionMetrics
+        The data files removed and added, with the table counted as one
+        partition.
+    """
+    handle = tables._handles[table]
+    metrics = handle.optimize.compact()
+    handle.update_incremental()
+    return CompactionMetrics(
+        partitions=metrics["partitionsOptimized"],
+        files_removed=metrics["numFilesRemoved"],
+        files_added=metrics["numFilesAdded"],
     )
 
 

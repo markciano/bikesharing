@@ -44,6 +44,11 @@ A new table follows these steps, in order. Each names what checks it; where noth
 |---|---|---|---|---|---|
 | [`station_stock`](#station_stock) | Silver | `local_date` | Never compacted | `RETENTION_MONTHS` | `CHECKPOINT_INTERVAL` |
 | [`processed_objects`](#processed_objects) | Control | `system`, `feed`, `utc_date` | `COMPACTION_THRESHOLD` | None | `CHECKPOINT_INTERVAL` |
+| [`dim_station`](#dim_station) | Silver | None | `COMPACTION_THRESHOLD` | None | `CHECKPOINT_INTERVAL` |
+| [`dim_date`](#dim_date) | Silver | None | Never compacted | None | `CHECKPOINT_INTERVAL` |
+| [`dim_time_of_day`](#dim_time_of_day) | Silver | None | Never compacted | None | `CHECKPOINT_INTERVAL` |
+| [`dim_system`](#dim_system) | Silver | None | Never compacted | None | `CHECKPOINT_INTERVAL` |
+| [`plus_p_list`](#plus_p_list) | Silver | None | Never compacted | None | `CHECKPOINT_INTERVAL` |
 
 ### `station_stock`
 
@@ -80,3 +85,59 @@ Control table: one row per bronze object the pipeline has processed, with its sy
   - **Vacuum:** the daily maintenance deletes the data files the log removed more than `VACUUM_RETENTION` ago, the table history of [ADR-0021](decisions/0021-retention-per-layer.md). It finds them from the log's tombstones, which each checkpoint drops after `TOMBSTONE_RETENTION`, the table's `delta.deletedFileRetentionDuration`. `TOMBSTONE_RETENTION` is longer than `VACUUM_RETENTION` by the number of daily vacuums that see each file, so vacuum catches up after missed days up to that number less one; a file whose tombstone is gone stays in R2 until a full vacuum. `tests/unit/core/test_settings.py` checks that `VACUUM_RETENTION` is the table history and below `TOMBSTONE_RETENTION`.
   - **Log cleanup:** the daily maintenance removes the log files older than the log's retention, `deltalake`'s default. `delta.enableExpiredLogCleanup` is off, so no commit lists `_delta_log/` to clean it.
   - **When:** the daily maintenance runs after the last batch of the run that starts within one schedule interval after `MAINTENANCE_LOCAL_TIME`, Europe/Madrid, an off-peak hour outside the slow hours of [s019 › Not verified](spikes/s019-pipeline-run-time-r2-reads.md#54-not-verified). Each task acts on the table's state, not on the date, so the next day does what a missed one left.
+
+### `dim_station`
+
+Silver dimension: one row per version of a station, with its validity period and the surrogate key, `station_key`, that each count stores ([d016 › `dim_station`](designs/d016-station-stock-and-dimensions.md#dim_station)).
+
+- **Partitions:** none. The table grows with the versions of the stations, not with the captures, so it stays small, and the run cannot know a batch's stations before dbt reads its bronze files: a filter by station would read the same file.
+- **Readers:**
+  - `station_versions`: the whole table, for a batch of `station_information`, since a change processed late takes its place in the history.
+  - `station_versions_in_force`: the versions in force at some instant of a batch's captures, and each station's first version, for a batch of `station_status`; the filter drops rows in memory, since the table has no partition to prune.
+  - `merge_station_versions`: a MERGE on `station_key` over the whole table.
+  - `table_files`: no data read; the table's data files, from the log.
+- **Compaction:** any batch may write the table, so it is one partition always open: after each batch, `compact_table` compacts it whole when it holds at least `COMPACTION_THRESHOLD["dim_station"]` data files. Every reader reads it whole, so the value is that of `processed_objects`, for the same reason: each extra file is one more GetObject per read.
+- **Retention:** none. The table has no `RETENTION_MONTHS` entry: it does not grow with the captures, and gold, kept indefinitely, joins its old rows to the old versions ([ADR-0021](decisions/0021-retention-per-layer.md)).
+- **Log and vacuum:** as for [`processed_objects`](#processed_objects). The table is opened in every run but written only when a station changes, far below one commit per open, so the formula gives `CHECKPOINT_INTERVAL["dim_station"]` its lowest value; it rounds there below about 3.6 commits a day, so the value does not depend on how often stations change.
+
+### `dim_date`
+
+Silver dimension: one row per local calendar day, with its calendar attributes. It changes only with the code deployed, so it is one of `FIXED_TABLES` in `bikesharing.shell.delta`.
+
+- **Partitions:** none: the table is small and read whole.
+- **Readers:**
+  - `stale_fixed_tables`: no data read; whether the run's code version wrote the table, from the minimum and maximum of `code_version` in the log.
+  - `overwrite_fixed_table`: the whole table, replaced in one commit by the first run after a deployment.
+- **Compaction:** never. The table is written whole, in one file, and has no `COMPACTION_THRESHOLD` entry.
+- **Retention:** none. The table has no `RETENTION_MONTHS` entry: its rows are rewritten whole with each deployment.
+- **Log and vacuum:** as for [`processed_objects`](#processed_objects). The table is opened in every run but written only after a deployment, far below one commit per open, so the formula gives `CHECKPOINT_INTERVAL["dim_date"]` its lowest value.
+
+### `dim_time_of_day`
+
+Silver dimension: one row per local minute of the day. One of `FIXED_TABLES`.
+
+- **Partitions:** none, as for [`dim_date`](#dim_date).
+- **Readers:** `stale_fixed_tables` and `overwrite_fixed_table`, as for [`dim_date`](#dim_date).
+- **Compaction:** never, as for [`dim_date`](#dim_date).
+- **Retention:** none, as for [`dim_date`](#dim_date).
+- **Log and vacuum:** as for [`dim_date`](#dim_date), with `CHECKPOINT_INTERVAL["dim_time_of_day"]`.
+
+### `dim_system`
+
+Silver dimension: one row per bike sharing system, with its name. One of `FIXED_TABLES`.
+
+- **Partitions:** none, as for [`dim_date`](#dim_date).
+- **Readers:** `stale_fixed_tables` and `overwrite_fixed_table`, as for [`dim_date`](#dim_date).
+- **Compaction:** never, as for [`dim_date`](#dim_date).
+- **Retention:** none, as for [`dim_date`](#dim_date).
+- **Log and vacuum:** as for [`dim_date`](#dim_date), with `CHECKPOINT_INTERVAL["dim_system"]`.
+
+### `plus_p_list`
+
+Silver reference table: one row per AMBici station of the project's +P list, which `dim_station` reads for `has_plus_p`. One of `FIXED_TABLES`: the list changes only with a rebuild deployed.
+
+- **Partitions:** none, as for [`dim_date`](#dim_date).
+- **Readers:** `stale_fixed_tables` and `overwrite_fixed_table`, as for [`dim_date`](#dim_date).
+- **Compaction:** never, as for [`dim_date`](#dim_date).
+- **Retention:** none, as for [`dim_date`](#dim_date).
+- **Log and vacuum:** as for [`dim_date`](#dim_date), with `CHECKPOINT_INTERVAL["plus_p_list"]`.

@@ -13,7 +13,15 @@ from zoneinfo import ZoneInfo
 type System = Literal["ambici", "bicing"]
 """A bike sharing system the pipeline reads."""
 
-type TableName = Literal["station_stock", "processed_objects"]
+type TableName = Literal[
+    "station_stock",
+    "processed_objects",
+    "dim_date",
+    "dim_time_of_day",
+    "dim_system",
+    "dim_station",
+    "plus_p_list",
+]
 """A Delta table of the lakehouse."""
 
 type SystemFeed = tuple[System, str]
@@ -40,6 +48,11 @@ LOG_PREFIX: Final = "logs/pipeline"
 TABLE_PATHS: Final[Mapping[TableName, str]] = {
     "station_stock": "silver/station_stock",
     "processed_objects": "control/processed_objects",
+    "dim_date": "silver/dim_date",
+    "dim_time_of_day": "silver/dim_time_of_day",
+    "dim_system": "silver/dim_system",
+    "dim_station": "silver/dim_station",
+    "plus_p_list": "silver/plus_p_list",
 }
 # The data tables that grow with each run, whose rows added the run logs.
 MERGED_TABLES: Final[tuple[TableName, ...]] = ("station_stock",)
@@ -49,9 +62,20 @@ PUBLISHED_TABLE: Final = "latest_station_count"
 CHECKPOINT_INTERVAL: Final[Mapping[TableName, int]] = {
     "station_stock": 8,
     "processed_objects": 8,
+    # Opened in every run but written far less than once per run, so the
+    # formula rounds to 1 (d016, Storage of the new tables).
+    "dim_date": 1,
+    "dim_time_of_day": 1,
+    "dim_system": 1,
+    "dim_station": 1,
+    "plus_p_list": 1,
 }
-# A table left out never compacts its active partitions.
-COMPACTION_THRESHOLD: Final[Mapping[TableName, int]] = {"processed_objects": 10}
+# A table left out never compacts its active partitions; the fixed tables are
+# written whole, in one file.
+COMPACTION_THRESHOLD: Final[Mapping[TableName, int]] = {
+    "processed_objects": 10,
+    "dim_station": 10,
+}
 # A table left out keeps all its rows.
 RETENTION_MONTHS: Final[Mapping[TableName, int]] = {"station_stock": 12}
 # Tombstones outlive vacuum's wait, so that the daily vacuum has several days to

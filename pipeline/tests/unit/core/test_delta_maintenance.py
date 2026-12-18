@@ -12,6 +12,7 @@ from bikesharing.core.delta_maintenance import (
     partitions_to_compact,
     partitions_to_delete,
     retention_start,
+    table_due,
 )
 
 MADRID = ZoneInfo("Europe/Madrid")
@@ -133,6 +134,19 @@ def test_partitions_to_compact_leaves_open_partitions_when_there_is_no_threshold
     )
 
     assert due == [closed]
+
+
+@pytest.mark.parametrize(
+    ("files", "due"),
+    [(9, False), (10, True), (11, True)],
+    ids=["below-threshold", "at-threshold", "over-threshold"],
+)
+def test_table_due_holds_from_the_threshold(files: int, due: bool) -> None:
+    assert table_due(files, threshold=10) is due
+
+
+def test_table_due_never_holds_when_there_is_no_threshold() -> None:
+    assert table_due(100, threshold=None) is False
 
 
 @pytest.mark.parametrize(

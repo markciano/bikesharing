@@ -1,6 +1,6 @@
 """Integration tests of the Delta tables, on a lakehouse in a local folder."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -26,21 +26,34 @@ from bikesharing.core.settings import (
 )
 from bikesharing.core.verdict import MergeMetrics
 from bikesharing.shell.delta import (
+    DIM_DATE_SCHEMA,
+    DIM_STATION_SCHEMA,
+    DIM_SYSTEM_SCHEMA,
+    DIM_TIME_OF_DAY_SCHEMA,
+    FIXED_TABLES,
+    PLUS_P_LIST_SCHEMA,
     PROCESSED_OBJECTS_SCHEMA,
     STATION_STOCK_SCHEMA,
     ProcessedObject,
     Tables,
     compact,
+    compact_table,
     delete_partitions,
     ensure_tables,
     latest_processed,
     local_lakehouse,
     merge_station_stock,
+    merge_station_versions,
+    overwrite_fixed_table,
     processed_keys,
     processed_objects_recent,
     r2_lakehouse,
     record_processed,
+    stale_fixed_tables,
     station_stock_latest,
+    station_versions,
+    station_versions_in_force,
+    table_files,
     table_partitions,
     vacuum,
 )
@@ -196,19 +209,17 @@ class Interfering:
         self,
         tables: Tables,
         rows: duckdb.DuckDBPyRelation,
-        other: duckdb.DuckDBPyRelation,
-        other_captures: Sequence[datetime],
+        other_write: Callable[[Tables], object],
     ) -> None:
         self.other_tables = ensure_tables(tables.lakehouse)
         self.rows = rows
-        self.other = other
-        self.other_captures = other_captures
+        self.other_write = other_write
         self.exports = 0
 
     def __arrow_c_stream__(self, requested_schema: object | None = None) -> object:
         self.exports += 1
         if self.exports == 1:
-            merge(self.other_tables, self.other, self.other_captures)
+            self.other_write(self.other_tables)
         return self.rows.__arrow_c_stream__(requested_schema)
 
 
@@ -346,7 +357,9 @@ def test_merge_station_stock_retries_a_conflict_on_a_fresh_handle(
     # that could duplicate a row; one shared key among others must be enough.
     rows = stock(con, "b1", [("ambici", station, T0) for station in ("1", "2", "3")])
     other = stock(con, "b2", [("ambici", station, T0) for station in ("3", "4")])
-    stream = Interfering(tables, rows, other, [T0])
+    stream = Interfering(
+        tables, rows, lambda other_tables: merge(other_tables, other, [T0])
+    )
 
     metrics = merge(tables, stream, [T0])
 
@@ -362,7 +375,9 @@ def test_merge_station_stock_raises_a_conflict_after_its_attempts(
 ) -> None:
     rows = stock(con, "b1", [("ambici", station, T0) for station in ("1", "2", "3")])
     other = stock(con, "b2", [("ambici", station, T0) for station in ("3", "4")])
-    stream = Interfering(tables, rows, other, [T0])
+    stream = Interfering(
+        tables, rows, lambda other_tables: merge(other_tables, other, [T0])
+    )
 
     with pytest.raises(CommitFailedError):
         merge(tables, stream, [T0], attempts=1)
@@ -807,3 +822,316 @@ def test_vacuum_keeps_a_file_removed_within_its_retention(tables: Tables) -> Non
 def test_vacuum_rejects_a_retention_of_no_whole_hours(tables: Tables) -> None:
     with pytest.raises(ValueError, match="whole number of hours"):
         vacuum(tables, "processed_objects", retention=timedelta(minutes=90))
+
+
+SILVER_DIMENSIONS: list[tuple[TableName, Schema]] = [
+    ("dim_date", DIM_DATE_SCHEMA),
+    ("dim_time_of_day", DIM_TIME_OF_DAY_SCHEMA),
+    ("dim_system", DIM_SYSTEM_SCHEMA),
+    ("dim_station", DIM_STATION_SCHEMA),
+    ("plus_p_list", PLUS_P_LIST_SCHEMA),
+]
+
+
+@pytest.mark.parametrize(("name", "schema"), SILVER_DIMENSIONS)
+def test_ensure_tables_creates_each_dimension_with_its_schema_and_no_partitions(
+    tables: Tables, name: TableName, schema: Schema
+) -> None:
+    table = open_table(tables, TABLE_PATHS[name])
+
+    assert table.schema() == schema
+    assert table.metadata().partition_columns == []
+
+
+# The columns of dim_station's dbt contract, in its order, as DuckDB hands them
+# to the shell.
+VERSION_TABLE_SQL = """
+create table {name} (
+    station_key varchar not null,
+    system varchar not null,
+    station_id varchar not null,
+    name varchar not null,
+    latitude double,
+    longitude double,
+    capacity integer,
+    has_plus_p boolean not null,
+    is_inferred boolean not null,
+    valid_from timestamp with time zone not null,
+    valid_to timestamp with time zone,
+    run_id varchar not null,
+    code_version varchar not null
+)
+"""
+
+# A version of a station: its key, station, capacity (None while inferred), and
+# validity period.
+type VersionRow = tuple[str, System, str, int | None, datetime, datetime | None]
+
+
+def versions(
+    con: duckdb.DuckDBPyConnection, name: str, rows: Sequence[VersionRow]
+) -> duckdb.DuckDBPyRelation:
+    """Versions of dim_station; one with no capacity is an inferred member."""
+    con.execute(VERSION_TABLE_SQL.format(name=name))
+    for key, system, station_id, capacity, valid_from, valid_to in rows:
+        inferred = capacity is None
+        con.execute(
+            f"insert into {name} values "
+            "($key, $system, $station_id, $name, $coordinate, $coordinate, "
+            "$capacity, false, $inferred, $valid_from, $valid_to, 'run-1', 'abc123')",
+            {
+                "key": key,
+                "system": system,
+                "station_id": station_id,
+                "name": "Unknown" if inferred else f"Station {station_id}",
+                "coordinate": None if inferred else 41.4,
+                "capacity": capacity,
+                "inferred": inferred,
+                "valid_from": valid_from,
+                "valid_to": valid_to,
+            },
+        )
+    return con.table(name)
+
+
+def stored_versions(stream: ArrowStream) -> list[VersionRow]:
+    """The versions a reader returned, sorted, in the shape of ``VersionRow``."""
+    rows = duckdb.from_arrow(stream).fetchall()
+    return sorted(
+        (
+            row[0],
+            row[1],
+            row[2],
+            row[6],
+            row[9].astimezone(UTC),
+            row[10].astimezone(UTC) if row[10] else None,
+        )
+        for row in rows
+    )
+
+
+def test_station_versions_returns_every_version_in_the_columns_dbt_reads(
+    tables: Tables, con: duckdb.DuckDBPyConnection
+) -> None:
+    t1 = T0 + timedelta(days=1)
+    rows: list[VersionRow] = [
+        ("k1", "ambici", "1", 20, T0, t1),
+        ("k2", "ambici", "1", 24, t1, None),
+        ("k3", "bicing", "1", None, T0, None),
+    ]
+    merge_station_versions(tables, versions(con, "v1", rows))
+
+    stream = station_versions(tables)
+
+    assert duckdb.from_arrow(stream).columns == [
+        "station_key", "system", "station_id", "name", "latitude", "longitude",
+        "capacity", "has_plus_p", "is_inferred", "valid_from", "valid_to",
+    ]  # fmt: skip
+    assert stored_versions(station_versions(tables)) == rows
+
+
+def test_station_versions_in_force_returns_the_versions_overlapping_the_captures(
+    tables: Tables, con: duckdb.DuckDBPyConnection
+) -> None:
+    t1, t2, t3 = (T0 + timedelta(hours=hours) for hours in (1, 2, 3))
+    ended_before: VersionRow = ("k1", "ambici", "1", 20, T0 - timedelta(hours=1), T0)
+    ending_within: VersionRow = ("k2", "ambici", "1", 22, T0, t1 + timedelta(minutes=5))
+    starting_within: VersionRow = (
+        "k3",
+        "ambici",
+        "1",
+        24,
+        t1 + timedelta(minutes=5),
+        t3,
+    )
+    starting_after: VersionRow = ("k4", "ambici", "1", 26, t3, None)
+    in_force: VersionRow = ("k5", "bicing", "1", 30, T0, None)
+    merge_station_versions(
+        tables,
+        versions(
+            con,
+            "v1",
+            [ended_before, ending_within, starting_within, starting_after, in_force],
+        ),
+    )
+
+    stream = station_versions_in_force(tables, first_capture=t1, last_capture=t2)
+
+    # The first version of ambici 1 ended before the captures, yet it is returned
+    # with the others as the station's first version (d016, delta).
+    assert stored_versions(stream) == [
+        ended_before,
+        ending_within,
+        starting_within,
+        in_force,
+    ]
+
+
+def test_station_versions_in_force_returns_a_first_version_that_starts_after_the_captures(
+    tables: Tables, con: duckdb.DuckDBPyConnection
+) -> None:
+    # A count processed late, earlier than the station's first version, ends its
+    # inferred member where that version starts (d016, delta).
+    first: VersionRow = ("k1", "ambici", "1", 20, T0 + timedelta(hours=1), None)
+    merge_station_versions(tables, versions(con, "v1", [first]))
+
+    stream = station_versions_in_force(
+        tables, first_capture=T0, last_capture=T0 + timedelta(minutes=5)
+    )
+
+    assert stored_versions(stream) == [first]
+
+
+# Verifies d016 R4
+def test_merge_station_versions_completes_an_inferred_version_in_place(
+    tables: Tables, con: duckdb.DuckDBPyConnection
+) -> None:
+    merge_station_versions(
+        tables, versions(con, "v1", [("k1", "bicing", "1", None, T0, None)])
+    )
+    completed: VersionRow = ("k1", "bicing", "1", 20, T0, None)
+
+    metrics = merge_station_versions(tables, versions(con, "v2", [completed]))
+
+    assert metrics == MergeMetrics(rows_inserted=0, rows_updated=1, rows_deleted=0)
+    assert stored_versions(station_versions(tables)) == [completed]
+
+
+def test_merge_station_versions_ends_the_version_a_new_one_replaces(
+    tables: Tables, con: duckdb.DuckDBPyConnection
+) -> None:
+    t1 = T0 + timedelta(days=1)
+    merge_station_versions(
+        tables, versions(con, "v1", [("k1", "bicing", "1", 20, T0, None)])
+    )
+    rows: list[VersionRow] = [
+        ("k1", "bicing", "1", 20, T0, t1),
+        ("k2", "bicing", "1", 24, t1, None),
+    ]
+
+    metrics = merge_station_versions(tables, versions(con, "v2", rows))
+
+    assert metrics == MergeMetrics(rows_inserted=1, rows_updated=1, rows_deleted=0)
+    assert stored_versions(station_versions(tables)) == rows
+
+
+def test_merge_station_versions_retries_a_conflict_on_a_fresh_handle(
+    tables: Tables, con: duckdb.DuckDBPyConnection
+) -> None:
+    rows = versions(con, "v1", [("k1", "bicing", "1", 20, T0, None)])
+    other = versions(con, "v2", [("k1", "bicing", "1", None, T0, None)])
+    stream = Interfering(
+        tables, rows, lambda other_tables: merge_station_versions(other_tables, other)
+    )
+
+    metrics = merge_station_versions(tables, stream)
+
+    assert stream.exports == 2
+    assert metrics == MergeMetrics(rows_inserted=0, rows_updated=1, rows_deleted=0)
+    assert stored_versions(station_versions(tables)) == [
+        ("k1", "bicing", "1", 20, T0, None)
+    ]
+
+
+# A version as long as a Git commit's SHA, so that a statistic truncated by the
+# Parquet writer would show.
+CODE_VERSION = "0123456789abcdef0123456789abcdef01234567"
+
+
+def systems(
+    con: duckdb.DuckDBPyConnection, code_version: str
+) -> duckdb.DuckDBPyRelation:
+    """The rows of dim_system, with the lineage of a run of ``code_version``."""
+    return con.sql(
+        "select * from (values "
+        f"('ambici', 'AMBici', 'run-1', '{code_version}'), "
+        f"('bicing', 'Bicing', 'run-1', '{code_version}')"
+        ") as t(system, name, run_id, code_version)"
+    )
+
+
+def test_stale_fixed_tables_returns_every_fixed_table_never_written(
+    tables: Tables,
+) -> None:
+    assert stale_fixed_tables(tables, CODE_VERSION) == FIXED_TABLES
+
+
+def test_stale_fixed_tables_leaves_out_a_table_just_written_by_its_version(
+    tables: Tables, con: duckdb.DuckDBPyConnection
+) -> None:
+    overwrite_fixed_table(tables, "dim_system", systems(con, CODE_VERSION))
+
+    stale = stale_fixed_tables(tables, CODE_VERSION)
+
+    assert "dim_system" not in stale
+    assert set(stale) == set(FIXED_TABLES) - {"dim_system"}
+
+
+def test_stale_fixed_tables_returns_a_table_written_by_another_version(
+    tables: Tables, con: duckdb.DuckDBPyConnection
+) -> None:
+    overwrite_fixed_table(tables, "dim_system", systems(con, CODE_VERSION))
+
+    assert "dim_system" in stale_fixed_tables(tables, "fedcba9876543210")
+
+
+def test_overwrite_fixed_table_replaces_every_row_in_one_commit(
+    tables: Tables, con: duckdb.DuckDBPyConnection
+) -> None:
+    overwrite_fixed_table(tables, "dim_system", systems(con, "old"))
+    before = table_version(tables, "dim_system")
+
+    overwrite_fixed_table(tables, "dim_system", systems(con, CODE_VERSION))
+
+    table = open_table(tables, TABLE_PATHS["dim_system"])
+    rows = duckdb.from_arrow(
+        QueryBuilder().register("t", table).execute("select code_version from t")
+    ).fetchall()
+    assert rows == [(CODE_VERSION,), (CODE_VERSION,)]
+    assert table.version() == before + 1
+
+
+def merge_versions_one_at_a_time(
+    tables: Tables, con: duckdb.DuckDBPyConnection, count: int
+) -> None:
+    """Merge ``count`` stations into dim_station, one commit and data file each."""
+    for station in range(count):
+        merge_station_versions(
+            tables,
+            versions(
+                con,
+                f"s{station}",
+                [(f"k{station}", "bicing", str(station), 20, T0, None)],
+            ),
+        )
+
+
+def test_table_files_counts_the_data_files_of_a_table_with_no_partitions(
+    tables: Tables, con: duckdb.DuckDBPyConnection
+) -> None:
+    merge_versions_one_at_a_time(tables, con, 3)
+
+    assert table_files(tables, "dim_station") == 3
+
+
+def test_table_files_is_zero_on_a_new_table(tables: Tables) -> None:
+    assert table_files(tables, "dim_station") == 0
+
+
+def test_compact_table_compacts_a_table_with_no_partitions_into_one_file(
+    tables: Tables, con: duckdb.DuckDBPyConnection
+) -> None:
+    merge_versions_one_at_a_time(tables, con, 3)
+
+    metrics = compact_table(tables, "dim_station")
+
+    assert metrics == CompactionMetrics(partitions=1, files_removed=3, files_added=1)
+    assert table_files(tables, "dim_station") == 1
+    assert len(stored_versions(station_versions(tables))) == 3
+
+
+def test_overwrite_fixed_table_rejects_a_table_that_is_not_fixed(
+    tables: Tables, con: duckdb.DuckDBPyConnection
+) -> None:
+    with pytest.raises(ValueError, match="dim_station"):
+        overwrite_fixed_table(tables, "dim_station", systems(con, CODE_VERSION))

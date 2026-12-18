@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 9, on A's branch. Open decision, to settle before it starts: a `station_status` capture processed late, earlier than a station's first version that starts after the batch's captures, finds that version outside `station_versions_in_force`, so `dim_station` adds an inferred member that overlaps it and DQR15 cannot see. Recommended: `station_versions_in_force` also returns each station's first version, so the model ends the inferred member where it starts; the alternative is a known gap in 4.2.
+- Current: Step 10, on A's branch.
 - From the owner:
   - **A new function needs its reason:** the owner approves one only when no existing function covers the case; each proposal names the functions it reuses.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal.
@@ -1631,8 +1631,8 @@ def station_versions_in_force(
 ) -> ArrowStream:
     """Return the versions in dim_station in force at some instant of
     [first_capture, last_capture], those with valid_from <= last_capture and
-    valid_to null or after first_capture, of every station, in
-    _STATION_VERSION_COLUMNS."""
+    valid_to null or after first_capture, and the first version of every
+    station, in _STATION_VERSION_COLUMNS."""
 
 
 def current_station_versions(tables: Tables) -> ArrowStream:
@@ -1799,9 +1799,10 @@ FIXED_TABLES: Final[tuple[TableName, ...]] = (
 
 
 def stale_fixed_tables(tables: Tables, code_version: str) -> tuple[TableName, ...]:
-    """Return the fixed tables that code_version did not write: those with a
-    file whose minimum or maximum of code_version in the log's statistics is
-    missing or differs from it. Reads only the log already loaded."""
+    """Return the fixed tables that code_version did not write: those with no
+    data file, or with a file whose minimum or maximum of code_version in the
+    log's statistics is missing or differs from it. Reads only the log already
+    loaded."""
 
 
 def overwrite_fixed_table(
@@ -1834,6 +1835,16 @@ def relink_station_stock(
     names run_id and code_version (d016, station_stock)."""
 
 
+def table_files(tables: Tables, table: TableName) -> int:
+    """Return the data files of a table with no partitions, from the log the
+    run's handle holds, reading no data file."""
+
+
+def compact_table(tables: Tables, table: TableName) -> CompactionMetrics:
+    """Compact a table with no partitions whole, in one commit, with the table
+    counted as one partition."""
+
+
 def table_version(tables: Tables, table: TableName) -> int:
     """Return the table's current version, as the run's handle loaded it."""
 
@@ -1861,7 +1872,7 @@ def restore_table(
 - **`add_columns` stays after the link,** for the later tasks that add columns to a table with rows: T060.6 the places to `dim_station`, T060.3 the counts by vehicle type. Each adds the fields to the table's schema and a step of its own that calls `add_columns`. T060.4 only fills `is_from_archive`.
 - **One reader per read of [Storage of the new tables](#storage-of-the-new-tables),** each stating its range, as [lakehouse › Adding a table](../lakehouse.md#adding-a-table) asks. The shell hands each result to dbt as a Parquet file of the run's work folder, as it does today.
 - **`station_stock_latest` and `_STATION_STOCK_LATEST_COLUMNS` are removed:** the published file comes from `latest_station_count`, so there is one way to read a station's latest count.
-- **`dim_station` is read with no filter by station:** it has no partitions, so a filter by station would read the same file and only drop rows in memory, and the run cannot know a batch's stations before dbt reads its bronze files. A batch of `station_information` reads `station_versions`, every version, since a change processed late takes its place in the history; a batch of `station_status` reads `station_versions_in_force` over its captures.
+- **`dim_station` is read with no filter by station:** it has no partitions, so a filter by station would read the same file and only drop rows in memory, and the run cannot know a batch's stations before dbt reads its bronze files. A batch of `station_information` reads `station_versions`, every version, since a change processed late takes its place in the history; a batch of `station_status` reads `station_versions_in_force` over its captures, which also returns each station's first version, so that a count processed late, earlier than a first version that starts after the batch, gets an inferred member that ends where that version starts. **DI3**
 - **`station_versions_in_force`** also serves the link of the [counts already stored](#counts-already-stored), one day at a time, and `station_stock_day` gives it the day's counts, with no lookback. The first load of `latest_station_count` in `load_gold.py` also reads `station_stock_day`, one day at a time and with no lookback, through the same MERGE as the runs; the daily update of `fct_episode` reads it with `EPISODE_MAX_GAP`.
 - **Later tasks reuse the readers by day:** T060.4 and T060.5, which compute gold again from a given day, and T060.3's daily tables. T060.6 adds the places to `_STATION_VERSION_COLUMNS`.
 - **One MERGE per table, with the key and the rule of [Storage of the new tables](#storage-of-the-new-tables),** and its predicate bounded by the range it writes, as `merge_station_stock` is. Their retry loop lives once, in `_merge`.
@@ -1869,6 +1880,7 @@ def restore_table(
 - **Later tasks reuse the MERGEs:** T060.4 and T060.5 replace the days they compute again; each daily table of T060.3 adds a MERGE of its own on `_merge` and records its days with `record_computed_day`.
 - **The fixed tables are checked before dbt builds them:** the run builds and overwrites only those `stale_fixed_tables` returns, so a run between deployments builds none. Delta collects statistics for the first 32 columns by default ([Delta › `delta.dataSkippingNumIndexedCols`](https://docs.delta.io/table-properties/)), and every fixed table has fewer; an integration test fixes that the check finds the version of a table just written.
 - **`overwrite_fixed_table` writes even rows equal to those stored,** so the rows' lineage names the version deployed and the next run's check passes; there is no comparison of rows.
+- **`table_files` and `compact_table` serve the tables with no partitions,** as `table_partitions` and `compact` serve those partitioned by date: `_compact_table` compacts such a table whole when `table_due` holds, `dim_station` in A and the gold tables with no partitions in C. **DI4**
 - **T060.3 changes the rows of `dim_time_of_day`, not this mechanism:** its deployment rewrites the table. A new fixed table joins `FIXED_TABLES`.
 - **`relink_station_stock` serves both links,** a change of a station processed late in a run and the [counts already stored](#counts-already-stored) one day at a time; it can change `station_key` alone of the observed row, the one exception of DQR2, and fills `is_from_archive` only in the link of the stored counts, the one time it is null.
 - **A relinked count keeps the lineage of the run that observed it,** as step 5 of the link checks; who relinked it is in the commit's custom metadata.
@@ -2100,7 +2112,8 @@ def _build(
 # delta_maintenance.py
 def table_due(files: int, *, threshold: int | None) -> bool:
     """Return whether a table with no partitions, holding files data files, is due
-    for compaction: more files than threshold; never when threshold is None."""
+    for compaction: at least threshold files, as for an open partition; never
+    when threshold is None."""
 ```
 
 - **The daily update,** when `is_daily_update_run` holds for the run's start ([When gold is updated](#when-gold-is-updated)):
@@ -2533,7 +2546,7 @@ Today each batch builds `--select silver` and publishing `--select gold`, every 
 
 ### Step 9 — Delta tables of the dimensions
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d016.s9 store the dimensions in the lakehouse`
 - **R:** R4
@@ -2545,8 +2558,9 @@ Today each batch builds `--select silver` and publishing `--select gold`, every 
 - `pipeline/src/bikesharing/core/settings.py` (modified): `TableName` and `TABLE_PATHS` with the five tables of silver, and their `CHECKPOINT_INTERVAL` and `COMPACTION_THRESHOLD` ([Storage of the new tables](#storage-of-the-new-tables)).
 - `pipeline/src/bikesharing/shell/delta.py` (modified): the schemas and partitions of `dim_date`, `dim_time_of_day`, `dim_system`, `dim_station` and `plus_p_list`; `station_versions` and `station_versions_in_force`; `_merge`, with `merge_station_stock` moved onto it; `merge_station_versions`; `FIXED_TABLES`, `stale_fixed_tables` and `overwrite_fixed_table` ([`delta`](#delta)).
 - `pipeline/src/bikesharing/core/delta_maintenance.py` (modified): `table_due`.
+- `pipeline/src/bikesharing/shell/run.py` (modified): `_compact_table` with `table_due`, `table_files` and `compact_table` for a table with no partitions, since the run's maintenance reaches every key of `TABLE_PATHS` **DI4**.
 - `docs/lakehouse.md` (modified): a row and an entry per table.
-- Tests: `tests/integration/test_delta.py` (`merge_station_versions` completes an inferred version in place, R4; `stale_fixed_tables` finds a table just written; the retry of `_merge`), `test_lakehouse_catalog.py`, `tests/unit/core/test_delta_maintenance.py`.
+- Tests: `tests/integration/test_delta.py` (`merge_station_versions` completes an inferred version in place, R4; `stale_fixed_tables` finds a table just written; the retry of `_merge`; `station_versions_in_force` returns each station's first version, **DI3**; `table_files` and `compact_table`, **DI4**), `test_lakehouse_catalog.py`, `tests/unit/core/test_delta_maintenance.py`; `tests/integration/test_run.py`, the daily maintenance's vacuum and log cleanup of every table **DI4**.
 
 #### Reads
 
@@ -2608,7 +2622,7 @@ Today each batch builds `--select silver` and publishing `--select gold`, every 
   - `_discover` per feed; batches of both feeds, `plan_batches` called with `settings.FEEDS`; a failed `station_information` batch skips its feed and the run goes on;
   - `_write_station_information`, which merges `dim_station` and then records `processed_objects`; the relink comes in Step 20;
   - `_write_station_status`, which merges the inferred members into `dim_station` before `station_stock`;
-  - `_BATCH_TABLES` and `_compact_table` with `table_due`, for `dim_station`;
+  - `_BATCH_TABLES`, with `dim_station` (its `_compact_table` with `table_due` comes from Step 9, **DI4**);
   - the selections of Step 5 extended: the fixed tables select `dim_date dim_time_of_day dim_system plus_p_list`; a `station_information` batch `+dim_station`; a `station_status` batch adds `+dim_station`, for its inferred members.
 - `docs/architecture.md` (modified): `station_information` read by the pipeline, the dimensions, and a run's phases.
 - `pipeline/tests/integration/test_run.py` (modified): a run on the fixtures writes the fixed tables once and not again in a second run of the same version, processes both feeds, gives the trimmed-out station an inferred version, and goes on with the counts when a `station_information` batch fails.
@@ -3627,3 +3641,5 @@ This step, Step 41 and Step 42 ship in the task's last PR, with `Closes` to its 
 |---|---|---|---|---|
 | DI1 | [Step 8](#step-8--dim_station), [Step 10](#step-10--hand-off-of-the-dimensions-to-dbt), [File layout](#24-file-layout) | `dim_station_batch_file` reaches every invocation of dbt from Step 8, the run's as a path not yet written and the checks' as an empty Parquet file; Step 10 only writes it | dbt renders a source's location when it parses the project, so without the variable every invocation of dbt fails from the step that declares the extract | Step 8 |
 | DI2 | [Step 8](#step-8--dim_station), [File layout](#24-file-layout) | The checks and the docs site load `plus_p_list` with `dbt seed` before `dbt run --empty`, and dbt inserts its rows (`fast: false`); DQR15 is a generic test of the project | `dbt run --empty` builds no seed, and `dim_station` is the first model that reads one; DuckDB reads no file outside the work folder, so it cannot load the CSV itself; no test of dbt or `dbt_utils` applies a batch's versions to the stored ones before checking them | Step 8 |
+| DI3 | [`delta`](#delta) | `station_versions_in_force` also returns each station's first version | A count processed late, earlier than a station's first version that starts after the batch's captures, would otherwise get an inferred member with no end, overlapping that version where DQR15 cannot see it | Step 9 |
+| DI4 | [`delta`](#delta), [Step 9](#step-9--delta-tables-of-the-dimensions), [Step 11](#step-11--the-run-reads-station_information-and-writes-the-dimensions) | `_compact_table` takes `table_due` from Step 9, with two new functions of `delta`: `table_files` and `compact_table` | The run's maintenance reaches every key of `TABLE_PATHS`, so the tables Step 9 adds would fail each batch's compaction until Step 11; `table_partitions` and `compact` work by date partition, which these tables lack | Step 9 |
