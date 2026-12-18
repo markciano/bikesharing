@@ -2128,13 +2128,15 @@ def answer_questions(
 def main() -> int:
     """Read the account ID and the lakehouse's read-only key pair from the
     environment, answer the questions in a temporary work folder and print each
-    answer. Return 0 if every query returned rows, 1 otherwise."""
+    answer. With --month YYYY-MM, answer for that whole local month, passing
+    the first day of the month after as today; without it, for the last whole
+    month. Return 0 if every query returned rows, 1 otherwise."""
 ```
 
 - **It reuses the run's own access:** `r2_lakehouse` with the read-only key pair (`LAKEHOUSE_READ_R2_ACCESS_KEY_ID`, `LAKEHOUSE_READ_R2_SECRET_ACCESS_KEY`), or `local_lakehouse` in its integration test, then `ensure_tables`, which writes nothing when every table exists, as after a deployment; the readers of `delta`; `connect` and `write_parquet` of `duckdb_session`; `dbt_build` and `dbt_compile` ([`dbt_runner`](#dbt_runner)); and `connect` again to run each compiled query on the work folder's DuckDB file.
 - **Q2, Q3 and Q5 are answered one system at a time,** as the daily update computes each system on its own: each reader of `fct_system_capture` and `fct_episode` reads one system, and each extract is one file. Q1 is answered once, since its extracts are whole tables.
 - **Its extracts hold the reads of [Tests](#tests):** `latest_station_count_all` and `dim_station_current` for Q1; `fct_system_capture_month` for Q2; `fct_episode_month` and `dim_station_current` for Q3; `fct_daily_fleet_all` and `fct_system_capture_day`, filled with the system's `latest_complete_day`, for Q5. Every other variable of dbt holds the empty file, as in the run.
-- **`today` is a parameter,** so its tests fix the month and the latest complete day; `main` passes the current local date.
+- **`today` is a parameter,** so its tests fix the month and the latest complete day; `main` passes the current local date, or the first day after `--month`, so that the targets of the [quality catalog](../data-quality.md#quality-indicators), monthly for DQM7 and DQM9, are reviewed month by month ([Done when](#14-done-when)).
 - **Later tasks:** T060.3, T060.4 and T060.5 add their queries to `analyses/` and their reads to `answer_questions`, with no change to its shape.
 
 ### 2.6 Test plan
@@ -3262,7 +3264,7 @@ The first point of [Deployment](#deployment)'s sizing, **#6**:
 - `pipeline/dbt/models/sources.yml` (modified): `fct_system_capture_month`, `fct_episode_month` and `fct_daily_fleet_all`.
 - `pipeline/src/bikesharing/shell/dbt_runner.py` (modified): `dbt_compile`.
 - `pipeline/scripts/run_question_acceptance.py` (new): [`run_question_acceptance.py`](#run_question_acceptancepy).
-- Tests: `tests/unit/scripts/test_run_question_acceptance.py` (`last_whole_month`, a 31-day month and the turn of the year), `tests/integration/test_run_question_acceptance.py` (each query returns rows on local Delta tables; Q2 gives DQM7 with an archive capture not counting, R29), `tests/integration/test_dbt_runner.py` (`dbt_compile`).
+- Tests: `tests/unit/scripts/test_run_question_acceptance.py` (`last_whole_month`, a 31-day month and the turn of the year; `--month 2026-12` gives `today` 2027-01-01), `tests/integration/test_run_question_acceptance.py` (each query returns rows on local Delta tables; Q2 gives DQM7 with an archive capture not counting, R29), `tests/integration/test_dbt_runner.py` (`dbt_compile`).
 
 #### Reads
 
@@ -3452,14 +3454,14 @@ C deployed, so the scheduled runs start again and catch up, following `d016-prod
 - **R:** R29
 - **Model:** opus · medium
 - **Review:** no
-- **Records:** each acceptance query's answer, and each measure's value against its target.
+- **Records:** each acceptance query's answer, and each measure's value per month against its target.
 
 #### Scope
 
 The two checks of [Done when](#14-done-when) on production data:
 
 - the acceptance queries of Q1, Q2, Q3 and Q5, run by the owner with `run_question_acceptance.py` and the read-only token;
-- the targets of DQM5, DQM7, DQM8 and DQM9, reviewed against the counts stored since October 2026, and `docs/data-quality.md` (modified) where a target changes.
+- the targets of DQM5, DQM7, DQM8 and DQM9, reviewed against the counts stored since October 2026, one whole local month at a time with `--month`, and `docs/data-quality.md` (modified) where a target changes. Bronze holds October from the 14th on, so October's DQM7, a share of the month's minutes, is not compared with its target; its DQM5, DQM8 and DQM9 are.
 
 #### Reads
 
@@ -3468,11 +3470,12 @@ The two checks of [Done when](#14-done-when) on production data:
 #### Do
 
 1. Run `uv run --directory pipeline python scripts/run_question_acceptance.py` (owner).
-2. Compare each measure's value with its target and update `data-quality.md` where it changes (Claude).
+2. Run it with `--month YYYY-MM` for each whole local month since October 2026 (owner).
+3. Compare each month's value of each measure with its target and update `data-quality.md` where it changes (Claude).
 
 #### Check
 
-- The script exits 0, with rows for every query.
+- Every run exits 0, with rows for every query.
 
 ### Step 41 — The run's CPU and memory set from production
 
