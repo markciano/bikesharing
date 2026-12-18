@@ -20,8 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [ ] Steps review
-- Current: Steps review, fixes. Applied: B1, B2, I1, I2, I3, I4, I8. Accepted by the owner and still to apply, all with no decision left:
-  - **I5:** Step 15 defines `_STATION_STOCK_DAY_COLUMNS` with `station_key` and `is_from_archive`, which the link reads, null, after `add_columns`; Step 19 changes only `STATION_STOCK_SCHEMA`.
+- Current: Steps review, fixes. Applied: B1, B2, I1, I2, I3, I4, I5, I8. Accepted by the owner and still to apply, all with no decision left:
   - **I6:** Step 17's check of the link: after linking, `station_stock_relink` built again for each day returns no row, and no count has `station_key` or `is_from_archive` null.
   - **I7:** Test plan rows R5 and R6 name `station_stock`, which has no frozen column (RDM1): R5 is tested through `is_frozen_count` in `fct_system_capture` and `published_station_count`; R6, `published_station_count` publishing a frozen count's values as stored. Step 21's tests follow them.
   - **I9:** Steps 2 and 3 change `run.py` (the call to `plan_batches`; the callers of the events), and Step 3 likely `test_run.py` (`rows_inserted`): add them to their Scope.
@@ -2718,7 +2717,7 @@ A in production, following `d016-production-rollout.md` › First deployment: th
 
 `main` stays deployable as after A: nothing here is called by a run, and `STATION_STOCK_SCHEMA` gains its two columns only in Step 19.
 
-- `pipeline/src/bikesharing/shell/delta.py` (modified), from [`delta`](#delta): `add_columns`; `station_stock_day`, with its lookback; `relink_station_stock`; `table_version`, `station_stock_day_rows` and `restore_table`; and `STATION_KEY_FIELDS`, the fields of `station_key` and `is_from_archive`, which the link adds and Step 19 appends to `STATION_STOCK_SCHEMA`.
+- `pipeline/src/bikesharing/shell/delta.py` (modified), from [`delta`](#delta): `add_columns`; `station_stock_day`, with its lookback, and `_STATION_STOCK_DAY_COLUMNS`, `station_key` and `is_from_archive` included, which the link reads null after `add_columns`; `relink_station_stock`; `table_version`, `station_stock_day_rows` and `restore_table`; and `STATION_KEY_FIELDS`, the fields of `station_key` and `is_from_archive`, which the link adds and Step 19 appends to `STATION_STOCK_SCHEMA`.
 - `pipeline/tests/integration/test_delta.py` (modified): `add_columns` adds nullable fields in one commit and refuses a mandatory or existing one before any commit; `relink_station_stock` fills each count with the key of its station's version in force at its capture, `is_from_archive` only where null, and changes no other column or lineage (R37); `restore_table` returns a table to a noted version, its rows and the columns added since included (R38); `station_stock_day` with a lookback of 10 min returns the day's counts and those of the 10 min before it, and no earlier one (R13); `station_stock_day_rows` reads a noted version by time travel.
 
 #### Reads
@@ -2845,7 +2844,7 @@ From here on, C's branch, created from `main` after B: its code needs the link d
 
 - `pipeline/dbt/models/silver/station_stock.sql` (modified): `station_key`, of the station's version in force at `captured_at` among those of `dim_station_batch` and the inferred members `dim_station` builds for the batch, and `is_from_archive` false ([`station_stock`](#station_stock)).
 - `pipeline/dbt/models/silver/silver.yml` (modified): both columns in the contract, never null; unit tests: a count of a station with no attributes yet is linked to its inferred version (R3), and a count after a change to the new version.
-- `pipeline/src/bikesharing/shell/delta.py` (modified): `STATION_STOCK_SCHEMA` ends with `STATION_KEY_FIELDS`; `_STATION_STOCK_DAY_COLUMNS` and the existing readers of `station_stock` as [`delta`](#delta) lists them.
+- `pipeline/src/bikesharing/shell/delta.py` (modified): `STATION_STOCK_SCHEMA` ends with `STATION_KEY_FIELDS`; the existing readers of `station_stock` as [`delta`](#delta) lists them (`_STATION_STOCK_DAY_COLUMNS` is Step 15's).
 
 #### Reads
 
