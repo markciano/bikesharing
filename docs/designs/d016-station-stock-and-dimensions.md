@@ -2731,6 +2731,131 @@ A in production, following `d016-production-rollout.md` › First deployment: th
 - No `batch_failed` or `fixed_table_failed` since the deployment, and ALR1 has not fired.
 - DSH4's `station_information` lines reach 0 and the `station_status` ones stay as before.
 
+### Step 15 — Delta access of the link
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s15 add the table access that links the stored counts`
+- **R:** R37, R38
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+`main` stays deployable as after A: nothing here is called by a run, and `STATION_STOCK_SCHEMA` gains its two columns only in Step 19.
+
+- `pipeline/src/bikesharing/shell/delta.py` (modified), from [`delta`](#delta): `add_columns`; `station_versions_in_force`; `station_stock_day`, with its lookback; `relink_station_stock`; `table_version`, `station_stock_day_rows` and `restore_table`; and `STATION_KEY_FIELDS`, the fields of `station_key` and `is_from_archive`, which the link adds and Step 19 appends to `STATION_STOCK_SCHEMA`.
+- `pipeline/tests/integration/test_delta.py` (modified): `add_columns` adds nullable fields in one commit and refuses a mandatory or existing one before any commit; `relink_station_stock` fills each count with the key of its station's version in force at its capture, `is_from_archive` only where null, and changes no other column or lineage (R37); `restore_table` returns a table to a noted version, its rows and the columns added since included (R38); `station_stock_day` with a lookback of 10 min returns the day's counts and those of the 10 min before it, and no earlier one (R13); `station_stock_day_rows` reads a noted version by time travel.
+
+#### Reads
+
+- [`delta`](#delta): the contracts of these functions and their notes.
+- [Counts already stored](#counts-already-stored): the link's steps they serve.
+
+#### Do
+
+1. Write the integration tests.
+2. Implement the functions.
+
+#### Check
+
+- `uv run --directory pipeline pytest tests/integration/test_delta.py` passes.
+
+### Step 16 — `station_stock_relink`
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s16 find the counts whose station key is not that of their version`
+- **R:** R37
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+- `pipeline/dbt/models/silver/station_stock_relink.sql` (new): from the counts of `station_stock_since` and the versions of `dim_station_batch` with those `dim_station` builds applied, the counts whose `station_key` is not that of their station's version in force at `captured_at`, with that key and `is_from_archive` false where it is null ([`run.py`](#runpy)). A count with no key yet is one of them, so the link of the counts already stored is this same model with no batch: every count of the day comes out with its key.
+- `pipeline/dbt/models/sources.yml` (modified): the `station_stock_since` extract.
+- `pipeline/dbt/models/silver/silver.yml` (modified): contract; unit tests: a count before and after a change processed late, a count already right gives no row, a count with no key gets its key and `is_from_archive` false.
+
+#### Reads
+
+- [`run.py`](#runpy): The relink is derived from the data.
+- [`dim_station`](#dim_station): A change processed late.
+
+#### Do
+
+1. Write the unit tests.
+2. Implement the model and its extract.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+
+### Step 17 — Link script
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s17 add the script that links the stored counts`
+- **R:** R37, R38
+- **Model:** opus · high
+- **Review:** code and security
+
+#### Scope
+
+- `pipeline/scripts/backfill/link_station_stock.py` (new), the steps of [Counts already stored](#counts-already-stored) after the pause:
+  - `main()`: on R2, it refuses unless the working tree is clean, untracked files included, and HEAD is `origin/main`, and takes HEAD's full SHA as its code version, as d010's migration did; it reads `BACKFILL_R2_ACCESS_KEY_ID` and `BACKFILL_R2_SECRET_ACCESS_KEY` and builds the lakehouse with `r2_lakehouse`. With `--local <folder>` it works on a local copy with `local_lakehouse`, from any commit. `--inject-failure <check>`, accepted only with `--local`, makes that check fail, for the rehearsal's demonstration of R38. It exits non-zero naming each failed check.
+  - `link`: prints the noted version of `station_stock` first; adds `STATION_KEY_FIELDS` with `add_columns`; for each local day with counts, oldest first, reads `station_versions_in_force` with no stations and `station_stock_day` with no lookback, builds `station_stock_relink` with dbt through `duckdb_session` and `dbt_runner`, and writes its rows with `relink_station_stock`; then checks every row against the noted version with `station_stock_day_rows`, and the link; on any failed check, restores the noted version with `restore_table`.
+  - every commit carries the code version in its custom metadata.
+- `pipeline/scripts/backfill/README.md` (new): what each script of the folder does and when, its credentials, commands and checks; `load_gold.py` joins it in Step 31.
+- `pipeline/tests/integration/test_link_station_stock.py` (new), on local Delta tables: a link that passes leaves every count linked and every other value unchanged (R37); one case per check made to fail, each naming its check and restoring the noted version, the added columns removed (R38); a link cut after some days and run again from the restored version passes.
+
+#### Reads
+
+- [Counts already stored](#counts-already-stored), [D11](#d11-security-threats) › `TH3` and `TH4`.
+- [d010 › Migration](d010-delta-maintenance-and-access.md#migration): the code check, credentials and restore to follow.
+- [`run_question_acceptance.py`](#run_question_acceptancepy): how a script reuses `duckdb_session` and `dbt_runner`.
+
+#### Do
+
+1. Write the integration tests.
+2. Implement the script.
+3. Write the README.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+
+### Step 18 — B merged; rehearsal of the link on a local copy
+
+- **Status:** 💤 todo
+- **Who:** Owner, guided by Claude
+- **Commit:** —
+- **R:** R37, R38
+- **Model:** sonnet · medium
+- **Review:** no
+- **Records:** how long the link of the copy took, its number of days and counts, and the result of each check and of the injected failure.
+
+#### Scope
+
+B merged, the lakehouse's read-only token created, and the link rehearsed on a copy, following `d016-production-rollout.md` › Rehearsal of the link.
+
+#### Reads
+
+- `d016-production-rollout.md` › Rehearsal of the link.
+- `pipeline/scripts/backfill/README.md`.
+
+#### Do
+
+1. Push B's branch, open the PR with `Refs` to the task's issue, and merge it by rebase once its checks pass. No deployment: no run calls B's code.
+2. Create the R2 API token `bikesharing-lakehouse-read`, Object Read on `bikesharing-lakehouse` only, and set `LAKEHOUSE_READ_R2_ACCESS_KEY_ID` and `LAKEHOUSE_READ_R2_SECRET_ACCESS_KEY` in `.env`.
+3. Download the prefixes `silver/` and `control/` of `bikesharing-lakehouse` to a local folder outside the repository, with the owner's own tool and that token.
+4. Run `link_station_stock.py --local <folder>` from the updated `main`, on a copy of that folder.
+5. Run it again on a fresh copy with `--inject-failure`, for one check.
+
+#### Check
+
+- The first run passes every check and every count of the copy has its `station_key` and `is_from_archive`.
+- The second names the injected check, and the copy is back at its noted version, without the two columns.
+
 ## 4. Close
 
 <!-- The record of what the task delivered, for whoever opens this design later. -->
