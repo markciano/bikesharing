@@ -296,7 +296,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 - Use by neighbourhood or post code — T060.3, which measures it with movements ([d002 › Q4, Q7](d002-requirements.md#guiding-questions)). The share of the fleet in use holds only for a whole system: a bike that leaves a zone may be parked in another, not in use.
   - TODO(T060.3): decide which measures of Q4, Q6 and Q7 are also given relative to size, so that zones and stations of different size compare: per dock, as Q4's trips per dock already are, or per vehicle usually at the zone's stations (departures over the mean stock, the inventory turnover).
-- TODO(T060.3): answer the part of [d002 › Q3](d002-requirements.md#guiding-questions) that the episodes of D3 leave out, the occupancy of each station by hour over 12 months, with the formula of [data-model › TR12](../data-model.md#station-stock). It can be built later with no loss of history, from `station_stock` or from bronze. **#1**
+- TODO(T060.3): answer the part of [d002 › Q3](d002-requirements.md#guiding-questions) that the episodes of D3 leave out, the occupancy of each station by hour over 12 months, with the formula of [data-model › TR12](../data-model.md#station_stock). It can be built later with no loss of history, from `station_stock` or from bronze. **#1**
 - TODO(T060.5): when a batch set aside returns with captures of a day already computed, compute `fct_daily_fleet` and `fct_episode` again from that day to the last closed one, since an episode may go on in the days after ([When gold is updated](#when-gold-is-updated)).
 - TODO(T060.4): compute the same two tables again after loading Bicing's archive, whose days come before those already computed, with the recomputation of T060.5 if it exists by then.
 - TODO(T060.6): add the station's places, such as its neighbourhood, to the published file, once it builds them (D8).
@@ -893,7 +893,7 @@ Rules of the data model that move to the worksheet of the table they describe, k
 
 | Worksheet | Rules | Origin |
 |---|---|---|
-| `station_stock` | TR3, TR5, TR6, TR7, TR8, TR9, TR10 | [data-model › Station stock](../data-model.md#station-stock) |
+| `station_stock` | TR3, TR5, TR6, TR7, TR8, TR9, TR10 | [data-model › `station_stock`](../data-model.md#station_stock) |
 | `station_stock` | TR53 | [data-model › Drill-across, service and timeliness](../data-model.md#drill-across-service-and-timeliness) |
 | `dim_station` | TR31, TR32, TR44 | [data-model › Dimensions](../data-model.md#dimensions); TR31 keeps only `Unknown` and null for the attributes this task builds, its municipality goes to TR56, marked for T060.6, and its +P is TR44's |
 | `plus_p_list` | TR46 | [data-model › Dimensions](../data-model.md#dimensions) |
