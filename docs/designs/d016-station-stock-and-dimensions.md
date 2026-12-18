@@ -2506,7 +2506,7 @@ Today each batch builds `--select silver` and publishing `--select gold`, every 
 
 - `pipeline/dbt/models/silver/dim_station.sql` (new): from a batch of either feed, the new or completed versions of its stations against those stored in `dim_station_batch`: inferred members for stations first seen in `station_status`, their completion when attributes arrive, a new version when an attribute or `has_plus_p` changes, the `valid_to` of the version it closes, and a change processed late placed in its history, with `station_key` from `dbt_utils.generate_surrogate_key` ([`dim_station`](#dim_station)).
 - `pipeline/dbt/models/sources.yml` (modified): the `dim_station_batch` extract.
-- `pipeline/dbt/models/silver/silver.yml` (modified): contract; the test of one version in force per station and instant, with no gap or overlap; unit tests of R3, R4 (the dbt half), R27, R28, R36 and the key of the example in [`dim_station`](#dim_station).
+- `pipeline/dbt/models/silver/silver.yml` (modified): contract; the data test of DQR15, one version in force per station and instant, with no gap or overlap, over the versions of `dim_station_batch` with the model's rows applied (those with the same `station_key` replaced, the new ones added), since the model alone holds only the batch's new and completed versions and a late change could overlap a stored one; unit tests of R3, R4 (the dbt half), R27, R28, R36 and the key of the example in [`dim_station`](#dim_station).
 
 #### Reads
 
@@ -2910,7 +2910,7 @@ From here on, C's branch, created from `main` after B: its code needs the link d
 
 - `pipeline/dbt/macros/is_frozen_count.sql` (new): TR69 ([D2](#d2-frozen-count)).
 - `pipeline/dbt/models/gold/fct_system_capture.sql` (new): one row per capture, from the counts of `station_stock` and of the `station_stock_day` extract, one of the two empty, with its columns ([`fct_system_capture`](#fct_system_capture), [Captures with a volume drop](#captures-with-a-volume-drop), [First load of gold](#first-load-of-gold)).
-- `pipeline/dbt/models/gold/gold.yml` (modified): contract, the data quality rules of `docs/data-quality.md` it carries, and the unit tests of R5's first row, R14, R18 and R29's first row of the [Test plan](#26-test-plan), and one with its counts from `station_stock_day` alone.
+- `pipeline/dbt/models/gold/gold.yml` (modified): contract, the data test of DQR16, and the unit tests of R5's first row, R14, R18 and R29's first row of the [Test plan](#26-test-plan), and one with its counts from `station_stock_day` alone.
 - `pipeline/dbt/models/silver/quality/capture_volume.sql`, `quality.yml` (modified): the captures of the `processed_objects_day` extract count as the batch's; a unit test that one of them is marked against the 7 days before it with no bronze file.
 - `pipeline/dbt/models/sources.yml` (modified): the `station_stock_day` and `processed_objects_day` extracts.
 
@@ -2941,7 +2941,7 @@ From here on, C's branch, created from `main` after B: its code needs the link d
 
 - `pipeline/dbt/models/gold/fct_daily_fleet.sql` (new): one row per system and local day, from that day's `fct_system_capture_day` and `dim_date_days` ([`fct_daily_fleet`](#fct_daily_fleet)).
 - `pipeline/dbt/models/sources.yml` (modified): the `fct_system_capture_day` and `dim_date_days` extracts.
-- `pipeline/dbt/models/gold/gold.yml` (modified): contract, rules and the unit tests of R15–R20.
+- `pipeline/dbt/models/gold/gold.yml` (modified): contract, the data test of DQR17 and the unit tests of R15–R20.
 
 #### Reads
 
@@ -2970,7 +2970,7 @@ From here on, C's branch, created from `main` after B: its code needs the link d
 
 - `pipeline/dbt/models/gold/fct_episode.sql` (new): the episodes of one system and local day, from `station_stock_day`, with the counts of `episode_max_gap_minutes` before the day, and `fct_episode_running` ([`fct_episode`](#fct_episode)).
 - `pipeline/dbt/models/sources.yml` (modified): the `fct_episode_running` extract.
-- `pipeline/dbt/models/gold/gold.yml` (modified): contract, rules and the unit tests of R7–R13.
+- `pipeline/dbt/models/gold/gold.yml` (modified): contract, the data test of DQR18 and the unit tests of R7–R13.
 
 #### Reads
 
@@ -3060,7 +3060,7 @@ The model of `latest_station_count` and the publishing change together: today's 
 
 - `pipeline/dbt/models/gold/latest_station_count.sql` (modified): each station's latest count, from those of `station_stock` and of the `station_stock_day` extract, one of the two empty, for its upsert ([`latest_station_count`](#latest_station_count), [First load of gold](#first-load-of-gold)).
 - `pipeline/dbt/models/gold/published_station_count.sql` (new): a view of each row of `latest_station_count_all` with today's fields of the file alone.
-- `pipeline/dbt/models/sources.yml`, `gold.yml` (modified): the `latest_station_count_all` extract, `station_stock_latest` removed; both models' contracts and the unit test of R1.
+- `pipeline/dbt/models/sources.yml`, `gold.yml` (modified): the `latest_station_count_all` extract, `station_stock_latest` removed; both models' contracts, the data test of DQR20 on `latest_station_count` and the unit test of R1.
 - `pipeline/src/bikesharing/shell/run.py` (modified): `_write_station_status` writes `latest_station_count` with `merge_latest_station_counts` after `fct_system_capture`, and the `station_status` batch's selection gains `latest_station_count`; `_publish` writes `latest_station_counts` as the `latest_station_count_all` Parquet file with `write_parquet` and builds `published_station_count` alone; `_Inputs` with `latest_station_count_all` instead of `station_stock_latest`; `_BATCH_TABLES` and compaction.
 - `pipeline/src/bikesharing/shell/delta.py` (modified): `station_stock_latest` and `_STATION_STOCK_LATEST_COLUMNS` removed.
 - `pipeline/src/bikesharing/shell/duckdb_session.py` (modified): `latest_station_count` reads the rows of `published_station_count`.
