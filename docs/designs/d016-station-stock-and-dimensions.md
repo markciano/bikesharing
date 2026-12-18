@@ -2358,7 +2358,7 @@ The pipeline's fixtures gain one `station_information` object per system, so the
 
 - **Status:** 💤 todo
 - **Who:** Claude
-- **Commit:** `build: d016.s4 add dbt_utils, locked and installed before dbt runs`
+- **Commit:** `build: d016.s4 add dbt_utils, locked and installed in checks and in the Modal image`
 - **R:** —
 - **Model:** sonnet · low
 - **Review:** no
@@ -2368,48 +2368,55 @@ The pipeline's fixtures gain one `station_information` object per system, so the
 - `pipeline/dbt/packages.yml` (new) and `package-lock.yml` (new, written by `dbt deps`): `dbt_utils`, at its latest release that supports the project's dbt version, as `.claude/rules/code/dependencies.md` › dbt packages sets.
 - `.gitignore` (modified): ignores `pipeline/dbt/dbt_packages/`.
 - `pipeline/scripts/check-pipeline.sh`, `pipeline/scripts/generate_docs_site.py` (modified): `dbt deps` before dbt.
+- `pipeline/modal_image.py` (modified): runs `dbt deps` when the image is built, after the dbt project is copied, so the image holds the locked packages and a run reaches no network for them; that the image builds is checked at Step 14.
 
 #### Reads
 
 - `.claude/rules/code/dependencies.md`: the row of dbt packages, how they are pinned and locked.
 - `pipeline/scripts/check-pipeline.sh` and `generate_docs_site.py`: where dbt is first invoked.
+- `pipeline/modal_image.py`: how the dbt project enters the image.
 
 #### Do
 
 1. Write `packages.yml` with the version the rule gives.
 2. Run `dbt deps` to write `package-lock.yml` (owner, if it is not allowed to Claude).
-3. Update `.gitignore`, `check-pipeline.sh` and `generate_docs_site.py`.
+3. Update `.gitignore`, `check-pipeline.sh`, `generate_docs_site.py` and `modal_image.py`.
 
 #### Check
 
-- `bash pipeline/scripts/check-pipeline.sh` passes from a clean `dbt_packages/`.
+- `bash pipeline/scripts/check-pipeline.sh` passes from a clean `dbt_packages/`, `test_platform_separation.py` included.
 - `git status` does not list `pipeline/dbt/dbt_packages/`.
 
-### Step 5 — `dbt deps` in the Modal image
+### Step 5 — Each phase's own dbt selection
 
 - **Status:** 💤 todo
 - **Who:** Claude
-- **Commit:** `build: d016.s5 install the dbt packages in the Modal image`
+- **Commit:** `refactor: d016.s5 give each run phase its own dbt node selection`
 - **R:** —
-- **Model:** sonnet · low
+- **Model:** sonnet · medium
 - **Review:** no
 
 #### Scope
 
-- `pipeline/modal_image.py` (modified): runs `dbt deps` when the image is built, after the dbt project is copied, so the image holds the locked packages and a run reaches no network for them.
+Today each batch builds `--select silver` and publishing `--select gold`, every model of the folder. From Step 6 on, those folders gain models that read inputs a phase does not hand them, so each phase names what it builds, with no change of behaviour ([`dbt_runner`](#dbt_runner)):
+
+- `pipeline/src/bikesharing/shell/dbt_runner.py` (modified): `dbt_build` passes any node selection.
+- `pipeline/src/bikesharing/shell/run.py` (modified): `_build` takes the selection; a batch selects `+station_stock capture_volume schema_drift`, today's models of `silver/`, and publishing `latest_station_count`, today's one model of `gold/`. Later steps add their models to these selections.
+- `pipeline/tests/unit/shell/test_dbt_runner.py` (modified): `dbt_build` passes a node selection as given.
 
 #### Reads
 
-- `pipeline/modal_image.py`, whole: how the dbt project enters the image.
+- [`dbt_runner`](#dbt_runner).
+- `pipeline/src/bikesharing/shell/dbt_runner.py`: `dbt_build`, with `grep -n` first; `pipeline/src/bikesharing/shell/run.py`: `_build` and its callers, with `grep -n` first.
 
 #### Do
 
-1. Update `modal_image.py`.
+1. Update the test.
+2. Implement the selection in `dbt_build` and `_build`.
 
 #### Check
 
-- `uv run --directory pipeline pytest tests/integration/test_platform_separation.py` passes.
-- The image builds: the owner runs the one-off app (`modal run`) with the command `d016-production-rollout.md` gives, at Step 14.
+- `bash pipeline/scripts/check-pipeline.sh` passes, the integration tests of the run unchanged.
 
 ### Step 6 — Staging of `station_information`
 
@@ -2581,10 +2588,9 @@ The pipeline's fixtures gain one `station_information` object per system, so the
   - `_write_station_information`, which merges `dim_station` and then records `processed_objects`; the relink comes in Step 20;
   - `_write_station_status`, which merges the inferred members into `dim_station` before `station_stock`;
   - `_BATCH_TABLES` and `_compact_table` with `table_due`, for `dim_station`; `_Inputs` with `dim_station_batch`;
-  - `_build` with any node selection, each phase passing its own: the fixed tables `dim_date dim_time_of_day dim_system plus_p_list`; a `station_information` batch `+dim_station`; a `station_status` batch `silver plus_p_list`, today's `silver` with the seed that `dim_station` reads; publishing `latest_station_count`, today's one gold model, so that the gold models of later steps, which read the batch's tables, are not built there.
-- `pipeline/src/bikesharing/shell/dbt_runner.py` (modified): `dbt_build` passes any node selection ([`dbt_runner`](#dbt_runner)).
+  - the selections of Step 5 extended: the fixed tables select `dim_date dim_time_of_day dim_system plus_p_list`; a `station_information` batch `+dim_station`; a `station_status` batch adds `+dim_station`, for its inferred members.
 - `docs/architecture.md` (modified): `station_information` read by the pipeline, the dimensions, and a run's phases.
-- `pipeline/tests/integration/test_run.py` (modified): a run on the fixtures writes the fixed tables once and not again in a second run of the same version, processes both feeds, gives the trimmed-out station an inferred version, and goes on with the counts when a `station_information` batch fails; `tests/unit/shell/test_dbt_runner.py` (modified): `dbt_build` passes a node selection as given.
+- `pipeline/tests/integration/test_run.py` (modified): a run on the fixtures writes the fixed tables once and not again in a second run of the same version, processes both feeds, gives the trimmed-out station an inferred version, and goes on with the counts when a `station_information` batch fails.
 
 #### Reads
 
