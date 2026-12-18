@@ -20,8 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, Test plan, written up to R21; then the Plan approval. Breaking changes and What does not change do not apply.
-  - **Test plan, next:** the groups +P list, Quality of the feeds and alerts, and Published answers and stored counts (R27–R38), one `####` per group of Requirements.
+- Current: Plan, Test plan written for R1–R38; next, the Plan approval. Breaking changes and What does not change do not apply.
   - **A new function needs its reason:** the owner approves one only when no existing function covers the case; each proposal names the functions it reuses.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal. One name per table, the one in the Table map.
   - **When the owner asks something:** answer it and say in which concern it is handled; a question does not open that decision before its turn.
@@ -1064,7 +1063,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
         ├── unit/core/test_closed_day_gold.py         (new)
         ├── unit/core/                                (modified)           Tests of batching, settings, events, Delta maintenance and the published file
         ├── unit/scripts/test_run_question_acceptance.py  (new)            `last_whole_month`, a 31-day month and the turn of the year included
-        └── integration/                              (modified)           The run with both feeds and the daily update; the readers, MERGEs and writes of the new tables (`test_delta.py`) and their hand-off to dbt (`test_duckdb_session.py`); the catalog's entry of each new table (`test_lakehouse_catalog.py`); the published file's contract; new tests of `load_gold.py`; the acceptance script on local Delta tables (`test_run_question_acceptance.py`)
+        └── integration/                              (modified)           The run with both feeds and the daily update; the readers, MERGEs and writes of the new tables, the relink of `station_stock.station_key` and the restore of the link's script (`test_delta.py`) and their hand-off to dbt (`test_duckdb_session.py`); the catalog's entry of each new table (`test_lakehouse_catalog.py`); the published file's contract; new tests of `load_gold.py`; the acceptance script on local Delta tables (`test_run_question_acceptance.py`)
 ```
 
 ### 2.5 Components
@@ -2177,6 +2176,38 @@ def main() -> int:
 | R19 | Test | `closed_day_gold` gives no local day that has not ended in the system's time zone | unit |
 | R20 | Test | An incomplete day has its row in `fct_daily_fleet`, with the estimated fleet, the moment of most use and the vehicles in use null | unit (dbt) |
 | R21 | Test | `latest_fleet_use` answers with yesterday when it is complete, and with the system's last complete day and its date when yesterday is not, each system on its own | unit (dbt) |
+
+#### +P list
+
+| R | Method | What is verified | Level |
+|---|---|---|---|
+| R27 | Test | `dim_station` sets `has_plus_p` false, never null, for a station not in `plus_p_list`, one first seen after the list was built included, and true for one in it | unit (dbt) |
+| R28 | Test | A row of `plus_p_list` whose station is not in the feed adds no version to `dim_station` and leaves the other stations' `has_plus_p` as they were | unit (dbt) |
+
+#### Quality of the feeds and alerts
+
+| R | Method | What is verified | Level |
+|---|---|---|---|
+| R29 | Test | `fct_system_capture` gives per capture `num_stations_frozen` from the frozen counts of R5, null for AMBici (DQM5); `lateness_seconds` as `captured_at` minus `last_updated` (DQM8); `num_stations_compared` without the +P stations, those with an unknown capacity and the Bicing ones out of service, and `num_stations_over_capacity` with the vehicles and docks, available and disabled, above the capacity (DQM9) | unit (dbt) |
+| R29 | Test | `q2_feed_quality.sql` gives DQM7 as the share of minutes of the month with a real-time capture, an archive capture not counting | integration |
+| R30 | Inspection | The change to `monitoring/` adds no alert rule | — |
+| R31 | Inspection | The change to `monitoring/` removes no alert rule and leaves ALR6 as it was | — |
+| R31 | Test | The Terraform tests of the alerts pass, ALR6's unchanged | unit (Terraform) |
+
+#### Published answers and stored counts
+
+| R | Method | What is verified | Level |
+|---|---|---|---|
+| R32 | Inspection | `run.py` publishes only `latest-station-count.json`; the gold tables are written only to the lakehouse | — |
+| R33 | Test | `build_published_file` gives each station of `stations` its earlier fields with the same name and value, and its name, latitude, longitude, capacity, `has_plus_p` and `is_frozen` | unit |
+| R33, R34 | Test | The published file validates against `latest-station-count.schema.json`, with both lists | integration |
+| R34 | Test | An absent station of R2 goes in `stations_absent_from_latest_capture` with its system, `station_id`, attributes, `has_plus_p` and `last_seen_at`, its attributes unknown when they have not arrived | unit |
+| R35 | Test | A row of `published_station_count` with extra columns, `station_key`, the validity dates and `run_id` among them, gives a file without them, in both lists | unit |
+| R36 | Test | A name with markup, quotes and SQL is stored by `dim_station` only trimmed, and published by `build_published_file` with the same text | unit (dbt), unit |
+| R37 | Test | The writer that relinks `station_stock.station_key` fills each count with the key of the version of its station in force at its capture, on a local Delta table | integration |
+| R37 | Demonstration | `link_station_stock.py` links the copy of the rehearsal, then production, and passes its check of the link | — |
+| R38 | Test | `restore_table` returns a local Delta table to a noted version, its rows and the columns added since included | integration |
+| R38 | Demonstration | In the rehearsal, a check made to fail restores the whole copy to the noted version, and the script names the check | — |
 
 ## 3. Steps
 
