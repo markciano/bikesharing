@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 7, on A's branch.
+- Current: Step 8, on A's branch.
 - From the owner:
   - **A new function needs its reason:** the owner approves one only when no existing function covers the case; each proposal names the functions it reuses.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal.
@@ -1049,6 +1049,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
     │   │   ├── latest_fleet_use.sql                  (new)                A view: each capture of each system's latest complete day, with the estimated fleet and the vehicles in use (`latest_fleet_use`); built only by the acceptance script
     │   │   └── gold.yml                              (modified)           Contracts, tests and unit tests of the gold tables
     │   ├── macros/is_frozen_count.sql                (new)                TR69, shared by `fct_system_capture`, `fct_episode` and `published_station_count`
+    │   ├── tests/generic/has_exactly_values.sql, unique_with_row_count.sql   (new)  The generic tests of DQR7 and DQR9
     │   └── analyses/                                 (new)                The acceptance queries, run by `run_question_acceptance.py` after the second deployment (Tests)
     │       └── q1_latest_station_count.sql, q2_feed_quality.sql, q3_empty_and_full_episodes.sql, q5_fleet_in_use.sql
     ├── scripts/
@@ -2464,7 +2465,7 @@ Today each batch builds `--select silver` and publishing `--select gold`, every 
 
 ### Step 7 — Fixed dimensions and `plus_p_list`
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d016.s7 add dim_date, dim_time_of_day, dim_system and the +P seed`
 - **R:** —
@@ -2474,8 +2475,9 @@ Today each batch builds `--select silver` and publishing `--select gold`, every 
 #### Scope
 
 - `pipeline/dbt/models/silver/dim_date.sql`, `dim_time_of_day.sql`, `dim_system.sql` (new): the rows and columns of [`dim_date`, `dim_time_of_day` and `dim_system`](#dim_date-dim_time_of_day-and-dim_system), the holidays from their two rules.
-- `pipeline/dbt/seeds/plus_p_list.csv` (new), copied from `spikes/d005-data-model/plus-p/plus_p.csv`; `pipeline/dbt/seeds/seeds.yml` (new): description, tests and `column_types` with `station_id` as `varchar` ([`plus_p_list`](#plus_p_list)).
-- `pipeline/dbt/models/silver/silver.yml` (modified): contracts and unit tests: `hours_in_day` 23 and 25 on the clock changes, a holiday on a Sunday not marked, Good Friday and Easter Monday of two years.
+- `pipeline/dbt/seeds/plus_p_list.csv` (new), derived from `spikes/d005-data-model/plus-p/plus_p.csv`: the 57 stations of `place_type` 27 or 33, with `station_id` from `uid` and `name` from `gbfs_name`, sorted by `station_id`; `pipeline/dbt/seeds/seeds.yml` (new): description, tests and `column_types` with `station_id` as `varchar` ([`plus_p_list`](#plus_p_list)).
+- `pipeline/dbt/models/silver/silver.yml` (modified): contracts and unit tests: `hours_in_day` 23 and 25 on the clock changes, a holiday on a Sunday not marked, Good Friday and Easter Monday of two years; the data tests of DQR7, DQR8 and DQR9.
+- `pipeline/dbt/tests/generic/has_exactly_values.sql`, `unique_with_row_count.sql` (new): the generic tests of DQR7 and DQR9; DQR8 uses `dbt_utils.sequential_values`.
 
 #### Reads
 
