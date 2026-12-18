@@ -729,6 +729,7 @@ dbt builds each step in a DuckDB database that starts empty, with the batch's br
 | A batch of `station_information` | The counts to relink, for `station_stock` | `station_stock` | Only the systems whose latest processed count is at or after the batch's first capture: their counts from that capture on ([`run.py`](#runpy)) |
 | A batch of `station_status` | `station_stock`, with `station_key`, and `fct_system_capture` | `dim_station` | The batch's stations, the versions in force at some point between the batch's first and last capture |
 | A batch of `station_status` | Each station's latest count, for `latest_station_count` | Nothing | — (the MERGE compares `captured_at` with the stored row) |
+| The first load of gold, per day | `latest_station_count` and `fct_system_capture` | `station_stock`, `processed_objects` | That day's counts, with no lookback; that day's `station_status` captures, and those of the 7 days before ([First load of gold](#first-load-of-gold)) |
 | Publishing the file | `published_station_count` | `latest_station_count`, `dim_station` | The first whole; the versions in force of the second |
 | The daily update, per system and day | `fct_daily_fleet` | `fct_system_capture`, `dim_date` | That system and day |
 | The daily update, per system and day | `fct_episode` | `station_stock`, `fct_episode` | That system and day of the first, with the counts of the `EPISODE_MAX_GAP` before the day; the system's running episodes of the second |
@@ -827,6 +828,7 @@ Options considered for sizing the run:
 The four tables of gold are loaded whole during the pause, from the first capture of October 2026, following Kimball's historic load, done and checked apart from the incremental one. `latest_station_count` and `fct_system_capture` never go back to earlier captures by themselves, and the other two would have to compute every day since October in one run, which Modal cuts at 10 min. **#5**
 
 - **Who runs it:** the owner, from their own machine and with the token of the link, or another like it if that one has expired (D11, `TH4`). It calls the same calculation as the scheduled runs, so a table does not depend on which of the two filled it.
+- **How the models read the stored counts:** each one reads its counts as the union of the batch's, built from bronze, and a lakehouse extract's, one of the two always the empty file. `fct_system_capture` and `latest_station_count` read `station_stock` and `station_stock_day`; `capture_volume` takes as its captures those listed in bronze and those of `processed_objects_day`, the day's `station_status` captures with their number of stations, and compares them with the 7 days before in `processed_objects_recent`. A run fills only the first of each pair and `load_gold.py` only the second, so both use one SQL and one set of unit tests, and T060.4 and T060.5 compute gold from stored counts in the same way.
 - **Order:** `fct_system_capture` goes before `fct_daily_fleet`, since a day computed without its captures would stay as incomplete.
 - **If a check fails,** the tables loaded are deleted and loaded again: they are new, and `station_stock` is only read.
 
@@ -1037,6 +1039,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
     │   │   ├── dim_station.sql                       (new)                Versions of each station, with `station_key`
     │   │   ├── station_stock.sql                     (modified)           `station_key` and `is_from_archive`
     │   │   ├── station_stock_relink.sql              (new)                The stored counts whose `station_key` is not that of their version in force, after a change processed late
+    │   │   ├── quality/capture_volume.sql, quality.yml   (modified)       Also takes the captures of `processed_objects_day` as its own, for the first load of gold, with its unit test (First load of gold)
     │   │   └── silver.yml                            (modified)           Contracts, tests and unit tests of the new and changed models
     │   ├── models/gold/
     │   │   ├── latest_station_count.sql              (modified)           Kept in the lakehouse with an upsert (`latest_station_count`)
@@ -1930,6 +1933,7 @@ class _Inputs:
 
     empty: Path
     processed_objects_recent: Path
+    processed_objects_day: Path  # for the first load of gold
     dim_station_batch: Path  # for a batch of either feed
     station_stock_since: Path  # for the relink
     latest_station_count_all: Path  # for publishing
@@ -2890,8 +2894,10 @@ From here on, C's branch, created from `main` after B: its code needs the link d
 #### Scope
 
 - `pipeline/dbt/macros/is_frozen_count.sql` (new): TR69 ([D2](#d2-frozen-count)).
-- `pipeline/dbt/models/gold/fct_system_capture.sql` (new): one row per capture of the batch, with its columns ([`fct_system_capture`](#fct_system_capture), [Captures with a volume drop](#captures-with-a-volume-drop)).
-- `pipeline/dbt/models/gold/gold.yml` (modified): contract, the data quality rules of `docs/data-quality.md` it carries, and the unit tests of R5, R6, R14, R18 and R29's first row of the [Test plan](#26-test-plan).
+- `pipeline/dbt/models/gold/fct_system_capture.sql` (new): one row per capture, from the counts of `station_stock` and of the `station_stock_day` extract, one of the two empty, with its columns ([`fct_system_capture`](#fct_system_capture), [Captures with a volume drop](#captures-with-a-volume-drop), [First load of gold](#first-load-of-gold)).
+- `pipeline/dbt/models/gold/gold.yml` (modified): contract, the data quality rules of `docs/data-quality.md` it carries, and the unit tests of R5, R6, R14, R18 and R29's first row of the [Test plan](#26-test-plan), and one with its counts from `station_stock_day` alone.
+- `pipeline/dbt/models/silver/quality/capture_volume.sql`, `quality.yml` (modified): the captures of the `processed_objects_day` extract count as the batch's; a unit test that one of them is marked against the 7 days before it with no bronze file.
+- `pipeline/dbt/models/sources.yml` (modified): the `station_stock_day` and `processed_objects_day` extracts.
 
 #### Reads
 
@@ -2948,7 +2954,7 @@ From here on, C's branch, created from `main` after B: its code needs the link d
 #### Scope
 
 - `pipeline/dbt/models/gold/fct_episode.sql` (new): the episodes of one system and local day, from `station_stock_day`, with the counts of `episode_max_gap_minutes` before the day, and `fct_episode_running` ([`fct_episode`](#fct_episode)).
-- `pipeline/dbt/models/sources.yml` (modified): the `station_stock_day` and `fct_episode_running` extracts.
+- `pipeline/dbt/models/sources.yml` (modified): the `fct_episode_running` extract.
 - `pipeline/dbt/models/gold/gold.yml` (modified): contract, rules and the unit tests of R7–R13.
 
 #### Reads
@@ -2976,7 +2982,7 @@ From here on, C's branch, created from `main` after B: its code needs the link d
 
 #### Scope
 
-- `pipeline/dbt/models/gold/latest_station_count.sql` (modified): each station's latest count of the batch, for its upsert ([`latest_station_count`](#latest_station_count)).
+- `pipeline/dbt/models/gold/latest_station_count.sql` (modified): each station's latest count, from those of `station_stock` and of the `station_stock_day` extract, one of the two empty, for its upsert ([`latest_station_count`](#latest_station_count), [First load of gold](#first-load-of-gold)).
 - `pipeline/dbt/models/gold/published_station_count.sql` (new): a view of each station's latest count with the attributes of its version in force and `is_frozen`, only the fields of R33 and R34 ([Published file](#published-file)).
 - `pipeline/dbt/models/sources.yml` (modified): the `latest_station_count_all` and `dim_station_current` extracts; `station_stock_latest` removed.
 - `pipeline/dbt/models/gold/gold.yml` (modified): contracts and the unit tests of R1 and R3.
@@ -3227,7 +3233,7 @@ The first point of [Deployment](#deployment)'s sizing, **#6**:
 
 - `pipeline/scripts/backfill/load_gold.py` (new), [First load of gold](#first-load-of-gold):
   - `main()`: the same code check, credentials and `--local <folder>` as `link_station_stock.py`; `--tables` and `--from`/`--to` local days choose what to load, all four tables and every day with counts by default.
-  - `load`: one local day at a time, oldest first: `latest_station_count` and `fct_system_capture` from `station_stock_day` with no lookback, through their models and MERGEs; then `fct_daily_fleet` and `fct_episode` through the same `_compute_day` the runs call, each day recorded in `computed_days`. `fct_system_capture` goes before `fct_daily_fleet`.
+  - `load`: one local day at a time, oldest first: `latest_station_count` and `fct_system_capture` through their models and MERGEs, with the bronze files empty and the extracts of [First load of gold](#first-load-of-gold) filled: `station_stock_day` with no lookback, and `processed_objects_day` and `processed_objects_recent` from `processed_objects_recent`, for the day and for the 7 days before it; then `fct_daily_fleet` and `fct_episode` through the same `_compute_day` the runs call, each day recorded in `computed_days`. `fct_system_capture` goes before `fct_daily_fleet`.
   - `check`: the automatic queries of the whole history over every table: days with no row, duplicates, negative durations, overlapping episodes and totals that differ from `station_stock`; it exits non-zero naming each failed query.
   - `--delete`: deletes the tables it loads, for a load that failed its check; refuses `station_stock`.
 - `pipeline/scripts/backfill/README.md` (modified): the script.
