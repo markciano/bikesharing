@@ -2580,9 +2580,11 @@ The pipeline's fixtures gain one `station_information` object per system, so the
   - `_discover` per feed; batches of both feeds; a failed `station_information` batch skips its feed and the run goes on;
   - `_write_station_information`, which merges `dim_station` and then records `processed_objects`; the relink comes in Step 20;
   - `_write_station_status`, which merges the inferred members into `dim_station` before `station_stock`;
-  - `_BATCH_TABLES` and `_compact_table` with `table_due`, for `dim_station`; `_Inputs` with `dim_station_batch`.
+  - `_BATCH_TABLES` and `_compact_table` with `table_due`, for `dim_station`; `_Inputs` with `dim_station_batch`;
+  - `_build` with any node selection, each phase passing its own: the fixed tables `dim_date dim_time_of_day dim_system plus_p_list`; a `station_information` batch `+dim_station`; a `station_status` batch `silver plus_p_list`, today's `silver` with the seed that `dim_station` reads; publishing `latest_station_count`, today's one gold model, so that the gold models of later steps, which read the batch's tables, are not built there.
+- `pipeline/src/bikesharing/shell/dbt_runner.py` (modified): `dbt_build` passes any node selection ([`dbt_runner`](#dbt_runner)).
 - `docs/architecture.md` (modified): `station_information` read by the pipeline, the dimensions, and a run's phases.
-- `pipeline/tests/integration/test_run.py` (modified): a run on the fixtures writes the fixed tables once and not again in a second run of the same version, processes both feeds, gives the trimmed-out station an inferred version, and goes on with the counts when a `station_information` batch fails.
+- `pipeline/tests/integration/test_run.py` (modified): a run on the fixtures writes the fixed tables once and not again in a second run of the same version, processes both feeds, gives the trimmed-out station an inferred version, and goes on with the counts when a `station_information` batch fails; `tests/unit/shell/test_dbt_runner.py` (modified): `dbt_build` passes a node selection as given.
 
 #### Reads
 
@@ -2859,7 +2861,7 @@ From here on, C's branch, created from `main` after B: its code needs the link d
 
 - `pipeline/src/bikesharing/shell/delta.py` (modified): `station_keys_since`.
 - `pipeline/src/bikesharing/shell/duckdb_session.py` (modified): the `station_stock_since` Parquet file.
-- `pipeline/src/bikesharing/shell/run.py` (modified): `_Run.latest_status`; `_relink_since`; `_write_station_information` relinks with `relink_station_stock` when `station_stock_relink` returns rows; `_BATCH_TABLES` with `station_stock` for `station_information` ([`run.py`](#runpy)).
+- `pipeline/src/bikesharing/shell/run.py` (modified): `_Run.latest_status`; `_relink_since`; `_write_station_information` relinks with `relink_station_stock` when `station_stock_relink` returns rows, and the `station_information` batch's selection gains `station_stock_relink`; `_BATCH_TABLES` with `station_stock` for `station_information` ([`run.py`](#runpy)).
 - Tests: `tests/integration/test_delta.py` (`station_keys_since` reads from the earliest instant's partition on), `test_duckdb_session.py`, `test_run.py` (a `station_information` batch processed after counts it changes relinks them, R37; repeated, it writes nothing; with `station_information` up to date, `station_keys_since` is not called).
 
 #### Reads
@@ -3007,7 +3009,7 @@ From here on, C's branch, created from `main` after B: its code needs the link d
 
 #### Scope
 
-- `pipeline/src/bikesharing/shell/run.py` (modified): `_write_station_status` writes `fct_system_capture` with `merge_system_captures` after the check of DQR2; `MERGED_TABLES` gains `fct_system_capture`; `_BATCH_TABLES` and its compaction as [`run.py`](#runpy) sets.
+- `pipeline/src/bikesharing/shell/run.py` (modified): `_write_station_status` writes `fct_system_capture` with `merge_system_captures` after the check of DQR2; `MERGED_TABLES` gains `fct_system_capture`; the `station_status` batch's selection gains `fct_system_capture`; `_BATCH_TABLES` and its compaction as [`run.py`](#runpy) sets.
 - `pipeline/tests/integration/test_run.py` (modified): a run on the fixtures writes one `fct_system_capture` row per capture; a batch cut after `station_stock` and run again gives the same rows.
 
 #### Reads
@@ -3040,7 +3042,7 @@ The model of `latest_station_count` and the publishing change together: today's 
 - `pipeline/dbt/models/gold/latest_station_count.sql` (modified): each station's latest count, from those of `station_stock` and of the `station_stock_day` extract, one of the two empty, for its upsert ([`latest_station_count`](#latest_station_count), [First load of gold](#first-load-of-gold)).
 - `pipeline/dbt/models/gold/published_station_count.sql` (new): a view of each row of `latest_station_count_all` with today's fields of the file alone.
 - `pipeline/dbt/models/sources.yml`, `gold.yml` (modified): the `latest_station_count_all` extract, `station_stock_latest` removed; both models' contracts and the unit test of R1.
-- `pipeline/src/bikesharing/shell/run.py` (modified): `_write_station_status` writes `latest_station_count` with `merge_latest_station_counts` after `fct_system_capture`; `_publish` writes `latest_station_counts` as the `latest_station_count_all` Parquet file with `write_parquet` and builds `published_station_count`; `_Inputs` with `latest_station_count_all` instead of `station_stock_latest`; `_BATCH_TABLES` and compaction.
+- `pipeline/src/bikesharing/shell/run.py` (modified): `_write_station_status` writes `latest_station_count` with `merge_latest_station_counts` after `fct_system_capture`, and the `station_status` batch's selection gains `latest_station_count`; `_publish` writes `latest_station_counts` as the `latest_station_count_all` Parquet file with `write_parquet` and builds `published_station_count` alone; `_Inputs` with `latest_station_count_all` instead of `station_stock_latest`; `_BATCH_TABLES` and compaction.
 - `pipeline/src/bikesharing/shell/delta.py` (modified): `station_stock_latest` and `_STATION_STOCK_LATEST_COLUMNS` removed.
 - `pipeline/src/bikesharing/shell/duckdb_session.py` (modified): `latest_station_count` reads the rows of `published_station_count`.
 - Tests: `tests/integration/test_run.py` (one `latest_station_count` row per station; a batch cut after `station_stock` and run again gives the same rows), `test_duckdb_session.py`, `test_publishing.py` (the file of a run on the fixtures validates against the current schema).
@@ -3164,11 +3166,10 @@ The model of `latest_station_count` and the publishing change together: today's 
 
 #### Scope
 
-- `pipeline/src/bikesharing/shell/run.py` (modified): `_daily_update` and `_compute_day`, the phase after the daily maintenance; `_DAILY_TABLES`; `_build` with any node selection; the run fails on a day `given_up` ([`run.py`](#runpy)).
-- `pipeline/src/bikesharing/shell/dbt_runner.py` (modified): `dbt_build` passes any node selection ([`dbt_runner`](#dbt_runner)).
+- `pipeline/src/bikesharing/shell/run.py` (modified): `_daily_update` and `_compute_day`, the phase after the daily maintenance; `_DAILY_TABLES`; each daily table built alone, with its model as the selection; the run fails on a day `given_up` ([`run.py`](#runpy)).
 - `pipeline/src/bikesharing/core/delta_maintenance.py` (modified): the partitions of `fct_episode` to compact after the daily update.
 - `docs/architecture.md` (modified): the gold tables and the daily update.
-- Tests: `tests/integration/test_run.py` (a run in the window computes each missing closed day of both tables, oldest first, records it and emits `gold_day_computed`; outside the window none; a failed day stops its table and system, `retrying` before the last slot and `given_up` in it), `tests/unit/core/test_delta_maintenance.py`, `tests/unit/shell/test_dbt_runner.py`.
+- Tests: `tests/integration/test_run.py` (a run in the window computes each missing closed day of both tables, oldest first, records it and emits `gold_day_computed`; outside the window none; a failed day stops its table and system, `retrying` before the last slot and `given_up` in it), `tests/unit/core/test_delta_maintenance.py`.
 
 #### Reads
 
@@ -3178,7 +3179,7 @@ The model of `latest_station_count` and the publishing change together: today's 
 #### Do
 
 1. Write the tests.
-2. Implement the daily update, `dbt_build`'s selection and the compaction of `fct_episode`.
+2. Implement the daily update and the compaction of `fct_episode`.
 3. Update `architecture.md`.
 
 #### Check
