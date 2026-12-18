@@ -40,12 +40,12 @@
 | Column | AMBici | Bicing | Rule |
 |---|---|---|---|
 | `local_date` | — | — | TR57 |
-| `year` | — | — | **TR58** The date dimension shall derive `year`, `month`, `day` and `iso_weekday` from `local_date`, with the weekday numbered as ISO 8601 does, 1 for Monday to 7 for Sunday ([d016 › Date, Time of day and System](../designs/d016-station-stock-and-dimensions.md#date-time-of-day-and-system)). |
+| `year` | — | — | **TR58** `dim_date` shall derive `year`, `month`, `day` and `iso_weekday` from `local_date`, with the weekday numbered as ISO 8601 does, 1 for Monday to 7 for Sunday ([d016 › `dim_date`, `dim_time_of_day` and `dim_system`](../designs/d016-station-stock-and-dimensions.md#dim_date-dim_time_of_day-and-dim_system)). |
 | `month` | — | — | TR58 |
 | `day` | — | — | TR58 |
 | `iso_weekday` | — | — | TR58 |
-| `is_weekend` | — | — | **TR59** The date dimension shall mark `is_weekend` as true on Saturdays and Sundays, and false on every other day ([d016 › Date, Time of day and System](../designs/d016-station-stock-and-dimensions.md#date-time-of-day-and-system)). |
-| `is_holiday` | — | — | **TR60** The date dimension shall mark `is_holiday` as true on 1 and 6 January, 1 May, 24 June, 15 August, 11 September, 12 October, 1 November, and 6, 8, 25 and 26 December, except when one falls on a Sunday, and on Good Friday and Easter Monday; and as false on every other day, local holidays included ([d016 › Date, Time of day and System](../designs/d016-station-stock-and-dimensions.md#date-time-of-day-and-system)). |
-| `hours_in_day` | — | — | **TR61** The date dimension shall store as `hours_in_day` the hours between the start of the local day and the start of the next one in `Europe/Madrid`: 23 on the day the clock goes forward, 25 on the day it goes back, and 24 on every other day ([d016 › Date, Time of day and System](../designs/d016-station-stock-and-dimensions.md#date-time-of-day-and-system)). |
+| `is_weekend` | — | — | **TR59** `dim_date` shall mark `is_weekend` as true on Saturdays and Sundays, and false on every other day ([d016 › `dim_date`, `dim_time_of_day` and `dim_system`](../designs/d016-station-stock-and-dimensions.md#dim_date-dim_time_of_day-and-dim_system)). |
+| `is_holiday` | — | — | **TR60** `dim_date` shall mark `is_holiday` as true on 1 and 6 January, 1 May, 24 June, 15 August, 11 September, 12 October, 1 November, and 6, 8, 25 and 26 December, except when one falls on a Sunday, and on Good Friday and Easter Monday; and as false on every other day, local holidays included ([d016 › `dim_date`, `dim_time_of_day` and `dim_system`](../designs/d016-station-stock-and-dimensions.md#dim_date-dim_time_of_day-and-dim_system)). |
+| `hours_in_day` | — | — | **TR61** `dim_date` shall store as `hours_in_day` the hours between the start of the local day and the start of the next one in `Europe/Madrid`: 23 on the day the clock goes forward, 25 on the day it goes back, and 24 on every other day ([d016 › `dim_date`, `dim_time_of_day` and `dim_system`](../designs/d016-station-stock-and-dimensions.md#dim_date-dim_time_of_day-and-dim_system)). |
 | `run_id` | The pipeline run | The pipeline run | — ([ADR-0043](../decisions/0043-lineage-at-four-levels.md)) |
 | `code_version` | The pipeline run | The pipeline run | — ([ADR-0043](../decisions/0043-lineage-at-four-levels.md)) |

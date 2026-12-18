@@ -34,6 +34,6 @@
 | Column | AMBici | Bicing | Rule |
 |---|---|---|---|
 | `system` | `ambici` | `bicing` | — |
-| `name` | `AMBici` | `Bicing` | **TR63** The system dimension shall name each system as its operator writes it: `AMBici` for `ambici` and `Bicing` for `bicing` ([d016 › Date, Time of day and System](../designs/d016-station-stock-and-dimensions.md#date-time-of-day-and-system)). |
+| `name` | `AMBici` | `Bicing` | **TR63** `dim_system` shall name each system as its operator writes it: `AMBici` for `ambici` and `Bicing` for `bicing` ([d016 › `dim_date`, `dim_time_of_day` and `dim_system`](../designs/d016-station-stock-and-dimensions.md#dim_date-dim_time_of_day-and-dim_system)). |
 | `run_id` | The pipeline run | The pipeline run | — ([ADR-0043](../decisions/0043-lineage-at-four-levels.md)) |
 | `code_version` | The pipeline run | The pipeline run | — ([ADR-0043](../decisions/0043-lineage-at-four-levels.md)) |

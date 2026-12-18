@@ -241,7 +241,7 @@ The rules on one column of the dimensions are in their worksheets: TR58 to TR61 
   | `Unknown` | [`dim_station`](data-model/dim-station.md) | `name` | The station's attributes have not arrived (TR31) |
   | `Empty`, `Full` | Episodes | `episode_type` | The station had no vehicles, or no free docks |
 
-- **TR57** The date dimension shall hold every day from 2025-12-01, the first day of Bicing's status archive that the station stock takes (TR2), to 2035-12-31 ([d016 › Date, Time of day and System](designs/d016-station-stock-and-dimensions.md#date-time-of-day-and-system)).
+- **TR57** `dim_date` shall hold every day from 2025-12-01, the first day of Bicing's status archive that `station_stock` takes (TR2), to 2035-12-31 ([d016 › `dim_date`, `dim_time_of_day` and `dim_system`](designs/d016-station-stock-and-dimensions.md#dim_date-dim_time_of_day-and-dim_system)).
 - **TR51** Every fact row shall keep its UTC instant and reference the date and time-of-day dimensions by the local date and minute of that instant in `Europe/Madrid` ([d005 › D33](designs/d005-data-model.md#d33-local-calendar-keys)).
 
 ### Drill-across, service and timeliness

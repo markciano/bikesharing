@@ -22,15 +22,15 @@ A runtime rule's severity follows who causes its failure ([d007 › D4](designs/
 | ID | Rule | Dimension | Severity |
 |---|---|---|---|
 | DQR1 | The station stock shall hold one row per station and capture ([d005 › D4](designs/d005-data-model.md#d4-business-processes-and-the-grain-of-the-stock)). | Uniqueness | error |
-| DQR2 | The station stock shall never update or delete a row once written, except its `station_key`, a link the pipeline computes, which is corrected when a change to a station is processed late and filled in the counts stored before it existed ([d005 › D4](designs/d005-data-model.md#d4-business-processes-and-the-grain-of-the-stock), [d016 › Station stock](designs/d016-station-stock-and-dimensions.md#station-stock)). | Consistency | error |
+| DQR2 | The station stock shall never update or delete a row once written, except its `station_key`, a link the pipeline computes, which is corrected when a change to a station is processed late and filled in the counts stored before it existed ([d005 › D4](designs/d005-data-model.md#d4-business-processes-and-the-grain-of-the-stock), [d016 › `station_stock`](designs/d016-station-stock-and-dimensions.md#station_stock)). | Consistency | error |
 | DQR3 | The stock by vehicle type shall hold one row per station, capture and vehicle type ([d005 › D4](designs/d005-data-model.md#d4-business-processes-and-the-grain-of-the-stock)). | Uniqueness | error |
 | DQR4 | The stock movements shall hold one row per station and pair of consecutive counts with departures or arrivals ([d005 › D4](designs/d005-data-model.md#d4-business-processes-and-the-grain-of-the-stock)). | Uniqueness | error |
 | DQR5 | Each row of the stock movements shall hold departures or arrivals above 0, never both ([d005 › D22](designs/d005-data-model.md#d22-departures-and-arrivals)). | Validity | error |
 | DQR6 | For each station and day, the stock movements' arrivals minus departures shall equal the sum, over the pairs of consecutive real-time counts whose later count falls on that day, of each rise in the vehicles at the station with `is_returning` true in both counts and each drop, as a negative, with `is_renting` true in both ([d005 › D22](designs/d005-data-model.md#d22-departures-and-arrivals), [D23](designs/d005-data-model.md#d23-movements-across-gaps-in-capture), [D24](designs/d005-data-model.md#d24-movements-at-an-out-of-service-station)). | Consistency | error |
 | DQR10 | Every fact row shall reference an existing row of each dimension its process has in the bus matrix ([d005 › D5](designs/d005-data-model.md#d5-conformed-dimensions)). | Consistency | error |
-| DQR16 | System captures shall hold one row per system and capture ([d016 › System captures](designs/d016-station-stock-and-dimensions.md#system-captures)). | Uniqueness | error |
-| DQR17 | Daily fleet shall hold one row per system and closed local day ([d016 › Daily fleet](designs/d016-station-stock-and-dimensions.md#daily-fleet)). | Uniqueness | error |
-| DQR18 | Episodes shall hold one row per station, episode type and start ([d016 › Episodes](designs/d016-station-stock-and-dimensions.md#episodes)). | Uniqueness | error |
+| DQR16 | System captures shall hold one row per system and capture ([d016 › `fct_system_capture`](designs/d016-station-stock-and-dimensions.md#fct_system_capture)). | Uniqueness | error |
+| DQR17 | Daily fleet shall hold one row per system and closed local day ([d016 › `fct_daily_fleet`](designs/d016-station-stock-and-dimensions.md#fct_daily_fleet)). | Uniqueness | error |
+| DQR18 | Episodes shall hold one row per station, episode type and start ([d016 › `fct_episode`](designs/d016-station-stock-and-dimensions.md#fct_episode)). | Uniqueness | error |
 
 ### Dimensions
 
@@ -39,7 +39,7 @@ A runtime rule's severity follows who causes its failure ([d007 › D4](designs/
 | DQR7 | The system dimension shall hold one row per system: AMBici and Bicing ([d005 › D5](designs/d005-data-model.md#d5-conformed-dimensions)). | Uniqueness | error |
 | DQR8 | The date dimension shall hold one row per day ([d005 › D5](designs/d005-data-model.md#d5-conformed-dimensions)). | Completeness | error |
 | DQR9 | The time-of-day dimension shall hold one row per minute of the day ([d005 › D5](designs/d005-data-model.md#d5-conformed-dimensions)). | Completeness | error |
-| DQR15 | The station dimension shall hold, for each station, exactly one version in force at each instant from its first `valid_from` on: the validity periods neither overlap nor leave gaps, and only the last one has a null `valid_to` ([d016 › Station](designs/d016-station-stock-and-dimensions.md#station)). | Uniqueness | error |
+| DQR15 | `dim_station` shall hold, for each station, exactly one version in force at each instant from its first `valid_from` on: the validity periods neither overlap nor leave gaps, and only the last one has a null `valid_to` ([d016 › `dim_station`](designs/d016-station-stock-and-dimensions.md#dim_station)). | Uniqueness | error |
 
 ### Runs and published files
 
@@ -49,7 +49,7 @@ A runtime rule's severity follows who causes its failure ([d007 › D4](designs/
 | DQR12 | If a capture of a system lists fewer than 95% of the median number of stations of that system's captures in the 7 days before its capture instant, then the run shall log a volume drop; with fewer than 60 such captures, the rule is not evaluated and the run logs it as such ([d007 › D4](designs/d007-pipeline-design.md#d4-data-quality-in-four-classes), [d009 › D6](designs/d009-monitoring.md#d6-volume-drop-at-95-of-a-7-day-median)). | Completeness | warn |
 | DQR13 | The rows a run adds to silver and gold shall match the items it reads from bronze, by count, or by total in a gold table that aggregates ([d007 › D4](designs/d007-pipeline-design.md#d4-data-quality-in-four-classes)). | Completeness | error |
 | DQR14 | Each file the pipeline publishes shall match its JSON Schema before it is deployed ([d007 › D2](designs/d007-pipeline-design.md#d2-visualization-after-all-slices), [D4](designs/d007-pipeline-design.md#d4-data-quality-in-four-classes)). | Validity | error |
-| DQR20 | Latest station count shall hold one row per station ([d016 › Latest station count](designs/d016-station-stock-and-dimensions.md#latest-station-count)). | Uniqueness | error |
+| DQR20 | Latest station count shall hold one row per station ([d016 › `latest_station_count`](designs/d016-station-stock-and-dimensions.md#latest_station_count)). | Uniqueness | error |
 
 ## Quality indicators
 

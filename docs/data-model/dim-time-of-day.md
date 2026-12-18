@@ -35,7 +35,7 @@
 | Column | AMBici | Bicing | Rule |
 |---|---|---|---|
 | `local_minute` | — | — | — |
-| `hour` | — | — | **TR62** The time-of-day dimension shall derive `hour` as the whole number of hours in `local_minute`, and `minute` as the minutes left over ([d016 › Date, Time of day and System](../designs/d016-station-stock-and-dimensions.md#date-time-of-day-and-system)). |
+| `hour` | — | — | **TR62** `dim_time_of_day` shall derive `hour` as the whole number of hours in `local_minute`, and `minute` as the minutes left over ([d016 › `dim_date`, `dim_time_of_day` and `dim_system`](../designs/d016-station-stock-and-dimensions.md#dim_date-dim_time_of_day-and-dim_system)). |
 | `minute` | — | — | TR62 |
 | `run_id` | The pipeline run | The pipeline run | — ([ADR-0043](../decisions/0043-lineage-at-four-levels.md)) |
 | `code_version` | The pipeline run | The pipeline run | — ([ADR-0043](../decisions/0043-lineage-at-four-levels.md)) |
