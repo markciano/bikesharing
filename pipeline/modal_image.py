@@ -66,6 +66,7 @@ MONITORING_SECRET = (
 # working folders, installed packages and local credentials.
 LOCAL_ONLY = [
     "**/node_modules",
+    "**/dbt_packages",
     "**/target",
     "**/logs",
     "**/__pycache__",
@@ -157,14 +158,15 @@ def _build_image() -> modal.Image:
         An image with Python at ``.python-version``'s patch, the locked runtime
         dependencies with no ``dev`` or ``platform`` group, Node at ``web/.nvmrc``'s
         version, ``web/``'s locked ``wrangler``, the files `run` reads under
-        ``/repo``, the package and this module, and ``CODE_VERSION`` from the
-        deploying shell's environment, empty when it is unset (d008, Environments and
-        configuration).
+        ``/repo`` with the dbt project's locked packages, the package and this
+        module, and ``CODE_VERSION`` from the deploying shell's environment, empty
+        when it is unset (d008, Environments and configuration).
     """
     python_patch = (PIPELINE_DIR / ".python-version").read_text().strip()
     node_version = (REPO_DIR / "web" / ".nvmrc").read_text().strip().removeprefix("v")
     web_dir = REPO_DIR / "web"
     remote_web = REMOTE_ROOT / "web"
+    remote_dbt = REMOTE_ROOT / "pipeline" / "dbt"
     schema = "contracts/latest-station-count.schema.json"
     run_settings_file = (
         PIPELINE_DIR / "src" / "bikesharing" / "core" / "run_settings.json"
@@ -199,9 +201,14 @@ def _build_image() -> modal.Image:
         .run_commands(f"cd {remote_web} && npm ci")
         .add_local_dir(
             PIPELINE_DIR / "dbt",
-            str(REMOTE_ROOT / "pipeline" / "dbt"),
+            str(remote_dbt),
             copy=True,
             ignore=LOCAL_ONLY,
+        )
+        # The locked dbt packages, installed at build time so that a run never
+        # reaches the network for them.
+        .run_commands(
+            f"dbt deps --project-dir {remote_dbt} --profiles-dir {remote_dbt}"
         )
         .add_local_dir(
             PIPELINE_DIR / "config", str(REMOTE_ROOT / "pipeline" / "config"), copy=True

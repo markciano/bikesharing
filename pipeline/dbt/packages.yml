@@ -1,0 +1,5 @@
+# The dbt project's packages; `dbt deps` locks them in package-lock.yml and installs
+# them (ADR-0017, Dependencies locked per component).
+packages:
+  - package: dbt-labs/dbt_utils
+    version: 1.4.2

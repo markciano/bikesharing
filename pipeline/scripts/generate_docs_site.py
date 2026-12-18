@@ -1,9 +1,11 @@
 """Generate the dbt docs site as one self-contained page.
 
-The site is built from the dbt project and the bronze fixtures, with no network,
-credentials or access to production (d015, Generation of the site). It is the only
-way to generate it, so that a PR, the publication and a personal computer give the
-same page. Everything dbt writes goes to a temporary folder, deleted at the end.
+The site is built from the dbt project and the bronze fixtures, with no credentials
+or access to production (d015, Generation of the site); the network serves only the
+download of the locked dbt packages. It is the only way to generate it, so that a PR,
+the publication and a personal computer give the same page. Everything dbt writes
+goes to a temporary folder, deleted at the end, but the packages, which `dbt deps`
+installs in the project's ignored `dbt_packages/`.
 
 The colour of bronze and the assembly of the page are pure functions, so that their
 failures are tested without running dbt.
@@ -134,15 +136,15 @@ def run_dbt(command: list[str], work: Path, variables: dict[str, object]) -> Non
             str(DBT_PROJECT),
             "--profiles-dir",
             str(DBT_PROJECT),
-            "--target-path",
-            str(work / "target"),
-            "--log-path",
-            str(work / "logs"),
             "--vars",
             json.dumps(variables),
         ],
+        # The target and log folders go as dbt's environment variables, not flags, since
+        # `dbt deps` rejects `--target-path`; a command without that setting ignores it.
         env=os.environ
         | {
+            "DBT_TARGET_PATH": str(work / "target"),
+            "DBT_LOG_PATH": str(work / "logs"),
             "BIKESHARING_ALLOWED_DIRECTORY": str(work),
             "BIKESHARING_SCRATCH_DATABASE": str(work / "scratch.duckdb"),
             "BIKESHARING_TEMP_DIRECTORY": str(work / "spill"),
@@ -199,6 +201,8 @@ def generate_site(output: Path) -> None:
         # Colours and tags tell the layers and the quality checks apart).
         variables = check_vars(work) | {"unit_tests_enabled": False}
 
+        # The locked packages, which every later command needs to load the project.
+        run_dbt(["deps"], work, variables)
         run_dbt(["parse"], work, variables)
         parsed = json.loads((target / "manifest.json").read_text(encoding="utf-8"))
         create_source_tables(parsed, work / "scratch.duckdb")
