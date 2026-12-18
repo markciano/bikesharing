@@ -1,0 +1,46 @@
+# Reference data the pipeline loads as tables: the AMBici stations with +P parking
+# (d016, plus_p_list). Seeds take their schema, tag and colour here, since the project
+# file configures only models.
+version: 2
+
+seeds:
+  - name: plus_p_list
+    description: >-
+      One row per AMBici station with +P parking, where a bike can be left beside the
+      docks when they are full. No station feed publishes it, so the list is kept in
+      the repository and rebuilt by hand every 3 months from AMBici's other feed. It
+      feeds the station dimension, which marks each AMBici station as with or without
+      +P: a station that is not in the list has none, and one added to AMBici
+      since the last rebuild shows as without +P until the next one. The name only
+      lets a reader check the list.
+    config:
+      schema: silver
+      tags: [silver]
+      docs:
+        node_color: "#4b5563"
+      column_types:
+        # dbt infers a column's type from its values, and the IDs are numbers.
+        station_id: varchar
+        name: varchar
+    columns:
+      - name: station_id
+        description: The station's ID in AMBici, as its feeds publish it.
+        data_tests:
+          - unique:
+              description: >-
+                Checks that each station is listed once, so that the station
+                dimension gets one answer per station. If it fails, the list is
+                rebuilt.
+          - not_null:
+              description: >-
+                Checks that every row names a station. If it fails, the list is
+                rebuilt.
+      - name: name
+        description: >-
+          The station's name as AMBici publishes it, which only lets a reader check
+          the list.
+        data_tests:
+          - not_null:
+              description: >-
+                Checks that every row has a name to check the list by. If it fails,
+                the list is rebuilt.
