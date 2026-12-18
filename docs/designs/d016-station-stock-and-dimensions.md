@@ -287,6 +287,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 - The upkeep of `plus_p_list` is documented for the owner: rebuilt by hand every 3 months (D7).
 - The stored counts are linked and gold is loaded for the first time from the merged `main`, with the token of D11, revoked once both have passed their checks (D10, D11, TH4). **#3** **#4**
 - ALR19 and ALR20 are checked after the deployment, and if either fires because each run does more work, its baseline is set again as its runbook says (D10).
+- The run's CPU and memory requests are set from at least one whole day of production after the catch-up, as [Deployment](#deployment) sets. **#6**
 
 ### 1.5 Out of scope
 
@@ -781,8 +782,11 @@ The second deployment is the point of no return, so it is done only once every c
 | A table of gold is wrong | Its calculation is fixed and the table is loaded again with `load_gold.py`; the counts are not touched |
 | The pipeline does not start, or every run fails | Another PR fixes it; the capture goes on, so the pipeline catches up afterwards |
 | Some counts have a wrong link | Only their `station_key` is corrected, the one column DQR2 lets change |
+| Runs are cut for memory, or near their time limit | A PR raises the memory request or limit, or the CPU; a batch cut stays pending and is processed again with the same result |
 
-The operation has a document of its own, `docs/designs/d016-production-rollout.md`, following the separation of a design from its runbook. It covers the rehearsal and what goes from the first deployment to the second: each step's command, what to check, what to do if it fails, and the result. The decisions and the steps that build the code stay here, and Close keeps only the final result. It is written with the Steps, once the commands are known.
+Nor is the code rolled back past the second deployment: the earlier code does not know `station_key` or `is_from_archive`, so it would write counts without them, against the contract that keeps them never null.
+
+The operation has a document of its own, `docs/designs/d016-production-rollout.md`, following the separation of a design from its runbook. It covers the rehearsal and what goes from the first deployment to the adjustment of the run's CPU and memory, when the slice runs steadily in production: each step's command, what to check, what to do if it fails, and the result. The decisions and the steps that build the code stay here, and Close keeps only the final result. It is written with the Steps, once the commands are known.
 
 The scripts of the operation live in `pipeline/scripts/backfill/`, with a README that says what each one does, when to use it, its credentials, its commands and its checks:
 
@@ -791,11 +795,11 @@ The scripts of the operation live in `pipeline/scripts/backfill/`, with a README
 | `link_station_stock.py` | The link of the [counts already stored](#counts-already-stored) | Removed, since new counts arrive linked and the pipeline corrects late changes |
 | `load_gold.py` | The [first load of gold](#first-load-of-gold), for the tables and days chosen, on a local copy or in production | Kept with its tests: T060.5 and T060.4 compute gold again from a given day, and a lost table can be rebuilt |
 
-The run's CPU and memory are set from a measurement, before the second deployment: **#6**
+The run's CPU and memory start generous and are set from what production measures: **#6**
 
-1. **Measure:** a one-off run on Modal with the code of the second deployment, reading production bronze in the scheduled run's container, gives the batches' peak memory (`peak_memory_mb` of `run_finished`) and peak CPU (Modal's container metrics). It cannot measure the daily update: it starts from empty tables, so `missing_days` finds no day to compute.
-2. **Requests:** the memory and CPU requests are set to that peak plus 50%, memory rounded up to 256 MiB and CPU to 0.25 cores. ALR21's threshold, 80% of the memory request, follows in the same change, so the measured peak sits at 67% of the request, below the alert.
-3. **Limit:** the memory limit goes from 4096 to 8192 MiB, a net for the daily update, which is first measured in production, in its first window, under ALR7 and ALR21. Modal bills the limit only when it is used. ALR7's memory threshold follows the limit by itself, as 80% of it.
+1. **Second deployment:** the memory request goes from 2048 to 4096 MiB and the limit from 4096 to 8192 MiB, and the CPU from 1 to 2 cores. The request stays at half the limit, so DuckDB, whose memory limit is set from the request ([d011 › D2](d011-modal-run-cost.md#d2-memory-request-of-2-gib-under-the-4-gib-limit)), spills to disk within it, and the limit absorbs the peaks that cannot spill. ALR21's threshold, 80% of the request, follows in the same change; ALR7's follows the limit by itself, as 80% of it. Modal bills the limit only when it is used.
+2. **Measure:** from the end of the catch-up after the pause, when DSH4's discovery backlog is drained, the owner follows the runs' peak memory (`peak_memory_mb` of `run_finished`) and CPU (Modal's container metrics) for at least one whole day, so that at least one daily update is included, and until they look consistent. The catch-up is left out, since its runs drain the captures of the pause and would inflate the peak.
+3. **Adjust:** a later PR sets the memory and CPU requests to that peak plus 50%, memory rounded up to 256 MiB and CPU to 0.25 cores, and ALR21's threshold with them, so the peak sits at 67% of the request, below the alert. The limit stays at 8192 MiB.
 
 Options considered for the number of deployments:
 
@@ -810,6 +814,13 @@ Options considered for the pause:
 |---|---|---|
 | Deploy the app with no schedule (chosen) | The way Modal documents; no run is cut; the app keeps its statistics in Modal, so the runs before and after can be compared | One more PR, and another if the link fails |
 | Stop the app with `modal app stop`, as in [d010 › D2](d010-delta-maintenance-and-access.md#d2-existing-data-moves-to-the-new-layout-in-a-one-off-migration) | One command, with no PR | The next deployment creates another app, whose statistics start from zero; a run in progress is cut unless it is waited for |
+
+Options considered for sizing the run:
+
+| Option | Pros | Cons |
+|---|---|---|
+| Generous, then set from production (chosen) | Measures the real runs, the daily update included; no environment of its own; a run short of memory is cut and repeated, with no data lost | The generous request is paid until the adjustment |
+| Measured before the second deployment, by a one-off run on a throwaway lakehouse | Sized from the start | A bucket and a token of their own, only to save the generous request for some days; it cannot measure the daily update, since it starts from empty tables |
 
 #### First load of gold
 
@@ -913,7 +924,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 | 3 | [D11](#d11-security-threats), [Done when](#14-done-when), [Counts already stored](#counts-already-stored) | The owner links the stored counts from their own machine, with a token that writes only to the lakehouse and expires after one day; following least privilege with a short-lived credential **→ #4** | The permission to write to production ends with the link, and the method has already been used in d010 | — | Plan |
 | 4 | [D11](#d11-security-threats), [Done when](#14-done-when), [First load of gold](#first-load-of-gold) | The owner also loads the five tables of gold during the pause, from their own machine and with the same kind of token; following Kimball's historic load apart from the incremental one, **extends #3** **→ #5** | Every answer is complete and checked before the scheduled runs start again | — | Plan |
 | 5 | [Context](#11-context), [D1](#d1-current-count-of-a-station), [When gold is updated](#when-gold-is-updated), [First load of gold](#first-load-of-gold) | Q8 leaves this task, with no task planned for it; a station missing from the feed is handled by Q1 alone; following YAGNI in vertical slicing, **refines [d002 › Q8](d002-requirements.md#guiding-questions)**, **refines [d007 › Children](d007-pipeline-design.md#16-children)**, **refines #2**, **refines #4** | Its model is the hardest of this task, it would show few changes before 2027, and bronze, kept indefinitely ([ADR-0021](../decisions/0021-retention-per-layer.md)), holds what a later answer would need | R2, R22–R26 | Plan |
-| 6 | [Deployment](#deployment) | The CPU and memory requests are set to the peak a one-off run on Modal measures plus 50%, and the memory limit goes to 8192 MiB; following right-sizing from measured use, **refines [d011 › D2](d011-modal-run-cost.md#d2-memory-request-of-2-gib-under-the-4-gib-limit)** | The run does more work, unmeasured until now; 50% keeps the peak below ALR21's 80%, and the limit covers the daily update, which a one-off run cannot reach | — | Plan |
+| 6 | [Deployment](#deployment), [Done when](#14-done-when) | The second deployment raises the memory request to 4096 MiB, the limit to 8192 MiB and the CPU to 2 cores; after at least one whole day of production, the requests are set to the measured peak plus 50%; following right-sizing from measured use, **refines [d011 › D2](d011-modal-run-cost.md#d2-memory-request-of-2-gib-under-the-4-gib-limit)** | The run does more work, unmeasured until now; a generous request for some days costs less than an environment to measure it before, production measures the daily update too, and the request at half the limit keeps d011's margin for what DuckDB cannot spill | — | Plan review |
 
 ### 2.3 Architecture
 
@@ -990,15 +1001,15 @@ Files marked *written* were written and approved in this Plan; the build verifie
 │   │   └── latest-station-count.md, published-station-count.md, fct-system-capture.md, fct-daily-fleet.md, latest-fleet-use.md, fct-episode.md
 │   └── designs/d016-production-rollout.md            (new)                The runbook of the rollout, written with the Steps (Deployment)
 ├── monitoring/
-│   ├── locals.tf                                     (modified)           ALR21's threshold, 80% of the measured memory request (Deployment)
+│   ├── locals.tf                                     (modified)           ALR21's threshold, 80% of the memory request of 4096 MiB (Deployment)
 │   ├── pipeline.tf                                   (modified)           ALR1 groups by event and names it in its summary (R30); REC10 and DSH4's Discovery backlog panel by system and feed
 │   └── tests/
 │       ├── alerting_pipeline.tftest.hcl              (modified)           ALR1 fires once per event, and on the daily update's failure event; ALR21's new threshold
 │       ├── dsh4_pipeline.tftest.hcl                  (modified)           Peak memory draws ALR21's and ALR7's new thresholds
 │       └── recording_rules.tftest.hcl                (modified)           REC10 groups by system and feed
 └── pipeline/
-    ├── modal_app.py                                  (modified)           The measured CPU request (Deployment)
-    ├── modal_image.py                                (modified)           Installs the dbt packages (`dbt deps`) when the image is built; the measured memory request (Deployment)
+    ├── modal_app.py                                  (modified)           The CPU at 2 cores (Deployment)
+    ├── modal_image.py                                (modified)           Installs the dbt packages (`dbt deps`) when the image is built; the memory request at 4096 MiB (Deployment)
     ├── src/bikesharing/
     │   ├── core/
     │   │   ├── batching.py                           (modified)           Batches of `station_information` before those of `station_status` (Reading `station_information`)
