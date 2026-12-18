@@ -62,6 +62,23 @@ select
 limit 0
 """
 
+# The columns of dim_station that its extract holds, without the lineage (d016, delta).
+DIM_STATION_BATCH_SQL = """
+select
+    null::varchar as station_key,
+    null::varchar as system,
+    null::varchar as station_id,
+    null::varchar as name,
+    null::double as latitude,
+    null::double as longitude,
+    null::integer as capacity,
+    null::boolean as has_plus_p,
+    null::boolean as is_inferred,
+    null::timestamptz as valid_from,
+    null::timestamptz as valid_to
+limit 0
+"""
+
 
 def copy_fixtures(work: Path) -> dict[str, dict[str, list[str]]]:
     """Copy the bronze fixtures to ``work`` under their keys and list them per feed and system.
@@ -140,6 +157,9 @@ def check_vars(work: Path) -> dict[str, object]:
         ),
         "station_stock_latest_file": write_empty_parquet(
             STATION_STOCK_LATEST_SQL, work / "station_stock_latest.parquet"
+        ),
+        "dim_station_batch_file": write_empty_parquet(
+            DIM_STATION_BATCH_SQL, work / "dim_station_batch.parquet"
         ),
         "run_id": "check",
         "code_version": "check",

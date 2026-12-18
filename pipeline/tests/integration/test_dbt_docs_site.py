@@ -107,6 +107,7 @@ def test_each_node_has_the_colour_and_tags_of_its_role(page: Page) -> None:
         "bronze_bicing.station_status_schemaless": bronze,
         "lakehouse_extracts.processed_objects_recent": extract,
         "lakehouse_extracts.station_stock_latest": extract,
+        "lakehouse_extracts.dim_station_batch": extract,
         "stg_ambici__station_information": silver,
         "stg_ambici__station_status": silver,
         "stg_bicing__station_information": silver,
@@ -114,6 +115,7 @@ def test_each_node_has_the_colour_and_tags_of_its_role(page: Page) -> None:
         "dim_date": silver,
         "dim_time_of_day": silver,
         "dim_system": silver,
+        "dim_station": silver,
         "station_stock": silver,
         "capture_volume": quality,
         "schema_drift": quality,
@@ -146,6 +148,7 @@ def test_each_table_is_in_the_schema_of_its_layer(page: Page) -> None:
         "bronze_bicing.station_status_schemaless": "bronze_bicing",
         "lakehouse_extracts.processed_objects_recent": "lakehouse_extracts",
         "lakehouse_extracts.station_stock_latest": "lakehouse_extracts",
+        "lakehouse_extracts.dim_station_batch": "lakehouse_extracts",
         "stg_ambici__station_information": "silver",
         "stg_ambici__station_status": "silver",
         "stg_bicing__station_information": "silver",
@@ -153,6 +156,7 @@ def test_each_table_is_in_the_schema_of_its_layer(page: Page) -> None:
         "dim_date": "silver",
         "dim_time_of_day": "silver",
         "dim_system": "silver",
+        "dim_station": "silver",
         "station_stock": "silver",
         "capture_volume": "quality",
         "schema_drift": "quality",
@@ -249,7 +253,9 @@ def missing_model_dependencies(page: Page) -> list[str]:
     """Return a message for each model that reads an extract but not its model.
 
     An extract is named after its table, so it belongs to the model whose name starts
-    its own. One of a table that dbt does not build belongs to none.
+    its own. One of a table that dbt does not build belongs to none. A model that
+    reads its own table's extract, such as ``dim_station``, needs no dependency,
+    which would be on itself.
     """
     ids = {name: model["unique_id"] for name, model in models(page).items()}
     extracts = {
@@ -263,7 +269,7 @@ def missing_model_dependencies(page: Page) -> list[str]:
         for extract in (extracts[node] for node in depends_on if node in extracts):
             owners = [owner for owner in ids if extract.startswith(f"{owner}_")]
             owner = max(owners, key=len, default=None)
-            if owner and ids[owner] not in depends_on:
+            if owner and owner != name and ids[owner] not in depends_on:
                 messages.append(
                     f"{name}: no dependency on {owner}, "
                     f"whose extract {extract} it reads"

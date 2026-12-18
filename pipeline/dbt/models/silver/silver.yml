@@ -1,7 +1,7 @@
 # Silver models: each system's staging models, of its station status and of its
-# station attributes, the fixed dimensions, and, unioned, the station stock (d008,
-# Transformation in dbt; d016, Reading station_information; d016, dim_date,
-# dim_time_of_day and dim_system).
+# station attributes, the fixed dimensions, the station dimension, and, unioned, the
+# station stock (d008, Transformation in dbt; d016, Reading station_information;
+# d016, dim_date, dim_time_of_day and dim_system; d016, dim_station).
 models:
   - name: stg_ambici__station_status
     description: >-
@@ -346,6 +346,101 @@ models:
         constraints: [{type: not_null}]
       - name: code_version
         description: The version of the code that wrote the row, a Git commit.
+        data_type: varchar
+        constraints: [{type: not_null}]
+
+  - name: dim_station
+    description: >-
+      One row per version of a station of either system: its name, position,
+      capacity and +P parking, and the period in which they were in force. It is the
+      station dimension of the main flow: each run saves these rows in the lakehouse
+      table `silver/dim_station`, and each count of a station stores the key of the
+      version in force at its capture, so that it reads the station as it was then.
+      Here it holds only the versions the current batch adds or changes: a station
+      seen for the first time, attributes that arrive or change, and the end of the
+      version they replace. A station counted before its attributes arrive gets a
+      first version named `Unknown`, with its position and capacity unknown, which
+      is completed, not replaced, when they arrive.
+    config:
+      contract: {enforced: true}
+    data_tests:
+      - has_one_version_in_force:
+          name: DQR15
+          description: >-
+            Checks that each station, with the batch's versions applied to those
+            already saved, has exactly one version in force at each instant from its
+            first one on: the periods neither overlap nor leave gaps, and only the last
+            one is still open. If it fails, the batch stops: none of its data is saved
+            in the lakehouse or published.
+          arguments:
+            stored: source('lakehouse_extracts', 'dim_station_batch')
+            key: station_key
+            entity: [system, station_id]
+          config:
+            severity: error
+            meta:
+              catalog_entry: docs/data-quality.md#dimensions
+    columns:
+      - name: station_key
+        description: The version's key, which each count of the station stores.
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: system
+        description: The bike sharing system, `ambici` or `bicing`.
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: station_id
+        description: The station's ID in its system; both systems can use the same ID.
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: name
+        description: >-
+          The station's public name, without leading or trailing spaces; `Unknown`
+          until its attributes arrive.
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: latitude
+        description: >-
+          The station's latitude, in WGS 84 degrees, as published; null until it
+          arrives.
+        data_type: double
+      - name: longitude
+        description: >-
+          The station's longitude, in WGS 84 degrees, as published; null until it
+          arrives.
+        data_type: double
+      - name: capacity
+        description: >-
+          The station's docks, as its system counts them; null until it arrives or
+          if the system omits it.
+        data_type: integer
+      - name: has_plus_p
+        description: >-
+          Whether the station is one of AMBici's +P stations, where a bike can be
+          left beside the docks when they are full; false for every other station.
+        data_type: boolean
+        constraints: [{type: not_null}]
+      - name: is_inferred
+        description: >-
+          Whether the version was created when the station was counted before its
+          attributes arrived, which have not arrived yet.
+        data_type: boolean
+        constraints: [{type: not_null}]
+      - name: valid_from
+        description: The capture from which the version is in force, in UTC.
+        data_type: timestamp with time zone
+        constraints: [{type: not_null}]
+      - name: valid_to
+        description: >-
+          The capture from which the next version is in force, in UTC; null in the
+          version in force.
+        data_type: timestamp with time zone
+      - name: run_id
+        description: The ID of the pipeline run that last wrote the row.
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: code_version
+        description: The version of the code that last wrote the row, a Git commit.
         data_type: varchar
         constraints: [{type: not_null}]
 
@@ -971,4 +1066,486 @@ unit_tests:
         - {system: ambici, run_id: run-20261119T120000Z,
            code_version: 4553811a0c9e2b7f1d3e5a6b8c0d2e4f6a8b0c1d}
         - {system: bicing, run_id: run-20261119T120000Z,
+           code_version: 4553811a0c9e2b7f1d3e5a6b8c0d2e4f6a8b0c1d}
+
+  # Each test of dim_station gives the stored versions, the +P list and the batch of
+  # one feed; the other feed's staging models are empty, as in a batch of the run.
+
+  # Verifies d016 R3, TR31, TR66
+  - name: dim_station_creates_an_inferred_member_for_a_station_first_seen_in_its_counts
+    description: >-
+      A station counted before its attributes arrive gets one version from its first
+      capture in the batch, named `Unknown`, with its position and capacity null,
+      marked as inferred and still in force.
+    model: dim_station
+    given:
+      # dbt takes an extract's columns from these rows, as it cannot read the file.
+      - input: source('lakehouse_extracts', 'dim_station_batch')
+        format: sql
+        rows: &no_stored_versions |
+          select
+              null::varchar as station_key,
+              null::varchar as system,
+              null::varchar as station_id,
+              null::varchar as name,
+              null::double as latitude,
+              null::double as longitude,
+              null::integer as capacity,
+              null::boolean as has_plus_p,
+              null::boolean as is_inferred,
+              null::timestamptz as valid_from,
+              null::timestamptz as valid_to
+          limit 0
+      - input: ref('plus_p_list')
+        rows: []
+      - input: ref('stg_ambici__station_information')
+        rows: []
+      - input: ref('stg_bicing__station_information')
+        rows: []
+      - input: ref('stg_ambici__station_status')
+        rows: []
+      - input: ref('stg_bicing__station_status')
+        rows:
+          - {system: bicing, station_id: "1", captured_at: "2026-10-22 07:42:19+00"}
+          - {system: bicing, station_id: "1", captured_at: "2026-10-22 07:43:19+00"}
+    expect:
+      rows:
+        - {system: bicing, station_id: "1", name: Unknown, latitude: null,
+           longitude: null, capacity: null, has_plus_p: false, is_inferred: true,
+           valid_from: "2026-10-22 07:42:19+00", valid_to: null}
+
+  # Verifies TR67
+  - name: dim_station_starts_an_inferred_member_where_its_counts_precede_its_first_version
+    description: >-
+      A station counted in the batch before the capture its first stored version
+      starts at gets a version from its first count that ends where that one starts,
+      completed at once with the attributes that have already arrived; a station
+      whose version is already in force at its counts gets none.
+    model: dim_station
+    given:
+      - input: source('lakehouse_extracts', 'dim_station_batch')
+        format: sql
+        rows: |
+          select
+              station_key, system, station_id, name,
+              latitude::double as latitude,
+              longitude::double as longitude,
+              capacity::integer as capacity,
+              has_plus_p, is_inferred,
+              valid_from::timestamptz as valid_from,
+              valid_to::timestamptz as valid_to
+          from (
+              values
+                  ('k1', 'bicing', '1', 'GRAN VIA', 41.39, 2.18, 46, false, false,
+                   '2026-10-22 07:43:00+00', null),
+                  ('k2', 'bicing', '2', 'PL. CATALUNYA', 41.38, 2.16, 30, false, false,
+                   '2026-10-22 07:00:00+00', null)
+          ) as stored (
+              station_key, system, station_id, name, latitude, longitude, capacity,
+              has_plus_p, is_inferred, valid_from, valid_to
+          )
+      - input: ref('plus_p_list')
+        rows: []
+      - input: ref('stg_ambici__station_information')
+        rows: []
+      - input: ref('stg_bicing__station_information')
+        rows: []
+      - input: ref('stg_ambici__station_status')
+        rows: []
+      - input: ref('stg_bicing__station_status')
+        rows:
+          - {system: bicing, station_id: "1", captured_at: "2026-10-22 07:42:19+00"}
+          - {system: bicing, station_id: "1", captured_at: "2026-10-22 07:43:19+00"}
+          - {system: bicing, station_id: "2", captured_at: "2026-10-22 07:42:19+00"}
+    expect:
+      rows:
+        - {system: bicing, station_id: "1", name: "GRAN VIA", is_inferred: false,
+           valid_from: "2026-10-22 07:42:19+00", valid_to: "2026-10-22 07:43:00+00"}
+
+  # Verifies d016 R4, TR66
+  - name: dim_station_completes_an_inferred_member_when_its_attributes_arrive
+    description: >-
+      When the attributes of a station with an inferred version arrive, that version
+      comes out with them, its key and its start unchanged and no longer inferred,
+      and no other version is added.
+    model: dim_station
+    given:
+      - input: source('lakehouse_extracts', 'dim_station_batch')
+        format: sql
+        rows: |
+          select
+              'k1' as station_key,
+              'bicing' as system,
+              '1' as station_id,
+              'Unknown' as name,
+              null::double as latitude,
+              null::double as longitude,
+              null::integer as capacity,
+              false as has_plus_p,
+              true as is_inferred,
+              '2026-10-22 07:42:19+00'::timestamptz as valid_from,
+              null::timestamptz as valid_to
+      - input: ref('plus_p_list')
+        rows: []
+      - input: ref('stg_ambici__station_information')
+        rows: []
+      - input: ref('stg_bicing__station_information')
+        rows:
+          - {system: bicing, station_id: "1", captured_at: "2026-10-22 08:17:19+00",
+             latitude: 41.3979779, longitude: 2.1801069, capacity: 46,
+             name: "GRAN VIA CORTS CATALANES, 760"}
+          - {system: bicing, station_id: "1", captured_at: "2026-10-22 09:17:19+00",
+             latitude: 41.3979779, longitude: 2.1801069, capacity: 46,
+             name: "GRAN VIA CORTS CATALANES, 760"}
+      - input: ref('stg_ambici__station_status')
+        rows: []
+      - input: ref('stg_bicing__station_status')
+        rows: []
+    expect:
+      rows:
+        - {station_key: k1, system: bicing, station_id: "1",
+           name: "GRAN VIA CORTS CATALANES, 760", latitude: 41.3979779,
+           longitude: 2.1801069, capacity: 46, has_plus_p: false, is_inferred: false,
+           valid_from: "2026-10-22 07:42:19+00", valid_to: null}
+
+  # Verifies TR67
+  - name: dim_station_adds_a_version_when_an_attribute_changes_and_ends_the_previous
+    description: >-
+      A capture whose attributes differ from the version in force starts a new
+      version, and the version it replaces ends at that capture; a capture with the
+      same attributes adds nothing.
+    model: dim_station
+    given:
+      - input: source('lakehouse_extracts', 'dim_station_batch')
+        format: sql
+        rows: |
+          select
+              'k1' as station_key,
+              'bicing' as system,
+              '1' as station_id,
+              'GRAN VIA' as name,
+              41.39::double as latitude,
+              2.18::double as longitude,
+              46 as capacity,
+              false as has_plus_p,
+              false as is_inferred,
+              '2026-10-22 07:17:19+00'::timestamptz as valid_from,
+              null::timestamptz as valid_to
+      - input: ref('plus_p_list')
+        rows: []
+      - input: ref('stg_ambici__station_information')
+        rows: []
+      - input: ref('stg_bicing__station_information')
+        rows:
+          - {system: bicing, station_id: "1", captured_at: "2026-10-22 08:17:19+00",
+             latitude: 41.39, longitude: 2.18, capacity: 46, name: "GRAN VIA"}
+          - {system: bicing, station_id: "1", captured_at: "2026-10-22 09:17:19+00",
+             latitude: 41.39, longitude: 2.18, capacity: 40, name: "GRAN VIA"}
+          - {system: bicing, station_id: "1", captured_at: "2026-10-22 10:17:19+00",
+             latitude: 41.39, longitude: 2.18, capacity: 40, name: "GRAN VIA"}
+      - input: ref('stg_ambici__station_status')
+        rows: []
+      - input: ref('stg_bicing__station_status')
+        rows: []
+    expect:
+      rows:
+        - {station_key: k1, capacity: 46, is_inferred: false,
+           valid_from: "2026-10-22 07:17:19+00", valid_to: "2026-10-22 09:17:19+00"}
+        - {station_key: ecd3af4df8407d807e552605fa22c534, capacity: 40,
+           is_inferred: false, valid_from: "2026-10-22 09:17:19+00", valid_to: null}
+
+  # Verifies TR67
+  - name: dim_station_places_a_change_processed_late_in_its_history
+    description: >-
+      A capture processed after later ones takes its place in the history: one with
+      other attributes starts a version that ends where the next stored one starts,
+      and the stored one before it ends at that capture, with every key kept; one
+      with the attributes then in force adds nothing.
+    model: dim_station
+    given:
+      - input: source('lakehouse_extracts', 'dim_station_batch')
+        format: sql
+        rows: |
+          select
+              station_key, system, station_id, name,
+              latitude::double as latitude,
+              longitude::double as longitude,
+              capacity::integer as capacity,
+              has_plus_p, is_inferred,
+              valid_from::timestamptz as valid_from,
+              valid_to::timestamptz as valid_to
+          from (
+              values
+                  ('k1', 'bicing', '1', 'GRAN VIA', 41.39, 2.18, 46, false, false,
+                   '2026-10-22 07:17:19+00', '2026-10-22 10:17:19+00'),
+                  ('k2', 'bicing', '1', 'GRAN VIA', 41.39, 2.18, 30, false, false,
+                   '2026-10-22 10:17:19+00', null),
+                  ('k3', 'bicing', '2', 'PL. CATALUNYA', 41.38, 2.16, 30, false, false,
+                   '2026-10-22 07:17:19+00', null)
+          ) as stored (
+              station_key, system, station_id, name, latitude, longitude, capacity,
+              has_plus_p, is_inferred, valid_from, valid_to
+          )
+      - input: ref('plus_p_list')
+        rows: []
+      - input: ref('stg_ambici__station_information')
+        rows: []
+      - input: ref('stg_bicing__station_information')
+        rows:
+          - {system: bicing, station_id: "1", captured_at: "2026-10-22 08:17:19+00",
+             latitude: 41.39, longitude: 2.18, capacity: 40, name: "GRAN VIA"}
+          - {system: bicing, station_id: "1", captured_at: "2026-10-22 09:17:19+00",
+             latitude: 41.39, longitude: 2.18, capacity: 40, name: "GRAN VIA"}
+          - {system: bicing, station_id: "2", captured_at: "2026-10-22 06:17:19+00",
+             latitude: 41.38, longitude: 2.16, capacity: 30, name: "PL. CATALUNYA"}
+      - input: ref('stg_ambici__station_status')
+        rows: []
+      - input: ref('stg_bicing__station_status')
+        rows: []
+    expect:
+      rows:
+        - {station_key: k1, station_id: "1", capacity: 46,
+           valid_from: "2026-10-22 07:17:19+00", valid_to: "2026-10-22 08:17:19+00"}
+        - {station_key: 1b53c70a08ebec5c32a235295fdd129c, station_id: "1", capacity: 40,
+           valid_from: "2026-10-22 08:17:19+00", valid_to: "2026-10-22 10:17:19+00"}
+        - {station_key: 9a4a290fc34daacb6efb3591f77b9086, station_id: "2", capacity: 30,
+           valid_from: "2026-10-22 06:17:19+00", valid_to: "2026-10-22 07:17:19+00"}
+
+  # Verifies TR67
+  - name: dim_station_adds_nothing_for_a_batch_processed_again
+    description: >-
+      A batch whose captures were already applied, of either feed, adds or changes
+      no version, so a batch cut before it was recorded can run again.
+    model: dim_station
+    given:
+      - input: source('lakehouse_extracts', 'dim_station_batch')
+        format: sql
+        rows: |
+          select
+              station_key, system, station_id, name,
+              latitude::double as latitude,
+              longitude::double as longitude,
+              capacity::integer as capacity,
+              has_plus_p, is_inferred,
+              valid_from::timestamptz as valid_from,
+              valid_to::timestamptz as valid_to
+          from (
+              values
+                  ('k1', 'bicing', '1', 'GRAN VIA', 41.39, 2.18, 46, false, false,
+                   '2026-10-22 07:17:19+00', '2026-10-22 08:17:19+00'),
+                  ('k2', 'bicing', '1', 'GRAN VIA', 41.39, 2.18, 40, false, false,
+                   '2026-10-22 08:17:19+00', null),
+                  ('k3', 'bicing', '2', 'Unknown', null, null, null, false, true,
+                   '2026-10-22 07:42:19+00', null)
+          ) as stored (
+              station_key, system, station_id, name, latitude, longitude, capacity,
+              has_plus_p, is_inferred, valid_from, valid_to
+          )
+      - input: ref('plus_p_list')
+        rows: []
+      - input: ref('stg_ambici__station_information')
+        rows: []
+      - input: ref('stg_bicing__station_information')
+        rows:
+          - {system: bicing, station_id: "1", captured_at: "2026-10-22 07:17:19+00",
+             latitude: 41.39, longitude: 2.18, capacity: 46, name: "GRAN VIA"}
+          - {system: bicing, station_id: "1", captured_at: "2026-10-22 08:17:19+00",
+             latitude: 41.39, longitude: 2.18, capacity: 40, name: "GRAN VIA"}
+      - input: ref('stg_ambici__station_status')
+        rows: []
+      - input: ref('stg_bicing__station_status')
+        rows:
+          - {system: bicing, station_id: "2", captured_at: "2026-10-22 07:42:19+00"}
+    expect:
+      rows: []
+
+  # Verifies d016 R27, TR44
+  - name: dim_station_marks_plus_p_only_for_the_ambici_stations_in_the_list
+    description: >-
+      An AMBici station in the +P list is marked with +P; one not in it, one first
+      seen in its counts included, and a Bicing station with a listed ID are marked
+      without, never null.
+    model: dim_station
+    given:
+      - input: source('lakehouse_extracts', 'dim_station_batch')
+        format: sql
+        rows: *no_stored_versions
+      - input: ref('plus_p_list')
+        rows:
+          - {station_id: "189004148", name: "FGC Cornellà - Riera"}
+      - input: ref('stg_ambici__station_information')
+        rows:
+          - {system: ambici, station_id: "189004148", captured_at: "2026-10-19 08:17:45+00",
+             latitude: 41.42, longitude: 2.2, capacity: 20, name: "FGC Cornellà - Riera"}
+          - {system: ambici, station_id: "189004149", captured_at: "2026-10-19 08:17:45+00",
+             latitude: 41.4, longitude: 2.2, capacity: 20, name: "AMB - METRO La Pau"}
+      - input: ref('stg_bicing__station_information')
+        rows:
+          - {system: bicing, station_id: "189004148", captured_at: "2026-10-19 08:17:19+00",
+             latitude: 41.39, longitude: 2.18, capacity: 46, name: "GRAN VIA"}
+      - input: ref('stg_ambici__station_status')
+        rows:
+          - {system: ambici, station_id: "189004150", captured_at: "2026-10-19 08:57:45+00"}
+      - input: ref('stg_bicing__station_status')
+        rows: []
+    expect:
+      rows:
+        - {system: ambici, station_id: "189004148", has_plus_p: true}
+        - {system: ambici, station_id: "189004149", has_plus_p: false}
+        - {system: bicing, station_id: "189004148", has_plus_p: false}
+        - {system: ambici, station_id: "189004150", has_plus_p: false}
+
+  # Verifies d016 R28
+  - name: dim_station_ignores_a_listed_station_the_feed_does_not_list
+    description: >-
+      A station of the +P list that no feed lists adds no version, and the stations
+      the feed lists are marked as without +P.
+    model: dim_station
+    given:
+      - input: source('lakehouse_extracts', 'dim_station_batch')
+        format: sql
+        rows: *no_stored_versions
+      - input: ref('plus_p_list')
+        rows:
+          - {station_id: "189009999", name: "A station no longer listed"}
+      - input: ref('stg_ambici__station_information')
+        rows:
+          - {system: ambici, station_id: "189004149", captured_at: "2026-10-19 08:17:45+00",
+             latitude: 41.4, longitude: 2.2, capacity: 20, name: "AMB - METRO La Pau"}
+      - input: ref('stg_bicing__station_information')
+        rows: []
+      - input: ref('stg_ambici__station_status')
+        rows: []
+      - input: ref('stg_bicing__station_status')
+        rows: []
+    expect:
+      rows:
+        - {system: ambici, station_id: "189004149", has_plus_p: false}
+
+  # Verifies TR44
+  - name: dim_station_adds_a_version_when_the_plus_p_list_changes
+    description: >-
+      A station that the +P list gained since its version in force was created gets
+      a new version with +P from the first capture of its attributes processed with
+      the new list, and the earlier version keeps the +P it had.
+    model: dim_station
+    given:
+      - input: source('lakehouse_extracts', 'dim_station_batch')
+        format: sql
+        rows: |
+          select
+              'k1' as station_key,
+              'ambici' as system,
+              '189004148' as station_id,
+              'FGC Cornellà - Riera' as name,
+              41.42::double as latitude,
+              2.2::double as longitude,
+              20 as capacity,
+              false as has_plus_p,
+              false as is_inferred,
+              '2026-10-19 07:17:45+00'::timestamptz as valid_from,
+              null::timestamptz as valid_to
+      - input: ref('plus_p_list')
+        rows:
+          - {station_id: "189004148", name: "FGC Cornellà - Riera"}
+      - input: ref('stg_ambici__station_information')
+        rows:
+          - {system: ambici, station_id: "189004148", captured_at: "2026-10-19 08:17:45+00",
+             latitude: 41.42, longitude: 2.2, capacity: 20, name: "FGC Cornellà - Riera"}
+      - input: ref('stg_bicing__station_information')
+        rows: []
+      - input: ref('stg_ambici__station_status')
+        rows: []
+      - input: ref('stg_bicing__station_status')
+        rows: []
+    expect:
+      rows:
+        - {station_key: k1, has_plus_p: false,
+           valid_from: "2026-10-19 07:17:45+00", valid_to: "2026-10-19 08:17:45+00"}
+        - {station_key: f7aee0dea5ceccb1081366e46e1f0fa7, has_plus_p: true,
+           valid_from: "2026-10-19 08:17:45+00", valid_to: null}
+
+  # Verifies TR64
+  - name: dim_station_keys_a_version_by_its_system_station_and_start
+    description: >-
+      A version's key is the MD5 of its system, station ID and start, written in UTC
+      with microseconds, joined by hyphens.
+    model: dim_station
+    given:
+      - input: source('lakehouse_extracts', 'dim_station_batch')
+        format: sql
+        rows: *no_stored_versions
+      - input: ref('plus_p_list')
+        rows: []
+      - input: ref('stg_ambici__station_information')
+        rows: []
+      - input: ref('stg_bicing__station_information')
+        rows:
+          - {system: bicing, station_id: "1", captured_at: "2026-10-01 06:00:00+00",
+             latitude: 41.3979779, longitude: 2.1801069, capacity: 46,
+             name: "GRAN VIA CORTS CATALANES, 760"}
+      - input: ref('stg_ambici__station_status')
+        rows: []
+      - input: ref('stg_bicing__station_status')
+        rows: []
+    expect:
+      rows:
+        - {station_key: 31a29e683a18ba8e07ab60b756aa9121,
+           valid_from: "2026-10-01 06:00:00+00"}
+
+  # Verifies d016 R36
+  - name: dim_station_keeps_a_name_with_markup_and_sql_as_text
+    description: >-
+      A name holding markup, quotes and SQL is stored as the same text, neither
+      interpreted nor escaped.
+    model: dim_station
+    given:
+      - input: source('lakehouse_extracts', 'dim_station_batch')
+        format: sql
+        rows: *no_stored_versions
+      - input: ref('plus_p_list')
+        rows: []
+      - input: ref('stg_ambici__station_information')
+        rows: []
+      - input: ref('stg_bicing__station_information')
+        rows:
+          - {system: bicing, station_id: "1", captured_at: "2026-10-22 07:17:19+00",
+             latitude: 41.3979779, longitude: 2.1801069, capacity: 46,
+             name: "<script>alert(\"x\")</script>'; drop table dim_station; --"}
+      - input: ref('stg_ambici__station_status')
+        rows: []
+      - input: ref('stg_bicing__station_status')
+        rows: []
+    expect:
+      rows:
+        - {station_id: "1",
+           name: "<script>alert(\"x\")</script>'; drop table dim_station; --"}
+
+  # Verifies d008 R5
+  - name: dim_station_carries_run_id_and_code_version
+    description: >-
+      Each row carries the run's ID and code version that dbt receives as variables.
+    model: dim_station
+    overrides:
+      vars:
+        run_id: run-20261119T120000Z
+        code_version: 4553811a0c9e2b7f1d3e5a6b8c0d2e4f6a8b0c1d
+    given:
+      - input: source('lakehouse_extracts', 'dim_station_batch')
+        format: sql
+        rows: *no_stored_versions
+      - input: ref('plus_p_list')
+        rows: []
+      - input: ref('stg_ambici__station_information')
+        rows: []
+      - input: ref('stg_bicing__station_information')
+        rows: []
+      - input: ref('stg_ambici__station_status')
+        rows: []
+      - input: ref('stg_bicing__station_status')
+        rows:
+          - {system: bicing, station_id: "1", captured_at: "2026-10-22 07:42:19+00"}
+    expect:
+      rows:
+        - {station_id: "1", run_id: run-20261119T120000Z,
            code_version: 4553811a0c9e2b7f1d3e5a6b8c0d2e4f6a8b0c1d}

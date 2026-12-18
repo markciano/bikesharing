@@ -206,6 +206,8 @@ def generate_site(output: Path) -> None:
         run_dbt(["parse"], work, variables)
         parsed = json.loads((target / "manifest.json").read_text(encoding="utf-8"))
         create_source_tables(parsed, work / "scratch.duckdb")
+        # A model that reads a seed needs the seed loaded, which `run` does not do.
+        run_dbt(["seed"], work, variables)
         run_dbt(["run", "--empty"], work, variables)
         run_dbt(["docs", "generate"], work, variables)
 

@@ -115,6 +115,7 @@ run_id = "lint"
 code_version = "lint"
 processed_objects_recent_file = "processed_objects_recent.parquet"
 station_stock_latest_file = "station_stock_latest.parquet"
+dim_station_batch_file = "dim_station_batch.parquet"
 
 [tool.sqlfluff.templater.dbt.context.bronze_files.station_information]
 ambici = ["ambici.json.gz"]
