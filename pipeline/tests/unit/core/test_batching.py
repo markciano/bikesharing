@@ -16,14 +16,17 @@ from bikesharing.core.settings import System
 
 START = datetime(2026, 10, 14, 10, 0, tzinfo=UTC)
 BUDGET = timedelta(seconds=30)
+STATUS = "station_status"
+INFORMATION = "station_information"
+FEEDS = (INFORMATION, STATUS)
 
 
-def _object(minute: int, system: System = "bicing") -> BronzeObject:
+def _object(minute: int, system: System = "bicing", feed: str = STATUS) -> BronzeObject:
     captured_at = START + timedelta(minutes=minute)
     return BronzeObject(
-        key=bronze_key(system, "station_status", captured_at),
+        key=bronze_key(system, feed, captured_at),
         system=system,
-        feed="station_status",
+        feed=feed,
         captured_at=captured_at,
     )
 
@@ -32,34 +35,53 @@ def _object(minute: int, system: System = "bicing") -> BronzeObject:
 def test_plan_batches_splits_objects_into_batches_of_at_most_the_bound() -> None:
     objects = [_object(minute) for minute in range(5)]
 
-    batches = plan_batches(objects, max_objects=2)
+    batches = plan_batches(objects, feeds=FEEDS, max_objects=2)
 
     assert batches == [
-        Batch(number=1, objects=tuple(objects[0:2])),
-        Batch(number=2, objects=tuple(objects[2:4])),
-        Batch(number=3, objects=tuple(objects[4:5])),
+        Batch(number=1, feed=STATUS, objects=tuple(objects[0:2])),
+        Batch(number=2, feed=STATUS, objects=tuple(objects[2:4])),
+        Batch(number=3, feed=STATUS, objects=tuple(objects[4:5])),
     ]
 
 
 def test_plan_batches_keeps_the_input_order_across_systems() -> None:
     objects = [_object(0, "ambici"), _object(0, "bicing"), _object(1, "ambici")]
 
-    batches = plan_batches(objects, max_objects=2)
+    batches = plan_batches(objects, feeds=FEEDS, max_objects=2)
 
     assert [obj for batch in batches for obj in batch.objects] == objects
 
 
+def test_plan_batches_takes_each_feed_apart_in_the_feeds_order() -> None:
+    status = [_object(0), _object(1), _object(2)]
+    information = [_object(1, feed=INFORMATION), _object(3, feed=INFORMATION)]
+    objects = [status[0], information[0], status[1], status[2], information[1]]
+
+    batches = plan_batches(objects, feeds=FEEDS, max_objects=2)
+
+    assert batches == [
+        Batch(number=1, feed=INFORMATION, objects=tuple(information)),
+        Batch(number=2, feed=STATUS, objects=tuple(status[0:2])),
+        Batch(number=3, feed=STATUS, objects=tuple(status[2:3])),
+    ]
+
+
 def test_plan_batches_returns_no_batch_without_objects() -> None:
-    assert plan_batches([], max_objects=2) == []
+    assert plan_batches([], feeds=FEEDS, max_objects=2) == []
 
 
 def test_plan_batches_raises_on_bound_below_one() -> None:
     with pytest.raises(ValueError):
-        plan_batches([_object(0)], max_objects=0)
+        plan_batches([_object(0)], feeds=FEEDS, max_objects=0)
+
+
+def test_plan_batches_raises_on_an_object_of_a_feed_not_listed() -> None:
+    with pytest.raises(ValueError):
+        plan_batches([_object(0, feed=INFORMATION)], feeds=(STATUS,), max_objects=2)
 
 
 def test_batch_reports_its_first_and_last_capture() -> None:
-    batch = Batch(number=1, objects=(_object(0), _object(1), _object(2)))
+    batch = Batch(number=1, feed=STATUS, objects=(_object(0), _object(1), _object(2)))
 
     assert (batch.first_capture, batch.last_capture) == (
         START,

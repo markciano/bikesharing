@@ -8,6 +8,9 @@ import pytest
 
 import bikesharing.core
 from bikesharing.core.settings import (
+    DIMENSION_FEEDS,
+    FACT_FEEDS,
+    FEEDS,
     TOMBSTONE_RETENTION,
     VACUUM_RETENTION,
     RunSettings,
@@ -106,3 +109,11 @@ def test_vacuum_retention_is_7_days_and_below_the_tombstone_retention() -> None:
     # whose tombstone is dropped before vacuum deletes it stays in R2 for good.
     assert VACUUM_RETENTION == timedelta(days=7)
     assert VACUUM_RETENTION < TOMBSTONE_RETENTION
+
+
+def test_feeds_list_the_dimension_feeds_before_the_fact_feeds() -> None:
+    # A count looks up its station's attributes when it is loaded, so the
+    # dimension feeds are processed first.
+    assert DIMENSION_FEEDS == ("station_information",)
+    assert FACT_FEEDS == ("station_status",)
+    assert FEEDS == DIMENSION_FEEDS + FACT_FEEDS
