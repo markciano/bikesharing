@@ -20,9 +20,11 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, Test plan written for R1–R38; next, the Plan approval. Breaking changes and What does not change do not apply.
+- Current: Plan, written whole; before its approval, apply `.claude/rules/docs/general.md` › Tables, views and feeds, then ask for the Plan approval. Breaking changes and What does not change do not apply.
+  - **Renaming to physical names:** in d016, `docs/data-model.md`, the worksheets of `docs/data-model/` and `docs/data-quality.md`; closed designs keep their text. Each business name is checked in its context, since some are also common words; a renamed heading has the links to its anchor fixed in the same commit, in every document. The Table map keeps one table, by physical name, and drops the one that maps names, since `docs/lakehouse.md` › Tables lists them.
+  - **Built in of DQM5, DQM7, DQM8, DQM9:** [`fct_system_capture`](../data-model/fct-system-capture.md) and the query that gives the value, `pipeline/dbt/analyses/q2_feed_quality.sql`; its row in Model documents changes with it. The change planned there is not yet written in `data-quality.md`.
   - **A new function needs its reason:** the owner approves one only when no existing function covers the case; each proposal names the functions it reuses.
-  - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal. One name per table, the one in the Table map.
+  - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal.
   - **When the owner asks something:** answer it and say in which concern it is handled; a question does not open that decision before its turn.
   - **How to ask:** start by recalling which guiding question it answers, for whom, and how the answer could look on the page, as orientation only. Then explain the problem in plain words, with an example, before the options.
   - **Each proposal** weighs its risk (how likely, what it does, whether it would be regretted and what undoing it costs) before recommending, and shows how it fits T060's later children, as the design skill sets.
