@@ -20,7 +20,15 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [ ] Steps review
-- Current: Steps review. From the owner:
+- Current: Steps review, fixes. Applied: B1, B2, I1, I2, I3, I8. Accepted by the owner and still to apply, all with no decision left:
+  - **I4:** Step 13's Check («each command in it exists in the repository») cannot pass, since `link_station_stock.py`, `load_gold.py` and `run_question_acceptance.py` come in Steps 17, 32 and 33: the Check accepts a command specified in a later step's Scope.
+  - **I5:** Step 15 defines `_STATION_STOCK_DAY_COLUMNS` with `station_key` and `is_from_archive`, which the link reads, null, after `add_columns`; Step 19 changes only `STATION_STOCK_SCHEMA`.
+  - **I6:** Step 17's check of the link: after linking, `station_stock_relink` built again for each day returns no row, and no count has `station_key` or `is_from_archive` null.
+  - **I7:** Test plan rows R5 and R6 name `station_stock`, which has no frozen column (RDM1): R5 is tested through `is_frozen_count` in `fct_system_capture` and `published_station_count`; R6, `published_station_count` publishing a frozen count's values as stored. Step 21's tests follow them.
+  - **I9:** Steps 2 and 3 change `run.py` (the call to `plan_batches`; the callers of the events), and Step 3 likely `test_run.py` (`rows_inserted`): add them to their Scope.
+  - **Minor:** Steps 6, 9, 30, 31 and 33 exceed 2–3 files (split 33: the view and `dbt_compile`, then the queries and the script); Step 33's R lacks R16, R18 and R21, and no step names R21; Step 7's R names R27 and R28, tested in Step 8; Step 14 lacks Records (the deployment's date, the first run's `fixed_table_written`, when the backlog reached 0); Step 18 «Object Read» is R2's «Object Read only»; `STATION_KEY_FIELDS` (Step 15) is missing from the [`delta`](#delta) contract; File layout lacks `tests/unit/shell/`; Step 39 revokes both one-day tokens if Step 38 created a second; Step 41's Check lacks the inspection of R31.
+  - Then the review's close, as `.claude/skills/design/review-steps.md` › Close sets.
+- From the owner:
   - **A new function needs its reason:** the owner approves one only when no existing function covers the case; each proposal names the functions it reuses.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal.
   - **When the owner asks something:** answer it and say in which concern it is handled; a question does not open that decision before its turn.
@@ -1025,7 +1033,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
     │   │   └── settings.py                           (modified)           The daily update's local time and attempts, read by the pipeline alone; `DIMENSION_FEEDS`, `FACT_FEEDS` and `FEEDS`, which replace `FEED`; the name and path of each new table in `TABLE_PATHS`, and its `CHECKPOINT_INTERVAL` and `COMPACTION_THRESHOLD`; `ABSENCE_LIMIT`, the 30 days of R2; `EPISODE_MAX_GAP`, the 10 min of D3
     │   ├── shell/delta.py                            (modified)           The schema, partitions, readers and MERGE of each new table; the write of the fixed dimensions and `plus_p_list` once per deployed version, checked on the log's statistics of `code_version`; the writer that relinks `station_stock.station_key`; the version, the read by time travel and the restore of the link's script
     │   ├── shell/dbt_runner.py                       (modified)           `dbt_build` on any node selection; `dbt_compile`, the compiled SQL of the acceptance queries (`dbt_runner`)
-    │   ├── shell/duckdb_session.py                   (modified)           Hands dbt, as Parquet files, the rows each step reads from the lakehouse; reads the published file's rows from `published_station_count`
+    │   ├── shell/duckdb_session.py                   (modified)           Reads the published file's rows from `published_station_count`; the extracts are written by `run.py` with its `write_parquet`
     │   └── shell/run.py                              (modified)           Runs the `station_information` batches, then the counts, then the daily update; a failed `station_information` batch or daily update does not stop the run
     ├── dbt/
     │   ├── packages.yml, package-lock.yml            (new)                `dbt_utils`, locked
@@ -2554,13 +2562,13 @@ Today each batch builds `--select silver` and publishing `--select gold`, every 
 
 #### Scope
 
-- `pipeline/src/bikesharing/shell/duckdb_session.py` (modified): writes as the `dim_station_batch` Parquet file `station_versions` for a batch of `station_information`, and `station_versions_in_force` over the batch's captures for one of `station_status`, as it does for the other reads.
-- `pipeline/tests/integration/test_duckdb_session.py` (modified).
+- `pipeline/src/bikesharing/shell/run.py` (modified): `_Inputs.dim_station_batch`; `_commit_batch` writes with `write_parquet`, as `_publish` writes its extract today, `station_versions` for a batch of `station_information` and `station_versions_in_force` over the batch's captures for one of `station_status`; `_build` passes it as `dim_station_batch_file`.
+- `pipeline/tests/integration/test_run.py` (modified): after a batch of each feed, its `dim_station_batch` file holds the stored versions its feed reads.
 
 #### Reads
 
-- `pipeline/src/bikesharing/shell/duckdb_session.py`: `write_parquet` and how an extract is written.
 - [`run.py`](#runpy): `_Inputs`.
+- `pipeline/src/bikesharing/shell/run.py`: `_Inputs`, `_commit_batch`, `_publish` and `_build`, with `grep -n` first.
 
 #### Do
 
@@ -2569,7 +2577,7 @@ Today each batch builds `--select silver` and publishing `--select gold`, every 
 
 #### Check
 
-- `uv run --directory pipeline pytest tests/integration/test_duckdb_session.py` passes.
+- `bash pipeline/scripts/check-pipeline.sh` passes.
 
 ### Step 11 — The run reads `station_information` and writes the dimensions
 
@@ -2587,7 +2595,7 @@ Today each batch builds `--select silver` and publishing `--select gold`, every 
   - `_discover` per feed; batches of both feeds; a failed `station_information` batch skips its feed and the run goes on;
   - `_write_station_information`, which merges `dim_station` and then records `processed_objects`; the relink comes in Step 20;
   - `_write_station_status`, which merges the inferred members into `dim_station` before `station_stock`;
-  - `_BATCH_TABLES` and `_compact_table` with `table_due`, for `dim_station`; `_Inputs` with `dim_station_batch`;
+  - `_BATCH_TABLES` and `_compact_table` with `table_due`, for `dim_station`;
   - the selections of Step 5 extended: the fixed tables select `dim_date dim_time_of_day dim_system plus_p_list`; a `station_information` batch `+dim_station`; a `station_status` batch adds `+dim_station`, for its inferred members.
 - `docs/architecture.md` (modified): `station_information` read by the pipeline, the dimensions, and a run's phases.
 - `pipeline/tests/integration/test_run.py` (modified): a run on the fixtures writes the fixed tables once and not again in a second run of the same version, processes both feeds, gives the trimmed-out station an inferred version, and goes on with the counts when a `station_information` batch fails.
@@ -2866,9 +2874,8 @@ From here on, C's branch, created from `main` after B: its code needs the link d
 #### Scope
 
 - `pipeline/src/bikesharing/shell/delta.py` (modified): `station_keys_since`.
-- `pipeline/src/bikesharing/shell/duckdb_session.py` (modified): the `station_stock_since` Parquet file.
-- `pipeline/src/bikesharing/shell/run.py` (modified): `_Run.latest_status`; `_relink_since`; `_write_station_information` relinks with `relink_station_stock` when `station_stock_relink` returns rows, and the `station_information` batch's selection gains `station_stock_relink`; `_BATCH_TABLES` with `station_stock` for `station_information` ([`run.py`](#runpy)).
-- Tests: `tests/integration/test_delta.py` (`station_keys_since` reads from the earliest instant's partition on), `test_duckdb_session.py`, `test_run.py` (a `station_information` batch processed after counts it changes relinks them, R37; repeated, it writes nothing; with `station_information` up to date, `station_keys_since` is not called).
+- `pipeline/src/bikesharing/shell/run.py` (modified): `_Run.latest_status`; `_relink_since`; `station_keys_since` written as the `station_stock_since` Parquet file with `write_parquet`; `_write_station_information` relinks with `relink_station_stock` when `station_stock_relink` returns rows, and the `station_information` batch's selection gains `station_stock_relink`; `_BATCH_TABLES` with `station_stock` for `station_information` ([`run.py`](#runpy)).
+- Tests: `tests/integration/test_delta.py` (`station_keys_since` reads from the earliest instant's partition on), `test_run.py` (a `station_information` batch processed after counts it changes relinks them, R37; repeated, it writes nothing; with `station_information` up to date, `station_keys_since` is not called).
 
 #### Reads
 
