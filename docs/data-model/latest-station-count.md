@@ -17,7 +17,7 @@
   - Transformation specs: —
   - Runtime rules: [DQR20](../data-quality.md#runs-and-published-files).
 - **Size:** about 785 rows, one per station seen: 238 of AMBici and 547 of Bicing; it grows only with the stations added, and one no longer published keeps its row.
-- **Load:** every run, incremental, one batch of the station stock at a time, before the batch is recorded as processed; a MERGE on the primary key updates a station only with a later count. Incremental key: `captured_at`. The first load reads the whole station stock once, and the table can be built again in the same way ([d016 › Latest station count](../designs/d016-station-stock-and-dimensions.md#latest-station-count)).
+- **Load:** every run, incremental, one batch of the station stock at a time, before the batch is recorded as processed; a MERGE on the primary key updates a station only with a later count. Incremental key: `captured_at`. The first load reads the whole station stock once, and the table can be built again in the same way ([d016 › `latest_station_count`](../designs/d016-station-stock-and-dimensions.md#latest_station_count)).
 - **Partitioning:** —
 
 ## Columns
@@ -41,7 +41,7 @@
 |---|---|---|---|
 | `system` | [`station_stock`](station-stock.md) › `system` | [`station_stock`](station-stock.md) › `system` | — |
 | `station_id` | [`station_stock`](station-stock.md) › `station_id` | [`station_stock`](station-stock.md) › `station_id` | — |
-| `num_vehicles_available` | [`station_stock`](station-stock.md) › `num_vehicles_available` | [`station_stock`](station-stock.md) › `num_vehicles_available` | **TR82** Latest station count shall hold, for each station of the station stock, the values of its count with the latest `captured_at`, whatever the order in which the batches are processed, so that a count never replaces one captured later ([d016 › Latest station count](../designs/d016-station-stock-and-dimensions.md#latest-station-count)). |
+| `num_vehicles_available` | [`station_stock`](station-stock.md) › `num_vehicles_available` | [`station_stock`](station-stock.md) › `num_vehicles_available` | **TR82** Latest station count shall hold, for each station of the station stock, the values of its count with the latest `captured_at`, whatever the order in which the batches are processed, so that a count never replaces one captured later ([d016 › `latest_station_count`](../designs/d016-station-stock-and-dimensions.md#latest_station_count)). |
 | `num_docks_available` | [`station_stock`](station-stock.md) › `num_docks_available` | [`station_stock`](station-stock.md) › `num_docks_available` | TR82 |
 | `is_renting` | [`station_stock`](station-stock.md) › `is_renting` | [`station_stock`](station-stock.md) › `is_renting` | TR82 |
 | `is_returning` | [`station_stock`](station-stock.md) › `is_returning` | [`station_stock`](station-stock.md) › `is_returning` | TR82 |

@@ -51,7 +51,7 @@
 | `is_returning` | [`latest_station_count`](latest-station-count.md) › `is_returning` | [`latest_station_count`](latest-station-count.md) › `is_returning` | — |
 | `last_reported` | [`latest_station_count`](latest-station-count.md) › `last_reported` | [`latest_station_count`](latest-station-count.md) › `last_reported` | — |
 | `captured_at` | [`latest_station_count`](latest-station-count.md) › `captured_at` | [`latest_station_count`](latest-station-count.md) › `captured_at` | — |
-| `name` | [`dim_station`](dim-station.md) › `name` | [`dim_station`](dim-station.md) › `name` | **TR90** Published station count shall take, for each station of Latest station count, the name, latitude, longitude, capacity and +P mark of the station's version whose `valid_to` is null in Station, and no surrogate key, validity date or lineage column ([d016 › Latest station count](../designs/d016-station-stock-and-dimensions.md#latest-station-count)). |
+| `name` | [`dim_station`](dim-station.md) › `name` | [`dim_station`](dim-station.md) › `name` | **TR90** Published station count shall take, for each station of Latest station count, the name, latitude, longitude, capacity and +P mark of the station's version whose `valid_to` is null in Station, and no surrogate key, validity date or lineage column ([d016 › `latest_station_count`](../designs/d016-station-stock-and-dimensions.md#latest_station_count)). |
 | `latitude` | [`dim_station`](dim-station.md) › `latitude` | [`dim_station`](dim-station.md) › `latitude` | TR90 |
 | `longitude` | [`dim_station`](dim-station.md) › `longitude` | [`dim_station`](dim-station.md) › `longitude` | TR90 |
 | `capacity` | [`dim_station`](dim-station.md) › `capacity` | [`dim_station`](dim-station.md) › `capacity` | TR90 |
