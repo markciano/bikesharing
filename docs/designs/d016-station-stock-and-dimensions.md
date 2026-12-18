@@ -20,9 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [ ] Steps review
-- Current: Steps review, fixes. Applied: B1, B2, I1–I9. Accepted by the owner and still to apply, all with no decision left:
-  - **Minor:** Steps 6, 9, 30, 31 and 33 exceed 2–3 files (split 33: the view and `dbt_compile`, then the queries and the script); Step 33's R lacks R16, R18 and R21, and no step names R21; Step 7's R names R27 and R28, tested in Step 8; Step 14 lacks Records (the deployment's date, the first run's `fixed_table_written`, when the backlog reached 0); Step 18 «Object Read» is R2's «Object Read only»; `STATION_KEY_FIELDS` (Step 15) is missing from the [`delta`](#delta) contract; File layout lacks `tests/unit/shell/`; Step 39 revokes both one-day tokens if Step 38 created a second; Step 41's Check lacks the inspection of R31.
-  - Then the review's close, as `.claude/skills/design/review-steps.md` › Close sets.
+- Current: Steps review, fixes. Applied: B1, B2, I1–I9 and the minor fixes. Still to do: the review's close, as `.claude/skills/design/review-steps.md` › Close sets.
 - From the owner:
   - **A new function needs its reason:** the owner approves one only when no existing function covers the case; each proposal names the functions it reuses.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal.
@@ -1066,6 +1064,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
         ├── fixtures/bronze/                          (modified)           `station_information` of both systems, trimmed by `trim_fixtures.py`, and the manifest
         ├── unit/core/test_closed_day_gold.py         (new)
         ├── unit/core/                                (modified)           Tests of batching, settings, events, Delta maintenance and the published file
+        ├── unit/shell/                               (modified)           `test_dbt_runner.py`: a node selection passed as given; `test_run_settings.py`: the run's CPU and memory requests
         ├── unit/scripts/test_run_question_acceptance.py  (new)            `last_whole_month`, a 31-day month and the turn of the year included
         └── integration/                              (modified)           The run with both feeds and the daily update; the readers, MERGEs and writes of the new tables, the relink of `station_stock.station_key` and the restore of the link's script (`test_delta.py`) and their hand-off to dbt (`test_duckdb_session.py`); the catalog's entry of each new table (`test_lakehouse_catalog.py`); the published file's contract; new tests of `load_gold.py`; the acceptance script on local Delta tables (`test_run_question_acceptance.py`)
 ```
@@ -1361,10 +1360,16 @@ TABLE_PATHS: Final[Mapping[TableName, str]] = {
 # (ADR-0043, Lineage at four levels).
 _LINEAGE: Final = (_field("run_id", "string"), _field("code_version", "string"))
 
+# The columns the link of the counts already stored adds to station_stock, with
+# add_columns: nullable since Delta cannot add a mandatory column to a table
+# with rows; the dbt contract keeps them never null (d016, station_stock).
+STATION_KEY_FIELDS: Final = (
+    _field("station_key", "string", nullable=True),
+    _field("is_from_archive", "boolean", nullable=True),
+)
+
 # The columns of station_stock's dbt contract, in its order, with Delta's type
-# for DuckDB's (d008, dbt model contracts). The two last ones are nullable since
-# Delta cannot add a mandatory column to a table with rows; the dbt contract
-# keeps them never null (d016, station_stock).
+# for DuckDB's (d008, dbt model contracts), ending with STATION_KEY_FIELDS.
 STATION_STOCK_SCHEMA: Final = Schema(
     [
         _field("system", "string"),
@@ -1382,8 +1387,7 @@ STATION_STOCK_SCHEMA: Final = Schema(
         _field("last_reported", "timestamp"),
         _field("last_updated", "timestamp"),
         *_LINEAGE,
-        _field("station_key", "string", nullable=True),
-        _field("is_from_archive", "boolean", nullable=True),
+        *STATION_KEY_FIELDS,
     ]
 )
 
@@ -2252,9 +2256,9 @@ The steps reach production in the order of [Deployment](#deployment), through fi
 |---|---|---|---|
 | A | 1–13 | The dimensions | Deployed at Step 14 |
 | B | 15–17 | What the link needs; no run calls it | Merged at Step 18, with no deployment |
-| Pause | 35 | The app without its schedule | Deployed at Step 35 |
-| C | 19–33, 37 | What reads the dimensions | Merged at Step 38, deployed at Step 39 |
-| Last | 40–42 | The targets reviewed; the run's sizing set from production; the link script removed; `Closes` the issue | Deployed after Step 42 |
+| Pause | 36 | The app without its schedule | Deployed at Step 36 |
+| C | 19–34, 38 | What reads the dimensions | Merged at Step 39, deployed at Step 40 |
+| Last | 41–43 | The targets reviewed; the run's sizing set from production; the link script removed; `Closes` the issue | Deployed after Step 43 |
 
 `main` stays deployable as after A until the link passes, so that a failed link is followed by a deployment that returns the schedule. The rehearsals run on a local copy before the pause, the link's from `main` and the load's from C's branch, so that they measure how long the pause lasts.
 
@@ -2463,7 +2467,7 @@ Today each batch builds `--select silver` and publishing `--select gold`, every 
 - **Status:** 💤 todo
 - **Who:** Claude
 - **Commit:** `feat: d016.s7 add dim_date, dim_time_of_day, dim_system and the +P seed`
-- **R:** R27, R28
+- **R:** —
 - **Model:** sonnet · high
 - **Review:** no
 
@@ -2658,12 +2662,12 @@ Today each batch builds `--select silver` and publishing `--select gold`, every 
 
 #### Scope
 
-- `docs/designs/d016-production-rollout.md` (new): one section per Owner step of this design, from Step 14 to Step 41, in order: its command, what to check, what to do if it fails, and a Result line filled during the rollout ([Deployment](#deployment)). It also holds the contingency of a failed link and the corrections of a fault after the second deployment.
+- `docs/designs/d016-production-rollout.md` (new): one section per Owner step of this design, from Step 14 to Step 42, in order: its command, what to check, what to do if it fails, and a Result line filled during the rollout ([Deployment](#deployment)). It also holds the contingency of a failed link and the corrections of a fault after the second deployment.
 
 #### Reads
 
 - [Deployment](#deployment), [Counts already stored](#counts-already-stored), [First load of gold](#first-load-of-gold).
-- The Do and Check of Steps 14 to 41.
+- The Do and Check of Steps 14 to 42.
 - `pipeline/scripts/deploy.sh`: the deployment command.
 
 #### Do
@@ -2672,7 +2676,7 @@ Today each batch builds `--select silver` and publishing `--select gold`, every 
 
 #### Check
 
-- Each Owner step of this design has its section, and each command in it exists in the repository, is specified in a later step's Scope (`link_station_stock.py` in Step 17, `load_gold.py` in Step 32, `run_question_acceptance.py` in Step 33), or is in Modal's or R2's documented CLI.
+- Each Owner step of this design has its section, and each command in it exists in the repository, is specified in a later step's Scope (`link_station_stock.py` in Step 17, `load_gold.py` in Step 32, `run_question_acceptance.py` in Step 34), or is in Modal's or R2's documented CLI.
 
 ### Step 14 — A merged and deployed; the dimensions checked
 
@@ -2682,6 +2686,7 @@ Today each batch builds `--select silver` and publishing `--select gold`, every 
 - **R:** —
 - **Model:** sonnet · medium
 - **Review:** no
+- **Records:** the deployment's date, the tables the first run's `fixed_table_written` names, and when DSH4's Discovery backlog of `station_information` reached 0 for each system.
 
 #### Scope
 
@@ -2820,7 +2825,7 @@ B merged, the lakehouse's read-only token created, and the link rehearsed on a c
 #### Do
 
 1. Push B's branch, open the PR with `Refs` to the task's issue, and merge it by rebase once its checks pass. No deployment: no run calls B's code.
-2. Create the R2 API token `bikesharing-lakehouse-read`, Object Read on `bikesharing-lakehouse` only, and set `LAKEHOUSE_READ_R2_ACCESS_KEY_ID` and `LAKEHOUSE_READ_R2_SECRET_ACCESS_KEY` in `.env`.
+2. Create the R2 API token `bikesharing-lakehouse-read`, Object Read only on `bikesharing-lakehouse` alone, and set `LAKEHOUSE_READ_R2_ACCESS_KEY_ID` and `LAKEHOUSE_READ_R2_SECRET_ACCESS_KEY` in `.env`.
 3. Download the prefixes `silver/` and `control/` of `bikesharing-lakehouse` to a local folder outside the repository, with the owner's own tool and that token.
 4. Run `link_station_stock.py --local <folder>` from the updated `main`, on a copy of that folder.
 5. Run it again on a fresh copy with `--inject-failure`, for one check.
@@ -3268,11 +3273,40 @@ The first point of [Deployment](#deployment)'s sizing, **#6**:
 
 - `bash pipeline/scripts/check-pipeline.sh` passes.
 
-### Step 33 — Acceptance queries
+### Step 33 — `latest_fleet_use` and `dbt_compile`
 
 - **Status:** 💤 todo
 - **Who:** Claude
-- **Commit:** `feat: d016.s33 add the acceptance queries of Q1, Q2, Q3 and Q5`
+- **Commit:** `feat: d016.s33 add the latest_fleet_use view and dbt_compile`
+- **R:** R16, R18, R21
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+- `pipeline/dbt/models/gold/latest_fleet_use.sql` (new), a view built only by the acceptance script ([`latest_fleet_use`](#latest_fleet_use)); `gold.yml` (modified): its contract and its unit tests of R16, R18 and R21.
+- `pipeline/dbt/models/sources.yml` (modified): `fct_system_capture_month`, `fct_episode_month` and `fct_daily_fleet_all`.
+- `pipeline/src/bikesharing/shell/dbt_runner.py` (modified): `dbt_compile`; `tests/integration/test_dbt_runner.py` (modified): `dbt_compile`.
+
+#### Reads
+
+- [`latest_fleet_use`](#latest_fleet_use), [`dbt_runner`](#dbt_runner), [Tests](#tests).
+- [Test plan](#26-test-plan): the rows of R16, R18 and R21.
+
+#### Do
+
+1. Write the tests.
+2. Implement the view and `dbt_compile`.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+
+### Step 34 — Acceptance queries
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s34 add the acceptance queries of Q1, Q2, Q3 and Q5`
 - **R:** R29
 - **Model:** opus · medium
 - **Review:** code
@@ -3280,26 +3314,23 @@ The first point of [Deployment](#deployment)'s sizing, **#6**:
 #### Scope
 
 - `pipeline/dbt/analyses/q1_latest_station_count.sql`, `q2_feed_quality.sql`, `q3_empty_and_full_episodes.sql`, `q5_fleet_in_use.sql` (new) ([Tests](#tests)).
-- `pipeline/dbt/models/gold/latest_fleet_use.sql` (new), a view built only by the script ([`latest_fleet_use`](#latest_fleet_use)); `gold.yml` (modified): its unit tests of R16, R18 and R21.
-- `pipeline/dbt/models/sources.yml` (modified): `fct_system_capture_month`, `fct_episode_month` and `fct_daily_fleet_all`.
-- `pipeline/src/bikesharing/shell/dbt_runner.py` (modified): `dbt_compile`.
 - `pipeline/scripts/run_question_acceptance.py` (new): [`run_question_acceptance.py`](#run_question_acceptancepy).
-- Tests: `tests/unit/scripts/test_run_question_acceptance.py` (`last_whole_month`, a 31-day month and the turn of the year; `--month 2026-12` gives `today` 2027-01-01), `tests/integration/test_run_question_acceptance.py` (each query returns rows on local Delta tables; Q2 gives DQM7 with an archive capture not counting, R29), `tests/integration/test_dbt_runner.py` (`dbt_compile`).
+- Tests: `tests/unit/scripts/test_run_question_acceptance.py` (`last_whole_month`, a 31-day month and the turn of the year; `--month 2026-12` gives `today` 2027-01-01), `tests/integration/test_run_question_acceptance.py` (each query returns rows on local Delta tables; Q2 gives DQM7 with an archive capture not counting, R29).
 
 #### Reads
 
-- [`run_question_acceptance.py`](#run_question_acceptancepy), [`dbt_runner`](#dbt_runner), [Tests](#tests), [`latest_fleet_use`](#latest_fleet_use).
+- [`run_question_acceptance.py`](#run_question_acceptancepy), [Tests](#tests).
 
 #### Do
 
 1. Write the tests.
-2. Implement `dbt_compile`, the view, the queries and the script.
+2. Implement the queries and the script.
 
 #### Check
 
 - `bash pipeline/scripts/check-pipeline.sh` passes.
 
-### Step 34 — Rehearsal of the first load of gold on the linked copy
+### Step 35 — Rehearsal of the first load of gold on the linked copy
 
 - **Status:** 💤 todo
 - **Who:** Owner, guided by Claude
@@ -3328,11 +3359,11 @@ The stages of [First load of gold](#first-load-of-gold), run from C's branch wit
 
 - Each stage's check passes; a failed one is fixed in C's branch and the stage repeated.
 
-### Step 35 — Pause: the app without its schedule
+### Step 36 — Pause: the app without its schedule
 
 - **Status:** 💤 todo
 - **Who:** Claude, then Owner
-- **Commit:** `chore: d016.s35 remove the pipeline's schedule for the link`
+- **Commit:** `chore: d016.s36 remove the pipeline's schedule for the link`
 - **R:** —
 - **Model:** sonnet · low
 - **Review:** no
@@ -3355,7 +3386,7 @@ The stages of [First load of gold](#first-load-of-gold), run from C's branch wit
 
 - The run the deployment launches has ended, and no run starts at the next scheduled time.
 
-### Step 36 — Link in production
+### Step 37 — Link in production
 
 - **Status:** 💤 todo
 - **Who:** Owner, guided by Claude
@@ -3382,22 +3413,22 @@ The counts already stored linked in production, following `d016-production-rollo
 
 - The script passes every check. If it fails, the table is back at the noted version, and the runbook's contingency returns the schedule.
 
-### Step 37 — The schedule back in C
+### Step 38 — The schedule back in C
 
 - **Status:** 💤 todo
 - **Who:** Claude
-- **Commit:** `chore: d016.s37 restore the pipeline's schedule`
+- **Commit:** `chore: d016.s38 restore the pipeline's schedule`
 - **R:** —
 - **Model:** sonnet · low
 - **Review:** no
 
 #### Scope
 
-- `pipeline/modal_app.py` (modified), on C's branch rebased by the owner on `origin/main`: the schedule as it was before Step 35.
+- `pipeline/modal_app.py` (modified), on C's branch rebased by the owner on `origin/main`: the schedule as it was before Step 36.
 
 #### Reads
 
-- `git show` of Step 35's commit.
+- `git show` of Step 36's commit.
 
 #### Do
 
@@ -3405,10 +3436,10 @@ The counts already stored linked in production, following `d016-production-rollo
 
 #### Check
 
-- `git diff` of `pipeline/modal_app.py` against the commit before Step 35's shows only the CPU of Step 31.
+- `git diff` of `pipeline/modal_app.py` against the commit before Step 36's shows only the CPU of Step 31.
 - `bash pipeline/scripts/check-pipeline.sh` passes.
 
-### Step 38 — C merged; first load of gold in production
+### Step 39 — C merged; first load of gold in production
 
 - **Status:** 💤 todo
 - **Who:** Owner, guided by Claude
@@ -3436,7 +3467,7 @@ C on `main`, not deployed, and the four gold tables loaded from it, following `d
 
 - Every automatic query passes; if one fails, the loaded tables are deleted with `--delete` and loaded again.
 
-### Step 39 — Second deployment; the token revoked; ALR19 and ALR20 checked
+### Step 40 — Second deployment; the token revoked; ALR19 and ALR20 checked
 
 - **Status:** 💤 todo
 - **Who:** Owner, guided by Claude
@@ -3458,19 +3489,19 @@ C deployed, so the scheduled runs start again and catch up, following `d016-prod
 
 1. Deploy with `pipeline/scripts/deploy.sh`.
 2. Run `terraform apply` in `monitoring/`.
-3. Revoke the one-day token.
+3. Revoke the one-day token, and the second one if Step 39 created it.
 4. Follow the runs until DSH4's discovery backlog is drained.
 5. Check ALR19 and ALR20; if either fires because each run does more work, set its baseline again as its runbook says.
 
 #### Check
 
-- The runs succeed, the published file holds the new fields and the absent stations' list, and the token is no longer listed in R2's API tokens.
+- The runs succeed, the published file holds the new fields and the absent stations' list, and no one-day token is listed in R2's API tokens any more.
 
-### Step 40 — Acceptance queries and targets of DQM5, DQM7, DQM8 and DQM9
+### Step 41 — Acceptance queries and targets of DQM5, DQM7, DQM8 and DQM9
 
 - **Status:** 💤 todo
 - **Who:** Owner, then Claude
-- **Commit:** `docs: d016.s40 review the targets of the feeds' quality measures`
+- **Commit:** `docs: d016.s41 review the targets of the feeds' quality measures`
 - **R:** R29
 - **Model:** opus · medium
 - **Review:** no
@@ -3497,11 +3528,11 @@ The two checks of [Done when](#14-done-when) on production data:
 
 - Every run exits 0, with rows for every query.
 
-### Step 41 — The run's CPU and memory set from production
+### Step 42 — The run's CPU and memory set from production
 
 - **Status:** 💤 todo
 - **Who:** Owner, then Claude
-- **Commit:** `feat: d016.s41 set the run's CPU and memory from production`
+- **Commit:** `feat: d016.s42 set the run's CPU and memory from production`
 - **R:** R31
 - **Model:** sonnet · medium
 - **Review:** no
@@ -3529,12 +3560,13 @@ The measure and adjustment of [Deployment](#deployment)'s sizing, **#6**, on a b
 
 - `uv run --directory pipeline pytest` passes.
 - `bash monitoring/scripts/check-monitoring.sh` passes.
+- Inspection (R31): the diff of `monitoring/` removes no alert rule and leaves ALR6 as it was.
 
-### Step 42 — Link script removed
+### Step 43 — Link script removed
 
 - **Status:** 💤 todo
 - **Who:** Claude
-- **Commit:** `chore: d016.s42 remove the link script once the link has passed`
+- **Commit:** `chore: d016.s43 remove the link script once the link has passed`
 - **R:** —
 - **Model:** sonnet · low
 - **Review:** code
@@ -3543,7 +3575,7 @@ The measure and adjustment of [Deployment](#deployment)'s sizing, **#6**, on a b
 
 - `pipeline/scripts/backfill/link_station_stock.py` and `pipeline/tests/integration/test_link_station_stock.py` (removed); `pipeline/scripts/backfill/README.md` (modified): only `load_gold.py`.
 
-This step, Step 40 and Step 41 ship in the task's last PR, with `Closes` to its issue; the owner merges it, deploys and runs `terraform apply`.
+This step, Step 41 and Step 42 ship in the task's last PR, with `Closes` to its issue; the owner merges it, deploys and runs `terraform apply`.
 
 #### Reads
 
