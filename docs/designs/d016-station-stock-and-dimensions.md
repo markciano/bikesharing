@@ -9,8 +9,8 @@ Kind: a build task builds code or configuration and has every block. A document-
 
 - **Task:** T060.8
 - **Kind:** build
-- **ADRs:** `<ADRs this design must respect, or "none">`
-- **New ADRs from this doc:** `<ADRs created during this design, or "none">`
+- **ADRs:** [ADR-0021](../decisions/0021-retention-per-layer.md), [ADR-0027](../decisions/0027-modal-as-execution-platform.md), [ADR-0037](../decisions/0037-test-fixtures-per-component.md), [ADR-0041](../decisions/0041-utc-timestamps-local-calendar-keys.md), [ADR-0043](../decisions/0043-lineage-at-four-levels.md), [ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md), [ADR-0052](../decisions/0052-delta-maintenance-and-access-pattern.md)
+- **New ADRs from this doc:** none
 
 ## Status
 
@@ -20,8 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [x] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan review, fixes accepted by the owner; F1, F2 and F3 applied. Breaking changes and What does not change do not apply. Left to apply, then close the review:
-  - **Minor, one commit:** the header's ADRs (those the Plan cites: 0021, 0027, 0037, 0041, 0043, 0045, 0052) and "none" for new ones; `docs/data-model/` in File layout as modified, with `station-stock.md` modified; Architecture's text also names `capture_volume`; sources for the 32 indexed columns of statistics and for added columns being nullable (Delta protocol), for Modal's schedules (<https://modal.com/docs/guide/cron>) and for DuckDB's `timestamptz` as text (<https://duckdb.org/docs/2.0/sql/data_types/timestamp.html>); "`deltalake` rejects any key it does not know" becomes "by default", since `raise_if_not_exists=False` accepts it.
+- Current: Plan review, fixes accepted by the owner; every accepted fix applied. Breaking changes and What does not change do not apply. Left: close the review. For the Steps:
   - **A new function needs its reason:** the owner approves one only when no existing function covers the case; each proposal names the functions it reuses.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal.
   - **When the owner asks something:** answer it and say in which concern it is handled; a question does not open that decision before its turn.
@@ -375,7 +374,7 @@ Options considered for the holidays:
 - **The validity period** serves the load: the capture time of a count picks the version in force, whose key the count stores. Queries join by the key alone. Each run checks that every station has exactly one version in force at each instant from its first one on, with no overlap or gap, so that no count finds two versions or none.
 - **The key** is a hash of the system, the `station_id` and the start of validity, computed when the version is created and never again, so a batch processed twice ([ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md)) gives the same version the same key.
   - It is computed with `dbt_utils.generate_surrogate_key`: the MD5, in 32 hexadecimal characters, of the three values joined by `-`.
-  - The start of validity enters as text formatted in UTC, ISO 8601 with microseconds (`2026-10-01T06:00:00.000000Z`), never cast: DuckDB casts a `timestamptz` to text in the session's time zone, so the same version would get one key on Modal and another on a machine in Madrid.
+  - The start of validity enters as text formatted in UTC, ISO 8601 with microseconds (`2026-10-01T06:00:00.000000Z`), never cast: DuckDB casts a `timestamptz` to text in the session's time zone ([DuckDB › Timestamp types](https://duckdb.org/docs/2.0/sql/data_types/timestamp.html)), so the same version would get one key on Modal and another on a machine in Madrid.
   - For example, the version of Bicing's station `1` valid from 1 October 2026 at 06:00 UTC hashes `bicing-1-2026-10-01T06:00:00.000000Z` into `31a29e683a18ba8e07ab60b756aa9121`.
 - **The first version** is valid from the first time the station is seen, in `station_status` or `station_information`, so no count is left without a version.
 - **A station whose attributes have not arrived** (R3) gets a first version with them unknown, Kimball's inferred member. When they arrive, that same row is completed, with its key and its start of validity (R4): the station has not changed, so no version is added, and its earlier counts gain the attributes. Any later change adds a version.
@@ -434,7 +433,7 @@ Options considered:
 | `station_key` | The version of the station in force at the capture, in `dim_station` |
 | `is_from_archive` | Whether the count comes from Bicing's archive or from real-time capture (TR3); false in every row until T060.4 loads the archive. It is a boolean, since TR50 closes the texts the model defines |
 
-In Delta, both columns are declared nullable, since `deltalake` cannot turn a column added to a table with rows into a mandatory one. That they are never null is enforced by the model's dbt contract in each batch, as for the columns the table already has, and by the check of the link in the counts already stored ([Counts already stored](#counts-already-stored)).
+In Delta, both columns are declared nullable, since the files written before a column is added lack it and readers return it as null ([Delta protocol](https://github.com/delta-io/delta/blob/master/PROTOCOL.md)), so it cannot be mandatory in a table with rows. That they are never null is enforced by the model's dbt contract in each batch, as for the columns the table already has, and by the check of the link in the counts already stored ([Counts already stored](#counts-already-stored)).
 
 Its links to the other dimensions are columns it already has: `local_date`, `local_minute` and `system`. A frozen count has no column (RDM1): it follows from `last_reported` and `captured_at` (R5).
 
@@ -685,7 +684,7 @@ A change of a station processed late also rewrites `station_stock.station_key` w
 
 The fixed dimensions and `plus_p_list` change only with the code that is deployed, never with the data that arrives: `plus_p_list` with each rebuild of the list (D7), `dim_time_of_day` with the time bands of T060.3. They are therefore written once per deployed version:
 
-- **The version that last wrote a table is that of its rows:** their lineage column `code_version`, whose minimum and maximum the Delta log holds for each file. The run reads them from the log it already loads when it opens the table, so the check adds no read. Delta's custom table properties are not used: `deltalake` rejects any key it does not know.
+- **The version that last wrote a table is that of its rows:** their lineage column `code_version`, whose minimum and maximum the Delta log holds for each file. The run reads them from the log it already loads when it opens the table, so the check adds no read. Delta's custom table properties are not used: `deltalake` rejects any key it does not know, or drops it with `raise_if_not_exists=False` ([delta-rs › `apply_properties_to_protocol`](https://github.com/delta-io/delta-rs/blob/main/crates/core/src/kernel/models/actions.rs)).
 - **When every file's minimum and maximum equal the run's version,** nothing else happens, as in nearly every run.
 - **Otherwise,** in the first run after a deployment, dbt builds the table and the run overwrites it whole, in one commit, with the run's lineage. If the write fails, the rows keep the old version and the next run tries again.
 - **A file with no statistics for `code_version`** counts as a different version, so the table is written again rather than left behind.
@@ -769,7 +768,7 @@ Each new table is maintained as [lakehouse › Adding a table](../lakehouse.md#a
 The task reaches production in two deployments with a pause between them, following expand and contract: what is new is added and checked before anything in use depends on it.
 
 1. **First deployment: the dimensions.** They load the `station_information` captured since October 2026 in scheduled runs, with the pipeline in service and no table in use reading them, and are checked on production data. A fault in them is fixed with no pause and before any stored count is touched.
-2. **Pause.** A PR removes the schedule from the Modal app and is deployed, since Modal cannot pause a schedule and gives this as the way to stop it. A run in progress ends normally. The pause starts once the run that the deployment script launches has ended and no other starts at the next scheduled time.
+2. **Pause.** A PR removes the schedule from the Modal app and is deployed, since Modal cannot pause a schedule and gives this as the way to stop it ([Modal › Scheduling](https://modal.com/docs/guide/cron)). A run in progress ends normally. The pause starts once the run that the deployment script launches has ended and no other starts at the next scheduled time.
 3. **Link.** The counts already stored are linked and checked ([Counts already stored](#counts-already-stored)).
 4. **First load of gold.** The PR with the new columns of `station_stock`, gold and the published file, which also returns the schedule, is merged but not deployed yet, and the tables of gold are loaded from that code and checked ([First load of gold](#first-load-of-gold)).
 5. **Second deployment: what reads the dimensions,** that is, that same code, with which the scheduled runs start again.
@@ -931,7 +930,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 
 <!-- Optional. One diagram and 2–3 sentences. -->
 
-The tables of the [Table map](#table-map) by their names in the lakehouse, what each one is computed from and the question it answers. Every table of gold derives from `station_stock`; `dim_station` also gives the published file its attributes. The links of the facts to `dim_date` and `dim_time_of_day` are left out. Colours: blue for dimensions, amber for facts, grey for other tables, green for the published file.
+The tables of the [Table map](#table-map) by their names in the lakehouse, what each one is computed from and the question it answers. Every table of gold derives from `station_stock`; `fct_system_capture` also reads `capture_volume`, which marks the captures with a volume drop (DQR12), and `dim_station` gives the published file its attributes. The links of the facts to `dim_date` and `dim_time_of_day` are left out. Colours: blue for dimensions, amber for facts, grey for other tables, green for the published file.
 
 ```mermaid
 flowchart LR
@@ -997,9 +996,10 @@ Files marked *written* were written and approved in this Plan; the build verifie
 │   ├── data-quality.md                               (modified, written)  DQR2's exception, DQR15 to DQR18 and DQR20, Built in of DQM5, DQM7, DQM8, DQM9
 │   ├── lakehouse.md                                  (modified)           A row and an entry for each new Delta table: its partitions, compaction, retention and log (Storage of the new tables)
 │   ├── observability.md                              (modified)           ALR1 also fires on the fourth failed daily update and on a failed fixed table, and groups by event (R30), and its Means tells a failed batch by feed; the new events; `run_finished` without `rows_inserted`; the `feed` of `batch_started`, `batch_failed` and `objects_discovered`; REC10 by system and feed; ALR7's and ALR21's memory thresholds with the new limit and request (Deployment)
-│   ├── data-model/                                   (new, written)       The 12 worksheets of the Table map
-│   │   ├── station-stock.md, dim-date.md, dim-time-of-day.md, dim-system.md, dim-station.md, plus-p-list.md
-│   │   └── latest-station-count.md, published-station-count.md, fct-system-capture.md, fct-daily-fleet.md, latest-fleet-use.md, fct-episode.md
+│   ├── data-model/                                   (modified, written)  The 12 worksheets of the Table map
+│   │   ├── station-stock.md                          (modified, written)
+│   │   ├── dim-date.md, dim-time-of-day.md, dim-system.md, dim-station.md, plus-p-list.md   (new, written)
+│   │   └── latest-station-count.md, published-station-count.md, fct-system-capture.md, fct-daily-fleet.md, latest-fleet-use.md, fct-episode.md   (new, written)
 │   └── designs/d016-production-rollout.md            (new)                The runbook of the rollout, written with the Steps (Deployment)
 ├── monitoring/
 │   ├── locals.tf                                     (modified)           ALR21's threshold, 80% of the memory request of 4096 MiB (Deployment)
@@ -1859,7 +1859,7 @@ def restore_table(
 - **One MERGE per table, with the key and the rule of [Storage of the new tables](#storage-of-the-new-tables),** and its predicate bounded by the range it writes, as `merge_station_stock` is. Their retry loop lives once, in `_merge`.
 - **`merge_station_versions` serves both feeds:** a batch of `station_information` merges new and completed versions, and one of `station_status` the inferred members it brings.
 - **Later tasks reuse the MERGEs:** T060.4 and T060.5 replace the days they compute again; each daily table of T060.3 adds a MERGE of its own on `_merge` and records its days with `record_computed_day`.
-- **The fixed tables are checked before dbt builds them:** the run builds and overwrites only those `stale_fixed_tables` returns, so a run between deployments builds none. `deltalake` collects statistics for the first 32 columns by default, and every fixed table has fewer; an integration test fixes that the check finds the version of a table just written.
+- **The fixed tables are checked before dbt builds them:** the run builds and overwrites only those `stale_fixed_tables` returns, so a run between deployments builds none. Delta collects statistics for the first 32 columns by default ([Delta › `delta.dataSkippingNumIndexedCols`](https://docs.delta.io/table-properties/)), and every fixed table has fewer; an integration test fixes that the check finds the version of a table just written.
 - **`overwrite_fixed_table` writes even rows equal to those stored,** so the rows' lineage names the version deployed and the next run's check passes; there is no comparison of rows.
 - **T060.3 changes the rows of `dim_time_of_day`, not this mechanism:** its deployment rewrites the table. A new fixed table joins `FIXED_TABLES`.
 - **`relink_station_stock` serves both links,** a change of a station processed late in a run and the [counts already stored](#counts-already-stored) one day at a time; it can change `station_key` alone of the observed row, the one exception of DQR2, and fills `is_from_archive` only in the link of the stored counts, the one time it is null.
