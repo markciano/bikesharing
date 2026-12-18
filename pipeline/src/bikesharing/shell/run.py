@@ -632,7 +632,9 @@ def _commit_batch(state: _Run, tables: Tables, batch: Batch, folder: Path) -> bo
             con, history, state.inputs.processed_objects_recent
         )
 
-    verdict = judge_batch(_build(state, "silver", bronze_files))
+    verdict = judge_batch(
+        _build(state, "+station_stock capture_volume schema_drift", bronze_files)
+    )
     if not verdict.commit:
         state.fail(
             events.batch_failed(
@@ -887,7 +889,7 @@ def _publish(state: _Run, tables: Tables) -> None:
             station_stock_latest(tables, latest),
             state.inputs.station_stock_latest,
         )
-    verdict = judge_batch(_build(state, "gold", {}))
+    verdict = judge_batch(_build(state, "latest_station_count", {}))
     if not verdict.commit:
         cause = failure_cause(verdict.blocking)
         raise GoldBuildFailed(f"the gold build failed on {cause}")
@@ -948,10 +950,15 @@ def _publish(state: _Run, tables: Tables) -> None:
 
 def _build(
     state: _Run,
-    select: Literal["silver", "gold"],
+    select: str,
     bronze_files: Mapping[System, Sequence[str]],
 ) -> list[NodeResult]:
-    """Run ``dbt build`` on a layer, logging each node and each rule it checks."""
+    """Run ``dbt build`` on a node selection, logging each node and each rule it checks.
+
+    Each phase selects the models it hands inputs to and their parents, never a
+    whole folder, whose other models read inputs the phase does not write (d016,
+    dbt_runner).
+    """
     inputs = state.inputs
     variables = {
         # DuckDB reads no empty list of files, so a system with no object

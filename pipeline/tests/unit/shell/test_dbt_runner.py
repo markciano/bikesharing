@@ -1,11 +1,62 @@
-"""Tests of how the dbt runner turns dbt's report of a node into a ``NodeResult``."""
+"""Tests of how the dbt runner calls dbt and turns its report of a node into a ``NodeResult``."""
 
+from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
+
+import pytest
 
 from bikesharing.core.verdict import NodeResult
-from bikesharing.shell.dbt_runner import _node_result
+from bikesharing.shell import dbt_runner
+from bikesharing.shell.dbt_runner import DbtPaths, _node_result, dbt_build
 
 CAUSE = 'Binder Error: Referenced column "station_id" not found'
+
+
+def _recording_runner(invocations: list[list[str]]) -> type:
+    """Return a stand-in for ``dbtRunner`` that records each invocation's arguments and succeeds."""
+
+    class RecordingRunner:
+        def __init__(self, **_: Any) -> None:
+            pass
+
+        def invoke(self, args: list[str]) -> SimpleNamespace:
+            invocations.append(args)
+            result = (
+                SimpleNamespace(nodes={})
+                if args[0] == "parse"
+                else SimpleNamespace(results=[])
+            )
+            return SimpleNamespace(success=True, exception=None, result=result)
+
+    return RecordingRunner
+
+
+def test_dbt_build_selects_the_nodes_given_for_a_union_of_selectors(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    invocations: list[list[str]] = []
+    monkeypatch.setattr(dbt_runner, "dbtRunner", _recording_runner(invocations))
+    paths = DbtPaths(
+        project_dir=tmp_path,
+        scratch_database=tmp_path / "scratch.duckdb",
+        allowed_directory=tmp_path,
+        temp_directory=tmp_path / "spill",
+        duckdb_memory_limit_mib=64,
+    )
+
+    dbt_build(
+        paths,
+        select="+station_stock capture_volume schema_drift",
+        variables={},
+        on_node=lambda _: None,
+    )
+
+    build = next(args for args in invocations if args[0] == "build")
+    assert (
+        build[build.index("--select") + 1]
+        == "+station_stock capture_volume schema_drift"
+    )
 
 
 def _data_test(status: str, *, failures: int, message: str) -> NodeResult:
