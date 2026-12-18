@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 6, on A's branch.
+- Current: Step 7, on A's branch.
 - From the owner:
   - **A new function needs its reason:** the owner approves one only when no existing function covers the case; each proposal names the functions it reuses.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal.
@@ -1066,7 +1066,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
         ├── unit/core/                                (modified)           Tests of batching, settings, events, Delta maintenance and the published file
         ├── unit/shell/                               (modified)           `test_dbt_runner.py`: a node selection passed as given; `test_run_settings.py`: the run's CPU and memory requests
         ├── unit/scripts/test_run_question_acceptance.py  (new)            `last_whole_month`, a 31-day month and the turn of the year included
-        └── integration/                              (modified)           The run with both feeds and the daily update; the readers, MERGEs and writes of the new tables, the relink of `station_stock.station_key` and the restore of the link's script (`test_delta.py`) and their hand-off to dbt (`test_duckdb_session.py`); the catalog's entry of each new table (`test_lakehouse_catalog.py`); the published file's contract; new tests of `load_gold.py`; the acceptance script on local Delta tables (`test_run_question_acceptance.py`)
+        └── integration/                              (modified)           The run with both feeds and the daily update; the readers, MERGEs and writes of the new tables, the relink of `station_stock.station_key` and the restore of the link's script (`test_delta.py`) and their hand-off to dbt (`test_duckdb_session.py`); the catalog's entry of each new table (`test_lakehouse_catalog.py`); the published file's contract; new tests of `load_gold.py`; the acceptance script on local Delta tables (`test_run_question_acceptance.py`); each new source, model and seed in the expected nodes of `test_dbt_docs_site.py`, changed by the step that adds it
 ```
 
 ### 2.5 Components
@@ -2431,7 +2431,7 @@ Today each batch builds `--select silver` and publishing `--select gold`, every 
 
 ### Step 6 — Staging of `station_information`
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d016.s6 stage station_information of both systems`
 - **R:** R36

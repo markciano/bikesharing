@@ -99,13 +99,17 @@ def test_each_node_has_the_colour_and_tags_of_its_role(page: Page) -> None:
     silver = ("#4b5563", {"silver"})
     quality = ("#7c3aed", {"silver", "quality"})
     assert shown == {
+        "bronze_ambici.station_information": bronze,
         "bronze_ambici.station_status": bronze,
         "bronze_ambici.station_status_schemaless": bronze,
+        "bronze_bicing.station_information": bronze,
         "bronze_bicing.station_status": bronze,
         "bronze_bicing.station_status_schemaless": bronze,
         "lakehouse_extracts.processed_objects_recent": extract,
         "lakehouse_extracts.station_stock_latest": extract,
+        "stg_ambici__station_information": silver,
         "stg_ambici__station_status": silver,
+        "stg_bicing__station_information": silver,
         "stg_bicing__station_status": silver,
         "station_stock": silver,
         "capture_volume": quality,
@@ -131,13 +135,17 @@ def test_each_table_is_in_the_schema_of_its_layer(page: Page) -> None:
     }
 
     assert schemas == {
+        "bronze_ambici.station_information": "bronze_ambici",
         "bronze_ambici.station_status": "bronze_ambici",
         "bronze_ambici.station_status_schemaless": "bronze_ambici",
+        "bronze_bicing.station_information": "bronze_bicing",
         "bronze_bicing.station_status": "bronze_bicing",
         "bronze_bicing.station_status_schemaless": "bronze_bicing",
         "lakehouse_extracts.processed_objects_recent": "lakehouse_extracts",
         "lakehouse_extracts.station_stock_latest": "lakehouse_extracts",
+        "stg_ambici__station_information": "silver",
         "stg_ambici__station_status": "silver",
+        "stg_bicing__station_information": "silver",
         "stg_bicing__station_status": "silver",
         "station_stock": "silver",
         "capture_volume": "quality",

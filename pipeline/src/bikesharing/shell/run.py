@@ -60,7 +60,11 @@ from bikesharing.core.published_file import (
     build_published_file,
     validate_published_file,
 )
-from bikesharing.core.read_schema import STATION_FIELDS, STATION_STATUS_COLUMNS
+from bikesharing.core.read_schema import (
+    STATION_FIELDS,
+    STATION_INFORMATION_COLUMNS,
+    STATION_STATUS_COLUMNS,
+)
 from bikesharing.core.settings import SYSTEMS, TABLE_PATHS, System, TableName
 from bikesharing.core.verdict import (
     NodeResult,
@@ -113,6 +117,11 @@ _ASSETS_DIR: Final = "public"
 # in dbt's sources states these days, so both change together.
 _VOLUME_WINDOW: Final = timedelta(days=7)
 _CHECKED_STATUSES: Final = frozenset({"pass", "warn", "fail", "error"})
+# Each feed's read schema, per system, which its bronze sources read with.
+_READ_COLUMNS: Final[Mapping[str, Mapping[System, Mapping[str, str]]]] = {
+    "station_information": STATION_INFORMATION_COLUMNS,
+    "station_status": STATION_STATUS_COLUMNS,
+}
 
 
 class GoldBuildFailed(RuntimeError):
@@ -633,7 +642,12 @@ def _commit_batch(state: _Run, tables: Tables, batch: Batch, folder: Path) -> bo
         )
 
     verdict = judge_batch(
-        _build(state, "+station_stock capture_volume schema_drift", bronze_files)
+        _build(
+            state,
+            "+station_stock capture_volume schema_drift",
+            bronze_files,
+            feed=batch.feed,
+        )
     )
     if not verdict.commit:
         state.fail(
@@ -889,7 +903,7 @@ def _publish(state: _Run, tables: Tables) -> None:
             station_stock_latest(tables, latest),
             state.inputs.station_stock_latest,
         )
-    verdict = judge_batch(_build(state, "latest_station_count", {}))
+    verdict = judge_batch(_build(state, "latest_station_count"))
     if not verdict.commit:
         cause = failure_cause(verdict.blocking)
         raise GoldBuildFailed(f"the gold build failed on {cause}")
@@ -951,24 +965,34 @@ def _publish(state: _Run, tables: Tables) -> None:
 def _build(
     state: _Run,
     select: str,
-    bronze_files: Mapping[System, Sequence[str]],
+    bronze_files: Mapping[System, Sequence[str]] | None = None,
+    *,
+    feed: str | None = None,
 ) -> list[NodeResult]:
     """Run ``dbt build`` on a node selection, logging each node and each rule it checks.
 
     Each phase selects the models it hands inputs to and their parents, never a
     whole folder, whose other models read inputs the phase does not write (d016,
-    dbt_runner).
+    dbt_runner). ``bronze_files`` and ``read_columns`` reach dbt keyed by feed and
+    then system: the batch's ``feed`` holds its files, and every other list the
+    empty file.
     """
     inputs = state.inputs
+    batch_files = bronze_files or {}
     variables = {
-        # DuckDB reads no empty list of files, so a system with no object
-        # lists the work folder's empty file, which reads as no rows.
+        # DuckDB reads no empty list of files, so a feed or system with no
+        # object lists the work folder's empty file, which reads as no rows.
         "bronze_files": {
-            system: list(bronze_files.get(system, ())) or [str(inputs.empty)]
-            for system in SYSTEMS
+            each_feed: {
+                system: (list(batch_files.get(system, ())) if each_feed == feed else [])
+                or [str(inputs.empty)]
+                for system in SYSTEMS
+            }
+            for each_feed in settings.FEEDS
         },
         "read_columns": {
-            system: dict(columns) for system, columns in STATION_STATUS_COLUMNS.items()
+            each_feed: {system: dict(columns) for system, columns in schema.items()}
+            for each_feed, schema in _READ_COLUMNS.items()
         },
         "station_fields": {
             system: sorted(fields) for system, fields in STATION_FIELDS.items()
