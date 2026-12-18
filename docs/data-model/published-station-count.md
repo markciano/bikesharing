@@ -36,7 +36,7 @@
 | `latitude` | The station's latitude, in WGS 84 degrees, in its version in force | double | yes | — | `41.3979779` | — | — |
 | `longitude` | The station's longitude, in WGS 84 degrees, in its version in force | double | yes | — | `2.1801069` | — | — |
 | `capacity` | The station's docks, as its system counts them, in its version in force | integer | yes | — | `46` | — | — |
-| `has_plus_p` | Whether the station is in the +P list | boolean | no | — | `false` | — | — |
+| `has_plus_p` | Whether the station is in `plus_p_list` | boolean | no | — | `false` | — | — |
 | `is_frozen` | Whether the last count is frozen; always false for AMBici | boolean | no | — | `false` | — | — |
 
 ## Mapping
@@ -51,7 +51,7 @@
 | `is_returning` | [`latest_station_count`](latest-station-count.md) › `is_returning` | [`latest_station_count`](latest-station-count.md) › `is_returning` | — |
 | `last_reported` | [`latest_station_count`](latest-station-count.md) › `last_reported` | [`latest_station_count`](latest-station-count.md) › `last_reported` | — |
 | `captured_at` | [`latest_station_count`](latest-station-count.md) › `captured_at` | [`latest_station_count`](latest-station-count.md) › `captured_at` | — |
-| `name` | [`dim_station`](dim-station.md) › `name` | [`dim_station`](dim-station.md) › `name` | **TR90** Published station count shall take, for each station of Latest station count, the name, latitude, longitude, capacity and +P mark of the station's version whose `valid_to` is null in Station, and no surrogate key, validity date or lineage column ([d016 › `latest_station_count`](../designs/d016-station-stock-and-dimensions.md#latest_station_count)). |
+| `name` | [`dim_station`](dim-station.md) › `name` | [`dim_station`](dim-station.md) › `name` | **TR90** `published_station_count` shall take, for each station of `latest_station_count`, the name, latitude, longitude, capacity and +P mark of the station's version whose `valid_to` is null in `dim_station`, and no surrogate key, validity date or lineage column ([d016 › `latest_station_count`](../designs/d016-station-stock-and-dimensions.md#latest_station_count)). |
 | `latitude` | [`dim_station`](dim-station.md) › `latitude` | [`dim_station`](dim-station.md) › `latitude` | TR90 |
 | `longitude` | [`dim_station`](dim-station.md) › `longitude` | [`dim_station`](dim-station.md) › `longitude` | TR90 |
 | `capacity` | [`dim_station`](dim-station.md) › `capacity` | [`dim_station`](dim-station.md) › `capacity` | TR90 |

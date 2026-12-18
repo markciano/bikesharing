@@ -31,5 +31,5 @@
 
 | Column | AMBici | Bicing | Rule |
 |---|---|---|---|
-| `station_id` | [`nextbike-live.json`](../sources/ambici.md#nextbike-livejson) › a place's `uid` | — | **TR68** The +P list shall hold each AMBici station whose place in `nextbike-live.json` has `place_type` 27 or 33, taking the place's `uid` as its `station_id` ([d005 › D18](../designs/d005-data-model.md#d18-ambicis-p-stations)). |
-| `name` | [`station_information`](../sources/ambici.md#field-dictionary-1) › `data.stations[].name` | — | **TR46** The +P list shall hold each station's name from `station_information`, and no check date ([d005 › D18](../designs/d005-data-model.md#d18-ambicis-p-stations)). |
+| `station_id` | [`nextbike-live.json`](../sources/ambici.md#nextbike-livejson) › a place's `uid` | — | **TR68** `plus_p_list` shall hold each AMBici station whose place in `nextbike-live.json` has `place_type` 27 or 33, taking the place's `uid` as its `station_id` ([d005 › D18](../designs/d005-data-model.md#d18-ambicis-p-stations)). |
+| `name` | [`station_information`](../sources/ambici.md#field-dictionary-1) › `data.stations[].name` | — | **TR46** `plus_p_list` shall hold each station's name from `station_information`, and no check date ([d005 › D18](../designs/d005-data-model.md#d18-ambicis-p-stations)). |
