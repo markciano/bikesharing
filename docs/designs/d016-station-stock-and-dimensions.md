@@ -2334,7 +2334,7 @@ The pipeline's fixtures gain one `station_information` object per system, so the
 
 #### Scope
 
-- `pipeline/src/bikesharing/core/events.py` (modified): `batch_started` and `batch_failed` with `feed`, `objects_discovered` per feed, `run_finished` without `rows_inserted`, and the new `fixed_table_written` and `fixed_table_failed` ([`events`](#events)). The daily update's events come in Step 28.
+- `pipeline/src/bikesharing/core/events.py` (modified): `batch_started` and `batch_failed` with `feed`, `objects_discovered` per feed, `run_finished` without `rows_inserted`, and the new `fixed_table_written` and `fixed_table_failed` ([`events`](#events)). The daily update's events come in Step 29.
 - `contracts/log-events.registry.json` (modified): the same events, levels, fields and descriptions, `fixed_table_failed` listing ALR1.
 - `docs/observability.md` (modified): the event catalog's rows of these events.
 - `pipeline/tests/unit/core/test_events.py` (modified); `test_log_events_registry_contract.py` checks the registry unchanged in code.
@@ -2965,49 +2965,19 @@ From here on, C's branch, created from `main` after B: its code needs the link d
 
 - `bash pipeline/scripts/check-pipeline.sh` passes.
 
-### Step 24 — `latest_station_count` and `published_station_count`
+### Step 24 — Delta tables of gold
 
 - **Status:** 💤 todo
 - **Who:** Claude
-- **Commit:** `feat: d016.s24 keep the latest count per station and the view that publishes it`
-- **R:** R1, R3, R33–R35
-- **Model:** opus · medium
-- **Review:** no
-
-#### Scope
-
-- `pipeline/dbt/models/gold/latest_station_count.sql` (modified): each station's latest count, from those of `station_stock` and of the `station_stock_day` extract, one of the two empty, for its upsert ([`latest_station_count`](#latest_station_count), [First load of gold](#first-load-of-gold)).
-- `pipeline/dbt/models/gold/published_station_count.sql` (new): a view of each station's latest count with the attributes of its version in force and `is_frozen`, only the fields of R33 and R34 ([Published file](#published-file)).
-- `pipeline/dbt/models/sources.yml` (modified): the `latest_station_count_all` and `dim_station_current` extracts; `station_stock_latest` removed.
-- `pipeline/dbt/models/gold/gold.yml` (modified): contracts and the unit tests of R1 and R3.
-
-#### Reads
-
-- [`latest_station_count`](#latest_station_count), [Published file](#published-file), [D1](#d1-current-count-of-a-station).
-- `docs/data-model/latest-station-count.md`, `published-station-count.md`.
-
-#### Do
-
-1. Write the unit tests.
-2. Implement both models and their extracts.
-
-#### Check
-
-- `bash pipeline/scripts/check-pipeline.sh` passes.
-
-### Step 25 — Delta tables of gold
-
-- **Status:** 💤 todo
-- **Who:** Claude
-- **Commit:** `feat: d016.s25 store the gold tables in the lakehouse`
-- **R:** R1, R12, R13
+- **Commit:** `feat: d016.s24 store the gold tables in the lakehouse`
+- **R:** R1, R12
 - **Model:** opus · medium
 - **Review:** no
 
 #### Scope
 
 - `pipeline/src/bikesharing/core/settings.py` (modified): the four gold tables and `computed_days` in `TableName` and `TABLE_PATHS`, with their `CHECKPOINT_INTERVAL` and `COMPACTION_THRESHOLD`.
-- `pipeline/src/bikesharing/shell/delta.py` (modified), from [`delta`](#delta): their schemas, partitions and `DATE_PARTITION`; the readers `current_station_versions`, `latest_station_counts`, `system_captures`, `daily_fleet`, `latest_complete_day`, `episodes_started`, `dates`, `computed_local_dates` and `running_episodes`; the MERGEs `merge_latest_station_counts`, `merge_system_captures`, `merge_daily_fleet`, `merge_episodes` and `record_computed_day`; `station_stock_latest` removed.
+- `pipeline/src/bikesharing/shell/delta.py` (modified), from [`delta`](#delta): their schemas, partitions and `DATE_PARTITION`; the readers `current_station_versions`, `latest_station_counts`, `system_captures`, `daily_fleet`, `latest_complete_day`, `episodes_started`, `dates`, `computed_local_dates` and `running_episodes`; the MERGEs `merge_latest_station_counts`, `merge_system_captures`, `merge_daily_fleet`, `merge_episodes` and `record_computed_day`. `station_stock_latest` stays until Step 26, since today's publishing reads it.
 - `docs/lakehouse.md` (modified): a row and an entry per table.
 - Tests: `tests/integration/test_delta.py` (`merge_latest_station_counts` keeps a later count against an earlier one, R1; `merge_episodes` replaces a running episode with no second row, R12; `record_computed_day` twice adds one row), `test_lakehouse_catalog.py`.
 
@@ -3026,39 +2996,107 @@ From here on, C's branch, created from `main` after B: its code needs the link d
 
 - `uv run --directory pipeline pytest` passes.
 
-### Step 26 — Gold in the batches
+### Step 25 — `fct_system_capture` in the batches
 
 - **Status:** 💤 todo
 - **Who:** Claude
-- **Commit:** `feat: d016.s26 write fct_system_capture and latest_station_count in each batch`
+- **Commit:** `feat: d016.s25 write fct_system_capture in each batch`
 - **R:** —
 - **Model:** opus · medium
 - **Review:** no
 
 #### Scope
 
-- `pipeline/src/bikesharing/shell/run.py` (modified): `_write_station_status` writes `fct_system_capture` and `latest_station_count` after the check of DQR2; `MERGED_TABLES` gains `fct_system_capture`; `_BATCH_TABLES` and compaction as [`run.py`](#runpy) sets.
-- `pipeline/src/bikesharing/shell/duckdb_session.py` (modified): any extract the batch's gold models read.
-- `pipeline/tests/integration/test_run.py` (modified): a run on the fixtures writes one `fct_system_capture` row per capture and one `latest_station_count` row per station; a batch cut after `station_stock` and run again gives the same rows.
+- `pipeline/src/bikesharing/shell/run.py` (modified): `_write_station_status` writes `fct_system_capture` with `merge_system_captures` after the check of DQR2; `MERGED_TABLES` gains `fct_system_capture`; `_BATCH_TABLES` and its compaction as [`run.py`](#runpy) sets.
+- `pipeline/tests/integration/test_run.py` (modified): a run on the fixtures writes one `fct_system_capture` row per capture; a batch cut after `station_stock` and run again gives the same rows.
 
 #### Reads
 
 - [`run.py`](#runpy): Writes of a `station_status` batch, A batch cut between two commits, Compaction.
+- `pipeline/src/bikesharing/shell/run.py`: `_write_station_status`, with `grep -n` first.
 
 #### Do
 
 1. Write the integration tests.
-2. Implement the writes.
+2. Implement the write.
 
 #### Check
 
 - `bash pipeline/scripts/check-pipeline.sh` passes.
 
-### Step 27 — `closed_day_gold`
+### Step 26 — Q1 from the lakehouse, with today's fields
 
 - **Status:** 💤 todo
 - **Who:** Claude
-- **Commit:** `feat: d016.s27 decide when the daily update runs and which days it misses`
+- **Commit:** `feat: d016.s26 keep the latest count per station in the lakehouse and publish from it`
+- **R:** R1
+- **Model:** opus · high
+- **Review:** no
+
+#### Scope
+
+The model of `latest_station_count` and the publishing change together: today's `_publish` builds that model from the latest capture, so changing one without the other leaves the file with no rows. The file keeps today's fields; Step 27 adds the new ones.
+
+- `pipeline/dbt/models/gold/latest_station_count.sql` (modified): each station's latest count, from those of `station_stock` and of the `station_stock_day` extract, one of the two empty, for its upsert ([`latest_station_count`](#latest_station_count), [First load of gold](#first-load-of-gold)).
+- `pipeline/dbt/models/gold/published_station_count.sql` (new): a view of each row of `latest_station_count_all` with today's fields of the file alone.
+- `pipeline/dbt/models/sources.yml`, `gold.yml` (modified): the `latest_station_count_all` extract, `station_stock_latest` removed; both models' contracts and the unit test of R1.
+- `pipeline/src/bikesharing/shell/run.py` (modified): `_write_station_status` writes `latest_station_count` with `merge_latest_station_counts` after `fct_system_capture`; `_publish` writes `latest_station_counts` as the `latest_station_count_all` Parquet file with `write_parquet` and builds `published_station_count`; `_Inputs` with `latest_station_count_all` instead of `station_stock_latest`; `_BATCH_TABLES` and compaction.
+- `pipeline/src/bikesharing/shell/delta.py` (modified): `station_stock_latest` and `_STATION_STOCK_LATEST_COLUMNS` removed.
+- `pipeline/src/bikesharing/shell/duckdb_session.py` (modified): `latest_station_count` reads the rows of `published_station_count`.
+- Tests: `tests/integration/test_run.py` (one `latest_station_count` row per station; a batch cut after `station_stock` and run again gives the same rows), `test_duckdb_session.py`, `test_publishing.py` (the file of a run on the fixtures validates against the current schema).
+
+#### Reads
+
+- [`latest_station_count`](#latest_station_count), [D1](#d1-current-count-of-a-station).
+- `docs/data-model/latest-station-count.md`, `published-station-count.md`.
+- `pipeline/src/bikesharing/shell/run.py`: `_publish` and `_Inputs`, with `grep -n` first.
+
+#### Do
+
+1. Write the unit and integration tests.
+2. Implement both models, the write, the publishing and the removals.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+- `grep -rn "station_stock_latest" pipeline` finds nothing.
+
+### Step 27 — Published file: the attributes and the absent stations
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s27 publish each station's attributes and the absent stations`
+- **R:** R2, R3, R32–R36
+- **Model:** opus · high
+- **Review:** code and security
+
+#### Scope
+
+- `pipeline/dbt/models/gold/published_station_count.sql`, `gold.yml`, `sources.yml` (modified): the view adds the attributes of each station's version in force, from the `dim_station_current` extract, and `is_frozen` from `is_frozen_count`, only the fields of R33 and R34 ([Published file](#published-file)); the unit test of R3, a station with no attributes yet published with them unknown.
+- `pipeline/src/bikesharing/core/settings.py`, `published_file.py` (modified): `ABSENCE_LIMIT`; `STATION_FIELDS`, `ABSENT_STATION_FIELDS` and `build_published_file` ([`published_file`](#published_file)).
+- `pipeline/src/bikesharing/shell/run.py` (modified): `_publish` also writes `current_station_versions` as the `dim_station_current` Parquet file, and calls `build_published_file` with `settings.ABSENCE_LIMIT`.
+- `contracts/latest-station-count.schema.json`, `latest-station-count.json` (modified): the new fields and `stations_absent_from_latest_capture`.
+- Tests: `tests/unit/core/test_published_file.py` (R2, R33, R34, R35, R36), `tests/integration/test_latest_station_count_contract.py` and `test_publishing.py` (the file validates with both lists, R33, R34).
+
+#### Reads
+
+- [`published_file`](#published_file), [Published file](#published-file), [D11](#d11-security-threats) › `TH1` and `TH2`.
+
+#### Do
+
+1. Update the schema and the example, and write the tests.
+2. Implement the view, the settings, the builder and `_publish`.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+- Inspection (R32): `run.py` publishes only `latest-station-count.json`.
+
+### Step 28 — `closed_day_gold`
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d016.s28 decide when the daily update runs and which days it misses`
 - **R:** R19
 - **Model:** sonnet · high
 - **Review:** no
@@ -3082,11 +3120,11 @@ From here on, C's branch, created from `main` after B: its code needs the link d
 
 - `uv run --directory pipeline pytest tests/unit` passes.
 
-### Step 28 — Events and alert of the daily update
+### Step 29 — Events and alert of the daily update
 
 - **Status:** 💤 todo
 - **Who:** Claude
-- **Commit:** `feat: d016.s28 add the daily update's events and alert on its last failed attempt`
+- **Commit:** `feat: d016.s29 add the daily update's events and alert on its last failed attempt`
 - **R:** R30, R31
 - **Model:** sonnet · medium
 - **Review:** no
@@ -3115,11 +3153,11 @@ From here on, C's branch, created from `main` after B: its code needs the link d
 - `bash monitoring/scripts/check-monitoring.sh` passes.
 - Inspection (R30, R31): the diff of `monitoring/` adds and removes no alert rule.
 
-### Step 29 — The daily update in the run
+### Step 30 — The daily update in the run
 
 - **Status:** 💤 todo
 - **Who:** Claude
-- **Commit:** `feat: d016.s29 compute the closed days of fct_daily_fleet and fct_episode`
+- **Commit:** `feat: d016.s30 compute the closed days of fct_daily_fleet and fct_episode`
 - **R:** R19
 - **Model:** opus · high
 - **Review:** code
@@ -3146,37 +3184,6 @@ From here on, C's branch, created from `main` after B: its code needs the link d
 #### Check
 
 - `bash pipeline/scripts/check-pipeline.sh` passes.
-
-### Step 30 — Published file
-
-- **Status:** 💤 todo
-- **Who:** Claude
-- **Commit:** `feat: d016.s30 publish each station's attributes and the absent stations`
-- **R:** R2, R32–R36
-- **Model:** sonnet · high
-- **Review:** code and security
-
-#### Scope
-
-- `pipeline/src/bikesharing/core/settings.py` (modified): `ABSENCE_LIMIT`.
-- `pipeline/src/bikesharing/core/published_file.py` (modified): `STATION_FIELDS`, `ABSENT_STATION_FIELDS` and `build_published_file` ([`published_file`](#published_file)).
-- `pipeline/src/bikesharing/shell/run.py` (modified): `_publish` reads `latest_station_counts` and `current_station_versions`, builds `published_station_count` and calls `build_published_file`.
-- `contracts/latest-station-count.schema.json`, `latest-station-count.json` (modified): the new fields and `stations_absent_from_latest_capture`.
-- Tests: `tests/unit/core/test_published_file.py` (R2, R33, R34, R35, R36), `tests/integration/test_latest_station_count_contract.py` and `test_publishing.py` (the file validates with both lists, R33, R34).
-
-#### Reads
-
-- [`published_file`](#published_file), [Published file](#published-file), [D11](#d11-security-threats) › `TH1` and `TH2`.
-
-#### Do
-
-1. Update the schema and the example, and write the tests.
-2. Implement the settings, the builder and `_publish`.
-
-#### Check
-
-- `bash pipeline/scripts/check-pipeline.sh` passes.
-- Inspection (R32): `run.py` publishes only `latest-station-count.json`.
 
 ### Step 31 — Sizing of the run
 
