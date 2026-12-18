@@ -132,34 +132,42 @@ def run_started(
 
 
 def objects_discovered(
-    ts: datetime, *, systems: Mapping[System, SystemDiscovery]
+    ts: datetime, *, feed: str, systems: Mapping[System, SystemDiscovery]
 ) -> Event:
-    """Build ``objects_discovered``, at info, with one field per system.
+    """Build ``objects_discovered``, at info, one per feed.
+
+    Each system keeps its own field, so the flattened names a recording rule
+    reads (``ambici_pending``) are the same for every feed (d016, events).
 
     Parameters
     ----------
     ts : datetime
-        When discovery ended.
+        When discovery of the feed ended.
+    feed : str
+        The feed discovered.
     systems : Mapping[System, SystemDiscovery]
-        What discovery found, by system.
+        What discovery found for the feed, by system.
 
     Returns
     -------
     Event
-        The event, whose own fields are the system names, each holding
-        ``listed``, ``pending`` and ``full_sweep``.
+        The event, whose own fields are ``feed`` and the system names, each
+        holding ``listed``, ``pending`` and ``full_sweep``.
     """
     return Event(
         ts,
         "info",
         "objects_discovered",
         {
-            system: {
-                "listed": found.listed,
-                "pending": found.pending,
-                "full_sweep": found.full_sweep,
-            }
-            for system, found in systems.items()
+            "feed": feed,
+            **{
+                system: {
+                    "listed": found.listed,
+                    "pending": found.pending,
+                    "full_sweep": found.full_sweep,
+                }
+                for system, found in systems.items()
+            },
         },
     )
 
@@ -195,8 +203,8 @@ def batch_started(ts: datetime, *, batch: Batch) -> Event:
     Returns
     -------
     Event
-        The event, with the batch's number, its object count and its capture
-        range.
+        The event, with the batch's number, its feed, its object count and its
+        capture range.
     """
     return Event(
         ts,
@@ -204,6 +212,7 @@ def batch_started(ts: datetime, *, batch: Batch) -> Event:
         "batch_started",
         {
             "batch": batch.number,
+            "feed": batch.feed,
             "objects": len(batch.objects),
             "first_capture": batch.first_capture,
             "last_capture": batch.last_capture,
@@ -384,11 +393,15 @@ def batch_failed(
     ts: datetime,
     *,
     batch: int,
+    feed: str,
     reason: Literal["nodes_failed", "not_insert_only", "exception"],
     error_type: str | None,
     error: str | None,
 ) -> Event:
     """Build ``batch_failed``, at error.
+
+    A failed batch of a fact feed halts the pipeline at it; one of a dimension
+    feed skips that feed for the run (d016, Reading station_information).
 
     Parameters
     ----------
@@ -396,6 +409,8 @@ def batch_failed(
         When the batch failed.
     batch : int
         The batch's number.
+    feed : str
+        The batch's feed.
     reason : {"nodes_failed", "not_insert_only", "exception"}
         Why it failed.
     error_type : str or None
@@ -413,7 +428,13 @@ def batch_failed(
         ts,
         "error",
         "batch_failed",
-        {"batch": batch, "reason": reason, "error_type": error_type, "error": error},
+        {
+            "batch": batch,
+            "feed": feed,
+            "reason": reason,
+            "error_type": error_type,
+            "error": error,
+        },
     )
 
 
@@ -589,6 +610,66 @@ def table_merged(ts: datetime, *, table: TableName, rows: int) -> Event:
         The event.
     """
     return Event(ts, "info", "table_merged", {"table": table, "rows": rows})
+
+
+def fixed_table_written(
+    ts: datetime, *, table: TableName, rows: int, duration_s: float
+) -> Event:
+    """Build ``fixed_table_written``, at info: a fixed table holds the rows of the deployed version.
+
+    Parameters
+    ----------
+    ts : datetime
+        When the write committed.
+    table : TableName
+        The fixed table.
+    rows : int
+        The rows it holds.
+    duration_s : float
+        The build and write's wall-clock time, in seconds.
+
+    Returns
+    -------
+    Event
+        The event.
+    """
+    return Event(
+        ts,
+        "info",
+        "fixed_table_written",
+        {"table": table, "rows": rows, "duration_s": duration_s},
+    )
+
+
+def fixed_table_failed(
+    ts: datetime, *, table: TableName, error_type: str, error: str
+) -> Event:
+    """Build ``fixed_table_failed``, at error: the build or write of a fixed table failed.
+
+    The run ends before its batches (d016, run.py).
+
+    Parameters
+    ----------
+    ts : datetime
+        When it failed.
+    table : TableName
+        The fixed table.
+    error_type : str
+        The exception's type name.
+    error : str
+        The exception's message; redacted on writing.
+
+    Returns
+    -------
+    Event
+        The event.
+    """
+    return Event(
+        ts,
+        "error",
+        "fixed_table_failed",
+        {"table": table, "error_type": error_type, "error": error},
+    )
 
 
 def file_built(ts: datetime, *, table: str, rows: int, data_instant: datetime) -> Event:
@@ -767,13 +848,14 @@ def run_finished(
     *,
     outcome: Literal["succeeded", "failed"],
     batches: int,
-    rows_inserted: int,
     duration_s: float,
     peak_memory_mb: float,
     error_type: str | None,
     error: str | None,
 ) -> Event:
     """Build ``run_finished``, at info when the run succeeded and error otherwise.
+
+    The rows each table gained are in its ``table_merged``.
 
     Parameters
     ----------
@@ -783,8 +865,6 @@ def run_finished(
         The run's outcome.
     batches : int
         The batches committed.
-    rows_inserted : int
-        The rows inserted over the run.
     duration_s : float
         The run's wall-clock time, in seconds.
     peak_memory_mb : float
@@ -807,7 +887,6 @@ def run_finished(
         {
             "outcome": outcome,
             "batches": batches,
-            "rows_inserted": rows_inserted,
             "duration_s": duration_s,
             "peak_memory_mb": peak_memory_mb,
             "error_type": error_type,

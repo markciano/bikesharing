@@ -86,19 +86,19 @@
       "event": "batch_failed",
       "component": "pipeline",
       "levels": ["error"],
-      "fields": ["batch", "reason", "error_type", "error"],
+      "fields": ["batch", "feed", "reason", "error_type", "error"],
       "needs_action": true,
       "alerts": ["ALR1"],
-      "description": "A batch failed and the pipeline halts at it."
+      "description": "A batch failed: one of a fact feed halts the pipeline at it, one of a dimension feed skips that feed for the run."
     },
     {
       "event": "batch_started",
       "component": "pipeline",
       "levels": ["info"],
-      "fields": ["batch", "objects", "first_capture", "last_capture"],
+      "fields": ["batch", "feed", "objects", "first_capture", "last_capture"],
       "needs_action": false,
       "alerts": [],
-      "description": "A batch of bronze objects started, with its capture range."
+      "description": "A batch of bronze objects of one feed started, with its capture range."
     },
     {
       "event": "file_built",
@@ -117,6 +117,24 @@
       "needs_action": true,
       "alerts": ["ALR1"],
       "description": "The published file broke its schema and was not deployed."
+    },
+    {
+      "event": "fixed_table_failed",
+      "component": "pipeline",
+      "levels": ["error"],
+      "fields": ["table", "error_type", "error"],
+      "needs_action": true,
+      "alerts": ["ALR1"],
+      "description": "The build or write of a fixed table failed, and the run ended before its batches."
+    },
+    {
+      "event": "fixed_table_written",
+      "component": "pipeline",
+      "levels": ["info"],
+      "fields": ["table", "rows", "duration_s"],
+      "needs_action": false,
+      "alerts": [],
+      "description": "A fixed table was written with the rows of the deployed version."
     },
     {
       "event": "heartbeat_failed",
@@ -167,10 +185,10 @@
       "event": "objects_discovered",
       "component": "pipeline",
       "levels": ["info"],
-      "fields": ["ambici", "bicing"],
+      "fields": ["feed", "ambici", "bicing"],
       "needs_action": false,
       "alerts": [],
-      "description": "Discovery listed bronze, with one field per system holding its listed and pending objects and whether it swept in full."
+      "description": "Discovery listed one feed in bronze, with one field per system holding its listed and pending objects and whether it swept in full."
     },
     {
       "event": "otlp_send_failed",
@@ -221,7 +239,7 @@
       "event": "run_finished",
       "component": "pipeline",
       "levels": ["info", "error"],
-      "fields": ["outcome", "batches", "rows_inserted", "duration_s", "peak_memory_mb", "error_type", "error"],
+      "fields": ["outcome", "batches", "duration_s", "peak_memory_mb", "error_type", "error"],
       "needs_action": false,
       "alerts": ["ALR7", "ALR19", "ALR20", "ALR21"],
       "description": "The run ended, with its outcome, duration and peak memory."

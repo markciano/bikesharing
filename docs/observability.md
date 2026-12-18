@@ -77,22 +77,24 @@ Every event of every component, as the registry holds it.
 | capture | `index_rejected` | `error` | `system`, `status`, `latency_ms`, `write_attempts`, `error_type`, `error` | no | ALR11, ALR15 | A system's feed index could not be fetched, was invalid or could not be stored. |
 | capture | `otlp_send_failed` | `warn` | `error_type` | no | — | The pass's copy of its events to Grafana failed; written to Workers Logs only. |
 | pipeline | `batch_committed` | `info` | `batch`, `rows_inserted`, `objects` | no | — | A batch's rows were committed to the lakehouse. |
-| pipeline | `batch_failed` | `error` | `batch`, `reason`, `error_type`, `error` | yes | ALR1 | A batch failed and the pipeline halts at it. |
-| pipeline | `batch_started` | `info` | `batch`, `objects`, `first_capture`, `last_capture` | no | — | A batch of bronze objects started, with its capture range. |
+| pipeline | `batch_failed` | `error` | `batch`, `feed`, `reason`, `error_type`, `error` | yes | ALR1 | A batch failed: one of a fact feed halts the pipeline at it, one of a dimension feed skips that feed for the run. |
+| pipeline | `batch_started` | `info` | `batch`, `feed`, `objects`, `first_capture`, `last_capture` | no | — | A batch of bronze objects of one feed started, with its capture range. |
 | pipeline | `file_built` | `info` | `table`, `rows`, `data_instant` | no | — | The published file was built, with the instant of its data. |
 | pipeline | `file_invalid` | `error` | `violations` | yes | ALR1 | The published file broke its schema and was not deployed. |
+| pipeline | `fixed_table_failed` | `error` | `table`, `error_type`, `error` | yes | ALR1 | The build or write of a fixed table failed, and the run ended before its batches. |
+| pipeline | `fixed_table_written` | `info` | `table`, `rows`, `duration_s` | no | — | A fixed table was written with the rows of the deployed version. |
 | pipeline | `heartbeat_failed` | `warn` | `signal`, `attempts`, `error_type` | no | — | A ping to the heartbeat check failed after its attempts. |
 | pipeline | `log_cleaned` | `info` | `table`, `duration_s` | no | — | A table's expired log files were removed. |
 | pipeline | `log_upload_failed` | `warn` | `error_type` | no | — | The run's log object could not be written to R2. |
 | pipeline | `maintenance_failed` | `warn` | `table`, `task`, `error_type`, `error` | no | ALR16 | A maintenance task failed on one table, and the run went on. |
 | pipeline | `node_finished` | `info` | `node`, `status`, `duration_s`, `error` | no | — | One node of dbt's build finished, with its outcome. |
-| pipeline | `objects_discovered` | `info` | `ambici`, `bicing` | no | — | Discovery listed bronze, with one field per system holding its listed and pending objects and whether it swept in full. |
+| pipeline | `objects_discovered` | `info` | `feed`, `ambici`, `bicing` | no | — | Discovery listed one feed in bronze, with one field per system holding its listed and pending objects and whether it swept in full. |
 | pipeline | `otlp_send_failed` | `warn` | `error_type` | no | — | The run's copy of its events to Grafana failed; written to stdout only. |
 | pipeline | `page_deploy_failed` | `error` | `exit_code`, `output` | yes | ALR3 | The page's deployment failed. |
 | pipeline | `page_deployed` | `info` | `tag`, `deploy_peak_memory_mb` | no | ALR21 | The page was deployed with the new published file. |
 | pipeline | `retention_applied` | `info` | `table`, `partitions_deleted`, `rows_deleted`, `duration_s` | no | — | Retention ran on a table, deleting the partitions outside its window, if any. |
 | pipeline | `rule_checked` | `info`, `warn`, `error` | `rule`, `rule_severity`, `status`, `failures`, `error` | no | ALR1, ALR2 | A runtime data quality rule was checked, at the level its outcome sets. |
-| pipeline | `run_finished` | `info`, `error` | `outcome`, `batches`, `rows_inserted`, `duration_s`, `peak_memory_mb`, `error_type`, `error` | no | ALR7, ALR19, ALR20, ALR21 | The run ended, with its outcome, duration and peak memory. |
+| pipeline | `run_finished` | `info`, `error` | `outcome`, `batches`, `duration_s`, `peak_memory_mb`, `error_type`, `error` | no | ALR7, ALR19, ALR20, ALR21 | The run ended, with its outcome, duration and peak memory. |
 | pipeline | `run_started` | `info` | `end_instant`, `excluded_objects` | no | — | A run started, with the end instant of its stage. |
 | pipeline | `schema_drift_field` | `warn` | `system`, `field`, `change` | yes | ALR2 | A field was added to or dropped from a system's feed. |
 | pipeline | `stage_drained` | `warn` | `end_instant` | no | — | No object is left in bronze before the stage's end instant. |

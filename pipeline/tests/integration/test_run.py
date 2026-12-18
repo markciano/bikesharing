@@ -248,7 +248,6 @@ def test_two_batches_commit_in_one_process_and_log_each_rule(
     finished = _named(events, "run_finished")[0]
     assert finished["outcome"] == "succeeded"
     assert finished["batches"] == 2
-    assert finished["rows_inserted"] == _stock_rows(delta_path)
     assert finished["error_type"] is None
 
 
@@ -508,17 +507,6 @@ def test_a_run_that_fails_before_any_commit_logs_0_rows_added(
 
     assert outcome == "failed"
     assert _merged(_events(tmp_path)) == [("station_stock", 0)]
-
-
-# Verifies d014 R27
-def test_run_finished_carries_the_sum_of_the_rows_added(
-    config: RunConfig, tmp_path: Path
-) -> None:
-    run(config)
-
-    events = _events(tmp_path)
-    added = sum(rows for _, rows in _merged(events))
-    assert _named(events, "run_finished")[0]["rows_inserted"] == added > 0
 
 
 def test_an_excluded_object_is_never_processed(

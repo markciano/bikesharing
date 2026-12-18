@@ -32,7 +32,12 @@ def _line(event: Event, secrets: list[str] | None = None) -> dict[str, object]:
 
 def _failed_batch(error: str) -> Event:
     return events.batch_failed(
-        TS, batch=1, reason="exception", error_type="HTTPError", error=error
+        TS,
+        batch=1,
+        feed="station_status",
+        reason="exception",
+        error_type="HTTPError",
+        error=error,
     )
 
 
@@ -93,9 +98,10 @@ def test_run_started_holds_its_own_fields() -> None:
     assert record["excluded_objects"] == 4
 
 
-def test_objects_discovered_holds_each_systems_counts() -> None:
+def test_objects_discovered_holds_its_feed_and_each_systems_counts() -> None:
     event = events.objects_discovered(
         TS,
+        feed="station_information",
         systems={
             "ambici": SystemDiscovery(listed=10, pending=2, full_sweep=False),
             "bicing": SystemDiscovery(listed=20, pending=0, full_sweep=True),
@@ -105,11 +111,13 @@ def test_objects_discovered_holds_each_systems_counts() -> None:
     record = _line(event)
 
     assert record["level"] == "info"
+    assert list(record)[6:] == ["feed", "ambici", "bicing"]
+    assert record["feed"] == "station_information"
     assert record["ambici"] == {"listed": 10, "pending": 2, "full_sweep": False}
     assert record["bicing"] == {"listed": 20, "pending": 0, "full_sweep": True}
 
 
-def test_batch_started_holds_its_size_and_capture_range() -> None:
+def test_batch_started_holds_its_feed_size_and_capture_range() -> None:
     batch = Batch(
         number=3, feed="station_status", objects=(_bronze(1), _bronze(5), _bronze(9))
     )
@@ -117,8 +125,15 @@ def test_batch_started_holds_its_size_and_capture_range() -> None:
     record = _line(events.batch_started(TS, batch=batch))
 
     assert record["level"] == "info"
-    assert list(record)[6:] == ["batch", "objects", "first_capture", "last_capture"]
+    assert list(record)[6:] == [
+        "batch",
+        "feed",
+        "objects",
+        "first_capture",
+        "last_capture",
+    ]
     assert record["batch"] == 3
+    assert record["feed"] == "station_status"
     assert record["objects"] == 3
     assert record["first_capture"] == "2026-11-19T08:00:01.000Z"
     assert record["last_capture"] == "2026-11-19T08:00:09.000Z"
@@ -250,15 +265,47 @@ def test_schema_drift_field_is_a_warning() -> None:
     assert record["change"] == "added"
 
 
-def test_batch_failed_is_an_error_with_its_reason() -> None:
+def test_fixed_table_written_holds_its_table_rows_and_duration() -> None:
+    record = _line(
+        events.fixed_table_written(TS, table="station_stock", rows=5, duration_s=0.8)
+    )
+
+    assert record["level"] == "info"
+    assert record["event"] == "fixed_table_written"
+    assert list(record)[6:] == ["table", "rows", "duration_s"]
+    assert record["table"] == "station_stock"
+    assert record["rows"] == 5
+
+
+def test_fixed_table_failed_is_an_error_with_its_table_and_exception() -> None:
+    record = _line(
+        events.fixed_table_failed(
+            TS, table="station_stock", error_type="CommitFailedError", error="conflict"
+        )
+    )
+
+    assert record["level"] == "error"
+    assert record["event"] == "fixed_table_failed"
+    assert list(record)[6:] == ["table", "error_type", "error"]
+    assert record["error_type"] == "CommitFailedError"
+    assert record["error"] == "conflict"
+
+
+def test_batch_failed_is_an_error_with_its_feed_and_reason() -> None:
     event = events.batch_failed(
-        TS, batch=1, reason="exception", error_type="IOException", error="disk full"
+        TS,
+        batch=1,
+        feed="station_information",
+        reason="exception",
+        error_type="IOException",
+        error="disk full",
     )
 
     record = _line(event)
 
     assert record["level"] == "error"
-    assert list(record)[6:] == ["batch", "reason", "error_type", "error"]
+    assert list(record)[6:] == ["batch", "feed", "reason", "error_type", "error"]
+    assert record["feed"] == "station_information"
     assert record["reason"] == "exception"
     assert record["error_type"] == "IOException"
     assert record["error"] == "disk full"
@@ -421,7 +468,6 @@ def test_run_finished_takes_its_level_from_its_outcome(
         TS,
         outcome=outcome,  # type: ignore[arg-type]
         batches=2,
-        rows_inserted=3000,
         duration_s=95.5,
         peak_memory_mb=812.3,
         error_type=None,
@@ -434,7 +480,6 @@ def test_run_finished_takes_its_level_from_its_outcome(
     assert list(record)[6:] == [
         "outcome",
         "batches",
-        "rows_inserted",
         "duration_s",
         "peak_memory_mb",
         "error_type",
@@ -450,7 +495,6 @@ def test_run_finished_holds_an_exception_raised_outside_a_batch() -> None:
         TS,
         outcome="failed",
         batches=0,
-        rows_inserted=0,
         duration_s=1.5,
         peak_memory_mb=120.0,
         error_type="GenericError",
@@ -499,6 +543,7 @@ def test_to_json_line_redacts_secrets_in_every_string_value() -> None:
     event = events.batch_failed(
         TS,
         batch=1,
+        feed="station_status",
         reason="exception",
         error_type="HTTPError",
         error=f"403 from https://acct.r2.dev?X-Amz-Credential=AKIA1 and {HEARTBEAT_URL}",
