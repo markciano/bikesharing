@@ -19,10 +19,8 @@ Phase: the blocks and reviews completed. A document-only task shows only Spec ·
 Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
 
 - State: Draft 📝
-- Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, written whole; before its approval, apply `.claude/rules/docs/general.md` › Tables, views and feeds, then ask for the Plan approval. Breaking changes and What does not change do not apply.
-  - **Renaming to physical names:** in d016, `docs/data-model.md`, the worksheets of `docs/data-model/` and `docs/data-quality.md`; closed designs keep their text. Each business name is checked in its context, since some are also common words; a renamed heading has the links to its anchor fixed in the same commit, in every document. The Table map keeps one table, by physical name, and drops the one that maps names, since `docs/lakehouse.md` › Tables lists them.
-  - **Built in of DQM5, DQM7, DQM8, DQM9:** [`fct_system_capture`](../data-model/fct-system-capture.md) and the query that gives the value, `pipeline/dbt/analyses/q2_feed_quality.sql`; its row in Model documents changes with it. The change planned there is not yet written in `data-quality.md`.
+- Phase: [x] Spec · [x] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
+- Current: Plan review, in a new session. Breaking changes and What does not change do not apply.
   - **A new function needs its reason:** the owner approves one only when no existing function covers the case; each proposal names the functions it reuses.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal.
   - **When the owner asks something:** answer it and say in which concern it is handled; a question does not open that decision before its turn.
