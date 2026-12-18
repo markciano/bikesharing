@@ -68,7 +68,9 @@ MAINTENANCE_WINDOW = timedelta(minutes=15)
 # 04:00 in Europe/Madrid (CEST) on the day of BICING's captures: the start of
 # the maintenance run. NOW, 10:00 there, is outside its window.
 MAINTENANCE_START = datetime(2026, 10, 22, 2, 0, tzinfo=UTC)
-TABLES = ["station_stock", "processed_objects"]
+# The tables a batch's compaction reaches; those with no partitions stay below
+# their threshold, or have none, in every run of these fixtures.
+COMPACTED_TABLES = ["station_stock", "processed_objects"]
 REGISTRY = json.loads((REPO / "contracts" / "log-events.registry.json").read_text())
 
 # The stand-in records its call in ``calls.json`` and exits with the code in
@@ -914,10 +916,8 @@ def test_the_maintenance_run_retains_vacuums_and_cleans_the_log_before_publishin
     assert outcome == "succeeded"
     assert maintenance == [
         ("retention_applied", "station_stock"),
-        ("table_vacuumed", "station_stock"),
-        ("table_vacuumed", "processed_objects"),
-        ("log_cleaned", "station_stock"),
-        ("log_cleaned", "processed_objects"),
+        *(("table_vacuumed", table) for table in TABLE_PATHS),
+        *(("log_cleaned", table) for table in TABLE_PATHS),
     ]
     assert names.index("batch_committed") < names.index("retention_applied")
     assert names.index("log_cleaned") < names.index("file_built")
@@ -967,10 +967,10 @@ def test_the_daily_maintenance_keeps_every_row_of_processed_objects(
 @pytest.mark.parametrize(
     ("function", "task", "tables"),
     [
-        ("compact", "compaction", TABLES),
+        ("compact", "compaction", COMPACTED_TABLES),
         ("delete_partitions", "retention", ["station_stock"]),
-        ("vacuum", "vacuum", TABLES),
-        ("cleanup_log", "log_cleanup", TABLES),
+        ("vacuum", "vacuum", list(TABLE_PATHS)),
+        ("cleanup_log", "log_cleanup", list(TABLE_PATHS)),
     ],
 )
 def test_a_failing_maintenance_task_is_logged_and_leaves_the_outcome(

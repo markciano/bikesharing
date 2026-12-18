@@ -120,6 +120,27 @@ def partitions_to_compact(
     return due
 
 
+def table_due(files: int, *, threshold: int | None) -> bool:
+    """Return whether a table with no partitions is due for compaction.
+
+    Any batch may write such a table, so it is one partition always open and
+    takes the threshold of an open partition (d016, Storage of the new tables).
+
+    Parameters
+    ----------
+    files : int
+        The table's data files.
+    threshold : int | None
+        The data files from which the table is compacted; None never compacts it.
+
+    Returns
+    -------
+    bool
+        Whether the table has at least ``threshold`` files.
+    """
+    return threshold is not None and files >= threshold
+
+
 def retention_start(today: date, *, months: int) -> date:
     """Return the first day the retention window keeps.
 

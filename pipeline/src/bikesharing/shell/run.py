@@ -43,6 +43,7 @@ from bikesharing.core.delta_maintenance import (
     partitions_to_compact,
     partitions_to_delete,
     retention_start,
+    table_due,
 )
 from bikesharing.core.discovery import (
     BronzeObject,
@@ -82,6 +83,7 @@ from bikesharing.shell.delta import (
     Tables,
     cleanup_log,
     compact,
+    compact_table,
     delete_partitions,
     ensure_tables,
     latest_processed,
@@ -92,6 +94,7 @@ from bikesharing.shell.delta import (
     r2_lakehouse,
     record_processed,
     station_stock_latest,
+    table_files,
     table_partitions,
     vacuum,
 )
@@ -767,8 +770,21 @@ def _compact(state: _Run, tables: Tables, batch: Batch) -> None:
 def _compact_table(
     state: _Run, tables: Tables, table: TableName, batch: Batch
 ) -> Event | None:
-    """Compact one table's due partitions; return its event, or None with none due."""
+    """Compact one table's due partitions; return its event, or None with none due.
+
+    A table in ``DATE_PARTITION`` takes ``partitions_to_compact``; one with no
+    partitions takes ``table_due``, since any batch may write it, so it is one
+    partition always open (d016, run.py).
+    """
     began = state.now()
+    threshold = settings.COMPACTION_THRESHOLD.get(table)
+    if table not in DATE_PARTITION:
+        if not table_due(table_files(tables, table), threshold=threshold):
+            return None
+        metrics = compact_table(tables, table)
+        return events.table_compacted(
+            state.now(), table=table, metrics=metrics, duration_s=_since(state, began)
+        )
     _, timezone = DATE_PARTITION[table]
     # A partition before the day a later batch can still reach is closed and
     # compacted into one file; an open one only at its table's threshold
@@ -778,7 +794,7 @@ def _compact_table(
         first_open_day=first_open_day(
             batch.last_capture, lookback=state.config.lookback, timezone=timezone
         ),
-        threshold=settings.COMPACTION_THRESHOLD.get(table),
+        threshold=threshold,
     )
     if not due:
         return None
