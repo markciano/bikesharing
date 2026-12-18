@@ -725,9 +725,9 @@ dbt builds each step in a DuckDB database that starts empty, with the batch's br
 
 | Step of the run | What dbt computes | What it reads from the lakehouse | Filter of the read |
 |---|---|---|---|
-| A batch of `station_information` | The new or completed versions of `dim_station` | `dim_station` | The batch's stations, every version |
+| A batch of `station_information` | The new or completed versions of `dim_station` | `dim_station` | Whole, every version of every station: a small table with no partitions |
 | A batch of `station_information` | The counts to relink, for `station_stock` | `station_stock` | Only the systems whose latest processed count is at or after the batch's first capture: their counts from that capture on ([`run.py`](#runpy)) |
-| A batch of `station_status` | `station_stock`, with `station_key`, and `fct_system_capture` | `dim_station` | The batch's stations, the versions in force at some point between the batch's first and last capture |
+| A batch of `station_status` | `station_stock`, with `station_key`, and `fct_system_capture` | `dim_station` | The versions in force at some point between the batch's first and last capture, of every station |
 | A batch of `station_status` | Each station's latest count, for `latest_station_count` | Nothing | — (the MERGE compares `captured_at` with the stored row) |
 | The first load of gold, per day | `latest_station_count` and `fct_system_capture` | `station_stock`, `processed_objects` | That day's counts, with no lookback; that day's `station_status` captures, and those of the 7 days before ([First load of gold](#first-load-of-gold)) |
 | Publishing the file | `published_station_count` | `latest_station_count`, `dim_station` | The first whole; the versions in force of the second |
@@ -1337,9 +1337,6 @@ type TableName = Literal[
     "computed_days",
 ]
 
-type SystemStation = tuple[System, str]
-"""A station, as its system and its source's station_id identify it."""
-
 TABLE_PATHS: Final[Mapping[TableName, str]] = {
     "station_stock": "silver/station_stock",
     "processed_objects": "control/processed_objects",
@@ -1611,24 +1608,18 @@ _EPISODE_COLUMNS: Final = (
 )
 
 
-def station_versions(
-    tables: Tables, stations: Collection[SystemStation]
-) -> ArrowStream:
-    """Return every version in dim_station of the given stations, in
-    _STATION_VERSION_COLUMNS; a station with none has no row."""
+def station_versions(tables: Tables) -> ArrowStream:
+    """Return every version of every station in dim_station, in
+    _STATION_VERSION_COLUMNS: a small table with no partitions, read whole."""
 
 
 def station_versions_in_force(
-    tables: Tables,
-    *,
-    first_capture: datetime,
-    last_capture: datetime,
-    stations: Collection[SystemStation] | None,
+    tables: Tables, *, first_capture: datetime, last_capture: datetime
 ) -> ArrowStream:
     """Return the versions in dim_station in force at some instant of
     [first_capture, last_capture], those with valid_from <= last_capture and
-    valid_to null or after first_capture, in _STATION_VERSION_COLUMNS; of the
-    given stations, or of every station when stations is None."""
+    valid_to null or after first_capture, of every station, in
+    _STATION_VERSION_COLUMNS."""
 
 
 def current_station_versions(tables: Tables) -> ArrowStream:
@@ -1857,7 +1848,8 @@ def restore_table(
 - **`add_columns` stays after the link,** for the later tasks that add columns to a table with rows: T060.6 the places to `dim_station`, T060.3 the counts by vehicle type. Each adds the fields to the table's schema and a step of its own that calls `add_columns`. T060.4 only fills `is_from_archive`.
 - **One reader per read of [Storage of the new tables](#storage-of-the-new-tables),** each stating its range, as [lakehouse › Adding a table](../lakehouse.md#adding-a-table) asks. The shell hands each result to dbt as a Parquet file of the run's work folder, as it does today.
 - **`station_stock_latest` and `_STATION_STOCK_LATEST_COLUMNS` are removed:** the published file comes from `latest_station_count`, so there is one way to read a station's latest count.
-- **`station_versions_in_force` with no stations** serves the link of the [counts already stored](#counts-already-stored), one day at a time, and `station_stock_day` gives it the day's counts, with no lookback. The first load of `latest_station_count` in `load_gold.py` also reads `station_stock_day`, one day at a time and with no lookback, through the same MERGE as the runs; the daily update of `fct_episode` reads it with `EPISODE_MAX_GAP`.
+- **`dim_station` is read with no filter by station:** it has no partitions, so a filter by station would read the same file and only drop rows in memory, and the run cannot know a batch's stations before dbt reads its bronze files. A batch of `station_information` reads `station_versions`, every version, since a change processed late takes its place in the history; a batch of `station_status` reads `station_versions_in_force` over its captures.
+- **`station_versions_in_force`** also serves the link of the [counts already stored](#counts-already-stored), one day at a time, and `station_stock_day` gives it the day's counts, with no lookback. The first load of `latest_station_count` in `load_gold.py` also reads `station_stock_day`, one day at a time and with no lookback, through the same MERGE as the runs; the daily update of `fct_episode` reads it with `EPISODE_MAX_GAP`.
 - **Later tasks reuse the readers by day:** T060.4 and T060.5, which compute gold again from a given day, and T060.3's daily tables. T060.6 adds the places to `_STATION_VERSION_COLUMNS`.
 - **One MERGE per table, with the key and the rule of [Storage of the new tables](#storage-of-the-new-tables),** and its predicate bounded by the range it writes, as `merge_station_stock` is. Their retry loop lives once, in `_merge`.
 - **`merge_station_versions` serves both feeds:** a batch of `station_information` merges new and completed versions, and one of `station_status` the inferred members it brings.
@@ -2521,7 +2513,7 @@ The pipeline's fixtures gain one `station_information` object per system, so the
 #### Scope
 
 - `pipeline/src/bikesharing/core/settings.py` (modified): `TableName` and `TABLE_PATHS` with the five tables of silver, and their `CHECKPOINT_INTERVAL` and `COMPACTION_THRESHOLD` ([Storage of the new tables](#storage-of-the-new-tables)).
-- `pipeline/src/bikesharing/shell/delta.py` (modified): the schemas and partitions of `dim_date`, `dim_time_of_day`, `dim_system`, `dim_station` and `plus_p_list`; `station_versions`; `_merge`, with `merge_station_stock` moved onto it; `merge_station_versions`; `FIXED_TABLES`, `stale_fixed_tables` and `overwrite_fixed_table` ([`delta`](#delta)).
+- `pipeline/src/bikesharing/shell/delta.py` (modified): the schemas and partitions of `dim_date`, `dim_time_of_day`, `dim_system`, `dim_station` and `plus_p_list`; `station_versions` and `station_versions_in_force`; `_merge`, with `merge_station_stock` moved onto it; `merge_station_versions`; `FIXED_TABLES`, `stale_fixed_tables` and `overwrite_fixed_table` ([`delta`](#delta)).
 - `pipeline/src/bikesharing/core/delta_maintenance.py` (modified): `table_due`.
 - `docs/lakehouse.md` (modified): a row and an entry per table.
 - Tests: `tests/integration/test_delta.py` (`merge_station_versions` completes an inferred version in place, R4; `stale_fixed_tables` finds a table just written; the retry of `_merge`), `test_lakehouse_catalog.py`, `tests/unit/core/test_delta_maintenance.py`.
@@ -2553,7 +2545,7 @@ The pipeline's fixtures gain one `station_information` object per system, so the
 
 #### Scope
 
-- `pipeline/src/bikesharing/shell/duckdb_session.py` (modified): writes the `station_versions` of a batch's stations as the `dim_station_batch` Parquet file, as it does for the other reads.
+- `pipeline/src/bikesharing/shell/duckdb_session.py` (modified): writes as the `dim_station_batch` Parquet file `station_versions` for a batch of `station_information`, and `station_versions_in_force` over the batch's captures for one of `station_status`, as it does for the other reads.
 - `pipeline/tests/integration/test_duckdb_session.py` (modified).
 
 #### Reads
@@ -2709,7 +2701,7 @@ A in production, following `d016-production-rollout.md` › First deployment: th
 
 `main` stays deployable as after A: nothing here is called by a run, and `STATION_STOCK_SCHEMA` gains its two columns only in Step 19.
 
-- `pipeline/src/bikesharing/shell/delta.py` (modified), from [`delta`](#delta): `add_columns`; `station_versions_in_force`; `station_stock_day`, with its lookback; `relink_station_stock`; `table_version`, `station_stock_day_rows` and `restore_table`; and `STATION_KEY_FIELDS`, the fields of `station_key` and `is_from_archive`, which the link adds and Step 19 appends to `STATION_STOCK_SCHEMA`.
+- `pipeline/src/bikesharing/shell/delta.py` (modified), from [`delta`](#delta): `add_columns`; `station_stock_day`, with its lookback; `relink_station_stock`; `table_version`, `station_stock_day_rows` and `restore_table`; and `STATION_KEY_FIELDS`, the fields of `station_key` and `is_from_archive`, which the link adds and Step 19 appends to `STATION_STOCK_SCHEMA`.
 - `pipeline/tests/integration/test_delta.py` (modified): `add_columns` adds nullable fields in one commit and refuses a mandatory or existing one before any commit; `relink_station_stock` fills each count with the key of its station's version in force at its capture, `is_from_archive` only where null, and changes no other column or lineage (R37); `restore_table` returns a table to a noted version, its rows and the columns added since included (R38); `station_stock_day` with a lookback of 10 min returns the day's counts and those of the 10 min before it, and no earlier one (R13); `station_stock_day_rows` reads a noted version by time travel.
 
 #### Reads
@@ -2768,7 +2760,7 @@ A in production, following `d016-production-rollout.md` › First deployment: th
 
 - `pipeline/scripts/backfill/link_station_stock.py` (new), the steps of [Counts already stored](#counts-already-stored) after the pause:
   - `main()`: on R2, it refuses unless the working tree is clean, untracked files included, and HEAD is `origin/main`, and takes HEAD's full SHA as its code version, as d010's migration did; it reads `BACKFILL_R2_ACCESS_KEY_ID` and `BACKFILL_R2_SECRET_ACCESS_KEY` and builds the lakehouse with `r2_lakehouse`. With `--local <folder>` it works on a local copy with `local_lakehouse`, from any commit. `--inject-failure <check>`, accepted only with `--local`, makes that check fail, for the rehearsal's demonstration of R38. It exits non-zero naming each failed check.
-  - `link`: prints the noted version of `station_stock` first; adds `STATION_KEY_FIELDS` with `add_columns`; for each local day with counts, oldest first, reads `station_versions_in_force` with no stations and `station_stock_day` with no lookback, builds `station_stock_relink` with dbt through `duckdb_session` and `dbt_runner`, and writes its rows with `relink_station_stock`; then checks every row against the noted version with `station_stock_day_rows`, and the link; on any failed check, restores the noted version with `restore_table`.
+  - `link`: prints the noted version of `station_stock` first; adds `STATION_KEY_FIELDS` with `add_columns`; for each local day with counts, oldest first, reads `station_versions_in_force` over the day and `station_stock_day` with no lookback, builds `station_stock_relink` with dbt through `duckdb_session` and `dbt_runner`, and writes its rows with `relink_station_stock`; then checks every row against the noted version with `station_stock_day_rows`, and the link; on any failed check, restores the noted version with `restore_table`.
   - every commit carries the code version in its custom metadata.
 - `pipeline/scripts/backfill/README.md` (new): what each script of the folder does and when, its credentials, commands and checks; `load_gold.py` joins it in Step 32.
 - `pipeline/tests/integration/test_link_station_stock.py` (new), on local Delta tables: a link that passes leaves every count linked and every other value unchanged (R37); one case per check made to fail, each naming its check and restoring the noted version, the added columns removed (R38); a link cut after some days and run again from the restored version passes.
