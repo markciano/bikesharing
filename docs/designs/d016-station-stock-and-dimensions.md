@@ -20,8 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [x] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan review, fixes accepted by the owner; F1 and F2 applied. Breaking changes and What does not change do not apply. Left to apply, then close the review:
-  - **F3 (important):** File layout gains the seed's properties (`pipeline/dbt/seeds/seeds.yml`, or `dbt_project.yml`) with `column_types` setting `station_id` to `varchar`: dbt infers a type from the values, and the CSV's IDs are numeric (<https://docs.getdbt.com/reference/resource-configs/column_types>).
+- Current: Plan review, fixes accepted by the owner; F1, F2 and F3 applied. Breaking changes and What does not change do not apply. Left to apply, then close the review:
   - **Minor, one commit:** the header's ADRs (those the Plan cites: 0021, 0027, 0037, 0041, 0043, 0045, 0052) and "none" for new ones; `docs/data-model/` in File layout as modified, with `station-stock.md` modified; Architecture's text also names `capture_volume`; sources for the 32 indexed columns of statistics and for added columns being nullable (Delta protocol), for Modal's schedules (<https://modal.com/docs/guide/cron>) and for DuckDB's `timestamptz` as text (<https://duckdb.org/docs/2.0/sql/data_types/timestamp.html>); "`deltalake` rejects any key it does not know" becomes "by default", since `raise_if_not_exists=False` accepts it.
   - **A new function needs its reason:** the owner approves one only when no existing function covers the case; each proposal names the functions it reuses.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal.
@@ -406,7 +405,7 @@ Options considered for computing the key:
 
 #### `plus_p_list`
 
-The CSV of [d005 › D18](d005-data-model.md#d18-ambicis-p-stations), loaded as a table with two columns: `station_id`, and `name`, which only lets a reader check the list (TR46).
+The CSV of [d005 › D18](d005-data-model.md#d18-ambicis-p-stations), loaded as a table with two columns: `station_id`, and `name`, which only lets a reader check the list (TR46). `station_id` is set to `varchar` in the seed's `column_types`, as in the feeds, since dbt infers a column's type from its values and the CSV's IDs are numeric ([dbt › column_types](https://docs.getdbt.com/reference/resource-configs/column_types)).
 
 A change of the list adds a version to each station it affects, and the earlier counts keep the +P they had ([d005 › D5](d005-data-model.md#d5-conformed-dimensions)). Two limits follow from the source, which publishes no date for +P:
 
@@ -1029,6 +1028,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
     ├── dbt/
     │   ├── packages.yml, package-lock.yml            (new)                `dbt_utils`, locked
     │   ├── seeds/plus_p_list.csv                     (new)                The +P list of d005 › D18, from `spikes/d005-data-model/plus-p/plus_p.csv`
+    │   ├── seeds/seeds.yml                           (new)                The seed's description, tests and `column_types`, with `station_id` as `varchar` (`plus_p_list`)
     │   ├── models/sources.yml                        (modified)           `station_information` of both systems; `bronze_files` and `read_columns` keyed by feed and then system; in `lakehouse_extracts`, one per field of `_Inputs` but `empty` (`run.py`) and `fct_system_capture_month`, `fct_episode_month` and `fct_daily_fleet_all` (`run_question_acceptance.py`), without `station_stock_latest`
     │   ├── models/silver/
     │   │   ├── stg_ambici__station_information.sql   (new)                AMBici's station attributes
