@@ -17,7 +17,12 @@ from pathlib import Path
 
 import duckdb
 
-from bikesharing.core.read_schema import STATION_FIELDS, STATION_STATUS_COLUMNS
+from bikesharing.core.read_schema import (
+    STATION_FIELDS,
+    STATION_INFORMATION_COLUMNS,
+    STATION_STATUS_COLUMNS,
+)
+from bikesharing.core.settings import FEEDS, SYSTEMS
 
 FIXTURES = Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "bronze"
 
@@ -58,8 +63,8 @@ limit 0
 """
 
 
-def copy_fixtures(work: Path) -> dict[str, list[str]]:
-    """Copy the bronze fixtures to ``work`` under their keys and list them per system.
+def copy_fixtures(work: Path) -> dict[str, dict[str, list[str]]]:
+    """Copy the bronze fixtures to ``work`` under their keys and list them per feed and system.
 
     Parameters
     ----------
@@ -68,21 +73,20 @@ def copy_fixtures(work: Path) -> dict[str, list[str]]:
 
     Returns
     -------
-    dict[str, list[str]]
-        Per system, the copied ``station_status`` files' paths, sorted.
+    dict[str, dict[str, list[str]]]
+        Per feed and then system, the copied files' paths, sorted.
     """
-    bronze_files: dict[str, list[str]] = {}
-    for system in STATION_STATUS_COLUMNS:
-        sources = sorted(
-            (FIXTURES / "raw" / system / "station_status").rglob("*.json.gz")
-        )
-        copies = []
-        for source in sources:
-            copy = work / "bronze" / source.relative_to(FIXTURES)
-            copy.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source, copy)
-            copies.append(str(copy))
-        bronze_files[system] = copies
+    bronze_files: dict[str, dict[str, list[str]]] = {}
+    for feed in FEEDS:
+        for system in SYSTEMS:
+            sources = sorted((FIXTURES / "raw" / system / feed).rglob("*.json.gz"))
+            copies = []
+            for source in sources:
+                copy = work / "bronze" / source.relative_to(FIXTURES)
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source, copy)
+                copies.append(str(copy))
+            bronze_files.setdefault(feed, {})[system] = copies
     return bronze_files
 
 
@@ -122,7 +126,11 @@ def check_vars(work: Path) -> dict[str, object]:
     return {
         "bronze_files": copy_fixtures(work),
         "read_columns": {
-            system: dict(columns) for system, columns in STATION_STATUS_COLUMNS.items()
+            feed: {system: dict(columns) for system, columns in schema.items()}
+            for feed, schema in (
+                ("station_information", STATION_INFORMATION_COLUMNS),
+                ("station_status", STATION_STATUS_COLUMNS),
+            )
         },
         "station_fields": {
             system: sorted(fields) for system, fields in STATION_FIELDS.items()

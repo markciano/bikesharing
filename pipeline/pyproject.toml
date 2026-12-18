@@ -116,14 +116,24 @@ code_version = "lint"
 processed_objects_recent_file = "processed_objects_recent.parquet"
 station_stock_latest_file = "station_stock_latest.parquet"
 
-[tool.sqlfluff.templater.dbt.context.bronze_files]
+[tool.sqlfluff.templater.dbt.context.bronze_files.station_information]
 ambici = ["ambici.json.gz"]
 bicing = ["bicing.json.gz"]
 
-[tool.sqlfluff.templater.dbt.context.read_columns.ambici]
+[tool.sqlfluff.templater.dbt.context.bronze_files.station_status]
+ambici = ["ambici.json.gz"]
+bicing = ["bicing.json.gz"]
+
+[tool.sqlfluff.templater.dbt.context.read_columns.station_information.ambici]
 data = "VARCHAR"
 
-[tool.sqlfluff.templater.dbt.context.read_columns.bicing]
+[tool.sqlfluff.templater.dbt.context.read_columns.station_information.bicing]
+data = "VARCHAR"
+
+[tool.sqlfluff.templater.dbt.context.read_columns.station_status.ambici]
+data = "VARCHAR"
+
+[tool.sqlfluff.templater.dbt.context.read_columns.station_status.bicing]
 data = "VARCHAR"
 
 [tool.sqlfluff.templater.dbt.context.station_fields]

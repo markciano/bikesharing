@@ -1,4 +1,4 @@
-"""Tests of the read schema of each system's ``station_status``.
+"""Tests of the read schema of each system's ``station_status`` and ``station_information``.
 
 The expected values are each system's field dictionary in its source card,
 with the JSON type as published (d008, Bronze reading).
@@ -6,8 +6,47 @@ with the JSON type as published (d008, Bronze reading).
 
 import pytest
 
-from bikesharing.core.read_schema import STATION_FIELDS, STATION_STATUS_COLUMNS
+from bikesharing.core.read_schema import (
+    STATION_FIELDS,
+    STATION_INFORMATION_COLUMNS,
+    STATION_STATUS_COLUMNS,
+)
 from bikesharing.core.settings import System
+
+AMBICI_INFORMATION_DATA = (
+    "STRUCT(stations STRUCT("
+    "station_id VARCHAR, "
+    "name VARCHAR, "
+    "short_name VARCHAR, "
+    "lat DOUBLE, "
+    "lon DOUBLE, "
+    "region_id VARCHAR, "
+    "rental_uris STRUCT(android VARCHAR, ios VARCHAR, web VARCHAR), "
+    "is_virtual_station BOOLEAN, "
+    "capacity INTEGER"
+    ")[])"
+)
+
+BICING_INFORMATION_DATA = (
+    "STRUCT(stations STRUCT("
+    "station_id VARCHAR, "
+    "external_id VARCHAR, "
+    "name STRUCT(text VARCHAR, language VARCHAR)[], "
+    "short_name STRUCT(text VARCHAR, language VARCHAR)[], "
+    "lat DOUBLE, "
+    "lon DOUBLE, "
+    "address VARCHAR, "
+    "cross_street VARCHAR, "
+    "post_code VARCHAR, "
+    "capacity INTEGER, "
+    "vehicle_types_capacity STRUCT(vehicle_type_ids VARCHAR[], count INTEGER)[], "
+    "vehicle_docks_capacity STRUCT(vehicle_type_ids VARCHAR[], count INTEGER)[], "
+    "is_charging_station BOOLEAN, "
+    "rental_methods VARCHAR[], "
+    "is_virtual_station BOOLEAN, "
+    "rental_uris STRUCT(android VARCHAR, ios VARCHAR, web VARCHAR)"
+    ")[])"
+)
 
 AMBICI_DATA = (
     "STRUCT(stations STRUCT("
@@ -70,6 +109,35 @@ def test_station_status_columns_declare_source_card_fields_with_published_types(
     system: System, expected: dict[str, str]
 ) -> None:
     assert dict(STATION_STATUS_COLUMNS[system]) == expected
+
+
+@pytest.mark.parametrize(
+    ("system", "expected"),
+    [
+        (
+            "ambici",
+            {
+                "last_updated": "BIGINT",
+                "ttl": "INTEGER",
+                "version": "VARCHAR",
+                "data": AMBICI_INFORMATION_DATA,
+            },
+        ),
+        (
+            "bicing",
+            {
+                "last_updated": "VARCHAR",
+                "ttl": "INTEGER",
+                "version": "VARCHAR",
+                "data": BICING_INFORMATION_DATA,
+            },
+        ),
+    ],
+)
+def test_station_information_columns_declare_source_card_fields_with_published_types(
+    system: System, expected: dict[str, str]
+) -> None:
+    assert dict(STATION_INFORMATION_COLUMNS[system]) == expected
 
 
 @pytest.mark.parametrize(

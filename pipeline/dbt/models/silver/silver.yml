@@ -1,5 +1,6 @@
-# Silver models: each system's staging model and, unioned, the station stock
-# (d008, Transformation in dbt).
+# Silver models: each system's staging models, of its station status and of its
+# station attributes, and, unioned, the station stock (d008, Transformation in dbt;
+# d016, Reading station_information).
 models:
   - name: stg_ambici__station_status
     description: >-
@@ -44,6 +45,51 @@ models:
       neither rents vehicles nor accepts returns, the vehicles available are null:
       Bicing may still list some, but nobody can rent them.
     columns: *staging_columns
+
+  - name: stg_ambici__station_information
+    description: >-
+      One row per AMBici station and capture of its attributes: its name, position and
+      capacity as the system published them then. It is a step of the main flow: it
+      puts AMBici's attributes in the same columns as Bicing's, for the station
+      dimension. Each station appears once per hourly capture, although its
+      attributes rarely change. A name is kept as published, without leading or
+      trailing spaces.
+    config:
+      contract: {enforced: true}
+    columns: &station_information_columns
+      - name: system
+        description: The bike sharing system, `ambici` or `bicing`.
+        data_type: varchar
+      - name: station_id
+        description: The station's ID in its system; both systems can use the same ID.
+        data_type: varchar
+      - name: captured_at
+        description: The instant of the capture, in UTC.
+        data_type: timestamp with time zone
+      - name: latitude
+        description: The station's latitude, in WGS 84 degrees, as published.
+        data_type: double
+      - name: longitude
+        description: The station's longitude, in WGS 84 degrees, as published.
+        data_type: double
+      - name: capacity
+        description: >-
+          The station's docks, as its system counts them; null if the system omits it.
+        data_type: integer
+      - name: name
+        description: The station's public name, without leading or trailing spaces.
+        data_type: varchar
+
+  - name: stg_bicing__station_information
+    description: >-
+      One row per Bicing station and capture of its attributes: its name, position and
+      capacity as the system published them then. It is a step of the main flow: it
+      puts Bicing's attributes in the same columns as AMBici's, for the station
+      dimension. Bicing publishes each name in five languages, always with the same
+      text; the name kept is the Catalan one, without leading or trailing spaces.
+    config:
+      contract: {enforced: true}
+    columns: *station_information_columns
 
   - name: station_stock
     description: >-
@@ -319,6 +365,124 @@ unit_tests:
       rows:
         - {station_id: "245", num_vehicles_available: null, num_docks_available: 0}
         - {station_id: "396", num_vehicles_available: 14, num_docks_available: 12}
+
+  # Verifies TR32, TR65
+  - name: stg_ambici__station_information_keeps_the_attributes_as_published
+    description: >-
+      Each station of an object is a row with its system and capture instant from the
+      bronze key, its coordinates and capacity as published, a missing capacity as
+      null, and its name without its leading space.
+    model: stg_ambici__station_information
+    given:
+      - input: source('bronze_ambici', 'station_information')
+        format: sql
+        rows: |
+          select
+              1792400218::bigint as last_updated,
+              60 as ttl,
+              '2.3' as version,
+              {
+                  'stations': [
+                      {
+                          'station_id': '189004148',
+                          'name': ' FGC Cornellà - Riera',
+                          'lat': 41.423345::double,
+                          'lon': 2.205672::double,
+                          'capacity': 20
+                      },
+                      {
+                          'station_id': '189004149',
+                          'name': 'AMB - METRO La Pau',
+                          'lat': 41.4::double,
+                          'lon': 2.2::double,
+                          'capacity': null::integer
+                      }
+                  ]
+              } as data,
+              '/work/bronze/raw/ambici/station_information/2026-10-19/20261019T081745Z.json.gz'
+                  as filename
+    expect:
+      rows:
+        - {system: ambici, station_id: "189004148", captured_at: "2026-10-19 08:17:45+00",
+           latitude: 41.423345, longitude: 2.205672, capacity: 20,
+           name: "FGC Cornellà - Riera"}
+        - {system: ambici, station_id: "189004149", captured_at: "2026-10-19 08:17:45+00",
+           latitude: 41.4, longitude: 2.2, capacity: null,
+           name: "AMB - METRO La Pau"}
+
+  # Verifies TR32, TR65
+  - name: stg_bicing__station_information_takes_the_catalan_name
+    description: >-
+      Each station of an object is a row with its system and capture instant from the
+      bronze key, its coordinates and capacity as published, and the text of its `ca`
+      name without its trailing space, whatever the order of the languages.
+    model: stg_bicing__station_information
+    given:
+      - input: source('bronze_bicing', 'station_information')
+        format: sql
+        rows: |
+          select
+              '2026-10-22T07:17:19Z' as last_updated,
+              0 as ttl,
+              '3.0' as version,
+              {
+                  'stations': [
+                      {
+                          'station_id': '1',
+                          'name': [
+                              {'text': 'GRAN VIA (es)', 'language': 'es'},
+                              {'text': 'GRAN VIA CORTS CATALANES, 760 ', 'language': 'ca'}
+                          ],
+                          'lat': 41.3979779::double,
+                          'lon': 2.1801069::double,
+                          'capacity': 46
+                      }
+                  ]
+              } as data,
+              '/work/bronze/raw/bicing/station_information/2026-10-22/20261022T071719Z.json.gz'
+                  as filename
+    expect:
+      rows:
+        - {system: bicing, station_id: "1", captured_at: "2026-10-22 07:17:19+00",
+           latitude: 41.3979779, longitude: 2.1801069, capacity: 46,
+           name: "GRAN VIA CORTS CATALANES, 760"}
+
+  # Verifies d016 R36
+  - name: stg_bicing__station_information_keeps_a_name_with_markup_and_sql_as_text
+    description: >-
+      A name holding markup, quotes and SQL comes out as the same text, neither
+      interpreted nor escaped.
+    model: stg_bicing__station_information
+    given:
+      - input: source('bronze_bicing', 'station_information')
+        format: sql
+        rows: |
+          select
+              '2026-10-22T07:17:19Z' as last_updated,
+              0 as ttl,
+              '3.0' as version,
+              {
+                  'stations': [
+                      {
+                          'station_id': '1',
+                          'name': [
+                              {
+                                  'text': '<script>alert("x")</script>''; drop table dim_station; --',
+                                  'language': 'ca'
+                              }
+                          ],
+                          'lat': 41.3979779::double,
+                          'lon': 2.1801069::double,
+                          'capacity': 46
+                      }
+                  ]
+              } as data,
+              '/work/bronze/raw/bicing/station_information/2026-10-22/20261022T071719Z.json.gz'
+                  as filename
+    expect:
+      rows:
+        - {station_id: "1",
+           name: "<script>alert(\"x\")</script>'; drop table dim_station; --"}
 
   # Verifies d008 R1
   - name: station_stock_unions_both_systems

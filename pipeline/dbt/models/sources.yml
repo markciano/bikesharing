@@ -26,8 +26,9 @@ sources:
         config:
           meta:
             external_location: >-
-              read_json({{ var('bronze_files')['ambici'] }},
-              columns = {{ var('read_columns')['ambici'] }}, filename = true)
+              read_json({{ var('bronze_files')['station_status']['ambici'] }},
+              columns = {{ var('read_columns')['station_status']['ambici'] }},
+              filename = true)
             formatter: template
         columns:
           - name: last_updated
@@ -56,11 +57,44 @@ sources:
         config:
           meta:
             external_location: >-
-              read_json_objects({{ var('bronze_files')['ambici'] }}, filename = true)
+              read_json_objects({{ var('bronze_files')['station_status']['ambici'] }},
+              filename = true)
             formatter: template
         columns:
           - name: json
             description: The whole response, as published.
+          - name: filename
+            description: >-
+              The path of the file that holds the response, which carries the system and
+              the instant of the capture.
+      - name: station_information
+        description: >-
+          One row per capture of the batch: one response of AMBici's feed of station
+          attributes, with every station's name, position and capacity in a nested
+          list. It is captured every hour and changes rarely. It carries the main flow:
+          `stg_ambici__station_information` turns it into one row per station, for the
+          station dimension. It is read with a declared list of fields and types, so a
+          field that changes type stops the batch.
+        config:
+          meta:
+            external_location: >-
+              read_json({{ var('bronze_files')['station_information']['ambici'] }},
+              columns = {{ var('read_columns')['station_information']['ambici'] }},
+              filename = true)
+            formatter: template
+        columns:
+          - name: last_updated
+            description: >-
+              When the system published the response, in seconds since 1970-01-01 UTC.
+          - name: ttl
+            description: The seconds the response is valid for.
+          - name: version
+            description: The version of the GBFS standard the response follows.
+          - name: data
+            description: >-
+              The list of stations, each with its ID, name, coordinates and capacity. It
+              is nested, as the system's API sends it, so its type lists the fields of a
+              station; silver turns each station into a row.
           - name: filename
             description: >-
               The path of the file that holds the response, which carries the system and
@@ -89,8 +123,9 @@ sources:
         config:
           meta:
             external_location: >-
-              read_json({{ var('bronze_files')['bicing'] }},
-              columns = {{ var('read_columns')['bicing'] }}, filename = true)
+              read_json({{ var('bronze_files')['station_status']['bicing'] }},
+              columns = {{ var('read_columns')['station_status']['bicing'] }},
+              filename = true)
             formatter: template
         columns:
           - name: last_updated
@@ -120,11 +155,46 @@ sources:
         config:
           meta:
             external_location: >-
-              read_json_objects({{ var('bronze_files')['bicing'] }}, filename = true)
+              read_json_objects({{ var('bronze_files')['station_status']['bicing'] }},
+              filename = true)
             formatter: template
         columns:
           - name: json
             description: The whole response, as published.
+          - name: filename
+            description: >-
+              The path of the file that holds the response, which carries the system and
+              the instant of the capture.
+      - name: station_information
+        description: >-
+          One row per capture of the batch: one response of Bicing's feed of station
+          attributes, with every station's name, position and capacity in a nested
+          list. It is captured every hour and changes a few times a day. It carries
+          the main flow: `stg_bicing__station_information` turns it into one row per
+          station, for the station dimension. It is read with a declared list of fields
+          and types, so a field that changes type stops the batch.
+        config:
+          meta:
+            external_location: >-
+              read_json({{ var('bronze_files')['station_information']['bicing'] }},
+              columns = {{ var('read_columns')['station_information']['bicing'] }},
+              filename = true)
+            formatter: template
+        columns:
+          - name: last_updated
+            description: >-
+              When the system published the response, as text with its time zone
+              (RFC 3339).
+          - name: ttl
+            description: The seconds the response is valid for.
+          - name: version
+            description: The version of the GBFS standard the response follows.
+          - name: data
+            description: >-
+              The list of stations, each with its ID, its name in five languages, its
+              coordinates, address and capacity. It is nested, as the system's API sends
+              it, so its type lists the fields of a station; silver turns each station
+              into a row.
           - name: filename
             description: >-
               The path of the file that holds the response, which carries the system and

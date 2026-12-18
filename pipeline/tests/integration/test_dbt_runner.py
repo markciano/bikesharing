@@ -10,7 +10,12 @@ from typing import Any
 import duckdb
 import pytest
 
-from bikesharing.core.read_schema import STATION_FIELDS, STATION_STATUS_COLUMNS
+from bikesharing.core.read_schema import (
+    STATION_FIELDS,
+    STATION_INFORMATION_COLUMNS,
+    STATION_STATUS_COLUMNS,
+)
+from bikesharing.core.settings import FEEDS, SYSTEMS
 from bikesharing.core.verdict import NodeResult, judge_batch
 from bikesharing.shell.dbt_runner import DbtInvocationError, DbtPaths, dbt_build
 from bikesharing.shell.duckdb_session import connect, station_stock_local_dates
@@ -50,6 +55,8 @@ STATION_STOCK_LATEST_COLUMNS = {
 SILVER_NODES = {
     "stg_ambici__station_status",
     "stg_bicing__station_status",
+    "stg_ambici__station_information",
+    "stg_bicing__station_information",
     "station_stock",
     "capture_volume",
     "schema_drift",
@@ -87,16 +94,23 @@ def batch_variables(tmp_path: Path, bronze_folder: Path) -> dict[str, Any]:
     """
     return {
         "bronze_files": {
-            system: sorted(
-                str(file)
-                for file in (bronze_folder / "raw" / system / "station_status").rglob(
-                    "*.json.gz"
+            feed: {
+                system: sorted(
+                    str(file)
+                    for file in (bronze_folder / "raw" / system / feed).rglob(
+                        "*.json.gz"
+                    )
                 )
-            )
-            for system in STATION_STATUS_COLUMNS
+                for system in SYSTEMS
+            }
+            for feed in FEEDS
         },
         "read_columns": {
-            system: dict(columns) for system, columns in STATION_STATUS_COLUMNS.items()
+            feed: {system: dict(columns) for system, columns in schema.items()}
+            for feed, schema in (
+                ("station_information", STATION_INFORMATION_COLUMNS),
+                ("station_status", STATION_STATUS_COLUMNS),
+            )
         },
         "station_fields": {
             system: sorted(fields) for system, fields in STATION_FIELDS.items()
@@ -160,7 +174,9 @@ def duplicate_first_station(object_file: Path) -> None:
 def test_dbt_build_ends_a_failing_data_test_in_fail_and_runs_the_others(
     paths: DbtPaths, batch_variables: dict[str, Any]
 ) -> None:
-    duplicate_first_station(Path(batch_variables["bronze_files"]["ambici"][0]))
+    duplicate_first_station(
+        Path(batch_variables["bronze_files"]["station_status"]["ambici"][0])
+    )
 
     results = dbt_build(
         paths, select="silver", variables=batch_variables, on_node=lambda _: None
@@ -207,7 +223,7 @@ def test_dbt_build_reads_an_empty_file_as_a_system_with_no_object(
     # no object in the batch, one empty file of the work folder.
     empty = tmp_path / "empty.json"
     empty.touch()
-    batch_variables["bronze_files"]["ambici"] = [str(empty)]
+    batch_variables["bronze_files"]["station_status"]["ambici"] = [str(empty)]
 
     results = dbt_build(
         paths, select="silver", variables=batch_variables, on_node=lambda _: None
