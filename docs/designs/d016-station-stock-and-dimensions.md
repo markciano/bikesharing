@@ -20,7 +20,9 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [x] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan review, in a new session. Breaking changes and What does not change do not apply.
+- Current: Plan review, fixes accepted by the owner; F1 and F2 applied. Breaking changes and What does not change do not apply. Left to apply, then close the review:
+  - **F3 (important):** File layout gains the seed's properties (`pipeline/dbt/seeds/seeds.yml`, or `dbt_project.yml`) with `column_types` setting `station_id` to `varchar`: dbt infers a type from the values, and the CSV's IDs are numeric (<https://docs.getdbt.com/reference/resource-configs/column_types>).
+  - **Minor, one commit:** the header's ADRs (those the Plan cites: 0021, 0027, 0037, 0041, 0043, 0045, 0052) and "none" for new ones; `docs/data-model/` in File layout as modified, with `station-stock.md` modified; Architecture's text also names `capture_volume`; sources for the 32 indexed columns of statistics and for added columns being nullable (Delta protocol), for Modal's schedules (<https://modal.com/docs/guide/cron>) and for DuckDB's `timestamptz` as text (<https://duckdb.org/docs/2.0/sql/data_types/timestamp.html>); "`deltalake` rejects any key it does not know" becomes "by default", since `raise_if_not_exists=False` accepts it.
   - **A new function needs its reason:** the owner approves one only when no existing function covers the case; each proposal names the functions it reuses.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal.
   - **When the owner asks something:** answer it and say in which concern it is handled; a question does not open that decision before its turn.
