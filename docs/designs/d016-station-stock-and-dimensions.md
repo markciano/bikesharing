@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 13, on A's branch. After Step 14's merge, before Step 15, the owner runs T089, the pipeline's tests in parallel with pytest-xdist, since the run tests now take about 4 min.
+- Current: Step 14 (Owner), following `d016-production-rollout.md` › First deployment. After Step 14's merge, before Step 15, the owner runs T089, the pipeline's tests in parallel with pytest-xdist, since the run tests now take about 4 min; in that same pause, a clean session audits Steps 15 to 43 against their Reads and the Components for gaps (something used that no step builds, a failure path with no command), all fixed in one change.
 - From the owner:
   - **A new function needs its reason:** the owner approves one only when no existing function covers the case; each proposal names the functions it reuses.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal.
@@ -456,7 +456,7 @@ The owner runs the link from their own machine, with a script of a single use, f
 
 - **The script** runs only from the merged `main`, records its code version in each commit it writes to the table, checks and restores by itself, and names the check that failed. It is removed from the repository once the link has passed.
 - **Its token** writes only to `bikesharing-lakehouse`, expires after one day and is revoked after the link (D11, `TH4`).
-- **If it is cut halfway,** such as by a lost connection, each day is linked whole or not at all. The script shows the noted version when it starts, so the table is restored to it and the link repeated.
+- **If it is cut halfway,** such as by a lost connection, each day is linked whole or not at all. The script shows the noted version when it starts, so the table is restored to it with the script's `--restore` and the link repeated.
 
 It is rehearsed first, the restore included, on a copy of the table on the owner's disk, downloaded with the lakehouse's read-only token. The rehearsal also measures how long the pause lasts.
 
@@ -2672,7 +2672,7 @@ Today each batch builds `--select silver` and publishing `--select gold`, every 
 
 ### Step 13 — Runbook of the rollout
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `docs: d016.s13 write the runbook of the production rollout`
 - **R:** —
@@ -2802,9 +2802,10 @@ A in production, following `d016-production-rollout.md` › First deployment: th
 - `pipeline/scripts/backfill/link_station_stock.py` (new), the steps of [Counts already stored](#counts-already-stored) after the pause:
   - `main()`: on R2, it refuses unless the working tree is clean, untracked files included, and HEAD is `origin/main`, and takes HEAD's full SHA as its code version, as d010's migration did; it reads `BACKFILL_R2_ACCESS_KEY_ID` and `BACKFILL_R2_SECRET_ACCESS_KEY` and builds the lakehouse with `r2_lakehouse`. With `--local <folder>` it works on a local copy with `local_lakehouse`, from any commit. `--inject-failure <check>`, accepted only with `--local`, makes that check fail, for the rehearsal's demonstration of R38. It exits non-zero naming each failed check.
   - `link`: prints the noted version of `station_stock` first; adds `STATION_KEY_FIELDS` with `add_columns`; for each local day with counts, oldest first, reads `station_versions` and `station_stock_day` with no lookback, builds `station_stock_relink` with dbt through `duckdb_session` and `dbt_runner`, and writes its rows with `relink_station_stock`; then checks every row against the noted version with `station_stock_day_rows`, and the link (step 6 of [Counts already stored](#counts-already-stored)): no count has `station_key` or `is_from_archive` null, and `station_stock_relink` built again for each day returns no row; on any failed check, restores the noted version with `restore_table`.
+  - `--restore <version>`: for a link cut halfway, which never reached its checks, restores `station_stock` to the noted version with `restore_table`, and checks that the table is at it, without the two columns; it links nothing.
   - every commit carries the code version in its custom metadata.
 - `pipeline/scripts/backfill/README.md` (new): what each script of the folder does and when, its credentials, commands and checks; `load_gold.py` joins it in Step 32.
-- `pipeline/tests/integration/test_link_station_stock.py` (new), on local Delta tables: a link that passes leaves every count linked and every other value unchanged (R37); one case per check made to fail, a count left with no key and a count left with another version's key included, each naming its check and restoring the noted version, the added columns removed (R38); a link cut after some days and run again from the restored version passes.
+- `pipeline/tests/integration/test_link_station_stock.py` (new), on local Delta tables: a link that passes leaves every count linked and every other value unchanged (R37); one case per check made to fail, a count left with no key and a count left with another version's key included, each naming its check and restoring the noted version, the added columns removed (R38); a link cut after some days, restored with `--restore` to its noted version, is back at it without the two columns, and run again passes.
 
 #### Reads
 
