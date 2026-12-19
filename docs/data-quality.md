@@ -41,6 +41,14 @@ A runtime rule's severity follows who causes its failure ([d007 › D4](designs/
 | DQR9 | `dim_time_of_day` shall hold one row per minute of the day ([d005 › D5](designs/d005-data-model.md#d5-conformed-dimensions)). | Completeness | error |
 | DQR15 | `dim_station` shall hold, for each station, exactly one version in force at each instant from its first `valid_from` on: the validity periods neither overlap nor leave gaps, and only the last one has a null `valid_to` ([d016 › `dim_station`](designs/d016-station-stock-and-dimensions.md#dim_station)). | Uniqueness | error |
 
+### Reference data
+
+| ID | Rule | Dimension | Severity |
+|---|---|---|---|
+| DQR21 | `plus_p_list` shall list each station once ([d016 › `plus_p_list`](designs/d016-station-stock-and-dimensions.md#plus_p_list)). | Uniqueness | error |
+| DQR22 | Every row of `plus_p_list` shall name its station ([d016 › `plus_p_list`](designs/d016-station-stock-and-dimensions.md#plus_p_list)). | Completeness | error |
+| DQR23 | Every row of `plus_p_list` shall have a name ([d016 › `plus_p_list`](designs/d016-station-stock-and-dimensions.md#plus_p_list)). | Completeness | error |
+
 ### Runs and published files
 
 | ID | Rule | Dimension | Severity |

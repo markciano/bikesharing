@@ -71,9 +71,6 @@ SILVER = "silver plus_p_list"
 
 SILVER_NODES = {
     "plus_p_list",
-    "unique_plus_p_list_station_id",
-    "not_null_plus_p_list_station_id",
-    "not_null_plus_p_list_name",
     "stg_ambici__station_status",
     "stg_bicing__station_status",
     "stg_ambici__station_information",
@@ -93,6 +90,9 @@ SILVER_NODES = {
     "DQR12",
     "DQR13",
     "DQR15",
+    "DQR21",
+    "DQR22",
+    "DQR23",
 }
 
 
