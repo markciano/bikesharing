@@ -20,7 +20,10 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: the pause before Step 15. The owner runs T089, the pipeline's tests in parallel with pytest-xdist, since the run tests now take about 4 min locally and `test_run.py` alone takes about 7.5 min in CI; T089 also sets dbt's `DBT_TARGET_PATH` and `DBT_LOG_PATH` per run in `_dbt_environment`, since the tests share `pipeline/dbt/target` and `logs`, and returns the pipeline job's `timeout-minutes` to 10 (`grep "TODO(T089)" .github/workflows/ci.yml`). Then Step 14.1, and Step 15. Before Step 36, a clean session reviews Steps 36 and 37 and the runbook's Pause and Link sections against their Reads and the Components for gaps (something used that no step builds, a failure path with no command), all fixed in one change, since a gap there is paid for in production. Before Step 26, the same kind of session reviews only the key points of Steps 26 to 34 and 38, which end in the first load of gold: what a step uses that no step builds, and the failure paths of the load with no command.
+- Current: Step 14.1, then the pause before Step 15, in which the owner does T089. Then Step 15.
+- Steps revision:
+  - Before Step 36, a clean session reviews Steps 36 and 37 and the runbook's Pause and Link sections against their Reads and the Components for gaps (something used that no step builds, a failure path with no command), all fixed in one change, since a gap there is paid for in production. 
+  - Before Step 26, the same kind of session reviews only the key points of Steps 26 to 34 and 38, which end in the first load of gold: what a step uses that no step builds, and the failure paths of the load with no command.
 - From the owner:
   - **A new function needs its reason:** the owner approves one only when no existing function covers the case; each proposal names the functions it reuses.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal.
