@@ -1,0 +1,309 @@
+<!--
+Design doc template. A design doc is the working document of one task: Spec (what and why), Plan (how), Steps (implementation), Close (what was delivered).
+It is detailed enough that Code can implement it without making design decisions.
+Sections marked Optional are kept only when they apply.
+Kind: a build task builds code or configuration and has every block. A document-only task delivers documents only, written during the Spec and the Plan, and has no Steps block. A parent is a document-only task with children (`TNNN.M`): it holds what its children share, and its Children section.
+-->
+
+# Design: Run the pipeline's tests in parallel
+
+- **Task:** T089
+- **Kind:** build
+- **ADRs:** `<ADRs this design must respect, or "none">`
+- **New ADRs from this doc:** `<ADRs created during this design, or "none">`
+
+## Status
+
+<!-- State: Draft 📝 · Ready for implementation 🎬 · In progress 🔄 · Complete ✅. A document-only task goes from Draft to Complete.
+Phase: the blocks and reviews completed. A document-only task shows only Spec · Plan · Plan review.
+Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
+
+- State: Draft 📝
+- Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
+- Current: Plan › propose the list of concerns. The Spec ships in its own PR (`Refs #169`); the Plan starts on the branch recreated from `main` after that merge.
+
+## 1. Spec — what and why
+
+<!-- What the result does seen from outside, not how it is built. The test: if whoever uses the result would notice a change, it belongs here; if not, it belongs to the Plan. External systems and their data (feeds, fields) may be named. -->
+
+### 1.1 Context
+
+<!-- 2–4 sentences for a reader with no prior context: the problem or need and why it matters now; who or what uses the result; where things stand today, including any design or spike this builds on. No solution here: it starts in Decided at framing. For a correction: current vs expected behaviour and how to reproduce it. -->
+
+The pipeline's test suite grew from about 2 to about 4 min locally during T060.8 (d016 Steps 10-11): the run tests in `test_run.py`, about 60, each execute a full pipeline run with several dbt invocations, at 4.4 to 6.3 s each. In CI the workflow now takes 9 to 11.5 min, and one run hit the `pipeline` job's 10 min limit set in `.claude/rules/code/ci.md`; the limit was raised to 20 min as a stopgap until this task. Every step of a design runs the whole suite, locally and in CI, and each remaining child of T060 adds run tests, so the cost grows with every slice.
+
+### 1.2 Decided at framing
+
+<!-- Optional. One heading per decision about what the result does. In this order, so the reader finds what matters first:
+1. The decision and why, in one short paragraph. A decision with several parts (rules, cases, steps) follows it with them as a list, or a numbered list for steps in order, each with its reason.
+2. What would change it, and what would not, each with the action to take. Only when a later event could reopen it.
+3. The options rejected that a later reader could propose again, each with why it lost: it meets the requirements and the ADRs in force, and lost on a trade-off this project weighed. An option that breaks an ADR or a requirement, only varies a parameter of the chosen one, or merely shapes the choice is left out; with none such, this item is omitted.
+4. The artefact that fixes it, in whatever form the decision needs (e.g. a mapping table, a page map, a weighted matrix). An artefact that does not fit here or must outlive the design goes in its own file: the Plan decides where it lives and its format, File layout lists it, and this decision links to it.
+
+A security decision lists its threats in this table, with IDs `TH1`, `TH2`… per document:
+
+| # | Threat (STRIDE) | Impact | Control | Requirement |
+|---|---|---|---|---|
+| `TH1` | | | | |
+-->
+
+#### D1. CI time budget
+
+The `pipeline` job completes in CI in at most 5 min, half the 10 min limit that `.claude/rules/code/ci.md` sets per job, so the run tests that the remaining children of T060 add fit without reopening this task. Locally there is no target of its own: the suite's time is measured before and after, locally and in CI.
+
+- **What would change it:** a later slice pushing the job past 5 min. Action: propose a task for the next speed-up then; the 10 min limit stays the alarm.
+
+#### D2. Scope: run the suite in parallel only
+
+The suite runs in parallel across the machine's cores, with no change to what each test does or verifies. The run tests in `test_run.py` dominate the suite's time, and running them on 4 workers (the 4 vCPU of GitHub's runner for public repositories) is expected to cut their part of the job by about 2.5 to 3.5×, which meets D1 with the job's fixed setup added. The remaining children of T060 add few run tests, so the margin holds.
+
+- **What would change it:** the measured job still over 5 min after the change, or a slice that adds many run tests sharing one scenario. Action: propose a task for one of the two further levers below, avoiding dbt's full re-parse or restructuring the run tests (with the table below as its starting point; it needs an ADR, since it changes the testing rules).
+- **Options rejected:**
+  - *Restructure the run tests*, running each shared scenario once in a module-scoped fixture that several tests read. It saves about 20% of the runs (table below), because most run tests are distinct failure cases that each need their own run, and it breaks two testing rules: no shared state between tests (`.claude/rules/code/testing.md`) and function-scoped fixtures (`.claude/rules/code/python.md`). It combines with parallelism without rework: `pytest-xdist`'s `--dist loadscope` sends a module's tests to one worker, so a shared run is not repeated per worker.
+  - *Avoid dbt's full re-parse on each invocation.* Before each command, dbt reads every SQL and YAML file of the project to build its manifest; it can reuse the last one (partial parse) when nothing changed, but the run passes different `--vars` on every call, so dbt parses the whole project again each time. Keeping the partial parse would make every dbt call cheaper, in the run tests and in the production run alike, and it combines with parallelism and with restructuring. It lost because its gain is not measured and keeping the parse across changing variables needs its own investigation, which touches the production run's code.
+  - *Split fast and slow tests* with a marker, running only the fast ones at each design step. It speeds up the local loop but changes what each step verifies, and parallelism alone meets D1.
+- **Artefact:** the run executions in `test_run.py` at framing (about 58, counting parametrized cases), grouped by whether they could share a run:
+
+| Group | Tests | Runs today | Runs if restructured |
+|---|---|---|---|
+| Default `config`, one run, only the assertions differ (lines 249, 280, 306, 361, 493, 1067, 1328, 1353) | 8 | 8 | 1 |
+| Default `config`, two runs in a row (lines 504, 1313) | 2 | 4 | 2 |
+| Publishing with no failure (about lines 620, 651) and the Grafana copy with no failure (about lines 776, 894) | about 4 | about 4 | about 2 |
+| Distinct scenarios: each breaks the bronze (`_rewrite`, an unreadable or stray object), patches a module with `monkeypatch`, or changes the `config` (`replace`, maintenance window, `max_objects`) | about 40 | about 40 | about 40 |
+| **Total** | about 54 | about 56 | about 45 (about −20%) |
+
+#### D3. Parallel by default, locally and in CI
+
+The full suite runs in parallel by default wherever it is run, locally and in CI, with one worker per core of the machine up to a fixed cap, so that each design step's local run and the PR's run gain alike and behave the same. The cap keeps the workers' concurrent dbt and DuckDB runs within the memory of a development machine and of CI's runner, since each run holds its own DuckDB memory limit plus dbt's process; a worker that dies anyway fails its test, never passes silently. A serial run stays available on demand for a single run, for three uses: debugging with `breakpoint()`, which needs one process attached to the terminal; reading a failure's output in execution order; and running one or a few tests, where starting the workers costs more than it saves.
+
+#### D4. What must not break
+
+Running in parallel changes how long the suite takes, not what it verifies or what the pipeline does:
+
+1. **Same results as a serial run:** every test that passes in serial passes in parallel, and the serial run of D3 keeps passing in full.
+2. **No resource shared between workers:** the dbt project's `target/` and `logs/` folders, the only shared resource found, are separate per worker. DuckDB's sandbox, the scratch database, the bronze copy, the lakehouse and the stand-ins' ports are already per test (`tmp_path`, port 0), and `pytest-xdist`'s workers are separate processes, so dbt's and DuckDB's process-wide state and `os.environ` are not shared either.
+3. **A failure seen only in parallel is a test defect:** the test is fixed so that it depends on no other; it is never excluded from the parallel run or marked serial-only, which would hide the dependency.
+4. **Coverage stays complete:** the line coverage report covers every worker's tests, as it does today.
+5. **The production run is unchanged:** the run on Modal writes dbt's `target/` and logs where it does today; any new way to set those paths leaves today's as the default.
+6. **Future tests inherit the isolation:** a new test that uses the shared fixtures runs in parallel with no extra step; the existing rule of no shared state or order dependency between tests (`.claude/rules/code/testing.md`) keeps it so, with no new rule.
+
+#### D5. Minimal output locally, full output in CI
+
+A local run of the pipeline's checks (`check-pipeline.sh`, the check of every code step) prints, for each check, its `== <check>` heading and only its warnings and errors, in full, with the failing tests' tracebacks; progress lines and per-node successes are left out, and the coverage table lists only the modules not fully covered. Warnings are shown even when every check passes, so they are seen at each step rather than only in CI's log. A session that runs the checks several times then keeps its context for the work. The output follows the Unix rule of silence: a check with nothing to warn about says nothing beyond its heading.
+
+In CI the same script prints its full output, as today, since the job's log is the only record of a PR's run and the per-node detail helps diagnose a failure there. The script tells the two apart by the `CI` variable that GitHub Actions sets.
+
+- **Options rejected:** *minimal output everywhere*, one behaviour for both places; it lost on keeping CI's log complete, at the cost of about 10 lines in one script.
+
+#### D6. Checks run in the background
+
+A session may start the pipeline's checks in the background and keep working while they run, so that waiting for them does not block the conversation. A result is valid only for the code as it was when the run started, as a CI result is valid only for the commit it tested:
+
+1. While the checks run, the session may talk, read and edit documents, but changes no file under `pipeline/`.
+2. If a file under `pipeline/` changes during the run, its result does not count as a step's check, and the checks run again.
+3. No commit is proposed until the result is in.
+
+#### D7. Security
+
+The change is test tooling: it touches no data, secret, network access or production run. Its one new exposure is the parallel-run plugin and its dependencies, which execute on the owner's machine and in CI. The full CI log of D5 prints what it prints today, and the tests use a stand-in secret; the `CI` variable only sets how much is printed, not what is verified; and D3's cap bounds the workers' memory.
+
+| # | Threat (STRIDE) | Impact | Control | Requirement |
+|---|---|---|---|---|
+| `TH1` | Tampering: a compromised release of `pytest-xdist` or of its dependency `execnet` | Foreign code runs on the owner's machine and in CI with access to the repository | Locked with its hashes in `uv.lock` (ADR-0017), in the `dev` group only, so it never reaches the production image on Modal | R19 |
+
+### 1.3 Requirements
+
+<!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
+Group them by theme under `####` headings, normally 3 to 6, numbered in one sequence across groups.
+One behaviour per requirement, verifiable, with a measurable threshold where one applies. Written in EARS:
+- Ubiquitous: The <system> shall <response>.
+- Event: When <trigger>, the <system> shall <response>.
+- State: While <state>, the <system> shall <response>.
+- Unwanted: If <condition>, then the <system> shall <response>.
+- Optional: Where <feature is included>, the <system> shall <response>.
+Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) are not repeated. -->
+
+#### Speed
+
+- **R1** The `pipeline` CI job shall complete in at most 5 min. (D1)
+- **R2** The pipeline's test suite shall run in parallel by default, locally and in CI, with one worker per core of the machine. (D3)
+- **R3** The suite shall start no more workers than a fixed cap. (D3)
+- **R4** Where a serial run is requested for one invocation, the suite shall run its tests in a single process. (D3)
+- **R5** The change shall leave every test's arrangement and assertions unchanged. (D2)
+
+#### Isolation and results
+
+- **R6** The suite shall pass in full both in parallel and in serial. (D4)
+- **R7** While the suite runs in parallel, each worker shall use its own dbt `target/` and `logs/` folders. (D4)
+- **R8** The suite shall exclude no test from the parallel run. (D4)
+- **R9** If a worker dies during a run, then the suite shall fail the test the worker was running and exit with a non-zero code. (D3)
+- **R10** The line coverage report shall include the tests run by every worker. (D4)
+- **R11** The production run shall write dbt's `target/` and logs to the same paths as before this task, by default. (D4)
+
+#### Output
+
+- **R12** While the `CI` variable is not set, `check-pipeline.sh` shall print for each check its `== <check>` heading and its warnings and errors in full, including the failing tests' tracebacks, and nothing else, even when every check passes. (D5)
+- **R13** While the `CI` variable is not set, the coverage table shall list only the modules not fully covered. (D5)
+- **R14** While the `CI` variable is set, `check-pipeline.sh` shall print each check's full output. (D5)
+
+#### Background runs
+
+- **R15** While the checks run in the background, the session shall change no file under `pipeline/`. (D6)
+- **R16** If a file under `pipeline/` changes while the checks run in the background, then the session shall not count that result as a step's check. (D6)
+- **R17** When a background run's result does not count as a step's check, the session shall run the checks again. (D6)
+- **R18** While the checks run in the background, the session shall propose no commit. (D6)
+
+#### Security
+
+- **R19** `pytest-xdist` and its dependencies shall be in the `dev` dependency group only, and absent from the production image. (D7)
+
+### 1.4 Done when
+
+<!-- Optional. Only what closes this task and Requirements cannot express: operational actions, checks on real data, understanding. The general closing rule is checked in `.claude/skills/implement/review.md`. -->
+
+- The suite's time is measured before and after the change, locally and in the PR's CI run, and recorded in 4.1 Implemented. (D1)
+
+## 2. Plan — how
+
+<!-- 2-3 sentences -->
+
+### 2.1 Approach
+
+<!-- Detailed plan organized by #### blocks.
+Block `3. Steps` is written using this plan. In a document-only task, Approach lists the main and supporting deliverables instead, each already written.
+A block may end with `Options considered`, with pros and cons, only for a decision asked of the owner, and listing only the alternatives that Decided at framing's item 3 keeps; a decision with none such has no Options considered.
+-->
+
+#### Carried-over inputs
+
+- Restore `timeout-minutes` of the `pipeline` job to 10 in `.github/workflows/ci.yml`, once the run tests are parallel and the suite fits the limit. Origin: the `TODO(T089)` comment at `ci.yml:84` (marker removed from there when this item moved here). `.claude/rules/code/ci.md` sets 10 min as the limit for every job.
+
+### 2.2 Decision summary
+
+<!-- It logs decisions about the plan, including changes. Oldest first.
+Entries follow .claude/rules/docs/decision-log.md (log only, change links).
+- Applies to: anchor link(s) to the section where the decision is applied, named in one or two words.
+- Decided at: the Status phase where it was decided (Plan, Steps), or `<phase> review` when decided while reviewing that phase.
+- R: Requirement affected.
+-->
+
+| # | Applies to | Decision | Reason | R | Decided at |
+|---|---|---|---|---|---|
+| | | | | | |
+
+### 2.3 Architecture
+
+<!-- Optional. One diagram and 2–3 sentences. -->
+
+### 2.4 File layout
+
+<!-- Every file and folder the task creates or modifies, documents included, as a tree: (new) or (modified), and its purpose or change in one line. A task that adds a component also lists its CI job in `.github/workflows/ci.yml` (recipe in `.claude/rules/code/ci.md`), and its version files, manifest and lockfile (`.claude/rules/code/dependencies.md`). -->
+
+```text
+<path>/
+└── <file>      (new)        <purpose>
+```
+
+### 2.5 Components
+
+<!-- Optional. One subsection per component. The contract is exact, in the component's own language, never pseudocode. -->
+
+#### `<ComponentName>`
+
+- **Responsibility:** `<one sentence>`
+- **Location:** `path/to/file`
+- **Contract:**
+
+```python
+```
+
+### 2.6 Test plan
+
+<!-- Optional. Every requirement has at least one verification method (IADT: Inspection, Analysis, Demonstration, Test). Test is the default, at the lowest level that can verify the requirement. Another method only when no test can: Inspection for configuration or documents, Analysis for production data or measurements, Demonstration for behaviour observed end to end, such as a third-party service. -->
+
+| R | Method | What is verified | Level |
+|---|---|---|---|
+| R1 | Test / Inspection / Analysis / Demonstration | | unit / integration / e2e; — for other methods |
+
+### 2.7 Breaking changes
+
+<!-- Optional. Shared models or interfaces this design changes, and how their dependants are handled. -->
+
+| File | Why it breaks | Strategy |
+|---|---|---|
+| | | |
+
+### 2.8 What does not change
+
+<!-- Optional. Code or documents that must not be modified. Out of scope limits the what; this section limits the how. -->
+
+-
+
+## 3. Steps
+
+<!-- Build tasks only; a document-only task removes this block.
+Each step is one reviewable result and one commit, touching at most 2–3 files.
+- Status: where the step is: 💤 todo · 🎬 ready · 🔄 in progress · ⛔ blocked · ✅ done
+- Who: Owner (manual actions: dashboards, accounts, deploys, runs, checks) or Claude (code and documents).
+- R: the requirements the step implements or tests, or —.
+- Commit: the proposed message, following the Git conventions in CLAUDE.md.
+- Model: the model and effort the step's session runs with, fitted to the step: the lightest that does it well, never more than it needs nor less (e.g. sonnet · medium). For an Owner step, those of the session that guides the owner, or — when the owner works alone.
+- Review: `code`, `security`, `code and security`, or `no`. A review goes on the step that completes a reviewable unit (a flow or action, usually built over several steps); the last code step has at least `code`.
+- Records: only for a step whose result cannot be obtained again later, such as a measure on production over its window, the output of an owner's run, or logs that expire: what it writes in 4.1 Implemented (each measure with its result, threshold, window and source). Omitted otherwise; a test run is not recorded, since it can run again. -->
+
+### 3.1 Prerequisites
+
+<!-- Owner actions outside the repo, each with its exact version or value and how to verify it. Write "None" when empty. -->
+
+### Step 1 — `<Title>`
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **Commit:** following the Git conventions in CLAUDE.md, with the design and step ID first in the description: `<type>: dNNN.sN <description>`.
+- **R:** R1, R3 (or —)
+- **Model:** `<model · effort>` (or —)
+- **Review:** `<code | security | code and security | no>`
+- **Records:** `<what the step writes in 4.1 Implemented>` (optional)
+
+#### Scope
+
+<!-- The result of the step. List the components, the files created or changed (code, tests, docs), and the tests from the Test plan that cover it. A reviewer should know what the diff will contain from this section alone. -->
+
+#### Reads
+
+<!-- List of reads containing what to read (be specific with paragraph or line), what contains the read, and why it is interesting here.  -->
+
+#### Do
+
+<!-- Numbered actions in execution order, one verb each (write, implement, update, run). Every file named here must appear in Scope; add nothing Scope does not list. -->
+
+#### Check
+
+<!-- command/s or verification with a yes/no result. -->
+
+## 4. Close
+
+<!-- The record of what the task delivered, for whoever opens this design later. -->
+
+### 4.1 Implemented
+
+<!-- Component — what was delivered; tests passing. In a document-only task: Deliverable — what it holds. A parent also names the children's issues created at its close; this block is not updated as they progress, since their state lives in their issues and their own working documents. The results of steps with Records are written here by those steps, when they run. -->
+
+### 4.2 Known gaps at close
+
+<!-- What the task leaves undone or imperfect, each with its `TODO(TNNN)` marker, which names the task that covers it (CLAUDE.md › Pending items): requirements not fully met, File layout items not delivered, TODOs citing this task. "None" is valid. -->
+
+- `<gap>` — TNNN
+
+### 4.3 Decisions taken during implementation
+
+<!-- Decisions made after the Plan was approved, including deviations from Scope approved by the owner. Oldest first; "None" is valid.
+- #: `DI1`, `DI2`… (decision during implementation).
+- Applies to: anchor link(s) to the design section the decision changes, or the path of a file outside the design.
+- Decision and Reason: one line each; the content goes where it applies.
+- Decided at: the step where it was decided (`Step N`).
+-->
+
+| # | Applies to | Decision | Reason | Decided at |
+|---|---|---|---|---|
+| | | | | |
