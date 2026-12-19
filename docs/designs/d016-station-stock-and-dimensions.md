@@ -1007,12 +1007,12 @@ Files marked *written* were written and approved in this Plan; the build verifie
 │   │   └── latest-station-count.md, published-station-count.md, fct-system-capture.md, fct-daily-fleet.md, latest-fleet-use.md, fct-episode.md   (new, written)
 │   └── designs/d016-production-rollout.md            (new)                The runbook of the rollout, written with the Steps (Deployment)
 ├── monitoring/
-│   ├── locals.tf                                     (modified)           ALR21's threshold, 80% of the memory request of 4096 MiB (Deployment)
-│   ├── pipeline.tf                                   (modified)           ALR1 groups by event and names it in its summary (R30); REC10 and DSH4's Discovery backlog panel by system and feed
+│   ├── locals.tf                                     (modified)           `discovered_systems` without `feed`, and REC10 by system and feed; ALR21's threshold, 80% of the memory request of 4096 MiB (Deployment)
+│   ├── pipeline.tf                                   (modified)           ALR1 groups by event and names it in its summary (R30); DSH4's Discovery backlog panel by system and feed
 │   └── tests/
 │       ├── alerting_pipeline.tftest.hcl              (modified)           ALR1 fires once per event, and on the daily update's failure event; ALR21's new threshold
 │       ├── dsh4_pipeline.tftest.hcl                  (modified)           Peak memory draws ALR21's and ALR7's new thresholds
-│       └── recording_rules.tftest.hcl                (modified)           REC10 groups by system and feed
+│       └── recording_rules.tftest.hcl                (modified)           REC10 groups by system and feed, and reads no `feed_pending`
 └── pipeline/
     ├── modal_app.py                                  (modified)           The CPU at 2 cores (Deployment)
     ├── modal_image.py                                (modified)           Installs the dbt packages (`dbt deps`) when the image is built; the memory request at 4096 MiB (Deployment)
@@ -2648,20 +2648,22 @@ Today each batch builds `--select silver` and publishing `--select gold`, every 
 
 #### Scope
 
-- `monitoring/pipeline.tf` (modified): ALR1 groups by event and names it in its summary; REC10 groups by system and feed; DSH4's Discovery backlog panel draws one line per system and feed, labelled `{{system}} · {{feed}}` ([`events`](#events)). No alert rule added or removed.
+- `monitoring/locals.tf` (modified): `discovered_systems` takes the registry fields of `objects_discovered` except `feed`, which names the event's feed and not a system; REC10 adds `feed` to its `labels`, so it groups by system and feed ([`events`](#events)).
+- `monitoring/pipeline.tf` (modified): ALR1 groups by event and names it in its summary; DSH4's Discovery backlog panel draws one line per system and feed, labelled `{{system}} · {{feed}}` ([`events`](#events)). No alert rule added or removed.
 - `docs/observability.md` (modified): ALR1's Means tells what a failed batch of each feed stops, and that it also fires on `fixed_table_failed`; REC10 by system and feed.
-- `monitoring/tests/alerting_pipeline.tftest.hcl` (ALR1 fires once per event, on `fixed_table_failed` too), `recording_rules.tftest.hcl` (REC10 by system and feed), `dsh4_pipeline.tftest.hcl` (the panel's legend) (modified).
+- `monitoring/tests/alerting_pipeline.tftest.hcl` (ALR1 fires once per event, on `fixed_table_failed` too), `recording_rules.tftest.hcl` (REC10 by system and feed, and its expression reads `ambici_pending` and `bicing_pending` and no `feed_pending`), `dsh4_pipeline.tftest.hcl` (the panel's legend) (modified).
 
 #### Reads
 
 - [`events`](#events): Labels of REC4 and `objects_discovered`.
-- `monitoring/pipeline.tf`: ALR1, REC10 and the panel, with `grep -n` first.
+- `monitoring/locals.tf`: `discovered_systems` and REC10, with `grep -n` first.
+- `monitoring/pipeline.tf`: ALR1 and the panel, with `grep -n` first.
 - `docs/observability.md`: ALR1 and REC10, with `grep -n` first.
 
 #### Do
 
 1. Write the Terraform tests.
-2. Update `pipeline.tf` and `observability.md`.
+2. Update `locals.tf`, `pipeline.tf` and `observability.md`.
 
 #### Check
 
