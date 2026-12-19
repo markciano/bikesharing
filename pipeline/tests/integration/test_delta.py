@@ -52,7 +52,6 @@ from bikesharing.shell.delta import (
     stale_fixed_tables,
     station_stock_latest,
     station_versions,
-    station_versions_in_force,
     table_files,
     table_partitions,
     vacuum,
@@ -928,58 +927,6 @@ def test_station_versions_returns_every_version_in_the_columns_dbt_reads(
         "capacity", "has_plus_p", "is_inferred", "valid_from", "valid_to",
     ]  # fmt: skip
     assert stored_versions(station_versions(tables)) == rows
-
-
-def test_station_versions_in_force_returns_the_versions_overlapping_the_captures(
-    tables: Tables, con: duckdb.DuckDBPyConnection
-) -> None:
-    t1, t2, t3 = (T0 + timedelta(hours=hours) for hours in (1, 2, 3))
-    ended_before: VersionRow = ("k1", "ambici", "1", 20, T0 - timedelta(hours=1), T0)
-    ending_within: VersionRow = ("k2", "ambici", "1", 22, T0, t1 + timedelta(minutes=5))
-    starting_within: VersionRow = (
-        "k3",
-        "ambici",
-        "1",
-        24,
-        t1 + timedelta(minutes=5),
-        t3,
-    )
-    starting_after: VersionRow = ("k4", "ambici", "1", 26, t3, None)
-    in_force: VersionRow = ("k5", "bicing", "1", 30, T0, None)
-    merge_station_versions(
-        tables,
-        versions(
-            con,
-            "v1",
-            [ended_before, ending_within, starting_within, starting_after, in_force],
-        ),
-    )
-
-    stream = station_versions_in_force(tables, first_capture=t1, last_capture=t2)
-
-    # The first version of ambici 1 ended before the captures, yet it is returned
-    # with the others as the station's first version (d016, delta).
-    assert stored_versions(stream) == [
-        ended_before,
-        ending_within,
-        starting_within,
-        in_force,
-    ]
-
-
-def test_station_versions_in_force_returns_a_first_version_that_starts_after_the_captures(
-    tables: Tables, con: duckdb.DuckDBPyConnection
-) -> None:
-    # A count processed late, earlier than the station's first version, ends its
-    # inferred member where that version starts (d016, delta).
-    first: VersionRow = ("k1", "ambici", "1", 20, T0 + timedelta(hours=1), None)
-    merge_station_versions(tables, versions(con, "v1", [first]))
-
-    stream = station_versions_in_force(
-        tables, first_capture=T0, last_capture=T0 + timedelta(minutes=5)
-    )
-
-    assert stored_versions(stream) == [first]
 
 
 # Verifies d016 R4

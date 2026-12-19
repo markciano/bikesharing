@@ -871,9 +871,10 @@ def station_stock_latest(
 def station_versions(tables: Tables) -> ArrowStream:
     """Return every version of every station in ``dim_station``.
 
-    A batch of ``station_information`` reads them all, since a change processed
-    late takes its place in the history; the table is small and has no
-    partitions, so it is read whole (d016, delta).
+    A batch of either feed reads them all, since the end of a version is the
+    start of the next and a change processed late takes its place in the
+    history; the table is small and has no partitions, so it is read whole
+    (d016 DI3, delta).
 
     Parameters
     ----------
@@ -887,45 +888,6 @@ def station_versions(tables: Tables) -> ArrowStream:
     """
     return _query(
         tables, "dim_station", f"select {', '.join(_STATION_VERSION_COLUMNS)} from t"
-    )
-
-
-def station_versions_in_force(
-    tables: Tables, *, first_capture: datetime, last_capture: datetime
-) -> ArrowStream:
-    """Return the versions in force at some instant of a batch's captures, and each station's first.
-
-    A version is in force at some instant of ``[first_capture, last_capture]``
-    when it starts at or before ``last_capture`` and ends after
-    ``first_capture`` or not at all. Each station's first version is returned
-    too, so that a count processed late, earlier than a first version that
-    starts after the batch, gets an inferred member that ends where that
-    version starts (d016 DI3, delta).
-
-    Parameters
-    ----------
-    tables : Tables
-        The run's tables.
-    first_capture : datetime
-        The batch's earliest capture instant.
-    last_capture : datetime
-        The batch's latest capture instant.
-
-    Returns
-    -------
-    ArrowStream
-        The versions, in the columns ``dim_station``'s model reads.
-    """
-    columns = ", ".join(_STATION_VERSION_COLUMNS)
-    return _query(
-        tables,
-        "dim_station",
-        f"select {columns} from ("
-        f"select {columns}, min(valid_from) over "
-        "(partition by system, station_id) as first_valid_from from t"
-        ") where valid_from = first_valid_from "
-        f"or (valid_from <= {_timestamp(last_capture)} "
-        f"and (valid_to is null or valid_to > {_timestamp(first_capture)}))",
     )
 
 

@@ -1274,22 +1274,18 @@ def _handed_over_keys(
 
 
 # Verifies d016 R20
-def test_a_station_information_batch_hands_dbt_every_stored_version(
-    config: RunConfig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("keys", [INFORMATION, BATCH_2], ids=["information", "status"])
+def test_a_batch_of_either_feed_hands_dbt_every_stored_version(
+    config: RunConfig,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    keys: list[str],
 ) -> None:
-    seen = _handed_over_keys(config, tmp_path, monkeypatch, INFORMATION)
+    seen = _handed_over_keys(config, tmp_path, monkeypatch, keys)
 
+    # k2 ended before the status batch's captures and is not its station's
+    # first: the end of a version is read from the next one, so dbt needs them all.
     assert seen == {"k1", "k2", "k3", "k4"}
-
-
-# Verifies d016 R20
-def test_a_station_status_batch_hands_dbt_the_versions_in_force_and_each_first_one(
-    config: RunConfig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    seen = _handed_over_keys(config, tmp_path, monkeypatch, BATCH_2)
-
-    # k2 ended before the batch's captures and is not its station's first.
-    assert seen == {"k1", "k3", "k4"}
 
 
 FIXED_TABLES: list[TableName] = [
