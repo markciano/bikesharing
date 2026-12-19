@@ -1,0 +1,320 @@
+# Runbook: d016 production rollout
+
+The operation that takes [d016](d016-station-stock-and-dimensions.md) to production, in the order of its Owner steps, from the first deployment to the run's sizing. The decisions behind it live in [d016 › Deployment](d016-station-stock-and-dimensions.md#deployment), [Counts already stored](d016-station-stock-and-dimensions.md#counts-already-stored) and [First load of gold](d016-station-stock-and-dimensions.md#first-load-of-gold); this document holds only what to run, what to check, what to do if it fails, and the result.
+
+Every command runs from the project root. Commands that read `.env` take it with `uv run --env-file .env`; the one-day token of the link and the first load of gold is set in the shell only, never in `.env`.
+
+## Order
+
+| Section | d016 step | Production state |
+|---|---|---|
+| [First deployment](#first-deployment) | Step 14 | Pipeline in service with the dimensions |
+| [Rehearsal of the link](#rehearsal-of-the-link) | Step 18 | Unchanged; works on a local copy |
+| [Rehearsal of the first load](#rehearsal-of-the-first-load) | Step 35 | Unchanged; works on the linked copy |
+| [Pause](#pause) | Step 36 | Scheduled runs stopped; capture goes on |
+| [Link of the stored counts](#link) | Step 37 | `station_stock` linked, or restored and the schedule returned |
+| [First load of gold](#first-load-of-gold) | Step 39 | Gold loaded; still paused |
+| [Second deployment](#second-deployment) | Step 40 | Point of no return: the new code runs and catches up |
+| [Acceptance and quality targets](#acceptance-and-quality-targets) | Step 41 | In service |
+| [Sizing from production](#sizing-from-production) | Step 42 | In service, sized from measures |
+
+## First deployment
+
+PR A in production: the dimensions load the `station_information` captured since October 2026, with no table in use reading them.
+
+1. Push A's branch, open the PR with `Refs` to the task's issue, and merge it by rebase once its checks pass.
+2. Check that the image builds with the dbt packages and a run passes on it, with the one-off app from the updated `main`:
+
+   ```bash
+   uv run --directory pipeline --locked --group platform modal run modal_one_off.py
+   ```
+
+3. Deploy the pipeline; the script ends with its smoke test:
+
+   ```bash
+   bash pipeline/scripts/deploy.sh
+   ```
+
+4. Apply the monitoring (ALR1 by event, REC10 and DSH4's backlog by feed):
+
+   ```bash
+   bash monitoring/scripts/deploy.sh
+   ```
+
+5. Follow the scheduled runs on DSH4 until the Discovery backlog of `station_information` reaches 0 for both systems.
+
+**Check:**
+
+- The first run after the deployment emits `fixed_table_written` for the four fixed tables (`dim_date`, `dim_time_of_day`, `dim_system`, `plus_p_list`), and the next run emits none.
+- No `batch_failed` or `fixed_table_failed` since the deployment, and ALR1 has not fired.
+- DSH4's `station_information` lines reach 0; the `station_status` ones stay as before.
+
+**If it fails:**
+
+- The one-off run fails: do not deploy; the fault is fixed in a PR and step 2 repeated.
+- A batch of `station_information` fails: the run skips that feed and goes on, so the counts keep flowing; the fault is fixed in a PR and deployed, and the backlog drains afterwards. No stored count is touched in this phase.
+- A batch of `station_status` fails: follow [ALR1's runbook](../observability.md#alr1-a-runtime-rule-failed-at-level-error-or-a-batch-failed).
+
+- **Result:** `<deployment date>`; tables of the first `fixed_table_written`: `<tables>`; backlog of `station_information` at 0: AMBici `<date>`, Bicing `<date>`.
+
+## Rehearsal of the link
+
+PR B on `main`, not deployed (no run calls its code), and the link rehearsed on a copy of the lakehouse on the owner's disk. It also measures how long the pause lasts.
+
+1. Push B's branch, open the PR with `Refs` to the task's issue, and merge it by rebase once its checks pass.
+2. In Cloudflare's dashboard, create the R2 API token `bikesharing-lakehouse-read`, Object Read only, on `bikesharing-lakehouse` alone, and set `LAKEHOUSE_READ_R2_ACCESS_KEY_ID` and `LAKEHOUSE_READ_R2_SECRET_ACCESS_KEY` in `.env`.
+3. Download the prefixes `silver/` and `control/` of `bikesharing-lakehouse` to a folder outside the repository, with the owner's own S3 tool and that token; for example, with the AWS CLI as [R2's documentation](https://developers.cloudflare.com/r2/examples/aws/aws-cli/) sets it up:
+
+   ```bash
+   aws s3 sync s3://bikesharing-lakehouse/silver/ <copy>/silver/ --endpoint-url https://<account_id>.r2.cloudflarestorage.com
+   aws s3 sync s3://bikesharing-lakehouse/control/ <copy>/control/ --endpoint-url https://<account_id>.r2.cloudflarestorage.com
+   ```
+
+4. Link a copy of that folder, from the updated `main`, timing it:
+
+   ```bash
+   cp -R <copy> <copy>-link
+   time uv run --directory pipeline python scripts/backfill/link_station_stock.py --local <copy>-link
+   ```
+
+5. On a fresh copy, make one check fail, with a check name from `pipeline/scripts/backfill/README.md`:
+
+   ```bash
+   cp -R <copy> <copy>-failure
+   uv run --directory pipeline python scripts/backfill/link_station_stock.py --local <copy>-failure --inject-failure <check>
+   ```
+
+6. On another fresh copy, cut a link halfway (Ctrl+C after some days), then restore it to the version it printed and link it again:
+
+   ```bash
+   cp -R <copy> <copy>-cut
+   uv run --directory pipeline python scripts/backfill/link_station_stock.py --local <copy>-cut
+   uv run --directory pipeline python scripts/backfill/link_station_stock.py --local <copy>-cut --restore <version>
+   uv run --directory pipeline python scripts/backfill/link_station_stock.py --local <copy>-cut
+   ```
+
+**Check:**
+
+- Step 4 passes every check, and every count of the copy has its `station_key` and `is_from_archive`.
+- Step 5 exits non-zero naming the injected check, and the copy is back at its noted version, without the two columns.
+- Step 6's restore leaves the copy at its noted version without the two columns, and the second link passes.
+
+**If it fails:** the fault is fixed in a PR to `main` and the rehearsal repeated on a fresh copy; `<copy>-link` is kept only from a link that passed, since the first load's rehearsal starts from it.
+
+- **Result:** link of `<days>` days and `<counts>` counts in `<duration>`; checks `<result>`; injected failure `<check>`: `<result>`; cut and restore: `<result>`.
+
+## Rehearsal of the first load
+
+C's branch, with `load_gold.py --local`, on `<copy>-link` from the link's rehearsal, in the stages of [d016 › First load of gold](d016-station-stock-and-dimensions.md#first-load-of-gold). Between stages, the gold tables are deleted:
+
+```bash
+uv run --directory pipeline python scripts/backfill/load_gold.py --local <copy>-link --delete
+```
+
+1. **One day:** load one local day, then check with Claude, over a few stations, each row against the counts it comes from:
+
+   ```bash
+   uv run --directory pipeline python scripts/backfill/load_gold.py --local <copy>-link --from <day> --to <day>
+   ```
+
+2. **One week:** delete the tables, load seven days, and check with Claude what goes on from one day to the next, such as an episode that crosses midnight:
+
+   ```bash
+   uv run --directory pipeline python scripts/backfill/load_gold.py --local <copy>-link --from <first day> --to <seventh day>
+   ```
+
+3. **The whole history:** delete the tables, load every day with counts, timing it, and run the automatic queries:
+
+   ```bash
+   time uv run --directory pipeline python scripts/backfill/load_gold.py --local <copy>-link
+   uv run --directory pipeline python scripts/backfill/load_gold.py --local <copy>-link check
+   ```
+
+**Check:** each stage's check passes, and `check` exits 0.
+
+**If it fails:** the fault is fixed in C's branch, the tables deleted, and the stage repeated.
+
+- **Result:** one day `<duration>`, `<result>`; one week `<duration>`, `<result>`; whole history `<duration>`, `check` `<result>`; expected pause: link `<duration>` + load `<duration>`.
+
+## Pause
+
+The scheduled runs stop, so that no run writes `station_stock` while it is linked. The capture goes on; until the second deployment, the published file keeps its last counts, with their capture time.
+
+1. Claude removes the schedule from `pipeline/modal_app.py`, on a branch created from `main`.
+2. Push, open the PR with `Refs` to the task's issue, and merge it by rebase once its checks pass.
+3. Deploy; the smoke test launches one last run:
+
+   ```bash
+   bash pipeline/scripts/deploy.sh
+   ```
+
+**Check:**
+
+- The run the smoke test launches ends with `run_finished`.
+- No `run_started` arrives at the next scheduled time, and Modal's dashboard shows no new call of `bikesharing-pipeline`.
+
+**If it fails:** a run that starts after the deployment means the schedule is still there: do not start the link; check the deployed tag against `main` and deploy again.
+
+During the pause the heartbeat check and [ALR4](../observability.md#alr4-a-published-file-is-older-than-its-target) may notify the owner; this is expected.
+
+- **Result:** pause started `<UTC time>`.
+
+## Link
+
+The counts already stored linked in production, by the owner's machine, with a one-day token (d016 D11, `TH4`).
+
+1. In Cloudflare's dashboard, create the R2 API token `bikesharing-lakehouse-backfill`, Object Read & Write, on `bikesharing-lakehouse` only, expiring after one day. Set its pair in the shell, not in `.env`:
+
+   ```bash
+   export BACKFILL_R2_ACCESS_KEY_ID=<access key ID>
+   export BACKFILL_R2_SECRET_ACCESS_KEY=<secret access key>
+   ```
+
+2. From the updated `main`, with a clean working tree, run the link; note the version of `station_stock` it prints first:
+
+   ```bash
+   time uv run --env-file .env --directory pipeline python scripts/backfill/link_station_stock.py
+   ```
+
+**Check:** the script passes every check and exits 0.
+
+**If it fails:**
+
+- **A check fails:** the script has restored `station_stock` to the noted version, the two columns removed, and names the check. Go to the [contingency](#contingency-of-a-failed-link).
+- **It is cut halfway** (a lost connection, a traceback): the script never reached its checks, so the table is restored to the version it printed, and the link repeated or the contingency followed:
+
+  ```bash
+  uv run --env-file .env --directory pipeline python scripts/backfill/link_station_stock.py --restore <version>
+  ```
+
+- **The restore itself fails:** do not deploy anything; the noted version stays in Delta's history for 7 days ([ADR-0021](../decisions/0021-retention-per-layer.md)). Check the table's state with Claude before any other action.
+
+- **Result:** noted version `<version>`; `<days>` days, `<counts>` counts in `<duration>`; checks `<result>`.
+
+### Contingency of a failed link
+
+The pipeline goes back to its state after the first deployment until the link is repeated:
+
+1. Confirm the table is at the noted version, without the two columns (the script's output, or `--restore` again).
+2. Claude reverts the Pause's commit on a branch created from `main`; push, open the PR with `Refs` to the task's issue, and merge it by rebase once its checks pass.
+3. Deploy:
+
+   ```bash
+   bash pipeline/scripts/deploy.sh
+   ```
+
+4. Check that the scheduled runs start again and drain the captures of the pause on DSH4.
+5. Revoke the one-day token in Cloudflare's dashboard.
+
+The cause is fixed in a PR, the link rehearsed again on a fresh copy, and the operation repeated from the [Pause](#pause).
+
+## First load of gold
+
+PR C on `main`, not deployed, and the four gold tables loaded from its code, still in the pause.
+
+1. Claude restores the schedule on C's branch, rebased on `origin/main`. Push it, open the PR with `Refs` to the task's issue, and merge it by rebase once its checks pass. Do not deploy.
+2. With the one-day token in the shell, or a new one like it if it has expired, load every day with counts from the updated `main`, timing it:
+
+   ```bash
+   time uv run --env-file .env --directory pipeline python scripts/backfill/load_gold.py
+   ```
+
+3. Run the automatic queries:
+
+   ```bash
+   uv run --env-file .env --directory pipeline python scripts/backfill/load_gold.py check
+   ```
+
+**Check:** every automatic query passes, and `check` exits 0.
+
+**If it fails:** the gold tables are new and `station_stock` is only read, so the loaded tables are deleted and loaded again once the fault is fixed in a PR:
+
+```bash
+uv run --env-file .env --directory pipeline python scripts/backfill/load_gold.py --delete
+```
+
+Do not go on to the second deployment until `check` passes.
+
+- **Result:** `<duration>`; rows: `latest_station_count` `<n>`, `fct_system_capture` `<n>`, `fct_daily_fleet` `<n>`, `fct_episode` `<n>`; queries `<result>`.
+
+## Second deployment
+
+The point of no return: from here on `station_stock` is not restored and the code is not rolled back; a fault is corrected forward ([Corrections after the second deployment](#corrections-after-the-second-deployment)). Done only once every check of the link and of the first load has passed.
+
+1. Deploy C, which returns the schedule:
+
+   ```bash
+   bash pipeline/scripts/deploy.sh
+   ```
+
+2. Apply the monitoring (ALR21's threshold, ALR1 on `gold_day_failed`):
+
+   ```bash
+   bash monitoring/scripts/deploy.sh
+   ```
+
+3. Revoke the one-day token in Cloudflare's dashboard, and the second one if the first load created it.
+4. Follow the runs on DSH4 until the discovery backlog is drained.
+5. Check [ALR19](../observability.md#alr19-the-pipelines-runs-grow-slower) and [ALR20](../observability.md#alr20-the-pipelines-runs-read-more-from-r2); if either fires because each run now does more work, set its baseline again as its runbook says.
+
+**Check:**
+
+- The runs succeed (`run_finished`, no `batch_failed`).
+- The published file holds the new fields and `stations_absent_from_latest_capture`.
+- No one-day token is listed in R2's API tokens.
+
+**If it fails:** see the next section.
+
+- **Result:** first runs `<outcome>`; ALR19 `<fired or not, baseline>`; ALR20 `<fired or not, baseline>`; tokens revoked `<date>`.
+
+### Corrections after the second deployment
+
+| Fault | Correction |
+|---|---|
+| A gold table is wrong | Its calculation is fixed in a PR, deployed, and the table loaded again with `load_gold.py --tables <table>`, after `--delete` of it; the counts are not touched |
+| The pipeline does not start, or every run fails | Another PR fixes it and is deployed; the capture goes on, so the pipeline catches up afterwards |
+| Some counts have a wrong link | A PR corrects only their `station_key`, the one column DQR2 lets change |
+| Runs are cut for memory, or near their time limit | A PR raises the memory request or limit, or the CPU; a batch cut stays pending and is processed again with the same result |
+
+## Acceptance and quality targets
+
+The two checks of [d016 › Done when](d016-station-stock-and-dimensions.md#14-done-when) on production data, with the read-only token in `.env`.
+
+1. Answer Q1, Q2, Q3 and Q5 for the last whole local month:
+
+   ```bash
+   uv run --env-file .env --directory pipeline python scripts/run_question_acceptance.py
+   ```
+
+2. Answer them for each whole local month since October 2026:
+
+   ```bash
+   uv run --env-file .env --directory pipeline python scripts/run_question_acceptance.py --month <YYYY-MM>
+   ```
+
+3. Claude compares each month's DQM5, DQM7, DQM8 and DQM9 with its target in [data-quality](../data-quality.md) and updates the targets that change. October's DQM7 is not compared, since bronze holds October from the 14th on.
+
+**Check:** every run exits 0, with rows for every query.
+
+**If it fails:** a query with no rows is investigated with Claude on that month's tables before any target is changed.
+
+- **Result:** answers `<summary>`; DQM5 `<per month>`; DQM7 `<per month>`; DQM8 `<per month>`; DQM9 `<per month>`.
+
+## Sizing from production
+
+The run's CPU and memory set from what production measures ([d016 › Deployment](d016-station-stock-and-dimensions.md#deployment), **#6**).
+
+1. From the end of the catch-up after the pause, for at least one whole day that includes a daily update and until they look consistent, read the runs' peak memory, `peak_memory_mb` of `run_finished` in Grafana, and their CPU in Modal's container metrics of `bikesharing-pipeline`. Leave out the catch-up's runs.
+2. Claude sets, in a PR from `main`, the memory and CPU requests to that peak plus 50%, memory rounded up to 256 MiB and CPU to 0.25 cores, and ALR21's threshold at 80% of the new request; the limit stays at 8192 MiB.
+3. The PR ships with the task's last one; once merged, deploy both components:
+
+   ```bash
+   bash pipeline/scripts/deploy.sh
+   bash monitoring/scripts/deploy.sh
+   ```
+
+**Check:** the runs after the deployment succeed and their peak stays below ALR21's threshold.
+
+**If it fails:** a run cut for memory is processed again by the next one; a PR raises the request back towards the generous values.
+
+- **Result:** window `<from>` to `<to>`; peak memory `<MiB>`, peak CPU `<cores>`; requests set: memory `<MiB>`, CPU `<cores>`.
