@@ -20,9 +20,9 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 14.1, then the pause before Step 15, in which the owner does T089. Then Step 15.
+- Current: the pause before Step 15, in which the owner does T089. Then Step 15.
 - Steps revision:
-  - Before Step 36, a clean session reviews Steps 36 and 37 and the runbook's Pause and Link sections against their Reads and the Components for gaps (something used that no step builds, a failure path with no command), all fixed in one change, since a gap there is paid for in production. 
+  - Before Step 36, a clean session reviews Steps 36 and 37 and the runbook's Pause and Link sections against their Reads and the Components for gaps (something used that no step builds, a failure path with no command), all fixed in one change, since a gap there is paid for in production.
   - Before Step 26, the same kind of session reviews only the key points of Steps 26 to 34 and 38, which end in the first load of gold: what a step uses that no step builds, and the failure paths of the load with no command.
 - From the owner:
   - **A new function needs its reason:** the owner approves one only when no existing function covers the case; each proposal names the functions it reuses.
@@ -898,6 +898,7 @@ The catalogs are corrected to what this design decides:
 |---|---|
 | [data-quality › DQR2](../data-quality.md#facts) | Gains the exception of `station_key` ([`station_stock`](#station_stock)) |
 | [data-quality › Dimensions](../data-quality.md#dimensions) | Gains DQR15, one version in force per station at each instant ([`dim_station`](#dim_station)) |
+| [data-quality › Reference data](../data-quality.md#reference-data) | New section, with DQR21 to DQR23, the data tests of [`plus_p_list`](#plus_p_list) |
 | [data-quality › Facts](../data-quality.md#facts), [Runs and published files](../data-quality.md#runs-and-published-files) | Gain the grain of each gold table: DQR16 to DQR18 for the facts, DQR20 for `latest_station_count` |
 | [data-quality › DQM5, DQM7, DQM8, DQM9](../data-quality.md#quality-indicators) | Built in names `fct_system_capture` and the query that gives the value, `pipeline/dbt/analyses/q2_feed_quality.sql`; DQM4 is left to T060.3. DQM5 takes the frozen count from TR69 |
 | [data-model › Drill-across, service and timeliness](../data-model.md#drill-across-service-and-timeliness) | Gains TR69, the frozen count (D2), shared by `fct_system_capture`, `latest_station_count` and `fct_episode` |
@@ -2734,7 +2735,7 @@ A in production, following `d016-production-rollout.md` › First deployment: th
 
 ### Step 14.1 — Data tests of `plus_p_list` named by their DQR
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `fix: d016.s14.1 name the data tests of plus_p_list by their DQR`
 - **R:** —
@@ -2743,18 +2744,19 @@ A in production, following `d016-production-rollout.md` › First deployment: th
 
 #### Scope
 
-- `docs/data-quality.md` (modified): Dimensions gains DQR21, `plus_p_list` shall list each station once (uniqueness, error); DQR22, every row of `plus_p_list` shall name its station (completeness, error); DQR23, every row of `plus_p_list` shall have a name (completeness, error).
+- `docs/data-quality.md` (modified): a new section, Reference data, after Dimensions, holds DQR21, `plus_p_list` shall list each station once (uniqueness, error); DQR22, every row of `plus_p_list` shall name its station (completeness, error); DQR23, every row of `plus_p_list` shall have a name (completeness, error).
 - `pipeline/dbt/seeds/seeds.yml` (modified): the `name` of each data test of `plus_p_list` is its DQR: `unique` of `station_id` DQR21, `not_null` of `station_id` DQR22, `not_null` of `name` DQR23.
+- `pipeline/tests/integration/test_dbt_runner.py` and `pipeline/tests/integration/test_run.py` (modified): the nodes and rules they expect name the three tests by their DQR.
 
 #### Reads
 
 - `.claude/rules/code/sql.md` › Testing: a data test's `name` is its rule's ID.
-- `docs/data-quality.md` › Dimensions: the form of a row.
+- `docs/data-quality.md` › Dimensions: the form of a row, which the new section repeats.
 - `pipeline/dbt/seeds/seeds.yml`: the three tests, which Step 7 wrote with no name.
 
 #### Do
 
-1. Add the three rows to Dimensions, citing this design's [`plus_p_list`](#plus_p_list) like DQR15 does.
+1. Add the Reference data section with the three rows, citing this design's [`plus_p_list`](#plus_p_list) like DQR15 does.
 2. Name the three tests.
 
 #### Check

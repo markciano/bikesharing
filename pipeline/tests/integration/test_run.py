@@ -269,6 +269,9 @@ def test_two_batches_commit_in_one_process_and_log_each_rule(
         ("DQR13", "error"),
         ("DQR14", "error"),
         ("DQR15", "error"),
+        ("DQR21", "error"),
+        ("DQR22", "error"),
+        ("DQR23", "error"),
     }
     assert _named(events, "file_built")
     finished = _named(events, "run_finished")[0]

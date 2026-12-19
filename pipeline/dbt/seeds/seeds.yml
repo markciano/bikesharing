@@ -31,11 +31,13 @@ seeds:
         description: The station's ID in AMBici, as its feeds publish it.
         data_tests:
           - unique:
+              name: DQR21
               description: >-
                 Checks that each station is listed once, so that the station
                 dimension gets one answer per station. If it fails, the list is
                 rebuilt.
           - not_null:
+              name: DQR22
               description: >-
                 Checks that every row names a station. If it fails, the list is
                 rebuilt.
@@ -45,6 +47,7 @@ seeds:
           the list.
         data_tests:
           - not_null:
+              name: DQR23
               description: >-
                 Checks that every row has a name to check the list by. If it fails,
                 the list is rebuilt.
