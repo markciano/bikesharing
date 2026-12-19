@@ -211,8 +211,9 @@ locals {
   pipeline_rule_offset_s = local.run_settings.timeout_s + 60
 
   # The systems of objects_discovered, which holds one object per system: its fields in
-  # the registry, so a new system changes no rule.
-  discovered_systems = one([for e in local.registry.events : e.fields if e.component == "pipeline" && e.event == "objects_discovered"])
+  # the registry but `feed`, which names the event's feed and not a system, so a new
+  # system changes no rule.
+  discovered_systems = [for f in one([for e in local.registry.events : e.fields if e.component == "pipeline" && e.event == "objects_discovered"]) : f if f != "feed"]
 
   # Each rule's attributes, by REC ID; recording_rules adds the expression built from
   # them. An empty `events` list reads every event of the stream; `field` is null for a
@@ -344,7 +345,7 @@ locals {
       systems    = local.discovered_systems
       filters    = []
       scale      = 1
-      labels     = ["system"]
+      labels     = ["system", "feed"]
       interval_s = local.pipeline_rule_interval_s
       offset_s   = local.pipeline_rule_offset_s
     }

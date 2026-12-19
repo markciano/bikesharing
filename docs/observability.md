@@ -161,7 +161,7 @@ A recording rule queries the events in Loki over its last interval and writes a 
 | REC7 | Retired: rows the run inserted, which REC18 gives by table | — |
 | REC8 | Retired: rows per dbt model, which the pipeline's events do not carry | — |
 | REC9 | Failing rows | The failing rows of each data quality rule per 5 min, by rule; a rule that could not be checked has none |
-| REC10 | Pending objects | The objects discovery left pending per 5 min, by system |
+| REC10 | Pending objects | The objects discovery left pending per 5 min, by system and feed |
 | REC11 | Compaction files removed | The files compaction removed per 5 min, by table |
 | REC12 | Compaction files added | The files compaction added per 5 min, by table |
 | REC13 | Vacuum files deleted | The files vacuum deleted per 5 min, by table |
@@ -241,7 +241,7 @@ One entry per alert in force: what it means, how to check it and what to do. Its
 
 #### ALR1. A runtime rule failed at level error, or a batch failed
 
-- **Means:** REC4 counted a `rule_checked` with `status` `fail` (a rule of severity error found failing rows) or `error` (a rule could not be checked), a `batch_failed` or a `file_invalid`. A failed batch halts the pipeline at it, so no later data reaches silver until it is fixed; an invalid published file is not deployed, so the page keeps the last valid one.
+- **Means:** REC4 counted a `rule_checked` with `status` `fail` (a rule of severity error found failing rows) or `error` (a rule could not be checked), a `batch_failed`, a `fixed_table_failed` or a `file_invalid`. The alert groups by event, so each kind notifies on its own, and its summary names the event. A failed batch of a fact feed (`station_status`) halts the pipeline at it, so no later data reaches silver until it is fixed; one of a dimension feed (`station_information`) skips that feed for the run, and the counts go on. A failed fixed table ends the run before its batches, and the next run tries it again. An invalid published file is not deployed, so the page keeps the last valid one.
 - **Check:** DSH4 › Failing rules and batches shows the rule or event and since when; DSH4 › Failing rows per rule shows each rule's failing rows. The notification's events link opens the events, whose `failures`, `reason`, `violations` or `error` hold the cause.
 - **Do:** read the rule in [data-quality.md](data-quality.md#runtime-rules) and the cause. Bad data from a provider goes to a task that handles it; a fault of the pipeline's code or a rule that cannot run goes to a task that fixes it. The alert clears once a window of REC4 holds none.
 

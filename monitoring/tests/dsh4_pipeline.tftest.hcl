@@ -106,7 +106,7 @@ run "dsh4_panels_read_the_pipelines_series" {
       "Peak memory (ALR21)"    = ["max(max_over_time(pipeline:run_peak_memory_bytes:max5m[$__interval]))", "max(max_over_time(pipeline:deploy_peak_memory_bytes:max5m[$__interval]))"]
       "dbt model time"         = ["max by (node) (max_over_time(pipeline:duration_seconds:max5m{event=\"node_finished\", node=~\"model[.].*\"}[$__interval]))"]
       "dbt test time"          = ["max by (node) (max_over_time(pipeline:duration_seconds:max5m{event=\"node_finished\", node=~\"test[.].*\"}[$__interval]))"]
-      "Discovery backlog"      = ["max by (system) (max_over_time(pipeline:objects_pending:max5m{system=~\"$system\"}[$__interval]))"]
+      "Discovery backlog"      = ["max by (system, feed) (max_over_time(pipeline:objects_pending:max5m{system=~\"$system\"}[$__interval]))"]
       "Stage drained"          = ["sum by (event) (sum_over_time(pipeline:events:count5m{event=\"stage_drained\"}[$__interval]))"]
       "Compaction"             = ["sum by (table) (sum_over_time(pipeline:compaction_files_removed:max5m[$__interval]))", "sum by (table) (sum_over_time(pipeline:compaction_files_added:max5m[$__interval]))"]
       "Vacuum (ALR16)"         = ["sum by (table) (sum_over_time(pipeline:events:count5m{event=\"table_vacuumed\"}[$__interval]))", "sum by (table) (sum_over_time(pipeline:vacuum_files_deleted:max5m[$__interval]))"]
@@ -115,7 +115,7 @@ run "dsh4_panels_read_the_pipelines_series" {
       "Maintenance failures"   = ["sum by (table, task) (sum_over_time(pipeline:events:count5m{event=\"maintenance_failed\"}[$__interval]))"]
       "Failing rules and batches (ALR1, ALR2)" = [
         "sum by (rule, rule_severity) (sum_over_time(pipeline:events:count5m{event=\"rule_checked\", status=~\"error|fail|warn\"}[$__interval]))",
-        "sum by (event) (sum_over_time(pipeline:events:count5m{event=~\"batch_failed|file_invalid\"}[$__interval]))",
+        "sum by (event) (sum_over_time(pipeline:events:count5m{event=~\"batch_failed|file_invalid|fixed_table_failed\"}[$__interval]))",
       ]
       "Failing rows per rule" = ["max by (rule) (max_over_time(pipeline:test_failing_rows:max5m[$__interval]))"]
       "Rows added per run"    = ["max by (table) (max_over_time(pipeline:table_rows_added:max5m[$__interval]))"]
@@ -135,6 +135,15 @@ run "dsh4_panels_read_the_pipelines_series" {
       "Rows published"        = ["{{table}}"]
     }
     error_message = "Failing rows per rule must name each series by its rule, and the volume panels by their table."
+  }
+
+  # A failed station_information batch shows as its own lines rising while the counts' stay flat.
+  assert {
+    condition = one([
+      for p in jsondecode(grafana_dashboard.pipeline.config_json).panels : [for t in p.targets : t.legendFormat]
+      if p.title == "Discovery backlog"
+    ]) == ["{{system}} · {{feed}}"]
+    error_message = "Discovery backlog must draw one line per system and feed, labelled with both."
   }
 
   # ALR1's panel shows the events ALR1 counts beside its rules: the registry's events that

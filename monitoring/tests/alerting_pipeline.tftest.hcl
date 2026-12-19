@@ -22,9 +22,15 @@ run "alr1_counts_rec4s_failed_batches_files_and_rules_at_level_error_as_a_ticket
   assert {
     condition = (
       jsondecode(one(grafana_rule_group.alr1.rule).data[0].model).expr ==
-      "sum by (system, version, rule) (sum_over_time(pipeline:events:count5m{event=~\"batch_failed|file_invalid|rule_checked\", status=~\"|error|fail\"}[5m]))"
+      "sum by (system, version, rule, event) (sum_over_time(pipeline:events:count5m{event=~\"batch_failed|file_invalid|fixed_table_failed|rule_checked\", status=~\"|error|fail\"}[5m]))"
     )
-    error_message = "ALR1 must count REC4's failed batches and files and its rules checked with status fail or error, by system and rule."
+    error_message = "ALR1 must count REC4's failed batches, files and fixed tables and its rules checked with status fail or error, by system, rule and event."
+  }
+
+  # One notification per event: the summary names the event the series carries.
+  assert {
+    condition     = one(grafana_rule_group.alr1.rule).annotations.summary == "A runtime rule failed at level error, or a batch or fixed table failed: {{ $labels.event }}"
+    error_message = "ALR1's summary must name the event of the series."
   }
 
   assert {
