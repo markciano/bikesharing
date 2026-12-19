@@ -194,6 +194,20 @@ def test_dbt_build_returns_each_node_with_its_status(
     assert judge_batch(results).commit
 
 
+def test_dbt_build_runs_only_the_tests_whose_parents_are_all_selected(
+    paths: DbtPaths, batch_variables: dict[str, Any]
+) -> None:
+    results = dbt_build(
+        paths, select="+dim_station", variables=batch_variables, on_node=lambda _: None
+    )
+
+    nodes = by_name(results)
+    # DQR13 also reads station_stock, which this selection does not build.
+    assert "DQR13" not in nodes
+    assert "DQR15" in nodes
+    assert judge_batch(results).commit
+
+
 def duplicate_first_station(object_file: Path) -> None:
     """Rewrite a bronze object so that its first station is listed twice."""
     body = json.loads(gzip.decompress(object_file.read_bytes()))

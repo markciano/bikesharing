@@ -31,7 +31,7 @@ from obstore.store import LocalStore
 from bikesharing.core.batching import Batch
 from bikesharing.core.discovery import parse_bronze_key, parse_exclusion_list
 from bikesharing.core.events import RunContext
-from bikesharing.core.settings import TABLE_PATHS
+from bikesharing.core.settings import TABLE_PATHS, TableName
 from bikesharing.core.verdict import NodeResult
 from bikesharing.shell.dbt_runner import DbtPaths, dbt_build
 from bikesharing.shell.delta import (
@@ -72,7 +72,14 @@ BICING = [
     f"raw/bicing/station_status/2026-10-22/20261022T074{minute}19Z.json.gz"
     for minute in ("2", "3", "4", "5")
 ]
-# With batches of 4, oldest first: AMBICI's three and BICING's first, then the rest.
+# Each system's station_information object, trimmed to its station_status
+# stations but one, which reaches the run with no attributes.
+INFORMATION = [
+    "raw/ambici/station_information/2026-10-19/20261019T081745Z.json.gz",
+    "raw/bicing/station_information/2026-10-22/20261022T071719Z.json.gz",
+]
+# With batches of 4, station_information first in a batch of its own, then the
+# counts oldest first: AMBICI's three and BICING's first, then the rest.
 BATCH_1 = [*AMBICI, BICING[0]]
 BATCH_2 = BICING[1:]
 
@@ -176,10 +183,11 @@ def _stock_rows(delta_path: Path) -> int:
 
 
 def _processed_stations(delta_path: Path) -> int:
+    """Return the stations the processed ``station_status`` objects list."""
     return _count(
         delta_path,
         TABLE_PATHS["processed_objects"],
-        "select sum(station_count) as n from t",
+        "select sum(station_count) as n from t where feed = 'station_status'",
     )
 
 
@@ -245,23 +253,27 @@ def test_two_batches_commit_in_one_process_and_log_each_rule(
 
     events = _events(tmp_path)
     assert outcome == "succeeded"
-    assert _processed(delta_path) == set(AMBICI + BICING)
+    assert _processed(delta_path) == set(INFORMATION + AMBICI + BICING)
     assert _stock_rows(delta_path) == _processed_stations(delta_path) > 0
-    assert [e["objects"] for e in _named(events, "batch_committed")] == [4, 3]
+    assert [e["objects"] for e in _named(events, "batch_committed")] == [2, 4, 3]
     assert {
         (e["rule"], e["rule_severity"]) for e in _named(events, "rule_checked")
     } == {
         ("DQR1", "error"),
         ("DQR2", "error"),
+        ("DQR7", "error"),
+        ("DQR8", "error"),
+        ("DQR9", "error"),
         ("DQR11", "warn"),
         ("DQR12", "warn"),
         ("DQR13", "error"),
         ("DQR14", "error"),
+        ("DQR15", "error"),
     }
     assert _named(events, "file_built")
     finished = _named(events, "run_finished")[0]
     assert finished["outcome"] == "succeeded"
-    assert finished["batches"] == 2
+    assert finished["batches"] == 3
     assert finished["error_type"] is None
 
 
@@ -308,10 +320,10 @@ def test_a_batch_that_fails_a_rule_commits_nothing_and_stops_the_run(
 
     events = _events(tmp_path)
     assert outcome == "failed"
-    assert _processed(delta_path) == set(BATCH_1)
+    assert _processed(delta_path) == set(INFORMATION + BATCH_1)
     assert _stock_rows(delta_path) == _processed_stations(delta_path)
     failed = _named(events, "batch_failed")
-    assert [(e["batch"], e["reason"]) for e in failed] == [(2, "nodes_failed")]
+    assert [(e["batch"], e["reason"]) for e in failed] == [(3, "nodes_failed")]
     assert failed[0]["error"] is None
     checked = {(e["rule"], e["status"]) for e in _named(events, "rule_checked")}
     assert ("DQR1", "fail") in checked
@@ -371,9 +383,9 @@ def test_a_batch_with_a_row_breaking_a_contract_commits_nothing_and_stops_the_ru
 
     events = _events(tmp_path)
     assert outcome == "failed"
-    assert _processed(delta_path) == set()
+    assert _processed(delta_path) == set(INFORMATION)
     assert _stock_rows(delta_path) == 0
-    assert [e["batch"] for e in _named(events, "batch_started")] == [1]
+    assert [e["batch"] for e in _named(events, "batch_started")] == [1, 2]
     failed = _named(events, "batch_failed")
     assert [e["reason"] for e in failed] == ["nodes_failed"]
     nodes = _named(events, "node_finished")
@@ -440,9 +452,9 @@ def test_a_batch_with_an_unreadable_object_commits_nothing_and_stops_the_run(
 
     events = _events(tmp_path)
     assert outcome == "failed"
-    assert _processed(delta_path) == set()
+    assert _processed(delta_path) == set(INFORMATION)
     assert _stock_rows(delta_path) == 0
-    assert [e["batch"] for e in _named(events, "batch_failed")] == [1]
+    assert [e["batch"] for e in _named(events, "batch_failed")] == [2]
     assert not _named(events, "file_built")
 
 
@@ -467,9 +479,10 @@ def test_a_run_stopped_between_its_two_commits_is_completed_with_no_new_row(
     assert _named(_runs(tmp_path)[0], "batch_failed")[0]["reason"] == "exception"
     assert stock_after_stop > 0
     assert completed == "succeeded"
-    assert _processed(delta_path) == set(AMBICI + BICING)
+    assert _processed(delta_path) == set(INFORMATION + AMBICI + BICING)
     assert _stock_rows(delta_path) == _processed_stations(delta_path)
-    assert _named(events, "batch_committed")[0]["rows_inserted"] == 0
+    # The first batch of counts, after station_information's, adds no row.
+    assert _named(events, "batch_committed")[1]["rows_inserted"] == 0
 
 
 def _merged(events: list[dict[str, Any]]) -> list[tuple[str, int]]:
@@ -534,9 +547,10 @@ def test_an_excluded_object_is_never_processed(
 
     events = _events(tmp_path)
     assert outcome == "succeeded"
-    assert _processed(delta_path) == set(AMBICI + BICING[:-1])
+    assert _processed(delta_path) == set(INFORMATION + AMBICI + BICING[:-1])
     assert _named(events, "run_started")[0]["excluded_objects"] == 1
-    assert _named(events, "objects_discovered")[0]["bicing"] == {
+    discovered = {e["feed"]: e for e in _named(events, "objects_discovered")}
+    assert discovered["station_status"]["bicing"] == {
         "listed": 4,
         "pending": 3,
         "full_sweep": True,
@@ -656,7 +670,7 @@ def test_a_failed_deployment_keeps_the_commits_and_fails_the_run(
 
     events = _events(tmp_path)
     assert outcome == "failed"
-    assert _processed(delta_path) == set(AMBICI + BICING)
+    assert _processed(delta_path) == set(INFORMATION + AMBICI + BICING)
     assert [e["exit_code"] for e in _named(events, "page_deploy_failed")] == [1]
     assert _named(events, "run_finished")[0]["outcome"] == "failed"
 
@@ -893,8 +907,9 @@ def _at(config: RunConfig, start: datetime, **changes: Any) -> RunConfig:
 def test_a_batch_that_closes_a_partition_compacts_it_in_both_tables(
     config: RunConfig, tmp_path: Path, delta_path: Path
 ) -> None:
-    # Batches of 2: AMBICI's day gets a file from each of the first two
-    # batches, and closes with the second, which reaches BICING's day.
+    # Batches of 2, after station_information's: AMBICI's day gets a file from
+    # each of the first two batches of counts, and closes with the second,
+    # which reaches BICING's day.
     outcome = run(replace(config, max_objects=2))
 
     events = _events(tmp_path)
@@ -903,14 +918,17 @@ def test_a_batch_that_closes_a_partition_compacts_it_in_both_tables(
         for e in _named(events, "table_compacted")
     ]
     names = [e["event"] for e in events]
-    second_commit = [
+    second_counts_commit = [
         i for i, e in enumerate(events) if e["event"] == "batch_committed"
-    ][1]
+    ][2]
     assert outcome == "succeeded"
     assert compacted == [("station_stock", 1, 2, 1), ("processed_objects", 1, 2, 1)]
-    assert names[second_commit + 1 : second_commit + 3] == ["table_compacted"] * 2
+    assert (
+        names[second_counts_commit + 1 : second_counts_commit + 3]
+        == ["table_compacted"] * 2
+    )
     assert _stock_rows(delta_path) == _processed_stations(delta_path)
-    assert _processed(delta_path) == set(AMBICI + BICING)
+    assert _processed(delta_path) == set(INFORMATION + AMBICI + BICING)
 
 
 def test_the_maintenance_run_retains_vacuums_and_cleans_the_log_before_publishing(
@@ -973,7 +991,7 @@ def test_the_daily_maintenance_keeps_every_row_of_processed_objects(
     ]
     assert retention[0]["rows_deleted"] == stock_rows > 0
     assert _stock_rows(delta_path) == 0
-    assert _processed(delta_path) == set(AMBICI + BICING)
+    assert _processed(delta_path) == set(INFORMATION + AMBICI + BICING)
 
 
 @pytest.mark.parametrize(
@@ -1008,7 +1026,7 @@ def test_a_failing_maintenance_task_is_logged_and_leaves_the_outcome(
     assert {(e["level"], e["error_type"], e["error"]) for e in failed} == {
         ("warn", "RuntimeError", f"{function} failed")
     }
-    assert _processed(delta_path) == set(AMBICI + BICING)
+    assert _processed(delta_path) == set(INFORMATION + AMBICI + BICING)
     assert _named(events, "file_built")
 
 
@@ -1259,12 +1277,7 @@ def _handed_over_keys(
 def test_a_station_information_batch_hands_dbt_every_stored_version(
     config: RunConfig, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    keys = [
-        "raw/ambici/station_information/2026-10-19/20261019T081745Z.json.gz",
-        "raw/bicing/station_information/2026-10-22/20261022T071719Z.json.gz",
-    ]
-
-    seen = _handed_over_keys(config, tmp_path, monkeypatch, keys)
+    seen = _handed_over_keys(config, tmp_path, monkeypatch, INFORMATION)
 
     assert seen == {"k1", "k2", "k3", "k4"}
 
@@ -1277,3 +1290,104 @@ def test_a_station_status_batch_hands_dbt_the_versions_in_force_and_each_first_o
 
     # k2 ended before the batch's captures and is not its station's first.
     assert seen == {"k1", "k3", "k4"}
+
+
+FIXED_TABLES: list[TableName] = [
+    "dim_date",
+    "dim_time_of_day",
+    "dim_system",
+    "plus_p_list",
+]
+
+
+def _rows(delta_path: Path, table: TableName, sql: str) -> list[tuple[Any, ...]]:
+    """Return the rows ``sql`` selects from ``table``, registered as ``t``."""
+    delta = DeltaTable(str(delta_path.resolve() / TABLE_PATHS[table]))
+    result = Table.from_arrow(QueryBuilder().register("t", delta).execute(sql))
+    columns = [result[name].to_pylist() for name in result.column_names]
+    return sorted(zip(*columns, strict=True))
+
+
+def _information_stations(bronze_folder: Path, key: str) -> set[str]:
+    """Return the IDs of the stations a ``station_information`` object lists."""
+    body = json.loads(gzip.decompress((bronze_folder / key).read_bytes()))
+    return {str(station["station_id"]) for station in body["data"]["stations"]}
+
+
+def test_a_run_writes_the_fixed_tables_once_per_code_version(
+    config: RunConfig, tmp_path: Path, delta_path: Path
+) -> None:
+    run(config)
+    run(config)
+
+    first, second = _runs(tmp_path)
+    assert [e["table"] for e in _named(first, "fixed_table_written")] == FIXED_TABLES
+    assert _named(second, "fixed_table_written") == []
+    for table in FIXED_TABLES:
+        assert _rows(delta_path, table, "select distinct code_version from t") == [
+            (VERSION,)
+        ]
+
+
+def test_a_run_processes_station_information_before_station_status(
+    config: RunConfig, tmp_path: Path, bronze_folder: Path, delta_path: Path
+) -> None:
+    outcome = run(config)
+
+    events = _events(tmp_path)
+    assert outcome == "succeeded"
+    assert _processed(delta_path) == set(INFORMATION + AMBICI + BICING)
+    assert [e["feed"] for e in _named(events, "batch_started")] == [
+        "station_information",
+        "station_status",
+        "station_status",
+    ]
+    attributed = _rows(
+        delta_path,
+        "dim_station",
+        "select system, count(*) from t where not is_inferred group by system",
+    )
+    assert attributed == [
+        (key.split("/")[1], len(_information_stations(bronze_folder, key)))
+        for key in INFORMATION
+    ]
+
+
+# Verifies d016 R3
+def test_a_station_missing_from_station_information_gets_an_inferred_version(
+    config: RunConfig, bronze_folder: Path, delta_path: Path
+) -> None:
+    run(config)
+
+    inferred = _rows(
+        delta_path,
+        "dim_station",
+        "select system, station_id, name from t where is_inferred",
+    )
+    assert [(system, name) for system, _, name in inferred] == [
+        ("ambici", "Unknown"),
+        ("bicing", "Unknown"),
+    ]
+    for (system, station_id, _), key in zip(inferred, INFORMATION, strict=True):
+        assert key.startswith(f"raw/{system}/")
+        assert station_id not in _information_stations(bronze_folder, key)
+
+
+def test_a_failed_station_information_batch_skips_its_feed_and_the_counts_go_on(
+    config: RunConfig, tmp_path: Path, bronze_folder: Path, delta_path: Path
+) -> None:
+    (bronze_folder / INFORMATION[0]).write_bytes(b"not gzip")
+
+    outcome = run(config)
+
+    events = _events(tmp_path)
+    assert outcome == "failed"
+    assert [e["feed"] for e in _named(events, "batch_failed")] == [
+        "station_information"
+    ]
+    assert _processed(delta_path) == set(AMBICI + BICING)
+    assert _named(events, "file_built")
+    # With no attributes stored, every counted station has an inferred version.
+    assert _rows(delta_path, "dim_station", "select bool_and(is_inferred) from t") == [
+        (True,)
+    ]

@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 11, on A's branch.
+- Current: Step 12, on A's branch; first the code review of Step 11 (`/code-review medium main..HEAD`, the first review point).
 - From the owner:
   - **A new function needs its reason:** the owner approves one only when no existing function covers the case; each proposal names the functions it reuses.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal.
@@ -1914,6 +1914,7 @@ def dbt_compile(
 ```
 
 - **`dbt_compile` sets the same environment as `dbt_build`,** through `_dbt_environment`, so the compiled SQL names the relations of the work folder's DuckDB file.
+- **`dbt_build` runs only the data tests whose parents are all selected,** dbt's cautious indirect selection: a phase builds only part of the graph, so a test that also reads a model the phase does not build, such as DQR13 in a batch of `station_information`, is left out instead of failing on a missing table. **DI5**
 
 #### `run.py`
 
@@ -2608,7 +2609,7 @@ Today each batch builds `--select silver` and publishing `--select gold`, every 
 
 ### Step 11 — The run reads `station_information` and writes the dimensions
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d016.s11 process station_information and write the dimensions in each run`
 - **R:** —
@@ -3643,3 +3644,4 @@ This step, Step 41 and Step 42 ship in the task's last PR, with `Closes` to its 
 | DI2 | [Step 8](#step-8--dim_station), [File layout](#24-file-layout) | The checks and the docs site load `plus_p_list` with `dbt seed` before `dbt run --empty`, and dbt inserts its rows (`fast: false`); DQR15 is a generic test of the project | `dbt run --empty` builds no seed, and `dim_station` is the first model that reads one; DuckDB reads no file outside the work folder, so it cannot load the CSV itself; no test of dbt or `dbt_utils` applies a batch's versions to the stored ones before checking them | Step 8 |
 | DI3 | [`delta`](#delta) | `station_versions_in_force` also returns each station's first version | A count processed late, earlier than a station's first version that starts after the batch's captures, would otherwise get an inferred member with no end, overlapping that version where DQR15 cannot see it | Step 9 |
 | DI4 | [`delta`](#delta), [Step 9](#step-9--delta-tables-of-the-dimensions), [Step 11](#step-11--the-run-reads-station_information-and-writes-the-dimensions) | `_compact_table` takes `table_due` from Step 9, with two new functions of `delta`: `table_files` and `compact_table` | The run's maintenance reaches every key of `TABLE_PATHS`, so the tables Step 9 adds would fail each batch's compaction until Step 11; `table_partitions` and `compact` work by date partition, which these tables lack | Step 9 |
+| DI5 | [`dbt_runner`](#dbt_runner), [Step 11](#step-11--the-run-reads-station_information-and-writes-the-dimensions) | `dbt_build` runs only the data tests whose parents are all selected (`--indirect-selection cautious`) | With dbt's default, a batch of `station_information` runs DQR13 through the staging of `station_status` that `+dim_station` selects, and fails on `station_stock`, which it does not build | Step 11 |
