@@ -241,7 +241,9 @@ locals {
     }
   }
 
-  # REC10's is the only series of DSH4 that carries a system.
+  # REC10's is the only series of DSH4 that carries a system. It draws one line per system
+  # and feed, so a failed station_information batch shows as its own lines rising while the
+  # counts' stay flat.
   dsh4_backlog = {
     id         = 7
     type       = "timeseries"
@@ -251,8 +253,8 @@ locals {
     interval   = local.dsh4_measure_interval
     targets = [{
       refId        = "A"
-      expr         = "max by (system) (max_over_time(${local.recording_rules["REC10"].metric}{system=~\"$system\"}[$__interval]))"
-      legendFormat = "{{system}}"
+      expr         = "max by (system, feed) (max_over_time(${local.recording_rules["REC10"].metric}{system=~\"$system\"}[$__interval]))"
+      legendFormat = "{{system}} · {{feed}}"
     }]
     fieldConfig = { defaults = { color = local.colour_by_label, unit = "none", decimals = 0, custom = local.points }, overrides = [] }
     options     = local.timeseries_options
@@ -522,7 +524,7 @@ resource "grafana_rule_group" "alr1" {
     labels = { alert_id = "ALR1", urgency = "ticket", component = "pipeline" }
 
     annotations = {
-      summary          = "A runtime rule failed at level error, or a batch failed"
+      summary          = "A runtime rule failed at level error, or a batch or fixed table failed: {{ $labels.event }}"
       checks           = "{{ $labels.rule }}"
       catalog_section  = "runtime-rules"
       events_query     = "${local.recording_rules["REC4"].selector} | event=~\"${local.alert_event_regex["ALR1"]}\" | status=~\"|${join("|", local.alr1_rule_statuses)}\""
@@ -545,7 +547,7 @@ resource "grafana_rule_group" "alr1" {
         refId     = "A"
         queryType = "instant"
         instant   = true
-        expr      = "sum by (system, version, rule) (sum_over_time(${local.dsh4_events}{${local.alr1_matchers}}[${local.pipeline_alert_window}]))"
+        expr      = "sum by (system, version, rule, event) (sum_over_time(${local.dsh4_events}{${local.alr1_matchers}}[${local.pipeline_alert_window}]))"
       })
     }
 

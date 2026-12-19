@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 12, on A's branch; Step 11's review point is closed. After Step 14's merge, before Step 15, the owner runs a separate task that runs the pipeline's tests in parallel with pytest-xdist, since the run tests now take about 4 min.
+- Current: Step 12's review point once the owner commits it, then Step 13, on A's branch; Step 11's review point is closed. After Step 14's merge, before Step 15, the owner runs T089, the pipeline's tests in parallel with pytest-xdist, since the run tests now take about 4 min.
 - From the owner:
   - **A new function needs its reason:** the owner approves one only when no existing function covers the case; each proposal names the functions it reuses.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal.
@@ -2639,7 +2639,7 @@ Today each batch builds `--select silver` and publishing `--select gold`, every 
 
 ### Step 12 — Monitoring by feed and by event
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d016.s12 group the pipeline's alert by event and the backlog by feed`
 - **R:** R30, R31

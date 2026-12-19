@@ -302,9 +302,15 @@ run "rec10_takes_each_systems_pending_objects_labelled_with_its_system" {
   assert {
     condition = (
       jsondecode(one(one(grafana_rule_group.pipeline_recording["REC10"].rule).data).model).expr ==
-      "max by (system) (label_replace(max_over_time({service_name=\"pipeline\"} | event=~\"objects_discovered\" | json | unwrap ambici_pending [300s] offset 360s), \"system\", \"ambici\", \"\", \"\") or label_replace(max_over_time({service_name=\"pipeline\"} | event=~\"objects_discovered\" | json | unwrap bicing_pending [300s] offset 360s), \"system\", \"bicing\", \"\", \"\"))"
+      "max by (system, feed) (label_replace(max_over_time({service_name=\"pipeline\"} | event=~\"objects_discovered\" | json | unwrap ambici_pending [300s] offset 360s), \"system\", \"ambici\", \"\", \"\") or label_replace(max_over_time({service_name=\"pipeline\"} | event=~\"objects_discovered\" | json | unwrap bicing_pending [300s] offset 360s), \"system\", \"bicing\", \"\", \"\"))"
     )
-    error_message = "REC10 must take each system's pending objects, labelled with its system."
+    error_message = "REC10 must take each system's pending objects of each feed, labelled with its system and feed."
+  }
+
+  # feed names the event's feed, not a system, so it adds no <feed>_pending field.
+  assert {
+    condition     = local.discovered_systems == ["ambici", "bicing"] && !strcontains(local.recording_rules["REC10"].expr, "feed_pending")
+    error_message = "REC10 must read ambici_pending and bicing_pending and no feed_pending."
   }
 }
 
@@ -386,7 +392,7 @@ run "each_pipeline_rule_groups_by_d4s_labels" {
       local.recording_rules["REC5"].labels == ["event", "node", "table"] &&
       local.recording_rules["REC6"].labels == [] &&
       local.recording_rules["REC9"].labels == ["rule"] &&
-      local.recording_rules["REC10"].labels == ["system"] &&
+      local.recording_rules["REC10"].labels == ["system", "feed"] &&
       local.recording_rules["REC11"].labels == ["table"] &&
       local.recording_rules["REC12"].labels == ["table"] &&
       local.recording_rules["REC13"].labels == ["table"] &&
