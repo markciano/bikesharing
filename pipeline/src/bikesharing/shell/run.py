@@ -102,7 +102,6 @@ from bikesharing.shell.delta import (
     stale_fixed_tables,
     station_stock_latest,
     station_versions,
-    station_versions_in_force,
     table_files,
     table_partitions,
     vacuum,
@@ -726,19 +725,12 @@ def _commit_batch(state: _Run, tables: Tables, batch: Batch, folder: Path) -> bo
         duckdb_session.write_parquet(
             con, history, state.inputs.processed_objects_recent
         )
-        # A batch of station_information reads every stored version, since a
-        # change processed late takes its place in the history; one of
-        # station_status reads those in force at its captures (d016, delta).
-        versions = (
-            station_versions(tables)
-            if batch.feed in settings.DIMENSION_FEEDS
-            else station_versions_in_force(
-                tables,
-                first_capture=batch.first_capture,
-                last_capture=batch.last_capture,
-            )
+        # A batch of either feed reads every stored version: the end of a
+        # version is the start of the next, so a partial history would give a
+        # stored version a wrong end (d016 DI3, delta).
+        duckdb_session.write_parquet(
+            con, station_versions(tables), state.inputs.dim_station_batch
         )
-        duckdb_session.write_parquet(con, versions, state.inputs.dim_station_batch)
 
     verdict = judge_batch(
         _build(state, _BATCH_SELECTION[batch.feed], bronze_files, feed=batch.feed)

@@ -220,16 +220,13 @@ kept as (
 
 versioned as (
 
-    -- The last stored version of a batch of counts may end after the batch, at
-    -- a version the extract does not hold, so it keeps its stored end.
+    -- A version ends where the next starts; the extract holds every stored
+    -- version, so the next is always among the rows (d016 DI3, delta).
     select
         *,
-        coalesce(
-            lead(valid_from) over (
-                partition by system, station_id
-                order by valid_from
-            ),
-            stored_valid_to
+        lead(valid_from) over (
+            partition by system, station_id
+            order by valid_from
         ) as new_valid_to
     from kept
 

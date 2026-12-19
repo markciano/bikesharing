@@ -92,8 +92,7 @@ Silver dimension: one row per version of a station, with its validity period and
 
 - **Partitions:** none. The table grows with the versions of the stations, not with the captures, so it stays small, and the run cannot know a batch's stations before dbt reads its bronze files: a filter by station would read the same file.
 - **Readers:**
-  - `station_versions`: the whole table, for a batch of `station_information`, since a change processed late takes its place in the history.
-  - `station_versions_in_force`: the versions in force at some instant of a batch's captures, and each station's first version, for a batch of `station_status`; the filter drops rows in memory, since the table has no partition to prune.
+  - `station_versions`: the whole table, for a batch of either feed, since a version ends where the next one starts and a change processed late takes its place in the history.
   - `merge_station_versions`: a MERGE on `station_key` over the whole table.
   - `table_files`: no data read; the table's data files, from the log.
 - **Compaction:** any batch may write the table, so it is one partition always open: after each batch, `compact_table` compacts it whole when it holds at least `COMPACTION_THRESHOLD["dim_station"]` data files. Every reader reads it whole, so the value is that of `processed_objects`, for the same reason: each extra file is one more GetObject per read.
