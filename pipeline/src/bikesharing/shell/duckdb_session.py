@@ -19,7 +19,12 @@ from typing import Any, Literal, Protocol, cast
 
 import duckdb
 from dbt.adapters.duckdb.plugins import BasePlugin
-from duckdb import DuckDBPyConnection, DuckDBPyRelation
+from duckdb import (
+    ColumnExpression,
+    ConstantExpression,
+    DuckDBPyConnection,
+    DuckDBPyRelation,
+)
 
 from bikesharing.core.settings import System
 
@@ -269,6 +274,95 @@ def station_counts(con: DuckDBPyConnection) -> Mapping[tuple[System, datetime], 
         (cast(System, system), _utc(captured_at)): station_count
         for system, captured_at, station_count in rows
     }
+
+
+def information_station_counts(
+    con: DuckDBPyConnection,
+) -> Mapping[tuple[System, datetime], int]:
+    """Return each ``station_information`` capture's station count.
+
+    A capture that lists no station has no row in staging, so it is missing
+    here; the caller counts it as 0.
+
+    Parameters
+    ----------
+    con : DuckDBPyConnection
+        The scratch database, after ``dbt build``.
+
+    Returns
+    -------
+    Mapping[tuple[System, datetime], int]
+        The stations each capture lists, from the staging of both systems'
+        ``station_information``, keyed by system and capture instant in UTC.
+    """
+    rows = con.execute(
+        "select system, captured_at, count(*) from ("
+        "select system, captured_at from silver.stg_ambici__station_information "
+        "union all "
+        "select system, captured_at from silver.stg_bicing__station_information"
+        ") group by system, captured_at"
+    ).fetchall()
+    return {
+        (cast(System, system), _utc(captured_at)): station_count
+        for system, captured_at, station_count in rows
+    }
+
+
+def dim_station(con: DuckDBPyConnection) -> DuckDBPyRelation:
+    """Return the batch's new or changed versions of ``dim_station`` as a relation.
+
+    The relation is lazy, as ``station_stock``'s is.
+
+    Parameters
+    ----------
+    con : DuckDBPyConnection
+        The scratch database, after ``dbt build``.
+
+    Returns
+    -------
+    DuckDBPyRelation
+        Every row of ``dim_station``, in the columns of its dbt contract.
+    """
+    return con.table("silver.dim_station")
+
+
+def fixed_table(
+    con: DuckDBPyConnection, table: str, *, run_id: str, code_version: str
+) -> DuckDBPyRelation:
+    """Return a fixed table of silver as a relation, with the run's lineage.
+
+    A seed such as ``plus_p_list`` holds no lineage, and a model's names the
+    same run, so every fixed table takes its lineage here: its other columns in
+    their order, then ``run_id`` and ``code_version`` as values, never as SQL
+    text (ADR-0043, Lineage at four levels).
+
+    Parameters
+    ----------
+    con : DuckDBPyConnection
+        The scratch database, after ``dbt build``.
+    table : str
+        The fixed table's name in the schema ``silver``.
+    run_id : str
+        The run's ID.
+    code_version : str
+        The run's code version.
+
+    Returns
+    -------
+    DuckDBPyRelation
+        Every row of the table, its lineage last.
+    """
+    relation = con.table(f"silver.{table}")
+    lineage = ("run_id", "code_version")
+    return relation.select(
+        *(
+            ColumnExpression(column)
+            for column in relation.columns
+            if column not in lineage
+        ),
+        ConstantExpression(run_id).alias("run_id"),
+        ConstantExpression(code_version).alias("code_version"),
+    )
 
 
 def volume_not_evaluated(con: DuckDBPyConnection) -> list[NotEvaluated]:

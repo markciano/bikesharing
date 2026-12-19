@@ -144,7 +144,9 @@ def dbt_build(
     """Run ``dbt build`` over the selected nodes and return every node's outcome.
 
     The build has no fail-fast, so a failing data test does not stop the other
-    nodes, and it leaves out dbt's unit tests, which run in CI.
+    nodes, and it leaves out dbt's unit tests, which run in CI. It runs only the
+    data tests whose parents are all selected, dbt's cautious indirect
+    selection.
 
     Parameters
     ----------
@@ -210,6 +212,11 @@ def dbt_build(
                 *common,
                 "--select",
                 select,
+                # A phase builds only part of the graph, so a test that also
+                # reads a model the phase does not build is left out instead of
+                # failing on a missing table (d016, dbt_runner).
+                "--indirect-selection",
+                "cautious",
                 "--exclude-resource-type",
                 "unit_test",
             ]

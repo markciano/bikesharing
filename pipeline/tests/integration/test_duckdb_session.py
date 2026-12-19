@@ -14,6 +14,9 @@ from bikesharing.shell.duckdb_session import (
     Plugin,
     apply_sandbox,
     connect,
+    dim_station,
+    fixed_table,
+    information_station_counts,
     latest_station_count,
     schema_drift_fields,
     station_counts,
@@ -216,6 +219,81 @@ def test_station_stock_local_dates_returns_each_date_once(
     assert station_stock_local_dates(scratch) == frozenset(
         {date(2026, 10, 19), date(2026, 10, 20)}
     )
+
+
+def test_dim_station_returns_the_batch_versions_as_a_relation(
+    scratch: duckdb.DuckDBPyConnection,
+) -> None:
+    scratch.execute("create schema silver")
+    scratch.execute(
+        "create table silver.dim_station as select * from (values "
+        "('k1', 'ambici', '1', false), ('k2', 'bicing', '7', true)"
+        ") t(station_key, system, station_id, is_inferred)"
+    )
+
+    relation = dim_station(scratch)
+
+    assert isinstance(relation, duckdb.DuckDBPyRelation)
+    assert sorted(relation.fetchall()) == [
+        ("k1", "ambici", "1", False),
+        ("k2", "bicing", "7", True),
+    ]
+
+
+def test_fixed_table_adds_the_runs_lineage_to_a_table_with_none(
+    scratch: duckdb.DuckDBPyConnection,
+) -> None:
+    scratch.execute("create schema silver")
+    scratch.execute(
+        "create table silver.plus_p_list as select * from (values "
+        "('12', 'Pl. Catalunya')) t(station_id, name)"
+    )
+
+    relation = fixed_table(scratch, "plus_p_list", run_id="run-1", code_version="abc")
+
+    assert relation.columns == ["station_id", "name", "run_id", "code_version"]
+    assert relation.fetchall() == [("12", "Pl. Catalunya", "run-1", "abc")]
+
+
+def test_fixed_table_replaces_the_lineage_a_table_carries_keeping_its_order(
+    scratch: duckdb.DuckDBPyConnection,
+) -> None:
+    scratch.execute("create schema silver")
+    scratch.execute(
+        "create table silver.dim_system as select * from (values "
+        "('ambici', 'AMBici', 'old-run', 'old')"
+        ") t(system, name, run_id, code_version)"
+    )
+
+    relation = fixed_table(scratch, "dim_system", run_id="run-1", code_version="abc")
+
+    assert relation.columns == ["system", "name", "run_id", "code_version"]
+    assert relation.fetchall() == [("ambici", "AMBici", "run-1", "abc")]
+
+
+def test_information_station_counts_maps_each_capture_of_both_systems(
+    scratch: duckdb.DuckDBPyConnection,
+) -> None:
+    scratch.execute("create schema silver")
+    scratch.execute(
+        "create table silver.stg_ambici__station_information as select * from "
+        "(values ('ambici', '1', timestamptz '2026-10-19 08:17:45+00'), "
+        "('ambici', '2', timestamptz '2026-10-19 08:17:45+00')"
+        ") t(system, station_id, captured_at)"
+    )
+    scratch.execute(
+        "create table silver.stg_bicing__station_information as select * from "
+        "(values ('bicing', '7', timestamptz '2026-10-22 07:17:19+00')"
+        ") t(system, station_id, captured_at)"
+    )
+
+    counts = information_station_counts(scratch)
+
+    assert counts == {
+        ("ambici", datetime(2026, 10, 19, 8, 17, 45, tzinfo=UTC)): 2,
+        ("bicing", datetime(2026, 10, 22, 7, 17, 19, tzinfo=UTC)): 1,
+    }
+    assert all(instant.tzinfo is UTC for _, instant in counts)
 
 
 def create_capture_volume(con: duckdb.DuckDBPyConnection) -> None:

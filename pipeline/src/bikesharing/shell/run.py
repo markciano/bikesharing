@@ -1,13 +1,17 @@
 """Builds each function's configuration from its environment and runs the pipeline end to end.
 
-A run discovers the pending bronze objects, processes them oldest first in
-bounded batches, compacting the tables after each, and builds, validates and
-deploys the published file from the lakehouse's committed state (d008, Bronze
-reading and Publishing; d010, Compaction). The run that starts in the daily
-maintenance window then applies retention, vacuums and cleans the tables' logs
-before publishing (d010, Daily maintenance). A batch that does not commit stops
-the run with no further batch and no publishing, so the next run retries it
-(d008 D9, A failed batch halts the pipeline until T060.5).
+A run first writes the fixed tables a new code version has not written (d016,
+Storage of the new tables). It then discovers the pending bronze objects of each
+feed, processes them oldest first in bounded batches of one feed, those of
+station_information before those of station_status, compacting the tables after
+each, and builds, validates and deploys the published file from the
+lakehouse's committed state (d008, Bronze reading and Publishing; d010,
+Compaction). The run that starts in the daily maintenance window then applies
+retention, vacuums and cleans the tables' logs before publishing (d010, Daily
+maintenance). A batch of station_information that does not commit skips the
+rest of its feed (d016, Reading station_information); one of station_status
+stops the run with no further batch and no publishing, so the next run retries
+it (d008 D9, A failed batch halts the pipeline until T060.5).
 The run logs every step as an event, uploads its log at its end, pings its
 heartbeat check and copies its events to Grafana, and it never raises: every failure ends as a failed outcome
 (d008, Observability).
@@ -89,10 +93,13 @@ from bikesharing.shell.delta import (
     latest_processed,
     local_lakehouse,
     merge_station_stock,
+    merge_station_versions,
+    overwrite_fixed_table,
     processed_keys,
     processed_objects_recent,
     r2_lakehouse,
     record_processed,
+    stale_fixed_tables,
     station_stock_latest,
     station_versions,
     station_versions_in_force,
@@ -126,6 +133,18 @@ _CHECKED_STATUSES: Final = frozenset({"pass", "warn", "fail", "error"})
 _READ_COLUMNS: Final[Mapping[str, Mapping[System, Mapping[str, str]]]] = {
     "station_information": STATION_INFORMATION_COLUMNS,
     "station_status": STATION_STATUS_COLUMNS,
+}
+# The tables each feed's batch writes, compacted after it commits (d016, run.py).
+_BATCH_TABLES: Final[Mapping[str, tuple[TableName, ...]]] = {
+    "station_information": ("dim_station", "processed_objects"),
+    "station_status": ("dim_station", "station_stock", "processed_objects"),
+}
+# Each feed's batch builds the models it hands inputs to and their parents; a
+# batch of counts also builds dim_station, for the inferred members of the
+# stations it counts before their attributes arrive (d016, dbt_runner).
+_BATCH_SELECTION: Final[Mapping[str, str]] = {
+    "station_information": "+dim_station",
+    "station_status": "+station_stock capture_volume schema_drift +dim_station",
 }
 
 
@@ -472,11 +491,14 @@ def run(config: RunConfig) -> Literal["succeeded", "failed"]:
     """Run the pipeline end to end and return its outcome; it never raises.
 
     In order: it creates the run's work folder, pings ``start`` and logs
-    ``run_started``; discovers the pending objects; applies the end instant;
-    processes each batch while the time budget allows, compacting the tables
-    after each and stopping at the first that does not commit; in the
+    ``run_started``; writes the stale fixed tables, ending there if one fails;
+    discovers the pending objects; applies the end instant; processes each
+    batch while the time budget allows, compacting the tables after each,
+    skipping the rest of a dimension feed whose batch does not commit and
+    stopping at the first batch of a fact feed that does not commit; in the
     maintenance run, applies retention, vacuums and cleans the logs; unless a
-    batch failed, builds, validates and deploys the published file; and finally
+    batch of a fact feed failed, builds, validates and deploys the published
+    file; and finally
     removes the work folder, logs the rows added to each merged table and
     ``run_finished``, uploads the log and pings ``success`` or ``fail``. A
     failed maintenance task is logged and changes neither the outcome nor what
@@ -490,8 +512,8 @@ def run(config: RunConfig) -> Literal["succeeded", "failed"]:
     Returns
     -------
     {"succeeded", "failed"}
-        ``failed`` when a batch does not commit, the file breaks its schema,
-        the deployment fails, or any exception is raised.
+        ``failed`` when a fixed table or a batch does not commit, the file
+        breaks its schema, the deployment fails, or any exception is raised.
     """
     started_at = config.clock()
     run_id = str(uuid.uuid7())
@@ -538,7 +560,13 @@ def run(config: RunConfig) -> Literal["succeeded", "failed"]:
 
 
 def _execute(state: _Run, started_at: datetime) -> None:
-    """Discover the pending objects, process their batches and publish the file."""
+    """Run the phases in order: the stale fixed tables, discovery, the batches
+    with their compaction, the daily maintenance and publishing.
+
+    A failed fixed table ends the run before the batches; a failed batch of a
+    dimension feed skips the rest of that feed; one of a fact feed ends the
+    batches and skips publishing (d016, run.py).
+    """
     config = state.config
     excluded = parse_exclusion_list(config.exclusion_list.read_text(encoding="utf-8"))
     state.emit(
@@ -549,43 +577,94 @@ def _execute(state: _Run, started_at: datetime) -> None:
         )
     )
     tables = ensure_tables(config.lakehouse)
+    state.inputs.empty.touch()
+    # The model of dim_station reads plus_p_list, so no batch is built on a
+    # stale fixed table; the next run tries the failed one again (d016, run.py).
+    if not _write_fixed_tables(state, tables):
+        return
     pending = _discover(state, tables, excluded)
     if config.end_instant is not None and stage_drained(pending, config.end_instant):
         state.emit(events.stage_drained(state.now(), end_instant=config.end_instant))
-    state.inputs.empty.touch()
     batches = plan_batches(
         within_end_instant(pending, config.end_instant),
-        feeds=settings.FACT_FEEDS,
+        feeds=settings.FEEDS,
         max_objects=config.max_objects,
     )
     committed = True
+    skipped: set[str] = set()
     for batch in batches:
+        if batch.feed in skipped:
+            continue
         if not may_start_batch(
             run_started=started_at, now=state.now(), budget=config.time_budget
         ):
             break
         if not _process_batch(state, tables, batch):
+            # The counts keep the latest attributes known, so a failed batch of
+            # a dimension feed skips only that feed (d016, Reading
+            # station_information); one of counts halts the run, with no
+            # publishing, so the next run retries it (d008 D9, A failed batch
+            # halts the pipeline until T060.5).
+            if batch.feed in settings.DIMENSION_FEEDS:
+                skipped.add(batch.feed)
+                continue
             committed = False
             break
         _compact(state, tables, batch)
     _daily_maintenance(state, tables, started_at)
-    # A batch that does not commit halts the run, with no publishing, so the
-    # next run retries it (d008 D9, A failed batch halts the pipeline until
-    # T060.5).
     if committed:
         _publish(state, tables)
+
+
+def _write_fixed_tables(state: _Run, tables: Tables) -> bool:
+    """Build and overwrite each fixed table the deployed version did not write.
+
+    Each table is built on its own, so that a failure names its table; each
+    one written emits ``fixed_table_written``. At the first that fails, the run
+    fails with ``fixed_table_failed`` and this returns False.
+    """
+    for table in stale_fixed_tables(tables, state.config.version):
+        began = state.now()
+        try:
+            verdict = judge_batch(_build(state, table))
+            if not verdict.commit:
+                cause = failure_cause(verdict.blocking)
+                raise RuntimeError(f"the build of {table} failed on {cause}")
+            with _connection(state.paths) as con:
+                rows = duckdb_session.fixed_table(
+                    con, table, run_id=state.run_id, code_version=state.config.version
+                )
+                count = int(rows.aggregate("count(*)").fetchall()[0][0])
+                overwrite_fixed_table(tables, table, rows)
+        # Any exception fails the table, logged with its type and message.
+        except Exception as error:  # noqa: BLE001
+            state.fail(
+                events.fixed_table_failed(
+                    state.now(),
+                    table=table,
+                    error_type=type(error).__name__,
+                    error=str(error),
+                )
+            )
+            return False
+        state.emit(
+            events.fixed_table_written(
+                state.now(), table=table, rows=count, duration_s=_since(state, began)
+            )
+        )
+    return True
 
 
 def _discover(
     state: _Run, tables: Tables, excluded: frozenset[str]
 ) -> list[BronzeObject]:
-    """List each system and return the pending objects, logging what was found."""
+    """List each system and feed and return the pending objects, logging what was found."""
     config = state.config
     latest = latest_processed(tables)
     # Each feed's keys are read from its latest capture minus the lookback, the
     # instant its listing starts after (d010 D3, Discovery keeps a watermark per
     # system and feed).
-    feeds = [(system, feed) for system in SYSTEMS for feed in settings.FACT_FEEDS]
+    feeds = [(system, feed) for system in SYSTEMS for feed in settings.FEEDS]
     processed = processed_keys(
         tables,
         {feed: latest[feed] - config.lookback for feed in feeds if feed in latest},
@@ -662,12 +741,7 @@ def _commit_batch(state: _Run, tables: Tables, batch: Batch, folder: Path) -> bo
         duckdb_session.write_parquet(con, versions, state.inputs.dim_station_batch)
 
     verdict = judge_batch(
-        _build(
-            state,
-            "+station_stock capture_volume schema_drift",
-            bronze_files,
-            feed=batch.feed,
-        )
+        _build(state, _BATCH_SELECTION[batch.feed], bronze_files, feed=batch.feed)
     )
     if not verdict.commit:
         state.fail(
@@ -686,6 +760,76 @@ def _commit_batch(state: _Run, tables: Tables, batch: Batch, folder: Path) -> bo
         )
         return False
 
+    # Each write is its own commit, dimensions before the facts that reference
+    # them and processed_objects last, so a batch cut between two commits is
+    # processed again with the same result (d016, run.py).
+    counts_before = state.rows_added["station_stock"]
+    if batch.feed in settings.DIMENSION_FEEDS:
+        _write_station_information(state, tables, batch)
+        with _connection(state.paths) as con:
+            listed = duckdb_session.information_station_counts(con)
+        # A capture that lists no station has no staged row, so it counts 0.
+        station_counts = {
+            (obj.system, obj.captured_at): listed.get((obj.system, obj.captured_at), 0)
+            for obj in batch.objects
+        }
+    else:
+        if not _write_station_status(state, tables, batch):
+            return False
+        with _connection(state.paths) as con:
+            station_counts = dict(duckdb_session.station_counts(con))
+
+    record_processed(
+        tables,
+        [
+            ProcessedObject(
+                key=bronze_object.key,
+                system=bronze_object.system,
+                feed=bronze_object.feed,
+                captured_at=bronze_object.captured_at,
+                station_count=station_counts[
+                    (bronze_object.system, bronze_object.captured_at)
+                ],
+                status="processed",
+                run_id=state.run_id,
+                code_version=config.version,
+            )
+            for bronze_object in batch.objects
+        ],
+    )
+    state.batches += 1
+    state.emit(
+        events.batch_committed(
+            state.now(),
+            batch=batch.number,
+            rows_inserted=state.rows_added["station_stock"] - counts_before,
+            objects=len(batch.objects),
+        )
+    )
+    return True
+
+
+def _write_station_information(state: _Run, tables: Tables, batch: Batch) -> None:
+    """Merge the new or completed versions dbt built into ``dim_station``.
+
+    The relink of the counts that a change processed late affects comes with
+    ``station_stock_relink`` (d016, run.py).
+    """
+    with _connection(state.paths) as con:
+        versions = duckdb_session.dim_station(con)
+        # A table for which dbt returns no row gets no commit (d016, Storage of
+        # the new tables).
+        if versions.limit(1).fetchall():
+            merge_station_versions(tables, versions)
+
+
+def _write_station_status(state: _Run, tables: Tables, batch: Batch) -> bool:
+    """Merge the inferred members into ``dim_station``, then the counts into
+    ``station_stock``, and check DQR2.
+
+    ``dim_station`` goes first, since ``station_stock`` carries their keys.
+    Return False, with ``batch_failed``, when DQR2 fails.
+    """
     with _connection(state.paths) as con:
         for capture in duckdb_session.volume_not_evaluated(con):
             state.emit(
@@ -705,6 +849,9 @@ def _commit_batch(state: _Run, tables: Tables, batch: Batch, folder: Path) -> bo
                     change=drift.change,
                 )
             )
+        versions = duckdb_session.dim_station(con)
+        if versions.limit(1).fetchall():
+            merge_station_versions(tables, versions)
         metrics = merge_station_stock(
             tables,
             duckdb_session.station_stock(con),
@@ -712,7 +859,6 @@ def _commit_batch(state: _Run, tables: Tables, batch: Batch, folder: Path) -> bo
             last_capture=batch.last_capture,
             local_dates=duckdb_session.station_stock_local_dates(con),
         )
-        station_counts = duckdb_session.station_counts(con)
 
     # The fact table keeps every row once written: DQR2 holds when the MERGE
     # inserted only (d008 D3, Runtime rules checked by the skeleton).
@@ -739,41 +885,13 @@ def _commit_batch(state: _Run, tables: Tables, batch: Batch, folder: Path) -> bo
             )
         )
         return False
-
-    record_processed(
-        tables,
-        [
-            ProcessedObject(
-                key=bronze_object.key,
-                system=bronze_object.system,
-                feed=bronze_object.feed,
-                captured_at=bronze_object.captured_at,
-                station_count=station_counts[
-                    (bronze_object.system, bronze_object.captured_at)
-                ],
-                status="processed",
-                run_id=state.run_id,
-                code_version=config.version,
-            )
-            for bronze_object in batch.objects
-        ],
-    )
-    state.batches += 1
     state.rows_added["station_stock"] += metrics.rows_inserted
-    state.emit(
-        events.batch_committed(
-            state.now(),
-            batch=batch.number,
-            rows_inserted=metrics.rows_inserted,
-            objects=len(batch.objects),
-        )
-    )
     return True
 
 
 def _compact(state: _Run, tables: Tables, batch: Batch) -> None:
-    """Compact, in each table, the partitions the batch left over their rule."""
-    for table in TABLE_PATHS:
+    """Compact, in each table the batch's feed writes, what its rule leaves due."""
+    for table in _BATCH_TABLES[batch.feed]:
         _maintain(
             state,
             table,
