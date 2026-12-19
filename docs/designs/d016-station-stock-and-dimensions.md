@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: the pause before Step 15. The owner runs T089, the pipeline's tests in parallel with pytest-xdist, since the run tests now take about 4 min locally and `test_run.py` alone takes about 7.5 min in CI; T089 also sets dbt's `DBT_TARGET_PATH` and `DBT_LOG_PATH` per run in `_dbt_environment`, since the tests share `pipeline/dbt/target` and `logs`, and returns the pipeline job's `timeout-minutes` to 10 (`grep "TODO(T089)" .github/workflows/ci.yml`). In that same pause, a clean session audits Steps 15 to 43 against their Reads and the Components for gaps (something used that no step builds, a failure path with no command), all fixed in one change.
+- Current: the pause before Step 15. The owner runs T089, the pipeline's tests in parallel with pytest-xdist, since the run tests now take about 4 min locally and `test_run.py` alone takes about 7.5 min in CI; T089 also sets dbt's `DBT_TARGET_PATH` and `DBT_LOG_PATH` per run in `_dbt_environment`, since the tests share `pipeline/dbt/target` and `logs`, and returns the pipeline job's `timeout-minutes` to 10 (`grep "TODO(T089)" .github/workflows/ci.yml`). In that same pause, a clean session audits Steps 15 to 43 against their Reads and the Components for gaps (something used that no step builds, a failure path with no command), all fixed in one change. Then Step 14.1, and Step 15.
 - From the owner:
   - **A new function needs its reason:** the owner approves one only when no existing function covers the case; each proposal names the functions it reuses.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal.
@@ -997,7 +997,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
 ├── docs/
 │   ├── architecture.md                               (modified)           `station_information` read by the pipeline, the dimensions, the four gold tables and the daily update
 │   ├── data-model.md                                 (modified, written)  Q5 in Business processes (D4), Gold tables, TR50 as a table, TR69, the entity-to-worksheet table
-│   ├── data-quality.md                               (modified, written)  DQR2's exception, DQR15 to DQR18 and DQR20, Built in of DQM5, DQM7, DQM8, DQM9
+│   ├── data-quality.md                               (modified, written)  DQR2's exception, DQR15 to DQR18, DQR20 to DQR23, Built in of DQM5, DQM7, DQM8, DQM9
 │   ├── lakehouse.md                                  (modified)           A row and an entry for each new Delta table: its partitions, compaction, retention and log (Storage of the new tables)
 │   ├── observability.md                              (modified)           ALR1 also fires on the fourth failed daily update and on a failed fixed table, and groups by event (R30), and its Means tells a failed batch by feed; the new events; `run_finished` without `rows_inserted`; the `feed` of `batch_started`, `batch_failed` and `objects_discovered`; REC10 by system and feed; ALR7's and ALR21's memory thresholds with the new limit and request (Deployment)
 │   ├── testing-strategy.md                           (modified)           The SQL checks' runs load the seeds before `dbt run --empty` **DI2**
@@ -1034,7 +1034,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
     ├── dbt/
     │   ├── packages.yml, package-lock.yml            (new)                `dbt_utils`, locked
     │   ├── seeds/plus_p_list.csv                     (new)                The +P list of d005 › D18, from `spikes/d005-data-model/plus-p/plus_p.csv`
-    │   ├── seeds/seeds.yml                           (new)                The seed's description, tests and `column_types`, with `station_id` as `varchar` (`plus_p_list`); `fast: false` **DI2**
+    │   ├── seeds/seeds.yml                           (new)                The seed's description, tests named DQR21 to DQR23, and `column_types`, with `station_id` as `varchar` (`plus_p_list`); `fast: false` **DI2**
     │   ├── models/sources.yml                        (modified)           `station_information` of both systems; `bronze_files` and `read_columns` keyed by feed and then system; in `lakehouse_extracts`, one per field of `_Inputs` but `empty` (`run.py`) and `fct_system_capture_month`, `fct_episode_month` and `fct_daily_fleet_all` (`run_question_acceptance.py`), without `station_stock_latest`
     │   ├── models/silver/
     │   │   ├── stg_ambici__station_information.sql   (new)                AMBici's station attributes
@@ -2267,7 +2267,7 @@ The steps reach production in the order of [Deployment](#deployment), through fi
 | PR | Steps | What it ships | Reaches production |
 |---|---|---|---|
 | A | 1–13 | The dimensions | Deployed at Step 14 |
-| B | 15–17 | What the link needs; no run calls it | Merged at Step 18, with no deployment |
+| B | 14.1, 15–17 | The data tests of `plus_p_list` named by their DQR; what the link needs; no run calls it | Merged at Step 18, with no deployment |
 | Pause | 36 | The app without its schedule | Deployed at Step 36 |
 | C | 19–34, 38 | What reads the dimensions | Merged at Step 39, deployed at Step 40 |
 | Last | 41–43 | The targets reviewed; the run's sizing set from production; the link script removed; `Closes` the issue | Deployed after Step 43 |
@@ -2728,6 +2728,36 @@ A in production, following `d016-production-rollout.md` › First deployment: th
 - The first run emits `fixed_table_written` for the four fixed tables, and the next one none.
 - No `batch_failed` or `fixed_table_failed` since the deployment, and ALR1 has not fired.
 - DSH4's `station_information` lines reach 0 and the `station_status` ones stay as before.
+
+### Step 14.1 — Data tests of `plus_p_list` named by their DQR
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `fix: d016.s14.1 name the data tests of plus_p_list by their DQR`
+- **R:** —
+- **Model:** sonnet · low
+- **Review:** no
+
+#### Scope
+
+- `docs/data-quality.md` (modified): Dimensions gains DQR21, `plus_p_list` shall list each station once (uniqueness, error); DQR22, every row of `plus_p_list` shall name its station (completeness, error); DQR23, every row of `plus_p_list` shall have a name (completeness, error).
+- `pipeline/dbt/seeds/seeds.yml` (modified): the `name` of each data test of `plus_p_list` is its DQR: `unique` of `station_id` DQR21, `not_null` of `station_id` DQR22, `not_null` of `name` DQR23.
+
+#### Reads
+
+- `.claude/rules/code/sql.md` › Testing: a data test's `name` is its rule's ID.
+- `docs/data-quality.md` › Dimensions: the form of a row.
+- `pipeline/dbt/seeds/seeds.yml`: the three tests, which Step 7 wrote with no name.
+
+#### Do
+
+1. Add the three rows to Dimensions, citing this design's [`plus_p_list`](#plus_p_list) like DQR15 does.
+2. Name the three tests.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes, and its `dbt build` names the three tests DQR21, DQR22 and DQR23.
+- `grep -rn "DQR2[123]" docs pipeline` finds each ID in the catalog and in `seeds.yml`.
 
 ### Step 15 — Delta access of the link
 
@@ -3618,7 +3648,15 @@ This step, Step 41 and Step 42 ship in the task's last PR, with `Closes` to its 
 
 <!-- Component — what was delivered; tests passing. In a document-only task: Deliverable — what it holds. A parent also names the children's issues created at its close; this block is not updated as they progress, since their state lives in their issues and their own working documents. The results of steps with Records are written here by those steps, when they run. -->
 
-- **Step 14, first deployment:** deployed on 2026-12-19 at 10:32 UTC (11:32 local). The first run's `fixed_table_written` named the four fixed tables: `dim_date`, `dim_time_of_day`, `dim_system` and `plus_p_list`. DSH4's Discovery backlog of `station_information` reached 0 on 2026-12-19, for AMBici and for Bicing, in the first run whose lines Grafana showed by feed. The plan of `monitoring/` also changed ALR18 and ALR20, by a `refId` that Grafana stores in the query and the configuration does not set, with no effect on their queries or thresholds.
+**Step 14, first deployment of the dimensions** (Records)
+
+| Record | Result | Source |
+|---|---|---|
+| Deployment | 2026-12-19, 10:32 UTC | `pipeline/scripts/deploy.sh`, smoke test passed |
+| Tables of the first `fixed_table_written` | `dim_date`, `dim_time_of_day`, `dim_system`, `plus_p_list` | Loki, `event="fixed_table_written"` |
+| Discovery backlog of `station_information` at 0 | AMBici and Bicing, 2026-12-19, in the first run whose lines DSH4 showed by feed | DSH4, Discovery backlog |
+
+The plan of `monitoring/` also changed ALR18 and ALR20, only by a `refId` that Grafana stores in each query and the configuration does not set; their queries and thresholds did not change.
 
 ### 4.2 Known gaps at close
 
