@@ -81,7 +81,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.pipeline == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # TODO(T089): back to 10 min once the run tests are parallel; test_run.py alone takes about 7.5 min.
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: pipeline
