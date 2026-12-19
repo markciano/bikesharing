@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 14 (Owner), following `d016-production-rollout.md` › First deployment. After Step 14's merge, before Step 15, the owner runs T089, the pipeline's tests in parallel with pytest-xdist, since the run tests now take about 4 min; in that same pause, a clean session audits Steps 15 to 43 against their Reads and the Components for gaps (something used that no step builds, a failure path with no command), all fixed in one change.
+- Current: the pause before Step 15. The owner runs T089, the pipeline's tests in parallel with pytest-xdist, since the run tests now take about 4 min locally and `test_run.py` alone takes about 7.5 min in CI; T089 also sets dbt's `DBT_TARGET_PATH` and `DBT_LOG_PATH` per run in `_dbt_environment`, since the tests share `pipeline/dbt/target` and `logs`, and returns the pipeline job's `timeout-minutes` to 10 (`grep "TODO(T089)" .github/workflows/ci.yml`). In that same pause, a clean session audits Steps 15 to 43 against their Reads and the Components for gaps (something used that no step builds, a failure path with no command), all fixed in one change.
 - From the owner:
   - **A new function needs its reason:** the owner approves one only when no existing function covers the case; each proposal names the functions it reuses.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal.
@@ -2699,9 +2699,9 @@ Today each batch builds `--select silver` and publishing `--select gold`, every 
 
 ### Step 14 — A merged and deployed; the dimensions checked
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Owner
-- **Commit:** —
+- **Commit:** `docs: d016.s14 record the first deployment of the dimensions`
 - **R:** —
 - **Model:** sonnet · medium
 - **Review:** no
@@ -3617,6 +3617,8 @@ This step, Step 41 and Step 42 ship in the task's last PR, with `Closes` to its 
 ### 4.1 Implemented
 
 <!-- Component — what was delivered; tests passing. In a document-only task: Deliverable — what it holds. A parent also names the children's issues created at its close; this block is not updated as they progress, since their state lives in their issues and their own working documents. The results of steps with Records are written here by those steps, when they run. -->
+
+- **Step 14, first deployment:** deployed on 2026-12-19 at 10:32 UTC (11:32 local). The first run's `fixed_table_written` named the four fixed tables: `dim_date`, `dim_time_of_day`, `dim_system` and `plus_p_list`. DSH4's Discovery backlog of `station_information` reached 0 on 2026-12-19, for AMBici and for Bicing, in the first run whose lines Grafana showed by feed. The plan of `monitoring/` also changed ALR18 and ALR20, by a `refId` that Grafana stores in the query and the configuration does not set, with no effect on their queries or thresholds.
 
 ### 4.2 Known gaps at close
 

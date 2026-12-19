@@ -55,7 +55,7 @@ PR A in production: the dimensions load the `station_information` captured since
 - A batch of `station_information` fails: the run skips that feed and goes on, so the counts keep flowing; the fault is fixed in a PR and deployed, and the backlog drains afterwards. No stored count is touched in this phase.
 - A batch of `station_status` fails: follow [ALR1's runbook](../observability.md#alr1-a-runtime-rule-failed-at-level-error-or-a-batch-failed).
 
-- **Result:** `<deployment date>`; tables of the first `fixed_table_written`: `<tables>`; backlog of `station_information` at 0: AMBici `<date>`, Bicing `<date>`.
+- **Result:** 2026-12-19 10:32 UTC; tables of the first `fixed_table_written`: `dim_date`, `dim_time_of_day`, `dim_system`, `plus_p_list`; backlog of `station_information` at 0: AMBici 2026-12-19, Bicing 2026-12-19.
 
 ## Rehearsal of the link
 
