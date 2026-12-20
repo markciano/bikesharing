@@ -181,8 +181,20 @@ A block may end with `Options considered`, with pros and cons, only for a decisi
   - Guarantees taken from it and from `pytest-cov`: coverage combined across workers (R10), checked by comparing the parallel and serial reports; a crashed worker's test reported as failed (R9).
 - **Default:** `addopts` in `[tool.pytest.ini_options]` of `pipeline/pyproject.toml` holds `-n auto` and `--maxprocesses=8`, so every `pytest` invocation runs in parallel with no flag: locally, in CI and from `check-pipeline.sh` (R2, R3).
 - **Worker cap (D3):** 8, sized by memory, the scarcest resource, as a process pool is. Each worker's peak is one run test, dbt's process plus its DuckDB, estimated at up to 1 GB; 8 workers keep it near a third of the owner's 24 GB and leave 2 of its 10 performance cores free, and its 4 efficiency cores add little speed. CI's runner (4 vCPU, 16 GB) stays below the cap, with 4 workers. A step measures the peak per worker and checks that 8 of them fit; if they do not, the cap returns to the Plan.
+- **Distribution:** `--dist worksteal`, also in `addopts`: it splits the tests evenly and lets an idle worker take pending tests from a busy one, which `pytest-xdist` documents as better for tests of very different durations. The suite's tests last milliseconds, except about 58 run tests of 4 to 6 s each, all in `test_run.py`; `--dist loadscope`, which sends a module to one worker, would put them all on one.
+  - The module-scoped fixture `page` of `test_dbt_docs_site.py` runs dbt once in each worker that receives a test of its module, since workers are separate processes: up to one build per worker, concurrent, so it costs CPU rather than wall time. Grouping the module with `--dist loadgroup` would give up work stealing for the whole suite to save these builds; D1's measurement is where it would show.
 - **Serial run:** `-n 0`, which runs every test in the main process (R4): the form for `breakpoint()`, `-s` and one or a few tests. `-p no:xdist` is not a serial form, since `-n` in `addopts` would then be an unknown option.
 - **What changes for whoever runs the suite:** a worker's standard output is discarded; `-x` stops after the tests already running on other workers finish; test order is not fixed, so a hidden dependency between tests shows as an intermittent failure, fixed in the test (D4); a session- or module-scoped fixture runs once per worker that receives its tests. `PYTEST_XDIST_AUTO_NUM_WORKERS` changes the worker count for one local session without editing the configuration.
+
+#### dbt folders per test
+
+dbt writes its `target/` and `logs/` folders to `pipeline/dbt/` by default, since `dbt_project.yml` sets neither path, so every test that runs dbt shares them (D4, R7). An autouse, function-scoped fixture in `pipeline/tests/conftest.py` sets dbt's environment variables `DBT_TARGET_PATH` and `DBT_LOG_PATH` with `monkeypatch.setenv`, to two folders under its own `tmp_path_factory.mktemp("dbt")`:
+
+- **Per test, not per worker:** no test shares dbt's folders with another, as the testing rule of no shared state sets, and the fixture needs no worker ID. Nothing is lost, since dbt parses the whole project on every call (D2).
+- **Its own folder, not `tmp_path`:** `test_run.py` already uses `tmp_path / "logs"` for the pass logs.
+- **Autouse:** a new test inherits it with no extra step (D4).
+- **Unchanged:** `dbt_runner.py` and the production run, where neither variable is set, so dbt keeps its default paths (R11); `generate_docs_site.py`, which sets both variables for its own dbt calls; the dbt commands of `check-pipeline.sh`, which run outside pytest, one at a time.
+- **If dbt's full re-parse is later avoided** (D2, options rejected), the tests reuse dbt's partial parse only with a `target/` kept across calls: that task moves this fixture to one folder per worker.
 
 #### Carried-over inputs
 
