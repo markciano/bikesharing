@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 6. By the owner's decision, the Spec, the Plan and the Steps ship in the one draft PR already open (`Refs #169`), on this branch, not one PR per block.
+- Current: Step 7. By the owner's decision, the Spec, the Plan and the Steps ship in the one draft PR already open (`Refs #169`), on this branch, not one PR per block.
 
 ## 1. Spec — what and why
 
@@ -220,7 +220,7 @@ dbt writes its `target/` and `logs/` folders to `pipeline/dbt/` by default, sinc
 | `ruff format --check`, `ruff check` | `--quiet` | nothing |
 | `mypy` | `--no-error-summary` | nothing |
 | `lint-imports` | `--no-logo`: it has no quiet mode | its contracts and their count kept and broken |
-| `sqlfluff lint` | `--quiet` | its closing line |
+| `sqlfluff lint` | `--quiet` | nothing but its warnings: `--quiet` also hides its closing line |
 | `pytest` | `-q --no-header --cov-report=term-missing:skip-covered` | one character per test, the coverage table of the modules not fully covered with its total, and the count of tests passed |
 
 The flags and what remains are read from each tool's reference at its locked version; the step that changes the script checks them against a real run, and a flag that does not behave as listed returns here.
@@ -519,7 +519,7 @@ The stopgap of 20 min ends, since the suite runs in parallel ([Carried-over inpu
 
 ### Step 6 — The checks quiet outside CI
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `build: d017.s6 quiet the pipeline's checks outside CI`
 - **R:** R12, R13, R14, R15–R18
