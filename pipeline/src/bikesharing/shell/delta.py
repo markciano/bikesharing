@@ -27,7 +27,7 @@ dates and system names), never feed values.
 from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta, tzinfo
+from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from pathlib import Path
 from typing import Any, Final, Literal
 
@@ -158,6 +158,14 @@ def _field(name: str, kind: str, *, nullable: bool = False) -> Field:
 # Every row of silver and gold names the run and the code version that wrote it
 # (ADR-0043, Lineage at four levels).
 _LINEAGE: Final = (_field("run_id", "string"), _field("code_version", "string"))
+
+# The columns the link of the counts already stored adds to station_stock, with
+# add_columns: nullable since Delta cannot add a mandatory column to a table
+# with rows; the dbt contract keeps them never null (d016, station_stock).
+STATION_KEY_FIELDS: Final = (
+    _field("station_key", "string", nullable=True),
+    _field("is_from_archive", "boolean", nullable=True),
+)
 
 # The columns of station_stock's dbt contract, in its order, with Delta's type
 # for DuckDB's (d008, dbt model contracts).
@@ -333,6 +341,28 @@ _STATION_VERSION_COLUMNS: Final = (
     "valid_to",
 )
 
+# The columns station_stock_day returns, those of station_stock's dbt contract
+# with no lineage; station_key and is_from_archive read null until the link of
+# the counts already stored fills them (d016, Counts already stored).
+_STATION_STOCK_DAY_COLUMNS: Final = (
+    "system",
+    "station_id",
+    "captured_at",
+    "local_date",
+    "local_minute",
+    "num_vehicles_available",
+    "num_docks_available",
+    "num_vehicles_disabled",
+    "num_docks_disabled",
+    "is_installed",
+    "is_renting",
+    "is_returning",
+    "last_reported",
+    "last_updated",
+    "station_key",
+    "is_from_archive",
+)
+
 
 def _values(column: ChunkedArray) -> list[Any]:
     """Return a column's values as Python objects.
@@ -477,6 +507,43 @@ def ensure_tables(lakehouse: Lakehouse) -> Tables:
             for name, path in TABLE_PATHS.items()
         },
     )
+
+
+def add_columns(tables: Tables, table: TableName, fields: Sequence[Field]) -> None:
+    """Add fields at the end of an existing table, in one commit of metadata alone.
+
+    ``ensure_tables`` creates missing tables only, so a column added to a table
+    that holds rows is a step of a migration, run once by its script before any
+    writer that needs it; the files already written lack the column, and
+    readers return it as null (d016, Counts already stored).
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+    table : TableName
+        The table that gains the fields.
+    fields : Sequence[Field]
+        The fields, in the order they are added; each nullable and new.
+
+    Raises
+    ------
+    ValueError
+        If a field is not nullable or the table already has a column of its
+        name, before any commit.
+    """
+    handle = tables._handles[table]
+    existing = {field.name for field in handle.schema().fields}
+    for field in fields:
+        if not field.nullable:
+            raise ValueError(
+                f"{field.name} must be nullable to be added to {table}, "
+                "which holds rows written without it"
+            )
+        if field.name in existing:
+            raise ValueError(f"{table} already has a column {field.name}")
+    handle.alter.add_columns(list(fields))
+    handle.update_incremental()
 
 
 def _feed(feed: SystemFeed) -> str:
@@ -648,22 +715,33 @@ def merge_station_stock(
     """
     if not local_dates:
         return MergeMetrics(rows_inserted=0, rows_updated=0, rows_deleted=0)
+    return _merge(
+        tables,
+        "station_stock",
+        rows,
+        predicate=_station_stock_match(first_capture, last_capture, local_dates),
+        when_matched="ignore",
+        attempts=attempts,
+    )
+
+
+def _station_stock_match(
+    first_capture: datetime, last_capture: datetime, local_dates: Collection[date]
+) -> str:
+    """Return the predicate that matches a count of ``station_stock`` on its natural key.
+
+    It is bounded by the capture range and the local dates of the rows merged,
+    so that the MERGE reads only their partitions and files (d008, Delta
+    writes).
+    """
     dates = ", ".join(_date(local_date) for local_date in sorted(local_dates))
-    predicate = (
+    return (
         "target.system = source.system "
         "and target.station_id = source.station_id "
         "and target.captured_at = source.captured_at "
         f"and target.captured_at >= {_timestamp(first_capture)} "
         f"and target.captured_at <= {_timestamp(last_capture)} "
         f"and target.local_date in ({dates})"
-    )
-    return _merge(
-        tables,
-        "station_stock",
-        rows,
-        predicate=predicate,
-        when_matched="ignore",
-        attempts=attempts,
     )
 
 
@@ -704,6 +782,71 @@ def merge_station_versions(
         predicate="target.station_key = source.station_key",
         when_matched="update_all",
         attempts=attempts,
+    )
+
+
+def relink_station_stock(
+    tables: Tables,
+    rows: ArrowStream,
+    *,
+    first_capture: datetime,
+    last_capture: datetime,
+    local_dates: Collection[date],
+    run_id: str,
+    code_version: str,
+) -> MergeMetrics:
+    """Set the ``station_key`` of counts already in ``station_stock``.
+
+    The MERGE matches on the natural key, bounded as ``merge_station_stock``'s
+    is. A matched count takes the incoming ``station_key``, and
+    ``is_from_archive`` only where it is null, the one time being the link of
+    the counts already stored; no other column changes, its lineage included,
+    since a relinked count keeps that of the run that observed it, and no row
+    is inserted. Who relinked it is in the commit's custom metadata (d016,
+    station_stock; d016, delta).
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+    rows : ArrowStream
+        The links: ``system``, ``station_id``, ``captured_at``, ``local_date``,
+        ``station_key`` and ``is_from_archive``. It is exported once per
+        attempt, so it must export afresh each time.
+    first_capture : datetime
+        The earliest capture instant of the rows.
+    last_capture : datetime
+        The latest capture instant of the rows.
+    local_dates : Collection[date]
+        The local dates the rows fall on; none for no row.
+    run_id : str
+        The ID of the run that relinks.
+    code_version : str
+        The code version of that run.
+
+    Returns
+    -------
+    MergeMetrics
+        The rows the MERGE updated; it inserts and deletes none.
+
+    Raises
+    ------
+    CommitFailedError
+        If the commit still conflicts on the last attempt.
+    """
+    if not local_dates:
+        return MergeMetrics(rows_inserted=0, rows_updated=0, rows_deleted=0)
+    return _merge(
+        tables,
+        "station_stock",
+        rows,
+        predicate=_station_stock_match(first_capture, last_capture, local_dates),
+        when_matched={
+            "station_key": "source.station_key",
+            "is_from_archive": "coalesce(target.is_from_archive, source.is_from_archive)",
+        },
+        insert_unmatched=False,
+        commit_metadata={"run_id": run_id, "code_version": code_version},
     )
 
 
@@ -888,6 +1031,53 @@ def station_versions(tables: Tables) -> ArrowStream:
     """
     return _query(
         tables, "dim_station", f"select {', '.join(_STATION_VERSION_COLUMNS)} from t"
+    )
+
+
+def station_stock_day(
+    tables: Tables,
+    local_date: date,
+    *,
+    systems: Collection[System],
+    lookback: timedelta = timedelta(0),
+) -> ArrowStream:
+    """Return the counts of one local day, and those captured within ``lookback`` before it.
+
+    The read is pruned by the day's partition and, with a lookback, by those of
+    the days it reaches back to. The link of the counts already stored reads a
+    day with no lookback; the daily update of the episodes reads it with the
+    longest gap that does not cut an episode (d016, Counts already stored;
+    d016, delta).
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+    local_date : date
+        The local day read.
+    systems : Collection[System]
+        The systems read; none reads no row.
+    lookback : timedelta
+        How long before the day's start the counts are also read; none by
+        default.
+
+    Returns
+    -------
+    ArrowStream
+        The counts, in the columns of ``station_stock``'s dbt contract with no
+        lineage, ``station_key`` and ``is_from_archive`` included.
+    """
+    since = datetime.combine(local_date, time(0), tzinfo=LOCAL_TIMEZONE) - lookback
+    first_date = since.astimezone(LOCAL_TIMEZONE).date()
+    names = ", ".join(_string(system) for system in sorted(set(systems)))
+    return _query(
+        tables,
+        "station_stock",
+        f"select {', '.join(_STATION_STOCK_DAY_COLUMNS)} from t "
+        f"where {f'system in ({names})' if names else 'false'} "
+        f"and local_date >= {_date(first_date)} "
+        f"and local_date <= {_date(local_date)} "
+        f"and captured_at >= {_timestamp(since)}",
     )
 
 
@@ -1119,6 +1309,97 @@ def compact_table(tables: Tables, table: TableName) -> CompactionMetrics:
         files_removed=metrics["numFilesRemoved"],
         files_added=metrics["numFilesAdded"],
     )
+
+
+def table_version(tables: Tables, table: TableName) -> int:
+    """Return the table's current version, as the run's handle loaded it.
+
+    The link of the counts already stored notes it before its first commit, to
+    compare every row with it and to restore it (d016, Counts already stored).
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+    table : TableName
+        The table.
+
+    Returns
+    -------
+    int
+        The version of the table's latest commit the handle holds.
+    """
+    return tables._handles[table].version()
+
+
+def station_stock_day_rows(
+    tables: Tables, local_date: date, *, version: int | None = None
+) -> ArrowStream:
+    """Return every row of ``station_stock`` of one local day, its lineage included.
+
+    It is the one reader that returns the lineage, since it feeds the check of
+    the link of the counts already stored, not dbt: each row is compared with
+    the noted version, read by time travel on a handle of its own, so that the
+    run's handle stays at the current version (d016, Counts already stored).
+    The read is pruned by the day's partition.
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+    local_date : date
+        The local day read.
+    version : int | None
+        The table's version read; the current one when None.
+
+    Returns
+    -------
+    ArrowStream
+        The rows, in the columns of ``STATION_STOCK_SCHEMA``.
+    """
+    handle = tables._handles["station_stock"]
+    if version is not None:
+        handle = DeltaTable(
+            tables.lakehouse.table_uri(TABLE_PATHS["station_stock"]),
+            version=version,
+            storage_options=dict(tables.lakehouse.storage_options),
+        )
+    columns = ", ".join(field.name for field in STATION_STOCK_SCHEMA.fields)
+    return (
+        QueryBuilder()
+        .register("t", handle)
+        .execute(f"select {columns} from t where local_date = {_date(local_date)}")
+    )
+
+
+def restore_table(
+    tables: Tables, table: TableName, version: int, *, code_version: str
+) -> None:
+    """Restore the table to ``version``, in one commit that copies no data.
+
+    The restore brings back that version's schema too, so it takes away the
+    columns added since; the commit's custom metadata names ``code_version``
+    (d016, Counts already stored).
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+    table : TableName
+        The table restored.
+    version : int
+        The version it returns to.
+    code_version : str
+        The code version of the script that restores it.
+    """
+    handle = tables._handles[table]
+    handle.restore(
+        version,
+        commit_properties=CommitProperties(
+            custom_metadata={"code_version": code_version}
+        ),
+    )
+    handle.update_incremental()
 
 
 def _partition_condition(table: TableName, partition: Partition) -> str:
