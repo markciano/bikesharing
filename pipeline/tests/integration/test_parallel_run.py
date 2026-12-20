@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 
 import pytest
-from dbt.cli.main import dbtRunner
+from dbt.cli.main import dbtRunner, dbtRunnerResult
 
 from bikesharing.core.read_schema import (
     STATION_FIELDS,
@@ -52,20 +52,17 @@ def _parse_variables(tmp_path: Path) -> dict[str, object]:
     }
 
 
-# Verifies d017 R7
-def test_dbt_writes_its_manifest_and_log_under_the_variables_folders(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # The profile reads these when dbt parses the project; the values are not used.
+def _set_profile_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Set what the profile reads when dbt parses the project; the values are unused."""
     monkeypatch.setenv("BIKESHARING_SCRATCH_DATABASE", str(tmp_path / "scratch.duckdb"))
     monkeypatch.setenv("BIKESHARING_ALLOWED_DIRECTORY", str(tmp_path))
     monkeypatch.setenv("BIKESHARING_TEMP_DIRECTORY", str(tmp_path / "spill"))
     monkeypatch.setenv("BIKESHARING_MEMORY_LIMIT", "256MiB")
-    target = Path(os.environ["DBT_TARGET_PATH"])
-    logs = Path(os.environ["DBT_LOG_PATH"])
-    default_before = _modification_time(DEFAULT_MANIFEST)
 
-    result = dbtRunner().invoke(
+
+def _parse(tmp_path: Path) -> dbtRunnerResult:
+    """Run ``dbt parse`` over the pipeline's project, as the pipeline invokes dbt."""
+    return dbtRunner().invoke(
         [
             "parse",
             "--project-dir",
@@ -77,7 +74,36 @@ def test_dbt_writes_its_manifest_and_log_under_the_variables_folders(
         ]
     )
 
+
+# Verifies d017 R7
+def test_dbt_writes_its_manifest_and_log_under_the_variables_folders(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _set_profile_environment(tmp_path, monkeypatch)
+    target = Path(os.environ["DBT_TARGET_PATH"])
+    logs = Path(os.environ["DBT_LOG_PATH"])
+    default_before = _modification_time(DEFAULT_MANIFEST)
+
+    result = _parse(tmp_path)
+
     assert result.exception is None
     assert (target / "manifest.json").is_file()
     assert (logs / "dbt.log").is_file()
     assert _modification_time(DEFAULT_MANIFEST) == default_before
+
+
+# Verifies d017 R7
+def test_dbt_looks_for_its_packages_in_the_variables_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _set_profile_environment(tmp_path, monkeypatch)
+    empty = tmp_path / "packages"
+    empty.mkdir()
+    monkeypatch.setenv("DBT_PACKAGES_INSTALL_PATH", str(empty))
+
+    result = _parse(tmp_path)
+
+    # The installed packages in `dbt_packages/` would let the parse succeed, so the
+    # failure shows that dbt read the variable's folder instead.
+    assert result.exception is not None
+    assert "dbt deps" in str(result.exception)

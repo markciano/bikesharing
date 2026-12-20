@@ -4,8 +4,7 @@ The site is built from the dbt project and the bronze fixtures, with no credenti
 or access to production (d015, Generation of the site); the network serves only the
 download of the locked dbt packages. It is the only way to generate it, so that a PR,
 the publication and a personal computer give the same page. Everything dbt writes
-goes to a temporary folder, deleted at the end, but the packages, which `dbt deps`
-installs in the project's ignored `dbt_packages/`.
+goes to a temporary folder, deleted at the end, the installed packages included.
 
 The colour of bronze and the assembly of the page are pure functions, so that their
 failures are tested without running dbt.
@@ -141,10 +140,13 @@ def run_dbt(command: list[str], work: Path, variables: dict[str, object]) -> Non
         ],
         # The target and log folders go as dbt's environment variables, not flags, since
         # `dbt deps` rejects `--target-path`; a command without that setting ignores it.
+        # The packages' folder is the project's own variable (`dbt_project.yml`): the
+        # install must not replace the `dbt_packages/` that the tests read in parallel.
         env=os.environ
         | {
             "DBT_TARGET_PATH": str(work / "target"),
             "DBT_LOG_PATH": str(work / "logs"),
+            "DBT_PACKAGES_INSTALL_PATH": str(work / "dbt_packages"),
             "BIKESHARING_ALLOWED_DIRECTORY": str(work),
             "BIKESHARING_SCRATCH_DATABASE": str(work / "scratch.duckdb"),
             "BIKESHARING_TEMP_DIRECTORY": str(work / "spill"),

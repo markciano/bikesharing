@@ -4,6 +4,11 @@ name: bikesharing
 version: "1.0.0"
 profile: bikesharing
 
+# dbt has no flag or variable of its own for this folder. Only the documentation
+# site's generation sets it, to its temporary folder, so that its `dbt deps` does not
+# reinstall the packages that the tests read; everywhere else it is `dbt_packages`.
+packages-install-path: "{{ env_var('DBT_PACKAGES_INSTALL_PATH', 'dbt_packages') }}"
+
 flags:
   # dbt sends usage telemetry to dbt Labs by default; the pipeline sends nothing
   # to a third party that its design does not name. With it on, the documentation
