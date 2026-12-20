@@ -89,7 +89,7 @@ Running in parallel changes how long the suite takes, not what it verifies or wh
 
 #### D5. Minimal output locally, full output in CI
 
-A local run of the pipeline's checks (`check-pipeline.sh`, the check of every code step) prints, for each check, its `== <check>` heading and only its warnings and errors, in full, with the failing tests' tracebacks; progress lines and per-node successes are left out, and the coverage table lists only the modules not fully covered. Warnings are shown even when every check passes, so they are seen at each step rather than only in CI's log. A session that runs the checks several times then keeps its context for the work. The output follows the Unix rule of silence: a check with nothing to warn about says nothing beyond its heading.
+A local run of the pipeline's checks (`check-pipeline.sh`, the check of every code step) prints, for each check, its `== <check>` heading, its warnings and errors in full, with the failing tests' tracebacks, and otherwise only the status lines its tool keeps at its quietest setting that still shows warnings, such as a count of contracts kept or pytest's one character per test; per-node lines are left out, and the coverage table lists only the modules not fully covered. Warnings are shown even when every check passes, so they are seen at each step rather than only in CI's log. A session that runs the checks several times then keeps its context for the work. The output follows the Unix rule of silence as far as each tool's own setting reaches: the script filters no line, so no warning is hidden by a pattern that misses it. **#1**
 
 In CI the same script prints its full output, as today, since the job's log is the only record of a PR's run and the per-node detail helps diagnose a failure there. The script tells the two apart by the `CI` variable that GitHub Actions sets.
 
@@ -142,7 +142,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 #### Output
 
-- **R12** While the `CI` variable is not set, `check-pipeline.sh` shall print for each check its `== <check>` heading and its warnings and errors in full, including the failing tests' tracebacks, and nothing else, even when every check passes. (D5)
+- **R12** While the `CI` variable is not set, `check-pipeline.sh` shall print for each check its `== <check>` heading, its warnings and errors in full, including the failing tests' tracebacks, and otherwise only the lines its tool prints at its quietest setting that still shows warnings, even when every check passes. (D5, #1)
 - **R13** While the `CI` variable is not set, the coverage table shall list only the modules not fully covered. (D5)
 - **R14** While the `CI` variable is set, `check-pipeline.sh` shall print each check's full output. (D5)
 
@@ -199,6 +199,22 @@ dbt writes its `target/` and `logs/` folders to `pipeline/dbt/` by default, sinc
 - **Unchanged:** `dbt_runner.py` and the production run, where neither variable is set, so dbt keeps its default paths (R11); `generate_docs_site.py`, which sets both variables for its own dbt calls; the dbt commands of `check-pipeline.sh`, which run outside pytest, one at a time.
 - **If dbt's full re-parse is later avoided** (D2, options rejected), the tests reuse dbt's partial parse only with a `target/` kept across calls: that task moves this fixture to one folder per worker.
 
+#### Checks' output
+
+`check-pipeline.sh` adds each tool's quiet flags while the `CI` variable is unset or empty, and runs every command as today while it is set (D5, R12–R14). The `== <check>` heading before each check stays in both, so every line below it belongs to that check's tool; the checks run one after another, so no line needs a per-tool prefix. The script filters no line (#1).
+
+| Check | Local flags | What a pass still prints |
+|---|---|---|
+| `uv sync` | none: `-q` also hides uv's warnings | its resolve and audit lines |
+| `dbt deps`, `parse`, `seed`, `run --empty`, unit tests | `--log-level warn`; not `--quiet`, which hides warnings | nothing |
+| `ruff format --check`, `ruff check` | `--quiet` | nothing |
+| `mypy` | `--no-error-summary` | nothing |
+| `lint-imports` | `--no-logo`: it has no quiet mode | its contracts and their count kept and broken |
+| `sqlfluff lint` | `--quiet` | its closing line |
+| `pytest` | `-q --no-header --cov-report=term-missing:skip-covered` | one character per test, the coverage table of the modules not fully covered with its total, and the count of tests passed |
+
+The flags and what remains are read from each tool's reference at its locked version; the step that changes the script checks them against a real run, and a flag that does not behave as listed returns here.
+
 #### Carried-over inputs
 
 - Restore `timeout-minutes` of the `pipeline` job to 10 in `.github/workflows/ci.yml`, once the run tests are parallel and the suite fits the limit. Origin: the `TODO(T089)` comment at `ci.yml:84` (marker removed from there when this item moved here). `.claude/rules/code/ci.md` sets 10 min as the limit for every job.
@@ -214,7 +230,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 
 | # | Applies to | Decision | Reason | R | Decided at |
 |---|---|---|---|---|---|
-| | | | | | |
+| 1 | [Checks' output](#checks-output) | Each check quiet through its own tool's flags only, keeping the status lines a tool cannot drop without hiding warnings; no line filtered by the script. Unix rule of silence. **refines D5** | `uv` and `import-linter` have no quiet mode that keeps warnings, and a filter by pattern can hide a warning it does not recognise | R12 | Plan |
 
 ### 2.3 Architecture
 
