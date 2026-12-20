@@ -183,7 +183,7 @@ A block may end with `Options considered`, with pros and cons, only for a decisi
 - **Worker cap (D3):** 8, sized by memory, the scarcest resource, as a process pool is. Each worker's peak is one run test, dbt's process plus its DuckDB, estimated at up to 1 GB; 8 workers keep it near a third of the owner's 24 GB and leave 2 of its 10 performance cores free, and its 4 efficiency cores add little speed. CI's runner (4 vCPU, 16 GB) stays below the cap, with 4 workers. A step measures the peak per worker and checks that 8 of them fit; if they do not, the cap returns to the Plan.
 - **Distribution:** `--dist worksteal`, also in `addopts`: it splits the tests evenly and lets an idle worker take pending tests from a busy one, which `pytest-xdist` documents as better for tests of very different durations. The suite's tests last milliseconds, except about 58 run tests of 4 to 6 s each, all in `test_run.py`; `--dist loadscope`, which sends a module to one worker, would put them all on one.
   - The module-scoped fixture `page` of `test_dbt_docs_site.py` runs dbt once in each worker that receives a test of its module, since workers are separate processes: up to one build per worker, concurrent, so it costs CPU rather than wall time. Grouping the module with `--dist loadgroup` would give up work stealing for the whole suite to save these builds; D1's measurement is where it would show.
-- **Crashed worker (D3, R9):** `pytest-xdist`'s default, with no setting: the test the worker was running is reported as failed (`worker 'gwN' crashed while running …`), so pytest exits with 1; a new worker takes the remaining tests, up to 4 restarts per worker, after which the run stops with an error. Linux in CI kills a worker out of memory; macOS compresses and swaps first, so on the owner's machine an excess of workers shows as slowness, which the cap's measurement covers.
+- **Crashed worker (D3, R9):** `pytest-xdist`'s default, with no setting: the test the worker was running is reported as failed (`worker 'gwN' crashed while running …`), so pytest exits with 1; a new worker takes the remaining tests, up to 4 × the workers restarts in the whole run (`--max-worker-restart`'s default), after which the run stops and the remaining tests do not run. Linux in CI kills a worker out of memory; macOS compresses and swaps first, so on the owner's machine an excess of workers shows as slowness, which the cap's measurement covers.
   - **Learning test**, as `.claude/rules/code/dependencies.md` › Upgrades sets for a guarantee the code relies on: `pipeline/tests/integration/test_parallel_run.py` runs, with `pytester` in a subprocess and `-n 1`, a suite whose one test ends its own process with `os._exit`, and asserts that test's outcome is failed and the exit code non-zero. `pytester` ships with pytest but is off by default: `pipeline/tests/conftest.py` enables it with `pytest_plugins = ["pytester"]`.
 - **Coverage (D4, R10):** `pytest-cov`'s support for `pytest-xdist`, with no setting: each worker measures its tests and writes its own data file, and the main process combines them into one report, with the same `--cov` and `[tool.coverage.run] source`. A step checks that the total percentage matches between the parallel and the serial run. A crashed worker's measurements are lost, in a run that already fails. Subprocesses, such as `generate_docs_site.py`'s, stay unmeasured, as `pytest-cov` 7 already leaves them; data files left by an interrupted run match `.coverage.*` in `.gitignore`.
 - **Serial run:** `-n 0`, which runs every test in the main process (R4): the form for `breakpoint()`, `-s` and one or a few tests. `-p no:xdist` is not a serial form, since `-n` in `addopts` would then be an unknown option.
@@ -196,6 +196,7 @@ dbt writes its `target/` and `logs/` folders to `pipeline/dbt/` by default, sinc
 - **Per test, not per worker:** no test shares dbt's folders with another, as the testing rule of no shared state sets, and the fixture needs no worker ID. Nothing is lost, since dbt parses the whole project on every call (D2).
 - **Its own folder, not `tmp_path`:** `test_run.py` already uses `tmp_path / "logs"` for the pass logs.
 - **Autouse:** a new test inherits it with no extra step (D4).
+- **Learning test**, as for the crashed worker: `test_parallel_run.py` checks that a dbt invocation writes its manifest and its log under the two variables' folders (R7).
 - **Unchanged:** `dbt_runner.py` and the production run, where neither variable is set, so dbt keeps its default paths (R11); `generate_docs_site.py`'s own setting of both variables for its dbt calls; the dbt commands of `check-pipeline.sh`, which run outside pytest, one at a time.
 - **If dbt's full re-parse is later avoided** (D2, options rejected), the tests reuse dbt's partial parse only with a `target/` kept across calls: that task moves this fixture to one folder per worker.
 
@@ -203,7 +204,7 @@ dbt writes its `target/` and `logs/` folders to `pipeline/dbt/` by default, sinc
 
 `generate_docs_site.py` runs `dbt deps`, which reinstalls `dbt_utils` in the project's `dbt_packages/` and deletes the package's folder before moving the new one into place. The module-scoped fixture `page` runs the script in each worker that receives a test of its module, so a run test parsing the project in another worker could find the package missing (D4, R7).
 
-- **Variable:** `pipeline/dbt/dbt_project.yml` sets `packages-install-path: "{{ env_var('DBT_PACKAGES_INSTALL_PATH', 'dbt_packages') }}"`. dbt has no flag or variable of its own for this folder, and renders `env_var()` in this key; `DBT_PACKAGES_INSTALL_PATH` is the project's name, not dbt's.
+- **Variable:** `pipeline/dbt/dbt_project.yml` sets `packages-install-path: "{{ env_var('DBT_PACKAGES_INSTALL_PATH', 'dbt_packages') }}"`. dbt has no flag or variable of its own for this folder, and renders `env_var()` in this key; `DBT_PACKAGES_INSTALL_PATH` is the project's name, not dbt's. A learning test in `test_parallel_run.py` points it to an empty folder and checks that dbt reports the packages missing there, with no network (R7).
 - **Docs site:** `generate_docs_site.py` sets it to its temporary folder, with `DBT_TARGET_PATH` and `DBT_LOG_PATH`, so everything the script writes is temporary and deleted at its end.
 - **Unset elsewhere:** the production run, the `dbt deps` of `check-pipeline.sh` and of the image, and the run tests keep `dbt_packages/` (R11); the run tests only read it. The autouse fixture does not set it, since the run tests need the installed packages.
 - **Lock file:** `dbt deps` writes `package-lock.yml` only when it is missing, with `--upgrade`, or when `packages.yml` changed; it is committed and current, so concurrent builds only read it.
@@ -252,7 +253,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 
 ```text
 .github/workflows/
-└── ci.yml                        (modified)  `timeout-minutes` of the `pipeline` job back to 10, its `TODO(T089)` removed
+└── ci.yml                        (modified)  `timeout-minutes` of the `pipeline` job back to 10, its comment removed
 .claude/rules/code/
 ├── python.md                     (modified)  Testing: the suite runs in parallel; the serial form `-n 0` and when to use it
 └── testing.md                    (modified)  Running tests: a component's checks run in the background (D6)
@@ -300,7 +301,7 @@ def dbt_folders(
 |---|---|---|---|
 | R1 | Analysis | The `pipeline` job's duration in the PR's CI run, recorded in 4.1 Implemented with the time before the change | — |
 | R2 | Inspection | `addopts` holds `-n auto`; the CI log shows one worker per vCPU of the runner | — |
-| R3 | Inspection, Analysis | `addopts` holds `--maxprocesses=8`; the peak memory of one worker, measured locally, times 8 fits the owner's machine with margin | — |
+| R3 | Inspection, Analysis | `addopts` holds `--maxprocesses=8`, and a local run on the owner's 14 cores starts 8 workers; the peak memory of one worker, measured locally, times 8 fits the owner's machine with margin | — |
 | R4 | Demonstration | `uv run --directory pipeline pytest -n 0` runs with no worker and passes in full | — |
 | R5 | Inspection | The diff under `pipeline/tests/` touches only `conftest.py`, adds `test_parallel_run.py`, and holds the fixes of D4.3, each recorded in 4.3 Decisions taken during implementation | — |
 | R6 | Demonstration | `check-pipeline.sh` (parallel) and the serial run of R4 both pass in full | — |
