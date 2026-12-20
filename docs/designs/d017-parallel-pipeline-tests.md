@@ -129,7 +129,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 - **R2** The pipeline's test suite shall run in parallel by default, locally and in CI, with one worker per core of the machine. (D3)
 - **R3** The suite shall start no more workers than a fixed cap. (D3)
 - **R4** Where a serial run is requested for one invocation, the suite shall run its tests in a single process. (D3)
-- **R5** The change shall leave every test's arrangement and assertions unchanged. (D2)
+- **R5** The change shall leave every test's arrangement and assertions unchanged, other than a fix that removes a test's dependency on another. (D2, D4)
 
 #### Isolation and results
 
@@ -302,7 +302,7 @@ def dbt_folders(
 | R2 | Inspection | `addopts` holds `-n auto`; the CI log shows one worker per vCPU of the runner | — |
 | R3 | Inspection, Analysis | `addopts` holds `--maxprocesses=8`; the peak memory of one worker, measured locally, times 8 fits the owner's machine with margin | — |
 | R4 | Demonstration | `uv run --directory pipeline pytest -n 0` runs with no worker and passes in full | — |
-| R5 | Inspection | The diff under `pipeline/tests/` touches only `conftest.py` and adds `test_parallel_run.py` | — |
+| R5 | Inspection | The diff under `pipeline/tests/` touches only `conftest.py`, adds `test_parallel_run.py`, and holds the fixes of D4.3, each recorded in 4.3 Decisions taken during implementation | — |
 | R6 | Demonstration | `check-pipeline.sh` (parallel) and the serial run of R4 both pass in full | — |
 | R7 | Test | A dbt invocation from a test writes its manifest under the test's `DBT_TARGET_PATH` and its log under its `DBT_LOG_PATH`, not under `pipeline/dbt/`; with `DBT_PACKAGES_INSTALL_PATH` set to an empty folder, dbt looks for the packages there and reports them missing (also the learning tests of dbt's variables) | integration |
 | R8 | Inspection | No `xdist_group` or serial-only marker, no `-p no:xdist`, and no `-n 0` in `check-pipeline.sh` or `ci.yml` | — |
@@ -320,7 +320,7 @@ def dbt_folders(
 <!-- Optional. Code or documents that must not be modified. Out of scope limits the what; this section limits the how. -->
 
 - `pipeline/src/`, including `bikesharing/shell/dbt_runner.py`, and the Modal files (`modal_image.py`, `modal_app.py`, `modal_one_off.py`): the production run keeps dbt's default paths (D4).
-- The arrangement and assertions of every existing test (D2); `pipeline/tests/` changes only in `conftest.py` and the new `test_parallel_run.py`.
+- The arrangement and assertions of every existing test (D2), other than the fixes D4.3 sets, each recorded in 4.3 Decisions taken during implementation; `pipeline/tests/` changes only in `conftest.py`, the new `test_parallel_run.py` and those fixes.
 - `.claude/settings.json`: its `uv run --directory pipeline pytest *` already allows the serial form.
 - `.claude/rules/code/ci.md`: its 10 min limit per job holds again.
 
