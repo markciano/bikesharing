@@ -81,10 +81,10 @@ The full suite runs in parallel by default wherever it is run, locally and in CI
 Running in parallel changes how long the suite takes, not what it verifies or what the pipeline does:
 
 1. **Same results as a serial run:** every test that passes in serial passes in parallel, and the serial run of D3 keeps passing in full.
-2. **No resource shared between workers:** the dbt project's `target/` and `logs/` folders, the only shared resource found, are separate per worker. DuckDB's sandbox, the scratch database, the bronze copy, the lakehouse and the stand-ins' ports are already per test (`tmp_path`, port 0), and `pytest-xdist`'s workers are separate processes, so dbt's and DuckDB's process-wide state and `os.environ` are not shared either.
+2. **No resource shared between workers:** the shared resources found are the dbt project's `target/` and `logs/` folders, which every dbt call writes, and its installed packages (`dbt_packages/`), which the docs site's build reinstalls; every dbt folder a test writes is separate per worker. DuckDB's sandbox, the scratch database, the bronze copy, the lakehouse and the stand-ins' ports are already per test (`tmp_path`, port 0), and `pytest-xdist`'s workers are separate processes, so dbt's and DuckDB's process-wide state and `os.environ` are not shared either.
 3. **A failure seen only in parallel is a test defect:** the test is fixed so that it depends on no other; it is never excluded from the parallel run or marked serial-only, which would hide the dependency.
 4. **Coverage stays complete:** the line coverage report covers every worker's tests, as it does today.
-5. **The production run is unchanged:** the run on Modal writes dbt's `target/` and logs where it does today; any new way to set those paths leaves today's as the default.
+5. **The production run is unchanged:** the run on Modal writes dbt's `target/` and logs, and reads its packages, where it does today; any new way to set those paths leaves today's as the default.
 6. **Future tests inherit the isolation:** a new test that uses the shared fixtures runs in parallel with no extra step; the existing rule of no shared state or order dependency between tests (`.claude/rules/code/testing.md`) keeps it so, with no new rule.
 
 #### D5. Minimal output locally, full output in CI
@@ -134,11 +134,11 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 #### Isolation and results
 
 - **R6** The suite shall pass in full both in parallel and in serial. (D4)
-- **R7** While the suite runs in parallel, each worker shall use its own dbt `target/` and `logs/` folders. (D4)
+- **R7** While the suite runs in parallel, every dbt folder a test writes (`target/`, `logs/` and installed packages) shall be separate per worker. (D4)
 - **R8** The suite shall exclude no test from the parallel run. (D4)
 - **R9** If a worker dies during a run, then the suite shall fail the test the worker was running and exit with a non-zero code. (D3)
 - **R10** The line coverage report shall include the tests run by every worker. (D4)
-- **R11** The production run shall write dbt's `target/` and logs to the same paths as before this task, by default. (D4)
+- **R11** The production run shall use the same paths for dbt's `target/`, logs and packages as before this task, by default. (D4)
 
 #### Output
 
@@ -165,7 +165,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 ## 2. Plan — how
 
-`pytest-xdist` runs the pipeline's suite on up to 8 workers by default, with work stealing, and each test gets its own dbt `target/` and `logs/` folders from an autouse fixture, so no production code changes. `check-pipeline.sh` quiets each check through its tool's own flags outside CI, and a rule in `testing.md` keeps a background run's result tied to the code it tested.
+`pytest-xdist` runs the pipeline's suite on up to 8 workers by default, with work stealing, each test gets its own dbt `target/` and `logs/` folders from an autouse fixture, and the docs site's build installs dbt's packages in its own temporary folder, through a variable whose default keeps the production run's paths. `check-pipeline.sh` quiets each check through its tool's own flags outside CI, and a rule in `testing.md` keeps a background run's result tied to the code it tested.
 
 ### 2.1 Approach
 
@@ -196,8 +196,17 @@ dbt writes its `target/` and `logs/` folders to `pipeline/dbt/` by default, sinc
 - **Per test, not per worker:** no test shares dbt's folders with another, as the testing rule of no shared state sets, and the fixture needs no worker ID. Nothing is lost, since dbt parses the whole project on every call (D2).
 - **Its own folder, not `tmp_path`:** `test_run.py` already uses `tmp_path / "logs"` for the pass logs.
 - **Autouse:** a new test inherits it with no extra step (D4).
-- **Unchanged:** `dbt_runner.py` and the production run, where neither variable is set, so dbt keeps its default paths (R11); `generate_docs_site.py`, which sets both variables for its own dbt calls; the dbt commands of `check-pipeline.sh`, which run outside pytest, one at a time.
+- **Unchanged:** `dbt_runner.py` and the production run, where neither variable is set, so dbt keeps its default paths (R11); `generate_docs_site.py`'s own setting of both variables for its dbt calls; the dbt commands of `check-pipeline.sh`, which run outside pytest, one at a time.
 - **If dbt's full re-parse is later avoided** (D2, options rejected), the tests reuse dbt's partial parse only with a `target/` kept across calls: that task moves this fixture to one folder per worker.
+
+#### dbt packages of the docs site's build
+
+`generate_docs_site.py` runs `dbt deps`, which reinstalls `dbt_utils` in the project's `dbt_packages/` and deletes the package's folder before moving the new one into place. The module-scoped fixture `page` runs the script in each worker that receives a test of its module, so a run test parsing the project in another worker could find the package missing (D4, R7).
+
+- **Variable:** `pipeline/dbt/dbt_project.yml` sets `packages-install-path: "{{ env_var('DBT_PACKAGES_INSTALL_PATH', 'dbt_packages') }}"`. dbt has no flag or variable of its own for this folder, and renders `env_var()` in this key; `DBT_PACKAGES_INSTALL_PATH` is the project's name, not dbt's.
+- **Docs site:** `generate_docs_site.py` sets it to its temporary folder, with `DBT_TARGET_PATH` and `DBT_LOG_PATH`, so everything the script writes is temporary and deleted at its end.
+- **Unset elsewhere:** the production run, the `dbt deps` of `check-pipeline.sh` and of the image, and the run tests keep `dbt_packages/` (R11); the run tests only read it. The autouse fixture does not set it, since the run tests need the installed packages.
+- **Lock file:** `dbt deps` writes `package-lock.yml` only when it is missing, with `--upgrade`, or when `packages.yml` changed; it is committed and current, so concurrent builds only read it.
 
 #### Checks' output
 
@@ -252,12 +261,15 @@ docs/
 pipeline/
 ├── pyproject.toml                (modified)  `pytest-xdist` in the `dev` group; `addopts` with `-n auto`, `--maxprocesses=8`, `--dist worksteal`
 ├── uv.lock                       (modified)  `pytest-xdist` and `execnet`, with their hashes
+├── dbt/
+│   └── dbt_project.yml           (modified)  `packages-install-path` from `DBT_PACKAGES_INSTALL_PATH`, default `dbt_packages`
 ├── scripts/
-│   └── check-pipeline.sh         (modified)  each check's quiet flags while `CI` is unset or empty
+│   ├── check-pipeline.sh         (modified)  each check's quiet flags while `CI` is unset or empty
+│   └── generate_docs_site.py     (modified)  dbt's packages installed in its temporary folder
 └── tests/
     ├── conftest.py               (modified)  `pytester` enabled; autouse fixture setting dbt's `target/` and `logs/` per test
     └── integration/
-        └── test_parallel_run.py  (new)       learning tests: a crashed worker's test fails the run; dbt writes to its folder variables
+        └── test_parallel_run.py  (new)       learning tests: a crashed worker's test fails the run; dbt uses its folder variables
 ```
 
 ### 2.4 Components
@@ -292,11 +304,11 @@ def dbt_folders(
 | R4 | Demonstration | `uv run --directory pipeline pytest -n 0` runs with no worker and passes in full | — |
 | R5 | Inspection | The diff under `pipeline/tests/` touches only `conftest.py` and adds `test_parallel_run.py` | — |
 | R6 | Demonstration | `check-pipeline.sh` (parallel) and the serial run of R4 both pass in full | — |
-| R7 | Test | A dbt invocation from a test writes its manifest under the test's `DBT_TARGET_PATH` and its log under its `DBT_LOG_PATH`, not under `pipeline/dbt/` (also the learning test of dbt's variables) | integration |
+| R7 | Test | A dbt invocation from a test writes its manifest under the test's `DBT_TARGET_PATH` and its log under its `DBT_LOG_PATH`, not under `pipeline/dbt/`; with `DBT_PACKAGES_INSTALL_PATH` set to an empty folder, dbt looks for the packages there and reports them missing (also the learning tests of dbt's variables) | integration |
 | R8 | Inspection | No `xdist_group` or serial-only marker, no `-p no:xdist`, and no `-n 0` in `check-pipeline.sh` or `ci.yml` | — |
 | R9 | Test | Learning test: a test that ends its worker's process is reported as failed, and the run exits non-zero | integration |
 | R10 | Demonstration | The total coverage percentage matches between the parallel run and the serial run of R4 | — |
-| R11 | Inspection | `pipeline/src/` and the Modal files are unchanged, and neither sets `DBT_TARGET_PATH` nor `DBT_LOG_PATH` | — |
+| R11 | Inspection | `pipeline/src/` and the Modal files are unchanged, and none sets `DBT_TARGET_PATH`, `DBT_LOG_PATH` or `DBT_PACKAGES_INSTALL_PATH`; `dbt_project.yml`'s default is `dbt_packages` | — |
 | R12 | Demonstration | A local run of `check-pipeline.sh` with every check passing prints only the headings and the lines listed in [Checks' output](#checks-output); a run with one test made to fail prints its traceback in full | — |
 | R13 | Demonstration | In the same passing run, the coverage table lists only modules not fully covered, with its total | — |
 | R14 | Demonstration | The PR's CI log shows each check's full output, with dbt's per-node lines | — |
@@ -309,7 +321,6 @@ def dbt_folders(
 
 - `pipeline/src/`, including `bikesharing/shell/dbt_runner.py`, and the Modal files (`modal_image.py`, `modal_app.py`, `modal_one_off.py`): the production run keeps dbt's default paths (D4).
 - The arrangement and assertions of every existing test (D2); `pipeline/tests/` changes only in `conftest.py` and the new `test_parallel_run.py`.
-- `pipeline/scripts/generate_docs_site.py`, which already sets dbt's folders for its own calls.
 - `.claude/settings.json`: its `uv run --directory pipeline pytest *` already allows the serial form.
 - `.claude/rules/code/ci.md`: its 10 min limit per job holds again.
 
