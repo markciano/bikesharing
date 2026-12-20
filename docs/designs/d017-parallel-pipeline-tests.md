@@ -19,8 +19,8 @@ Phase: the blocks and reviews completed. A document-only task shows only Spec ·
 Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
 
 - State: Draft 📝
-- Phase: [x] Spec · [x] Plan · [x] Plan review · [ ] Steps · [ ] Steps review
-- Current: Steps, 3.1 Prerequisites. By the owner's decision, the Spec, the Plan and the Steps ship in the one draft PR already open (`Refs #169`), on this branch, not one PR per block.
+- Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [ ] Steps review
+- Current: Steps review. By the owner's decision, the Spec, the Plan and the Steps ship in the one draft PR already open (`Refs #169`), on this branch, not one PR per block.
 
 ## 1. Spec — what and why
 
@@ -341,31 +341,248 @@ Each step is one reviewable result and one commit, touching at most 2–3 files.
 
 <!-- Owner actions outside the repo, each with its exact version or value and how to verify it. Write "None" when empty. -->
 
-### Step 1 — `<Title>`
+None. `pytest-xdist` is added to the pipeline's `dev` group from the repository, and nothing is installed on the local machine.
+
+### Step 1 — The suite's time before the change
 
 - **Status:** 💤 todo
-- **Who:** Owner
-- **Commit:** following the Git conventions in CLAUDE.md, with the design and step ID first in the description: `<type>: dNNN.sN <description>`.
-- **R:** R1, R3 (or —)
-- **Model:** `<model · effort>` (or —)
-- **Review:** `<code | security | code and security | no>`
-- **Records:** `<what the step writes in 4.1 Implemented>` (optional)
+- **Who:** Claude, with the CI time from the owner
+- **Commit:** `docs: d017.s1 record the suite's time before the change`
+- **R:** R1
+- **Model:** sonnet · low
+- **Review:** no
+- **Records:** the suite's local time, from pytest's closing line, with the commit it ran on; the `pipeline` job's duration in the last CI run before the change, with the run's date and source.
 
 #### Scope
 
 <!-- The result of the step. List the components, the files created or changed (code, tests, docs), and the tests from the Test plan that cover it. A reviewer should know what the diff will contain from this section alone. -->
 
+The baseline that [D1](#d1-ci-time-budget) and Done when compare against, taken before any file under `pipeline/` changes, since it cannot be measured again once the suite runs in parallel.
+
+- `docs/designs/d017-parallel-pipeline-tests.md` (modified): 4.1 Implemented gains the two times before the change.
+
 #### Reads
 
 <!-- List of reads containing what to read (be specific with paragraph or line), what contains the read, and why it is interesting here.  -->
+
+- [D1](#d1-ci-time-budget): what is measured, locally and in CI.
 
 #### Do
 
 <!-- Numbered actions in execution order, one verb each (write, implement, update, run). Every file named here must appear in Scope; add nothing Scope does not list. -->
 
+1. Run `uv run --directory pipeline pytest` on this branch's last commit, and take its time from pytest's closing line.
+2. Ask the owner for the `pipeline` job's duration in the last successful CI run, from the repository's Actions page.
+3. Write both in 4.1 Implemented.
+
 #### Check
 
 <!-- command/s or verification with a yes/no result. -->
+
+- 4.1 Implemented holds both times, each with its source and date, and `git status` shows no file under `pipeline/` changed.
+
+### Step 2 — Each test's own dbt folders
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `test: d017.s2 give each test its own dbt target and logs folders`
+- **R:** R7
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+No two tests share dbt's `target/` and `logs/` folders ([dbt folders per test](#dbt-folders-per-test)), still in a serial run.
+
+- `pipeline/tests/conftest.py` (modified): the autouse fixture [`dbt_folders`](#dbt_folders), and `pytest_plugins = ["pytester"]` at module level, for Step 4's learning test.
+- `pipeline/tests/integration/test_parallel_run.py` (new): the learning test of `DBT_TARGET_PATH` and `DBT_LOG_PATH` (R7 in the Test plan).
+
+#### Reads
+
+- [dbt folders per test](#dbt-folders-per-test) and [`dbt_folders`](#dbt_folders): what the fixture sets and its contract.
+- `pipeline/src/bikesharing/shell/dbt_runner.py`: how the pipeline invokes dbt, so the learning test calls it the same way.
+- `pipeline/tests/conftest.py`: the fixtures already there.
+
+#### Do
+
+1. Write the learning test: a dbt invocation from a test writes `manifest.json` under its `DBT_TARGET_PATH` and `dbt.log` under its `DBT_LOG_PATH`, and leaves the modification time of `pipeline/dbt/target/manifest.json` unchanged.
+2. Implement `dbt_folders` and `pytest_plugins` in `conftest.py`.
+
+#### Check
+
+- `uv run --directory pipeline pytest` passes, `test_parallel_run.py` and `test_run.py` included.
+
+### Step 3 — The docs site's dbt packages in its temporary folder
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `build: d017.s3 install the docs site's dbt packages in its temporary folder`
+- **R:** R7, R11
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+The docs site's build no longer reinstalls the project's `dbt_packages/`, which the run tests read ([dbt packages of the docs site's build](#dbt-packages-of-the-docs-sites-build)).
+
+- `pipeline/dbt/dbt_project.yml` (modified): `packages-install-path` from `DBT_PACKAGES_INSTALL_PATH`, with `dbt_packages` as default.
+- `pipeline/scripts/generate_docs_site.py` (modified): sets `DBT_PACKAGES_INSTALL_PATH` to its temporary folder, with `DBT_TARGET_PATH` and `DBT_LOG_PATH`.
+- `pipeline/tests/integration/test_parallel_run.py` (modified): the learning test of `DBT_PACKAGES_INSTALL_PATH` (R7 in the Test plan).
+
+#### Reads
+
+- [dbt packages of the docs site's build](#dbt-packages-of-the-docs-sites-build): the variable, its default and who sets it.
+- `pipeline/scripts/generate_docs_site.py`: where it sets dbt's variables and runs `dbt deps`.
+
+#### Do
+
+1. Write the learning test: with `DBT_PACKAGES_INSTALL_PATH` set to an empty folder, a `dbt parse` reports the packages missing in that folder, with no network.
+2. Implement the variable in `dbt_project.yml` and its setting in `generate_docs_site.py`.
+
+#### Check
+
+- `uv run --directory pipeline pytest` passes, `test_dbt_docs_site.py` included, and the modification time of `pipeline/dbt/dbt_packages/dbt_utils/` is the same before and after it.
+- `bash pipeline/scripts/check-pipeline.sh` passes, its `dbt deps` installing in `pipeline/dbt/dbt_packages/`.
+- `grep -rn -E "DBT_(TARGET|LOG|PACKAGES_INSTALL)_PATH" pipeline/src pipeline/modal_image.py pipeline/modal_app.py pipeline/modal_one_off.py` finds nothing (R11).
+
+### Step 4 — The suite in parallel
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `build: d017.s4 run the pipeline's tests in parallel`
+- **R:** R2, R3, R4, R5, R6, R8, R9, R10, R19
+- **Model:** opus · high
+- **Review:** code and security
+- **Records:** one worker's peak memory, measured on the owner's machine, and whether 8 workers fit its 24 GB with margin (R3).
+
+#### Scope
+
+Every `pytest` invocation runs on up to 8 workers with work stealing, and `-n 0` runs in serial ([Parallel run](#parallel-run)).
+
+- `pipeline/pyproject.toml` (modified): `pytest-xdist` in the `dev` group; `addopts` with `-n auto`, `--maxprocesses=8` and `--dist worksteal`.
+- `pipeline/uv.lock` (modified, written by `uv`): `pytest-xdist` and `execnet`, with their hashes.
+- `pipeline/tests/integration/test_parallel_run.py` (modified): the learning test of a crashed worker (R9 in the Test plan).
+- `docs/testing-strategy.md` (modified): Components › Python › Runs states that pytest runs in parallel by default, with up to 8 workers, and that `-n 0` runs in serial.
+- Tests under `pipeline/tests/` that fail only in parallel, if any (D4.3): each fixed so that it depends on no other, and recorded in 4.3 Decisions taken during implementation.
+
+#### Reads
+
+- [Parallel run](#parallel-run): the plugin, its options, the worker cap and what changes for whoever runs the suite.
+- [D4](#d4-what-must-not-break): what a fix may change.
+- `pipeline/pyproject.toml`, `[tool.pytest.ini_options]`: the current `addopts`.
+- `.claude/rules/code/dependencies.md`: how a dependency is added and locked.
+
+#### Do
+
+1. Write the learning test: `pytester` runs, in a subprocess with `-n 1`, a suite whose one test calls `os._exit`, and asserts that test's outcome is failed and the exit code non-zero.
+2. Run `uv add --dev pytest-xdist` (owner, if it is not allowed to Claude).
+3. Update `addopts` with `-n auto --maxprocesses=8 --dist worksteal`.
+4. Run the suite in parallel, and fix each test that fails only in parallel, recording each fix in 4.3; a fix that would change a test's arrangement or assertions beyond removing its dependency on another returns to the Plan.
+5. Run `/usr/bin/time -l uv run --directory pipeline pytest -n 0 tests/integration/test_run.py` (owner, if it is not allowed to Claude): its maximum resident set size is one worker's peak; with 8 times that over a third of 24 GB, the cap returns to the Plan.
+6. Update `testing-strategy.md`.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes, and pytest's header shows 8 workers created (R2, R3, R6).
+- `uv run --directory pipeline pytest -n 0` passes in full, with no worker, and its coverage total equals the parallel run's (R4, R6, R10).
+- `grep -rn -E "xdist_group|no:xdist|-n 0" pipeline/tests pipeline/scripts/check-pipeline.sh .github/workflows/ci.yml` finds nothing (R8).
+- `pytest-xdist` sits only in the `dev` group of `pyproject.toml`, and `pipeline/modal_image.py` installs no `dev` group (R19).
+- `git diff main --stat -- pipeline/tests` lists only `conftest.py`, `test_parallel_run.py` and the fixes recorded in 4.3 (R5).
+
+### Step 5 — The `pipeline` job's limit back to 10 min
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `ci: d017.s5 restore the pipeline job's 10 min limit`
+- **R:** —
+- **Model:** sonnet · low
+- **Review:** no
+
+#### Scope
+
+The stopgap of 20 min ends, since the suite runs in parallel ([Carried-over inputs](#carried-over-inputs)).
+
+- `.github/workflows/ci.yml` (modified): `timeout-minutes: 10` in the `pipeline` job, and the comment that explained the 20 min removed.
+
+#### Reads
+
+- `.github/workflows/ci.yml`: the `pipeline` job, at the line `grep -n "timeout-minutes"` finds.
+
+#### Do
+
+1. Update `timeout-minutes` and remove its comment.
+
+#### Check
+
+- The `pipeline` job's `timeout-minutes` is 10, as `.claude/rules/code/ci.md` sets for every job.
+- `grep -rn "TODO(T089)"` finds no marker outside this design.
+
+### Step 6 — The checks quiet outside CI
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `build: d017.s6 quiet the pipeline's checks outside CI`
+- **R:** R12, R13, R14
+- **Model:** sonnet · medium
+- **Review:** code
+
+#### Scope
+
+A local run of the checks prints only their headings, warnings, errors and the status lines of [Checks' output](#checks-output); a run in CI prints as today.
+
+- `pipeline/scripts/check-pipeline.sh` (modified): each check's local flags from the table in [Checks' output](#checks-output), added while `CI` is unset or empty.
+- `docs/testing-strategy.md` (modified): Components › Python › Runs states that a local run prints only the headings, warnings, errors and status lines, and a CI run its full output.
+
+#### Reads
+
+- [Checks' output](#checks-output): the flags per check and what a pass still prints.
+- `pipeline/scripts/check-pipeline.sh`, whole: every check's command.
+
+#### Do
+
+1. Implement the local flags in `check-pipeline.sh`, behind one test of `CI`.
+2. Run the script locally with every check passing, and compare its output with the table's last column; a flag that does not behave as listed returns to the Plan.
+3. Run it with one test made to fail, and revert that test.
+4. Run it with `CI=true`.
+5. Update `testing-strategy.md`.
+
+#### Check
+
+- The passing local run prints only the headings and the lines the table lists, with the coverage table limited to modules not fully covered and its total (R12, R13).
+- The run with a failing test prints its traceback in full and exits non-zero (R12).
+- The run with `CI=true` prints dbt's per-node lines and the full coverage table (R14).
+
+### Step 7 — The suite's time after the change, in the PR's CI
+
+- **Status:** 💤 todo
+- **Who:** Owner, with Claude recording
+- **Commit:** `docs: d017.s7 record the suite's time after the change`
+- **R:** R1, R2, R14
+- **Model:** sonnet · low
+- **Review:** no
+- **Records:** the suite's local time, from pytest's closing line, with its commit; the `pipeline` job's duration in the PR's CI run, against the 5 min of R1, with the run's date and source.
+
+#### Scope
+
+The measure after the change that D1 and Done when ask for, taken on the PR's run, whose log expires.
+
+- `docs/designs/d017-parallel-pipeline-tests.md` (modified): 4.1 Implemented gains the two times after the change, next to Step 1's.
+
+#### Reads
+
+- 4.1 Implemented: Step 1's times, to compare.
+
+#### Do
+
+1. Push the branch (owner), and wait for the PR's CI run.
+2. Run `uv run --directory pipeline pytest` on the same commit, and take its time from pytest's closing line.
+3. Ask the owner for the `pipeline` job's duration and its log's pytest header and dbt lines.
+4. Write both times in 4.1 Implemented.
+
+#### Check
+
+- The PR's CI run passes, and its `pipeline` job completes in at most 5 min (R1); if it does not, a task for the next speed-up is proposed, as D1 sets.
+- The job's log shows 4 workers created (R2), and dbt's per-node lines and the full coverage table (R14).
 
 ## 4. Close
 
