@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 4. By the owner's decision, the Spec, the Plan and the Steps ship in the one draft PR already open (`Refs #169`), on this branch, not one PR per block.
+- Current: Step 4's code and security review, then Step 5. By the owner's decision, the Spec, the Plan and the Steps ship in the one draft PR already open (`Refs #169`), on this branch, not one PR per block.
 
 ## 1. Spec — what and why
 
@@ -447,7 +447,7 @@ The docs site's build no longer reinstalls the project's `dbt_packages/`, which 
 
 ### Step 4 — The suite in parallel
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `build: d017.s4 run the pipeline's tests in parallel`
 - **R:** R2, R3, R4, R5, R6, R8, R9, R10, R19
@@ -601,6 +601,15 @@ Baseline for [D1](#d1-ci-time-budget), taken before any file under `pipeline/` c
 | --- | --- | --- | --- |
 | Local, `uv run --directory pipeline pytest` | 252.63 s (4 min 12 s), 510 passed | pytest's closing line, on commit `155cfde` | 2026-12-20 |
 | CI, `pipeline` job | 9 min | Run #301, <https://github.com/markciano/bikesharing/actions/runs/50509411468>, last run before the change | 2026-12-19 |
+
+#### One worker's peak memory (Step 4)
+
+Check of the [worker cap](#parallel-run) (R3): 8 workers fit the owner's 24 GB with margin, so the cap stays at 8.
+
+| Measure | Result | Threshold | Source | Date |
+| --- | --- | --- | --- | --- |
+| One worker's peak | 496 MB (495,599,616 bytes) | — | Maximum resident set size of `/usr/bin/time -l uv run --directory pipeline pytest -n 0 tests/integration/test_run.py`, 60 passed in 224.02 s, on the owner's machine | 2026-12-20 |
+| 8 workers' peak | 4.0 GB | 8 GB, a third of 24 GB | 8 × one worker's peak | 2026-12-20 |
 
 ### 4.2 Known gaps at close
 
