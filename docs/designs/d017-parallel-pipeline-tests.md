@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 7. By the owner's decision, the Spec, the Plan and the Steps ship in the one draft PR already open (`Refs #169`), on this branch, not one PR per block.
+- Current: Review (`/implement d017 review`). By the owner's decision, the Spec, the Plan and the Steps ship in the one draft PR already open (`Refs #169`), on this branch, not one PR per block.
 
 ## 1. Spec — what and why
 
@@ -555,7 +555,7 @@ A local run of the checks prints only their headings, warnings, errors and the s
 
 ### Step 7 — The suite's time after the change, in the PR's CI
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Owner, with Claude recording
 - **Commit:** `docs: d017.s7 record the suite's time after the change`
 - **R:** R1, R2, R14
@@ -601,6 +601,17 @@ Baseline for [D1](#d1-ci-time-budget), taken before any file under `pipeline/` c
 | --- | --- | --- | --- |
 | Local, `uv run --directory pipeline pytest` | 252.63 s (4 min 12 s), 510 passed | pytest's closing line, on commit `155cfde` | 2026-12-20 |
 | CI, `pipeline` job | 9 min | Run #301, <https://github.com/markciano/bikesharing/actions/runs/50509411468>, last run before the change | 2026-12-19 |
+
+#### Suite time after the change (Step 7)
+
+Check of [D1](#d1-ci-time-budget) (R1, R2, R14), against the table above.
+
+| Where | Time | Source | Date |
+| --- | --- | --- | --- |
+| Local, `uv run --directory pipeline pytest` | 46.27 s, 513 passed, 8 workers | pytest's closing line, on commit `5afcade` | 2026-12-20 |
+| CI, `pipeline` job | 3 min 50 s, under the 5 min of R1; pytest's own line: 190.87 s, 513 passed, 4 workers | Run <https://github.com/markciano/bikesharing/actions/runs/50643677138>, the PR's run on the branch | 2026-12-20 |
+
+The job's log shows `created: 4/4 workers` (R2), dbt's per-node lines and the full coverage table (R14).
 
 #### One worker's peak memory (Step 4)
 
