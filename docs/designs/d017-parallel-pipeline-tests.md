@@ -522,7 +522,7 @@ The stopgap of 20 min ends, since the suite runs in parallel ([Carried-over inpu
 - **Status:** 💤 todo
 - **Who:** Claude
 - **Commit:** `build: d017.s6 quiet the pipeline's checks outside CI`
-- **R:** R12, R13, R14
+- **R:** R12, R13, R14, R15–R18
 - **Model:** sonnet · medium
 - **Review:** code
 
@@ -551,6 +551,7 @@ A local run of the checks prints only their headings, warnings, errors and the s
 - The passing local run prints only the headings and the lines the table lists, with the coverage table limited to modules not fully covered and its total (R12, R13).
 - The run with a failing test prints its traceback in full and exits non-zero (R12).
 - The run with `CI=true` prints dbt's per-node lines and the full coverage table (R14).
+- `.claude/rules/code/testing.md` › Running tests states D6's rules (R15–R18).
 
 ### Step 7 — The suite's time after the change, in the PR's CI
 
