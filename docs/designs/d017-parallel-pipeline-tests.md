@@ -18,9 +18,9 @@ Kind: a build task builds code or configuration and has every block. A document-
 Phase: the blocks and reviews completed. A document-only task shows only Spec · Plan · Plan review.
 Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
 
-- State: Ready for implementation 🎬
+- State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 1. By the owner's decision, the Spec, the Plan and the Steps ship in the one draft PR already open (`Refs #169`), on this branch, not one PR per block.
+- Current: Step 2. By the owner's decision, the Spec, the Plan and the Steps ship in the one draft PR already open (`Refs #169`), on this branch, not one PR per block.
 
 ## 1. Spec — what and why
 
@@ -345,7 +345,7 @@ None. `pytest-xdist` is added to the pipeline's `dev` group from the repository,
 
 ### Step 1 — The suite's time before the change
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude, with the CI time from the owner
 - **Commit:** `docs: d017.s1 record the suite's time before the change`
 - **R:** R1
@@ -592,6 +592,15 @@ The measure after the change that D1 and Done when ask for, taken on the PR's ru
 ### 4.1 Implemented
 
 <!-- Component — what was delivered; tests passing. In a document-only task: Deliverable — what it holds. A parent also names the children's issues created at its close; this block is not updated as they progress, since their state lives in their issues and their own working documents. The results of steps with Records are written here by those steps, when they run. -->
+
+#### Suite time before the change (Step 1)
+
+Baseline for [D1](#d1-ci-time-budget), taken before any file under `pipeline/` changed.
+
+| Where | Time | Source | Date |
+| --- | --- | --- | --- |
+| Local, `uv run --directory pipeline pytest` | 252.63 s (4 min 12 s), 510 passed | pytest's closing line, on commit `155cfde` | 2026-12-20 |
+| CI, `pipeline` job | 9 min | Run #301, <https://github.com/markciano/bikesharing/actions/runs/50509411468>, last run before the change | 2026-12-19 |
 
 ### 4.2 Known gaps at close
 
