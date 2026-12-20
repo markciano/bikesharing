@@ -1,7 +1,8 @@
-"""Learning tests of the third-party behaviour the parallel run relies on (d017 R7).
+"""Learning tests of the third-party behaviour the parallel run relies on (d017 R7, R9).
 
-Each pins a guarantee of dbt that the test fixtures depend on, so that an upgrade
-which changes it fails here, with its cause, and not in a distant test.
+Each pins a guarantee of dbt or of ``pytest-xdist`` that the test fixtures or the
+parallel run depend on, so that an upgrade which changes it fails here, with its
+cause, and not in a distant test.
 """
 
 import json
@@ -107,3 +108,23 @@ def test_dbt_looks_for_its_packages_in_the_variables_folder(
     # failure shows that dbt read the variable's folder instead.
     assert result.exception is not None
     assert "dbt deps" in str(result.exception)
+
+
+# Verifies d017 R9
+def test_a_test_that_ends_its_worker_is_reported_as_failed(
+    pytester: pytest.Pytester,
+) -> None:
+    pytester.makepyfile(
+        """
+        import os
+
+
+        def test_ends_its_own_process():
+            os._exit(1)
+        """
+    )
+
+    result = pytester.runpytest_subprocess("-n", "1")
+
+    result.assert_outcomes(failed=1)
+    assert result.ret != 0

@@ -19,6 +19,7 @@ dev = [
     "mypy>=2.4.1",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
+    "pytest-xdist>=3.9.0",
     "ruff>=0.17.5",
     "sqlfluff>=4.5.0",
     "sqlfluff-templater-dbt>=4.5.0",
@@ -45,6 +46,10 @@ testpaths = ["tests"]
 # The pure functions of scripts/ are tested in tests/unit/scripts/, which imports
 # them by module name; scripts/ is not a package, so it must be on the path.
 pythonpath = ["scripts"]
+# Every run is parallel by default, up to 8 workers sized by memory, and an idle
+# worker takes pending tests from a busy one, since the run tests last seconds and
+# the rest milliseconds; `-n 0` runs in serial (d017, Parallel run).
+addopts = ["-n", "auto", "--maxprocesses=8", "--dist", "worksteal"]
 
 [tool.coverage.run]
 source = ["bikesharing"]
