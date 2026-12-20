@@ -1,0 +1,83 @@
+"""Learning tests of the third-party behaviour the parallel run relies on (d017 R7).
+
+Each pins a guarantee of dbt that the test fixtures depend on, so that an upgrade
+which changes it fails here, with its cause, and not in a distant test.
+"""
+
+import json
+import os
+from pathlib import Path
+
+import pytest
+from dbt.cli.main import dbtRunner
+
+from bikesharing.core.read_schema import (
+    STATION_FIELDS,
+    STATION_INFORMATION_COLUMNS,
+    STATION_STATUS_COLUMNS,
+)
+from bikesharing.core.settings import FEEDS, SYSTEMS
+
+DBT_PROJECT = Path(__file__).resolve().parents[2] / "dbt"
+DEFAULT_MANIFEST = DBT_PROJECT / "target" / "manifest.json"
+
+
+def _modification_time(path: Path) -> int | None:
+    """Return the file's modification time in ns, ``None`` if it is absent."""
+    return path.stat().st_mtime_ns if path.exists() else None
+
+
+def _parse_variables(tmp_path: Path) -> dict[str, object]:
+    """The variables dbt needs to render the project; ``parse`` reads no file."""
+    return {
+        "bronze_files": {feed: {system: [] for system in SYSTEMS} for feed in FEEDS},
+        "read_columns": {
+            "station_information": {
+                system: dict(columns)
+                for system, columns in STATION_INFORMATION_COLUMNS.items()
+            },
+            "station_status": {
+                system: dict(columns)
+                for system, columns in STATION_STATUS_COLUMNS.items()
+            },
+        },
+        "station_fields": {
+            system: sorted(fields) for system, fields in STATION_FIELDS.items()
+        },
+        "processed_objects_recent_file": str(tmp_path / "processed.parquet"),
+        "station_stock_latest_file": str(tmp_path / "stock.parquet"),
+        "dim_station_batch_file": str(tmp_path / "dim_station.parquet"),
+        "run_id": "test",
+        "code_version": "test",
+    }
+
+
+# Verifies d017 R7
+def test_dbt_writes_its_manifest_and_log_under_the_variables_folders(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The profile reads these when dbt parses the project; the values are not used.
+    monkeypatch.setenv("BIKESHARING_SCRATCH_DATABASE", str(tmp_path / "scratch.duckdb"))
+    monkeypatch.setenv("BIKESHARING_ALLOWED_DIRECTORY", str(tmp_path))
+    monkeypatch.setenv("BIKESHARING_TEMP_DIRECTORY", str(tmp_path / "spill"))
+    monkeypatch.setenv("BIKESHARING_MEMORY_LIMIT", "256MiB")
+    target = Path(os.environ["DBT_TARGET_PATH"])
+    logs = Path(os.environ["DBT_LOG_PATH"])
+    default_before = _modification_time(DEFAULT_MANIFEST)
+
+    result = dbtRunner().invoke(
+        [
+            "parse",
+            "--project-dir",
+            str(DBT_PROJECT),
+            "--profiles-dir",
+            str(DBT_PROJECT),
+            "--vars",
+            json.dumps(_parse_variables(tmp_path)),
+        ]
+    )
+
+    assert result.exception is None
+    assert (target / "manifest.json").is_file()
+    assert (logs / "dbt.log").is_file()
+    assert _modification_time(DEFAULT_MANIFEST) == default_before
