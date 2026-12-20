@@ -7,6 +7,24 @@ import pytest
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
+# Lets a learning test run a suite of its own in a subprocess (d017, Parallel run).
+pytest_plugins = ["pytester"]
+
+
+@pytest.fixture(autouse=True)
+def dbt_folders(
+    monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """Give the test its own dbt ``target/`` and ``logs/`` folders.
+
+    dbt writes both under ``pipeline/dbt/`` by default, so tests that run dbt
+    would share them; with one pair per test, no two tests do, in one worker or
+    in several (d017, dbt folders per test).
+    """
+    folder = tmp_path_factory.mktemp("dbt")
+    monkeypatch.setenv("DBT_TARGET_PATH", str(folder / "target"))
+    monkeypatch.setenv("DBT_LOG_PATH", str(folder / "logs"))
+
 
 @pytest.fixture
 def bronze_folder(tmp_path: Path) -> Path:
