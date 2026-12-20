@@ -9,8 +9,8 @@ Kind: a build task builds code or configuration and has every block. A document-
 
 - **Task:** T089
 - **Kind:** build
-- **ADRs:** `<ADRs this design must respect, or "none">`
-- **New ADRs from this doc:** `<ADRs created during this design, or "none">`
+- **ADRs:** [ADR-0014](../decisions/0014-ci-test-layers.md), [ADR-0017](../decisions/0017-dependencies-locked-per-component.md)
+- **New ADRs from this doc:** none
 
 ## Status
 
@@ -165,7 +165,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 ## 2. Plan — how
 
-<!-- 2-3 sentences -->
+`pytest-xdist` runs the pipeline's suite on up to 8 workers by default, with work stealing, and each test gets its own dbt `target/` and `logs/` folders from an autouse fixture, so no production code changes. `check-pipeline.sh` quiets each check through its tool's own flags outside CI, and a rule in `testing.md` keeps a background run's result tied to the code it tested.
 
 ### 2.1 Approach
 
@@ -237,53 +237,81 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 | 1 | [Checks' output](#checks-output) | Each check quiet through its own tool's flags only, keeping the status lines a tool cannot drop without hiding warnings; no line filtered by the script. Unix rule of silence. **refines D5** | `uv` and `import-linter` have no quiet mode that keeps warnings, and a filter by pattern can hide a warning it does not recognise | R12 | Plan |
 | 2 | [Background checks](#background-checks) | D6's rule applies to any component's checks, written in `.claude/rules/code/testing.md` › Running tests; concern layer of the rules (CLAUDE.md). **refines D6** | `python.md` does not load for a step that edits only dbt models, which would then run the pipeline's checks without the rule | R15, R16 | Plan |
 
-### 2.3 Architecture
-
-<!-- Optional. One diagram and 2–3 sentences. -->
-
-### 2.4 File layout
+### 2.3 File layout
 
 <!-- Every file and folder the task creates or modifies, documents included, as a tree: (new) or (modified), and its purpose or change in one line. A task that adds a component also lists its CI job in `.github/workflows/ci.yml` (recipe in `.claude/rules/code/ci.md`), and its version files, manifest and lockfile (`.claude/rules/code/dependencies.md`). -->
 
 ```text
-<path>/
-└── <file>      (new)        <purpose>
+.github/workflows/
+└── ci.yml                        (modified)  `timeout-minutes` of the `pipeline` job back to 10, its `TODO(T089)` removed
+.claude/rules/code/
+├── python.md                     (modified)  Testing: the suite runs in parallel; the serial form `-n 0` and when to use it
+└── testing.md                    (modified)  Running tests: a component's checks run in the background (D6)
+docs/
+└── testing-strategy.md           (modified)  Python › Runs: the parallel run, its serial form, and the checks' local and CI output
+pipeline/
+├── pyproject.toml                (modified)  `pytest-xdist` in the `dev` group; `addopts` with `-n auto`, `--maxprocesses=8`, `--dist worksteal`
+├── uv.lock                       (modified)  `pytest-xdist` and `execnet`, with their hashes
+├── scripts/
+│   └── check-pipeline.sh         (modified)  each check's quiet flags while `CI` is unset or empty
+└── tests/
+    ├── conftest.py               (modified)  `pytester` enabled; autouse fixture setting dbt's `target/` and `logs/` per test
+    └── integration/
+        └── test_parallel_run.py  (new)       learning tests: a crashed worker's test fails the run; dbt writes to its folder variables
 ```
 
-### 2.5 Components
+### 2.4 Components
 
 <!-- Optional. One subsection per component. The contract is exact, in the component's own language, never pseudocode. -->
 
-#### `<ComponentName>`
+#### `dbt_folders`
 
-- **Responsibility:** `<one sentence>`
-- **Location:** `path/to/file`
+- **Responsibility:** gives each test its own dbt `target/` and `logs/` folders, so that no two tests, in one worker or in several, share them ([dbt folders per test](#dbt-folders-per-test)).
+- **Location:** `pipeline/tests/conftest.py`, which also declares `pytest_plugins = ["pytester"]` at module level.
 - **Contract:**
 
 ```python
+@pytest.fixture(autouse=True)
+def dbt_folders(
+    monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    folder = tmp_path_factory.mktemp("dbt")
+    monkeypatch.setenv("DBT_TARGET_PATH", str(folder / "target"))
+    monkeypatch.setenv("DBT_LOG_PATH", str(folder / "logs"))
 ```
 
-### 2.6 Test plan
+### 2.5 Test plan
 
 <!-- Optional. Every requirement has at least one verification method (IADT: Inspection, Analysis, Demonstration, Test). Test is the default, at the lowest level that can verify the requirement. Another method only when no test can: Inspection for configuration or documents, Analysis for production data or measurements, Demonstration for behaviour observed end to end, such as a third-party service. -->
 
 | R | Method | What is verified | Level |
 |---|---|---|---|
-| R1 | Test / Inspection / Analysis / Demonstration | | unit / integration / e2e; — for other methods |
+| R1 | Analysis | The `pipeline` job's duration in the PR's CI run, recorded in 4.1 Implemented with the time before the change | — |
+| R2 | Inspection | `addopts` holds `-n auto`; the CI log shows one worker per vCPU of the runner | — |
+| R3 | Inspection, Analysis | `addopts` holds `--maxprocesses=8`; the peak memory of one worker, measured locally, times 8 fits the owner's machine with margin | — |
+| R4 | Demonstration | `uv run --directory pipeline pytest -n 0` runs with no worker and passes in full | — |
+| R5 | Inspection | The diff under `pipeline/tests/` touches only `conftest.py` and adds `test_parallel_run.py` | — |
+| R6 | Demonstration | `check-pipeline.sh` (parallel) and the serial run of R4 both pass in full | — |
+| R7 | Test | A dbt invocation from a test writes its manifest under the test's `DBT_TARGET_PATH` and its log under its `DBT_LOG_PATH`, not under `pipeline/dbt/` (also the learning test of dbt's variables) | integration |
+| R8 | Inspection | No `xdist_group` or serial-only marker, no `-p no:xdist`, and no `-n 0` in `check-pipeline.sh` or `ci.yml` | — |
+| R9 | Test | Learning test: a test that ends its worker's process is reported as failed, and the run exits non-zero | integration |
+| R10 | Demonstration | The total coverage percentage matches between the parallel run and the serial run of R4 | — |
+| R11 | Inspection | `pipeline/src/` and the Modal files are unchanged, and neither sets `DBT_TARGET_PATH` nor `DBT_LOG_PATH` | — |
+| R12 | Demonstration | A local run of `check-pipeline.sh` with every check passing prints only the headings and the lines listed in [Checks' output](#checks-output); a run with one test made to fail prints its traceback in full | — |
+| R13 | Demonstration | In the same passing run, the coverage table lists only modules not fully covered, with its total | — |
+| R14 | Demonstration | The PR's CI log shows each check's full output, with dbt's per-node lines | — |
+| R15–R18 | Inspection | `.claude/rules/code/testing.md` › Running tests states the four rules of D6 | — |
+| R19 | Inspection | `pytest-xdist` sits in the `dev` group of `pyproject.toml`, and the Modal image installs no `dev` group | — |
 
-### 2.7 Breaking changes
-
-<!-- Optional. Shared models or interfaces this design changes, and how their dependants are handled. -->
-
-| File | Why it breaks | Strategy |
-|---|---|---|
-| | | |
-
-### 2.8 What does not change
+### 2.6 What does not change
 
 <!-- Optional. Code or documents that must not be modified. Out of scope limits the what; this section limits the how. -->
 
--
+- `pipeline/src/`, including `bikesharing/shell/dbt_runner.py`, and the Modal files (`modal_image.py`, `modal_app.py`, `modal_one_off.py`): the production run keeps dbt's default paths (D4).
+- The arrangement and assertions of every existing test (D2); `pipeline/tests/` changes only in `conftest.py` and the new `test_parallel_run.py`.
+- `pipeline/scripts/generate_docs_site.py`, which already sets dbt's folders for its own calls.
+- `.claude/settings.json`: its `uv run --directory pipeline pytest *` already allows the serial form.
+- `.claude/rules/code/ci.md`: its 10 min limit per job holds again.
 
 ## 3. Steps
 
