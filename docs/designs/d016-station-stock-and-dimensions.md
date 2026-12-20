@@ -1849,9 +1849,10 @@ def station_stock_day_rows(
     tables: Tables, local_date: date, *, version: int | None = None
 ) -> ArrowStream:
     """Return every row of station_stock of one local day with every column of
-    STATION_STOCK_SCHEMA, its lineage included, pruned by the day's partition;
-    of the table's version when it is given, by time travel, or of the current
-    one otherwise."""
+    STATION_STOCK_SCHEMA that the version read has, its lineage included, pruned
+    by the day's partition; of the table's version when it is given, by time
+    travel, or of the current one otherwise. A version before the link lacks
+    STATION_KEY_FIELDS."""
 
 
 def restore_table(
@@ -2905,7 +2906,8 @@ From here on, C's branch, created from `main` after B: its code needs the link d
 
 - `pipeline/dbt/models/silver/station_stock.sql` (modified): `station_key`, of the station's version in force at `captured_at` among those of `dim_station_batch` and the inferred members `dim_station` builds for the batch, and `is_from_archive` false ([`station_stock`](#station_stock)).
 - `pipeline/dbt/models/silver/silver.yml` (modified): both columns in the contract, never null; unit tests: a count of a station with no attributes yet is linked to its inferred version (R3), and a count after a change to the new version.
-- `pipeline/src/bikesharing/shell/delta.py` (modified): `STATION_STOCK_SCHEMA` ends with `STATION_KEY_FIELDS`; the existing readers of `station_stock` as [`delta`](#delta) lists them (`_STATION_STOCK_DAY_COLUMNS` is Step 15's).
+- `pipeline/src/bikesharing/shell/delta.py` (modified): `STATION_STOCK_SCHEMA` ends with `STATION_KEY_FIELDS`; the existing readers of `station_stock` as [`delta`](#delta) lists them (`_STATION_STOCK_DAY_COLUMNS` is Step 15's); `station_stock_day_rows` reads the columns of `STATION_STOCK_SCHEMA` that the version read has, since a version before the link lacks `STATION_KEY_FIELDS`.
+- `pipeline/tests/integration/test_delta.py` and `pipeline/tests/integration/test_link_station_stock.py` (modified): the tests of the link, those of `add_columns`, `restore_table` and `station_stock_day_rows` included, start from `station_stock` with the schema before the link, `STATION_STOCK_SCHEMA` without `STATION_KEY_FIELDS`, as production has until the link; `ensure_tables` now creates the table with both columns.
 
 #### Reads
 
