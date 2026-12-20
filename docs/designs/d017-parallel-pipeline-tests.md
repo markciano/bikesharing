@@ -405,7 +405,7 @@ No two tests share dbt's `target/` and `logs/` folders ([dbt folders per test](#
 
 #### Do
 
-1. Write the learning test: a dbt invocation from a test writes `manifest.json` under its `DBT_TARGET_PATH` and `dbt.log` under its `DBT_LOG_PATH`, and leaves the modification time of `pipeline/dbt/target/manifest.json` unchanged.
+1. Write the learning test: a dbt invocation from a test writes `manifest.json` under its `DBT_TARGET_PATH` and `dbt.log` under its `DBT_LOG_PATH`, and leaves `pipeline/dbt/target/manifest.json` as it was: absent, or with the same modification time, before and after.
 2. Implement `dbt_folders` and `pytest_plugins` in `conftest.py`.
 
 #### Check
@@ -426,7 +426,7 @@ No two tests share dbt's `target/` and `logs/` folders ([dbt folders per test](#
 The docs site's build no longer reinstalls the project's `dbt_packages/`, which the run tests read ([dbt packages of the docs site's build](#dbt-packages-of-the-docs-sites-build)).
 
 - `pipeline/dbt/dbt_project.yml` (modified): `packages-install-path` from `DBT_PACKAGES_INSTALL_PATH`, with `dbt_packages` as default.
-- `pipeline/scripts/generate_docs_site.py` (modified): sets `DBT_PACKAGES_INSTALL_PATH` to its temporary folder, with `DBT_TARGET_PATH` and `DBT_LOG_PATH`.
+- `pipeline/scripts/generate_docs_site.py` (modified): sets `DBT_PACKAGES_INSTALL_PATH` to its temporary folder, next to the `DBT_TARGET_PATH` and `DBT_LOG_PATH` it already sets.
 - `pipeline/tests/integration/test_parallel_run.py` (modified): the learning test of `DBT_PACKAGES_INSTALL_PATH` (R7 in the Test plan).
 
 #### Reads
@@ -582,7 +582,7 @@ The measure after the change that D1 and Done when ask for, taken on the PR's ru
 
 #### Check
 
-- The PR's CI run passes, and its `pipeline` job completes in at most 5 min (R1); if it does not, a task for the next speed-up is proposed, as D1 sets.
+- The PR's CI run passes, and its `pipeline` job completes in at most 5 min (R1); if it does not, a task for one of the further levers is proposed, as [D2](#d2-scope-run-the-suite-in-parallel-only) sets.
 - The job's log shows 4 workers created (R2), and dbt's per-node lines and the full coverage table (R14).
 
 ## 4. Close
