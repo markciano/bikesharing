@@ -28,6 +28,10 @@ Reasons and per-component detail: [testing strategy](../../../docs/testing-strat
 ## Running tests
 
 - Claude runs tests from the project root, as a single command, in exactly the form `.claude/settings.json` allows, so they run without a permission prompt; each language rule gives that command. A variant (a `cd`, a reordered flag) is not allowed and prompts.
+- A component's checks may run in the background while the session goes on. Their result is valid only for the code as it was when they started, as a CI run is valid only for the commit it tested (d017 › D6):
+  - while they run, the session may talk, read and edit documents, but changes no file under the component's folder;
+  - if a file under that folder changes during the run, the result does not count as a step's check, and the checks run again;
+  - no commit is proposed until the result is in.
 
 ## Contracts between components
 
