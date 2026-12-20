@@ -97,10 +97,10 @@ In CI the same script prints its full output, as today, since the job's log is t
 
 #### D6. Checks run in the background
 
-A session may start the pipeline's checks in the background and keep working while they run, so that waiting for them does not block the conversation. A result is valid only for the code as it was when the run started, as a CI result is valid only for the commit it tested:
+A session may start a component's checks in the background, such as the pipeline's `check-pipeline.sh`, and keep working while they run, so that waiting for them does not block the conversation. A result is valid only for the code as it was when the run started, as a CI result is valid only for the commit it tested (**#2**):
 
-1. While the checks run, the session may talk, read and edit documents, but changes no file under `pipeline/`.
-2. If a file under `pipeline/` changes during the run, its result does not count as a step's check, and the checks run again.
+1. While the checks run, the session may talk, read and edit documents, but changes no file under the folder of the component being checked.
+2. If a file under that folder changes during the run, its result does not count as a step's check, and the checks run again.
 3. No commit is proposed until the result is in.
 
 #### D7. Security
@@ -148,8 +148,8 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 #### Background runs
 
-- **R15** While the checks run in the background, the session shall change no file under `pipeline/`. (D6)
-- **R16** If a file under `pipeline/` changes while the checks run in the background, then the session shall not count that result as a step's check. (D6)
+- **R15** While a component's checks run in the background, the session shall change no file under that component's folder. (D6, #2)
+- **R16** If a file under the component's folder changes while its checks run in the background, then the session shall not count that result as a step's check. (D6, #2)
 - **R17** When a background run's result does not count as a step's check, the session shall run the checks again. (D6)
 - **R18** While the checks run in the background, the session shall propose no commit. (D6)
 
@@ -215,6 +215,10 @@ dbt writes its `target/` and `logs/` folders to `pipeline/dbt/` by default, sinc
 
 The flags and what remains are read from each tool's reference at its locked version; the step that changes the script checks them against a real run, and a flag that does not behave as listed returns here.
 
+#### Background checks
+
+D6's rule is written in `.claude/rules/code/testing.md` › Running tests, worded for any component's checks (#2). That rule loads with any file under `pipeline/**`, dbt's SQL and YAML included, whereas `python.md` loads only with the pipeline's `.py` files and `pyproject.toml`, so a step that edits only dbt models would run the checks without it.
+
 #### Carried-over inputs
 
 - Restore `timeout-minutes` of the `pipeline` job to 10 in `.github/workflows/ci.yml`, once the run tests are parallel and the suite fits the limit. Origin: the `TODO(T089)` comment at `ci.yml:84` (marker removed from there when this item moved here). `.claude/rules/code/ci.md` sets 10 min as the limit for every job.
@@ -231,6 +235,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 | # | Applies to | Decision | Reason | R | Decided at |
 |---|---|---|---|---|---|
 | 1 | [Checks' output](#checks-output) | Each check quiet through its own tool's flags only, keeping the status lines a tool cannot drop without hiding warnings; no line filtered by the script. Unix rule of silence. **refines D5** | `uv` and `import-linter` have no quiet mode that keeps warnings, and a filter by pattern can hide a warning it does not recognise | R12 | Plan |
+| 2 | [Background checks](#background-checks) | D6's rule applies to any component's checks, written in `.claude/rules/code/testing.md` › Running tests; concern layer of the rules (CLAUDE.md). **refines D6** | `python.md` does not load for a step that edits only dbt models, which would then run the pipeline's checks without the rule | R15, R16 | Plan |
 
 ### 2.3 Architecture
 
