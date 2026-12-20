@@ -174,6 +174,16 @@ Block `3. Steps` is written using this plan. In a document-only task, Approach l
 A block may end with `Options considered`, with pros and cons, only for a decision asked of the owner, and listing only the alternatives that Decided at framing's item 3 keeps; a decision with none such has no Options considered.
 -->
 
+#### Parallel run
+
+- **Plugin:** `pytest-xdist`, added with `uv add --dev pytest-xdist`, so it sits in the `dev` group and in `uv.lock` with its hashes (D7, R19). Its extra `psutil` is not added: it only tells physical from logical cores, which coincide on the owner's machine (Apple M4 Pro, 14 cores) and on CI's runner, and the worker cap bounds the count anyway.
+  - Support for pytest 9 is not declared by `pytest-xdist` (no upper bound, no mention in its changelog): the suite passing in full, in parallel and in serial (R6), is its check.
+  - Guarantees taken from it and from `pytest-cov`: coverage combined across workers (R10), checked by comparing the parallel and serial reports; a crashed worker's test reported as failed (R9).
+- **Default:** `addopts` in `[tool.pytest.ini_options]` of `pipeline/pyproject.toml` holds `-n auto` and `--maxprocesses=8`, so every `pytest` invocation runs in parallel with no flag: locally, in CI and from `check-pipeline.sh` (R2, R3).
+- **Worker cap (D3):** 8, sized by memory, the scarcest resource, as a process pool is. Each worker's peak is one run test, dbt's process plus its DuckDB, estimated at up to 1 GB; 8 workers keep it near a third of the owner's 24 GB and leave 2 of its 10 performance cores free, and its 4 efficiency cores add little speed. CI's runner (4 vCPU, 16 GB) stays below the cap, with 4 workers. A step measures the peak per worker and checks that 8 of them fit; if they do not, the cap returns to the Plan.
+- **Serial run:** `-n 0`, which runs every test in the main process (R4): the form for `breakpoint()`, `-s` and one or a few tests. `-p no:xdist` is not a serial form, since `-n` in `addopts` would then be an unknown option.
+- **What changes for whoever runs the suite:** a worker's standard output is discarded; `-x` stops after the tests already running on other workers finish; test order is not fixed, so a hidden dependency between tests shows as an intermittent failure, fixed in the test (D4); a session- or module-scoped fixture runs once per worker that receives its tests. `PYTEST_XDIST_AUTO_NUM_WORKERS` changes the worker count for one local session without editing the configuration.
+
 #### Carried-over inputs
 
 - Restore `timeout-minutes` of the `pipeline` job to 10 in `.github/workflows/ci.yml`, once the run tests are parallel and the suite fits the limit. Origin: the `TODO(T089)` comment at `ci.yml:84` (marker removed from there when this item moved here). `.claude/rules/code/ci.md` sets 10 min as the limit for every job.
