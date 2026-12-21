@@ -2,7 +2,7 @@
 
 The operation that takes [d016](d016-station-stock-and-dimensions.md) to production, in the order of its Owner steps, from the first deployment to the run's sizing. The decisions behind it live in [d016 › Deployment](d016-station-stock-and-dimensions.md#deployment), [Counts already stored](d016-station-stock-and-dimensions.md#counts-already-stored) and [First load of gold](d016-station-stock-and-dimensions.md#first-load-of-gold); this document holds only what to run, what to check, what to do if it fails, and the result.
 
-Every command runs from the project root. Commands that read `.env` take it with `uv run --env-file .env`; the one-day token of the link and the first load of gold is set in the shell only, never in `.env`.
+Every command runs from the project root. Commands that read `.env` take it with `uv run --env-file ../.env --directory pipeline`, since uv resolves the path from `pipeline/`; the one-day token of the link and the first load of gold is set in the shell only, never in `.env`.
 
 ## Order
 
@@ -173,7 +173,7 @@ The counts already stored linked in production, by the owner's machine, with a o
 2. From the updated `main`, with a clean working tree, run the link; note the version of `station_stock` it prints first:
 
    ```bash
-   time uv run --env-file .env --directory pipeline python scripts/backfill/link_station_stock.py
+   time uv run --directory pipeline python scripts/backfill/link_station_stock.py
    ```
 
 **Check:** the script passes every check and exits 0.
@@ -184,7 +184,7 @@ The counts already stored linked in production, by the owner's machine, with a o
 - **It is cut halfway** (a lost connection, a traceback): the script never reached its checks, so the table is restored to the version it printed, and the link repeated or the contingency followed:
 
   ```bash
-  uv run --env-file .env --directory pipeline python scripts/backfill/link_station_stock.py --restore <version>
+  uv run --directory pipeline python scripts/backfill/link_station_stock.py --restore <version>
   ```
 
 - **The restore itself fails:** do not deploy anything; the noted version stays in Delta's history for 7 days ([ADR-0021](../decisions/0021-retention-per-layer.md)). Check the table's state with Claude before any other action.
@@ -216,13 +216,13 @@ PR C on `main`, not deployed, and the four gold tables loaded from its code, sti
 2. With the one-day token in the shell, or a new one like it if it has expired, load every day with counts from the updated `main`, timing it:
 
    ```bash
-   time uv run --env-file .env --directory pipeline python scripts/backfill/load_gold.py
+   time uv run --directory pipeline python scripts/backfill/load_gold.py
    ```
 
 3. Run the automatic queries:
 
    ```bash
-   uv run --env-file .env --directory pipeline python scripts/backfill/load_gold.py check
+   uv run --directory pipeline python scripts/backfill/load_gold.py check
    ```
 
 **Check:** every automatic query passes, and `check` exits 0.
@@ -230,7 +230,7 @@ PR C on `main`, not deployed, and the four gold tables loaded from its code, sti
 **If it fails:** the gold tables are new and `station_stock` is only read, so the loaded tables are deleted and loaded again once the fault is fixed in a PR:
 
 ```bash
-uv run --env-file .env --directory pipeline python scripts/backfill/load_gold.py --delete
+uv run --directory pipeline python scripts/backfill/load_gold.py --delete
 ```
 
 Do not go on to the second deployment until `check` passes.
@@ -283,13 +283,13 @@ The two checks of [d016 › Done when](d016-station-stock-and-dimensions.md#14-d
 1. Answer Q1, Q2, Q3 and Q5 for the last whole local month:
 
    ```bash
-   uv run --env-file .env --directory pipeline python scripts/run_question_acceptance.py
+   uv run --env-file ../.env --directory pipeline python scripts/run_question_acceptance.py
    ```
 
 2. Answer them for each whole local month since October 2026:
 
    ```bash
-   uv run --env-file .env --directory pipeline python scripts/run_question_acceptance.py --month <YYYY-MM>
+   uv run --env-file ../.env --directory pipeline python scripts/run_question_acceptance.py --month <YYYY-MM>
    ```
 
 3. Claude compares each month's DQM5, DQM7, DQM8 and DQM9 with its target in [data-quality](../data-quality.md) and updates the targets that change. October's DQM7 is not compared, since bronze holds October from the 14th on.
