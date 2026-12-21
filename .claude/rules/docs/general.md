@@ -8,7 +8,7 @@ paths: # mirrors the lint scope (globs) in .markdownlint-cli2.yaml; keep both in
 
 # Documentation rules
 
-- **Documents** record decisions, not discussion, without repetition.
+- **Documents** record decisions, not discussion.
 - **Working documents** (spike reports and designs): each section filled from the template takes the form that reads best for its content: paragraphs for reasoning, lists for parallel items, tables for items compared on the same attributes. Catalogs and other documents keep the format set when they were defined.
 - **Catalogs** (documents of citable entries, such as `docs/data-quality.md`) open, before their entries, for a reader new to the project: what the catalog holds and what for, how to read an entry, and one worked example that follows an entry through the system.
 - **Diagrams (Mermaid)** only where a picture explains more than the text: a flow that branches or has several actors, or a structure with several related parts, such as a data model; the text is authoritative.
@@ -26,7 +26,7 @@ paths: # mirrors the lint scope (globs) in .markdownlint-cli2.yaml; keep both in
 
 ## References
 
-- **Link, don't copy:** cite a source when the reader needs it to verify or act, or when one item changes another; content lives in one place and other places link to it. A mere mention is not a reason to link. A citation claims only what its source shows.
+- **Link, don't copy:** cite a source when the reader needs it to verify or act, or when one item changes another; a fact is defined in one place; other places sum it up in a sentence and link to it. A mere mention is not a reason to link. A citation claims only what its source shows.
 - **IDs:** citable items carry an ID with a type prefix (e.g. `Q1` question, `F12` finding, `R3` requirement, `#22` decision, `T036` task); decisions outside a working document are cited by task ID or ADR, never by informal labels.
 - **Citable item:** an item of more than one line (e.g. a finding, a probe, a step) is a heading (`###` or `####`) that starts with its ID, e.g. `### F12. Partition pruning on R2`; its text is not renamed once cited: the anchor is generated from it, so a rename silently breaks the links to it. One-line items (questions, requirements, decisions) stay in their list or table and are cited by ID; from another document, the link targets their section.
 - **Same document:** the ID in plain text (`#22`, `F12`); link only when naming a section or a citable item, e.g. `[Probe A](#probe-a)`.
