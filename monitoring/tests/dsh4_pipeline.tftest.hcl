@@ -115,7 +115,7 @@ run "dsh4_panels_read_the_pipelines_series" {
       "Maintenance failures"   = ["sum by (table, task) (sum_over_time(pipeline:events:count5m{event=\"maintenance_failed\"}[$__interval]))"]
       "Failing rules and batches (ALR1, ALR2)" = [
         "sum by (rule, rule_severity) (sum_over_time(pipeline:events:count5m{event=\"rule_checked\", status=~\"error|fail|warn\"}[$__interval]))",
-        "sum by (event) (sum_over_time(pipeline:events:count5m{event=~\"batch_failed|file_invalid|fixed_table_failed\"}[$__interval]))",
+        "sum by (event) (sum_over_time(pipeline:events:count5m{event=~\"batch_failed|file_invalid|fixed_table_failed|gold_day_failed\", status=~\"|given_up\"}[$__interval]))",
       ]
       "Failing rows per rule" = ["max by (rule) (max_over_time(pipeline:test_failing_rows:max5m[$__interval]))"]
       "Rows added per run"    = ["max by (table) (max_over_time(pipeline:table_rows_added:max5m[$__interval]))"]
@@ -147,7 +147,8 @@ run "dsh4_panels_read_the_pipelines_series" {
   }
 
   # ALR1's panel shows the events ALR1 counts beside its rules: the registry's events that
-  # list ALR1, but rule_checked, which target A shows by rule.
+  # list ALR1, but rule_checked, which target A shows by rule. A failed daily update is
+  # shown as ALR1 counts it, once given up.
   assert {
     condition = one([
       for p in jsondecode(grafana_dashboard.pipeline.config_json).panels : p.targets[1].expr
@@ -155,7 +156,7 @@ run "dsh4_panels_read_the_pipelines_series" {
       ]) == "sum by (event) (sum_over_time(pipeline:events:count5m{event=~\"${join("|", sort([
         for e in jsondecode(file("../contracts/log-events.registry.json")).events : e.event
         if contains(e.alerts, "ALR1") && e.event != "rule_checked"
-    ]))}\"}[$__interval]))"
+    ]))}\", status=~\"|given_up\"}[$__interval]))"
     error_message = "Failing rules and batches must show every event ALR1 counts but rule_checked, from the registry."
   }
 
