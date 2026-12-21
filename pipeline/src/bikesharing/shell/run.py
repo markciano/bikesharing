@@ -88,6 +88,7 @@ from bikesharing.shell.delta import (
     cleanup_log,
     compact,
     compact_table,
+    current_station_versions,
     delete_partitions,
     ensure_tables,
     latest_processed,
@@ -470,6 +471,7 @@ class _Inputs:
     empty: Path
     processed_objects_recent: Path
     latest_station_count_all: Path
+    dim_station_current: Path
     dim_station_batch: Path
     station_stock_since: Path
     processed_objects_day: Path
@@ -568,6 +570,7 @@ def run(config: RunConfig) -> Literal["succeeded", "failed"]:
             empty=work / "empty.json",
             processed_objects_recent=work / "processed_objects_recent.parquet",
             latest_station_count_all=work / "latest_station_count_all.parquet",
+            dim_station_current=work / "dim_station_current.parquet",
             dim_station_batch=work / "dim_station_batch.parquet",
             station_stock_since=work / "station_stock_since.parquet",
             processed_objects_day=work / "processed_objects_day.parquet",
@@ -1175,14 +1178,17 @@ def _publish(state: _Run, tables: Tables) -> None:
         duckdb_session.write_parquet(con, latest_station_counts(tables), latest)
         if not con.read_parquet(str(latest)).limit(1).fetchall():
             return
+        duckdb_session.write_parquet(
+            con, current_station_versions(tables), state.inputs.dim_station_current
+        )
     verdict = judge_batch(_build(state, "published_station_count"))
     if not verdict.commit:
         cause = failure_cause(verdict.blocking)
         raise GoldBuildFailed(f"the gold build failed on {cause}")
     with _connection(state.paths) as con:
-        stations = duckdb_session.latest_station_count(con)
+        rows = duckdb_session.latest_station_count(con)
 
-    document = build_published_file(stations)
+    document = build_published_file(rows, absence_limit=settings.ABSENCE_LIMIT)
     violations = validate_published_file(document, config.file_schema)
     state.emit(
         events.rule_checked(
@@ -1204,8 +1210,9 @@ def _publish(state: _Run, tables: Tables) -> None:
         events.file_built(
             state.now(),
             table=settings.PUBLISHED_TABLE,
-            rows=len(stations),
-            data_instant=max(cast(datetime, row["captured_at"]) for row in stations),
+            # The stations with a count, those of table; the absent ones have none.
+            rows=len(cast(list[object], document["stations"])),
+            data_instant=max(cast(datetime, row["captured_at"]) for row in rows),
         )
     )
     if config.publish is None:
@@ -1271,6 +1278,7 @@ def _build(
         },
         "processed_objects_recent_file": str(inputs.processed_objects_recent),
         "latest_station_count_all_file": str(inputs.latest_station_count_all),
+        "dim_station_current_file": str(inputs.dim_station_current),
         # dbt renders every source's location when it parses the project, so
         # each invocation names the file, even one whose selection does not
         # read it (d016, Reading station_information).

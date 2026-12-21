@@ -55,8 +55,8 @@ select
 limit 0
 """
 
-# The columns of dim_station that its extract holds, without the lineage (d016, delta).
-DIM_STATION_BATCH_SQL = """
+# The columns of dim_station that its extracts hold, without the lineage (d016, delta).
+DIM_STATION_SQL = """
 select
     null::varchar as station_key,
     null::varchar as system,
@@ -236,8 +236,11 @@ def check_vars(work: Path) -> dict[str, object]:
         "latest_station_count_all_file": write_empty_parquet(
             LATEST_STATION_COUNT_ALL_SQL, work / "latest_station_count_all.parquet"
         ),
+        "dim_station_current_file": write_empty_parquet(
+            DIM_STATION_SQL, work / "dim_station_current.parquet"
+        ),
         "dim_station_batch_file": write_empty_parquet(
-            DIM_STATION_BATCH_SQL, work / "dim_station_batch.parquet"
+            DIM_STATION_SQL, work / "dim_station_batch.parquet"
         ),
         "station_stock_since_file": write_empty_parquet(
             STATION_STOCK_SINCE_SQL, work / "station_stock_since.parquet"

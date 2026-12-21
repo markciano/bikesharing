@@ -67,10 +67,12 @@ models:
 
   - name: published_station_count
     description: >-
-      One row per station, for AMBici and Bicing together, with its last count and only
-      the fields that are published. It is the end of the main flow: its rows are
-      published in the file `latest-station-count.json`, which the public page reads.
-      The two systems can have different capture instants.
+      One row per station, for AMBici and Bicing together, with its last count, its
+      name, position and capacity, and only the fields that are published. It is the
+      end of the main flow: its rows are published in the file
+      `latest-station-count.json`, which the public page reads. The two systems can
+      have different capture instants. A station that its system no longer lists keeps
+      its row here; the file names it apart, without its count, for up to 30 days.
     config: {materialized: view, contract: {enforced: true}}
     columns:
       - name: system
@@ -97,6 +99,26 @@ models:
       - name: captured_at
         data_type: timestamp with time zone
         description: The instant of the capture the count comes from, in UTC.
+      - name: name
+        data_type: varchar
+        description: The station's public name; `Unknown` until its attributes arrive.
+      - name: latitude
+        data_type: double
+        description: The station's latitude, in WGS 84 degrees; null until it arrives.
+      - name: longitude
+        data_type: double
+        description: The station's longitude, in WGS 84 degrees; null until it arrives.
+      - name: capacity
+        data_type: integer
+        description: The station's docks, as its system counts them; null until it arrives.
+      - name: has_plus_p
+        data_type: boolean
+        description: Whether the station is one of AMBici's +P stations.
+      - name: is_frozen
+        data_type: boolean
+        description: >-
+          Whether the count is frozen, that is, whether the station had not reported
+          for more than 1 hour at the capture; always false for AMBici.
 
   - name: fct_system_capture
     description: >-
@@ -462,16 +484,46 @@ unit_tests:
            is_renting: true, is_returning: false,
            last_reported: "2026-10-19 08:58:12.125+00"}
 
-  # Verifies d008 R6
+  # Verifies TR90, d008 R6
   - name: published_station_count_holds_the_fields_of_the_published_file
     description: >-
-      Each station's latest count is a row of the file with its count, flags and
-      instants: the same station ID in both systems are two rows, each with the capture
-      instant of its own system.
+      Each station's latest count is a row of the file with its count, flags, instants
+      and attributes: the same station ID in both systems are two rows, each with the
+      capture instant and the attributes of its own system.
     model: published_station_count
     given:
       - input: ref('latest_station_count')
         rows: []
+      - input: ref('dim_station')
+        rows: []
+      - input: source('lakehouse_extracts', 'dim_station_current')
+        format: sql
+        rows: |
+          select
+              'k1' as station_key,
+              'ambici' as system,
+              '1' as station_id,
+              'Plaça de la Vila' as name,
+              41.441::double as latitude,
+              2.2373::double as longitude,
+              20::integer as capacity,
+              true as has_plus_p,
+              false as is_inferred,
+              '2026-05-01 00:00:00+00'::timestamptz as valid_from,
+              null::timestamptz as valid_to
+          union all
+          select
+              'k2' as station_key,
+              'bicing' as system,
+              '1' as station_id,
+              'GRAN VIA CORTS CATALANES, 760' as name,
+              41.3979779::double as latitude,
+              2.1801069::double as longitude,
+              46::integer as capacity,
+              false as has_plus_p,
+              false as is_inferred,
+              '2026-05-01 00:00:00+00'::timestamptz as valid_from,
+              null::timestamptz as valid_to
       - input: source('lakehouse_extracts', 'latest_station_count_all')
         format: sql
         rows: |
@@ -499,21 +551,43 @@ unit_tests:
         - {system: ambici, station_id: "1", captured_at: "2026-10-19 08:57:45+00",
            num_vehicles_available: 5, num_docks_available: 10,
            is_renting: true, is_returning: true,
-           last_reported: "2026-10-19 08:55:00+00"}
+           last_reported: "2026-10-19 08:55:00+00",
+           name: Plaça de la Vila, latitude: 41.441, longitude: 2.2373,
+           capacity: 20, has_plus_p: true, is_frozen: false}
         - {system: bicing, station_id: "1", captured_at: "2026-10-19 08:57:30+00",
            num_vehicles_available: 3, num_docks_available: 7,
            is_renting: true, is_returning: false,
-           last_reported: "2026-10-19 08:56:12.125+00"}
+           last_reported: "2026-10-19 08:56:12.125+00",
+           name: "GRAN VIA CORTS CATALANES, 760", latitude: 41.3979779,
+           longitude: 2.1801069, capacity: 46, has_plus_p: false, is_frozen: false}
 
-  # Verifies TR9, d008 R6
-  - name: published_station_count_keeps_an_unknown_vehicle_count_null
+  # Verifies TR9, d008 R6, d016 R3
+  - name: published_station_count_keeps_unknown_values_as_they_are
     description: >-
-      A station out of service, whose vehicle count the feed does not publish, stays
-      in the file with a null count, never as 0.
+      A station whose attributes have not arrived stays in the file with the name
+      `Unknown` and no position or capacity, and one out of service, whose vehicle
+      count the feed does not publish, with a null count, never as 0.
     model: published_station_count
     given:
       - input: ref('latest_station_count')
         rows: []
+      - input: ref('dim_station')
+        rows: []
+      - input: source('lakehouse_extracts', 'dim_station_current')
+        format: sql
+        rows: |
+          select
+              'k2' as station_key,
+              'bicing' as system,
+              '2' as station_id,
+              'Unknown' as name,
+              null::double as latitude,
+              null::double as longitude,
+              null::integer as capacity,
+              false as has_plus_p,
+              true as is_inferred,
+              '2026-10-19 08:57:30+00'::timestamptz as valid_from,
+              null::timestamptz as valid_to
       - input: source('lakehouse_extracts', 'latest_station_count_all')
         format: sql
         rows: |
@@ -525,13 +599,84 @@ unit_tests:
               0::integer as num_docks_available,
               false as is_renting,
               false as is_returning,
-              '2025-10-16 06:18:25.125+00'::timestamptz as last_reported
+              '2026-10-19 08:56:12.125+00'::timestamptz as last_reported
     expect:
       rows:
         - {system: bicing, station_id: "2", captured_at: "2026-10-19 08:57:30+00",
            num_vehicles_available: null, num_docks_available: 0,
            is_renting: false, is_returning: false,
-           last_reported: "2025-10-16 06:18:25.125+00"}
+           last_reported: "2026-10-19 08:56:12.125+00",
+           name: Unknown, latitude: null, longitude: null, capacity: null,
+           has_plus_p: false, is_frozen: false}
+
+  # Verifies TR69, d016 R5, d016 R6
+  - name: published_station_count_marks_the_bicing_counts_unreported_for_over_1_h
+    description: >-
+      A Bicing count whose station reported 1 h and 1 s before the capture is frozen,
+      and is published with every value as it was saved; one at exactly 1 h is not
+      frozen, and an AMBici one never is, whatever the age of its report.
+    model: published_station_count
+    given:
+      - input: ref('latest_station_count')
+        rows: []
+      - input: ref('dim_station')
+        rows: []
+      - input: source('lakehouse_extracts', 'dim_station_current')
+        format: sql
+        rows: |
+          select
+              system || station_id as station_key,
+              system,
+              station_id,
+              'Station' as name,
+              41.4::double as latitude,
+              2.1::double as longitude,
+              20::integer as capacity,
+              false as has_plus_p,
+              false as is_inferred,
+              '2026-05-01 00:00:00+00'::timestamptz as valid_from,
+              null::timestamptz as valid_to
+          from (
+              values ('ambici', '1'), ('bicing', '1'), ('bicing', '2')
+          ) as stations (system, station_id)
+      - input: source('lakehouse_extracts', 'latest_station_count_all')
+        format: sql
+        rows: |
+          select
+              system,
+              station_id,
+              4::integer as num_vehicles_available,
+              16::integer as num_docks_available,
+              true as is_renting,
+              true as is_returning,
+              last_reported::timestamptz as last_reported,
+              '2026-10-19 08:57:30+00'::timestamptz as captured_at
+          from (
+              values
+              ('ambici', '1', '2026-10-19 05:00:00+00'),
+              ('bicing', '1', '2026-10-19 07:57:29+00'),
+              ('bicing', '2', '2026-10-19 07:57:30+00')
+          ) as counts (system, station_id, last_reported)
+    expect:
+      rows:
+        - {system: ambici, station_id: "1", captured_at: "2026-10-19 08:57:30+00",
+           num_vehicles_available: 4, num_docks_available: 16,
+           is_renting: true, is_returning: true,
+           last_reported: "2026-10-19 05:00:00+00",
+           name: Station, latitude: 41.4, longitude: 2.1, capacity: 20,
+           has_plus_p: false, is_frozen: false}
+        - {system: bicing, station_id: "1", captured_at: "2026-10-19 08:57:30+00",
+           num_vehicles_available: 4, num_docks_available: 16,
+           is_renting: true, is_returning: true,
+           last_reported: "2026-10-19 07:57:29+00",
+           name: Station, latitude: 41.4, longitude: 2.1, capacity: 20,
+           has_plus_p: false, is_frozen: true}
+        - {system: bicing, station_id: "2", captured_at: "2026-10-19 08:57:30+00",
+           num_vehicles_available: 4, num_docks_available: 16,
+           is_renting: true, is_returning: true,
+           last_reported: "2026-10-19 07:57:30+00",
+           name: Station, latitude: 41.4, longitude: 2.1, capacity: 20,
+           has_plus_p: false, is_frozen: false}
 
   # Verifies TR54, TR69, TR71, d016 R5, d016 R29
   - name: fct_system_capture_counts_the_bicing_stations_unreported_for_over_1_h

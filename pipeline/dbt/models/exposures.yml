@@ -4,7 +4,9 @@ exposures:
     type: application
     description: >-
       The JSON file with the latest count of vehicles and docks of every station of
-      AMBici and Bicing, and the instant of the most recent capture in it. It is the
+      AMBici and Bicing, its name, position and capacity, and the instant of the most
+      recent capture in it. The stations missing from the latest capture of their
+      system are listed apart, with when they were last seen and no count. It is the
       result of the main flow: the project's public page reads it to show the state of
       the stations. Each run that builds it publishes it on the web together with the
       page. Its format is checked first, and a file that fails the check is not
