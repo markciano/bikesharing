@@ -16,7 +16,7 @@ from typing import Any
 
 import duckdb
 import pytest
-from deltalake import DeltaTable, QueryBuilder
+from deltalake import DeltaTable, QueryBuilder, Schema
 
 from bikesharing.core.settings import LOCAL_TIMEZONE, TABLE_PATHS, System, TableName
 from bikesharing.core.verdict import MergeMetrics
@@ -72,7 +72,15 @@ VERSIONS: list[Version] = [
     ("bicing-1b", "bicing", "1", 30, CHANGE, None),
 ]
 
-STOCK_COLUMNS = ", ".join(field.name for field in STATION_STOCK_SCHEMA.fields)
+# station_stock as production has it until the link adds its two columns.
+UNLINKED_STOCK_SCHEMA = Schema(
+    [
+        field
+        for field in STATION_STOCK_SCHEMA.fields
+        if field.name not in {added.name for added in STATION_KEY_FIELDS}
+    ]
+)
+STOCK_COLUMNS = ", ".join(field.name for field in UNLINKED_STOCK_SCHEMA.fields)
 
 
 def load_script() -> ModuleType:
@@ -147,8 +155,14 @@ def write_versions(tables: Tables, versions: Sequence[Version]) -> None:
 
 @pytest.fixture
 def one_day(delta_path: Path) -> Lakehouse:
-    """A lakehouse with the counts of the first local day."""
+    """A lakehouse with the counts of the first local day, not linked yet."""
     lakehouse = local_lakehouse(delta_path)
+    # ensure_tables would create the table with the columns the link adds.
+    DeltaTable.create(
+        lakehouse.table_uri(TABLE_PATHS["station_stock"]),
+        UNLINKED_STOCK_SCHEMA,
+        partition_by=["local_date"],
+    )
     tables = ensure_tables(lakehouse)
     write_counts(tables, FIRST_DAY_COUNTS)
     write_versions(tables, VERSIONS)
@@ -204,7 +218,7 @@ def links(lakehouse: Lakehouse) -> list[tuple[Any, ...]]:
 
 def assert_as_before(lakehouse: Lakehouse, before: list[tuple[Any, ...]]) -> None:
     """Check that ``station_stock`` is as before the link, with no added column."""
-    assert open_table(lakehouse, "station_stock").schema() == STATION_STOCK_SCHEMA
+    assert open_table(lakehouse, "station_stock").schema() == UNLINKED_STOCK_SCHEMA
     assert query(lakehouse, "station_stock", STOCK_COLUMNS) == before
 
 

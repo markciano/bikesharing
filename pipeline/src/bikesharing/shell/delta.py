@@ -168,7 +168,7 @@ STATION_KEY_FIELDS: Final = (
 )
 
 # The columns of station_stock's dbt contract, in its order, with Delta's type
-# for DuckDB's (d008, dbt model contracts).
+# for DuckDB's (d008, dbt model contracts), ending with STATION_KEY_FIELDS.
 STATION_STOCK_SCHEMA: Final = Schema(
     [
         _field("system", "string"),
@@ -186,6 +186,7 @@ STATION_STOCK_SCHEMA: Final = Schema(
         _field("last_reported", "timestamp"),
         _field("last_updated", "timestamp"),
         *_LINEAGE,
+        *STATION_KEY_FIELDS,
     ]
 )
 
@@ -305,7 +306,8 @@ _PROCESSED_OBJECTS_RECENT_COLUMNS: Final = (
     "code_version",
 )
 
-# The columns station_stock_latest returns, those of station_stock's dbt contract.
+# The columns station_stock_latest returns, those of station_stock's dbt contract
+# but STATION_KEY_FIELDS, which the published file does not read.
 _STATION_STOCK_LATEST_COLUMNS: Final = (
     "system",
     "station_id",
@@ -1386,7 +1388,8 @@ def station_stock_day_rows(
     Returns
     -------
     ArrowStream
-        The rows, in the columns of ``STATION_STOCK_SCHEMA``.
+        The rows, in the columns of ``STATION_STOCK_SCHEMA`` that the version
+        read has: one before the link lacks ``STATION_KEY_FIELDS``.
     """
     handle = tables._handles["station_stock"]
     if version is not None:
@@ -1395,7 +1398,10 @@ def station_stock_day_rows(
             version=version,
             storage_options=dict(tables.lakehouse.storage_options),
         )
-    columns = ", ".join(field.name for field in STATION_STOCK_SCHEMA.fields)
+    present = {field.name for field in handle.schema().fields}
+    columns = ", ".join(
+        field.name for field in STATION_STOCK_SCHEMA.fields if field.name in present
+    )
     return (
         QueryBuilder()
         .register("t", handle)

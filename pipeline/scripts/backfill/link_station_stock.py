@@ -257,8 +257,9 @@ def _link_day(
 def _differing_rows(tables: Tables, local_date: date, noted: int, day: _Day) -> int:
     """Return the rows of one local day that differ from the noted version.
 
-    ``except all`` compares every column, the lineage included, and keeps
-    duplicates apart, both ways: a row lost, changed, added or repeated counts.
+    ``except all`` compares every column the noted version has, the lineage
+    included, and keeps duplicates apart, both ways: a row lost, changed, added
+    or repeated counts. The columns the link adds have checks of their own.
     """
     before, now = day.file("before.parquet"), day.file("now.parquet")
     with day.connect() as con:
@@ -266,12 +267,13 @@ def _differing_rows(tables: Tables, local_date: date, noted: int, day: _Day) -> 
             con, station_stock_day_rows(tables, local_date, version=noted), before
         )
         write_parquet(con, station_stock_day_rows(tables, local_date), now)
+        columns = ", ".join(con.read_parquet(str(before)).columns)
+        earlier = f"select {columns} from read_parquet('{before}')"
+        current = f"select {columns} from read_parquet('{now}')"
         return _count(
             con,
-            "select count(*) from ("
-            f"(from read_parquet('{before}') except all from read_parquet('{now}')) "
-            "union all "
-            f"(from read_parquet('{now}') except all from read_parquet('{before}')))",
+            f"select count(*) from (({earlier} except all {current}) "
+            f"union all ({current} except all {earlier}))",
         )
 
 

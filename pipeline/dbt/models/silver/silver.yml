@@ -193,6 +193,18 @@ models:
         description: The version of the code that wrote the row, a Git commit.
         data_type: varchar
         constraints: [{type: not_null}]
+      - name: station_key
+        description: >-
+          The key of the station's version in force at the capture, so that the count
+          reads the station as it was then.
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: is_from_archive
+        description: >-
+          Whether the count comes from Bicing's status archive or from real-time
+          capture.
+        data_type: boolean
+        constraints: [{type: not_null}]
 
   - name: dim_date
     description: >-
@@ -787,6 +799,25 @@ unit_tests:
       instant in both systems are two rows.
     model: station_stock
     given:
+      # dbt takes an extract's columns from these rows, as it cannot read the file.
+      - input: source('lakehouse_extracts', 'dim_station_batch')
+        format: sql
+        rows: &no_stored_versions |
+          select
+              null::varchar as station_key,
+              null::varchar as system,
+              null::varchar as station_id,
+              null::varchar as name,
+              null::double as latitude,
+              null::double as longitude,
+              null::integer as capacity,
+              null::boolean as has_plus_p,
+              null::boolean as is_inferred,
+              null::timestamptz as valid_from,
+              null::timestamptz as valid_to
+          limit 0
+      - input: ref('dim_station')
+        rows: []
       - input: ref('stg_ambici__station_status')
         rows:
           - {system: ambici, station_id: "1", captured_at: "2026-10-19 08:57:45+00",
@@ -825,6 +856,11 @@ unit_tests:
       of a local midnight in summer time (UTC+2) and in standard time (UTC+1).
     model: station_stock
     given:
+      - input: source('lakehouse_extracts', 'dim_station_batch')
+        format: sql
+        rows: *no_stored_versions
+      - input: ref('dim_station')
+        rows: []
       - input: ref('stg_ambici__station_status')
         rows:
           - {system: ambici, station_id: "1", captured_at: "2026-07-15 21:59:00+00"}
@@ -854,6 +890,11 @@ unit_tests:
         run_id: run-20261119T120000Z
         code_version: 4553811a0c9e2b7f1d3e5a6b8c0d2e4f6a8b0c1d
     given:
+      - input: source('lakehouse_extracts', 'dim_station_batch')
+        format: sql
+        rows: *no_stored_versions
+      - input: ref('dim_station')
+        rows: []
       - input: ref('stg_ambici__station_status')
         rows:
           - {system: ambici, station_id: "1", captured_at: "2026-10-19 08:57:45+00"}
@@ -866,6 +907,81 @@ unit_tests:
            code_version: 4553811a0c9e2b7f1d3e5a6b8c0d2e4f6a8b0c1d}
         - {system: bicing, run_id: run-20261119T120000Z,
            code_version: 4553811a0c9e2b7f1d3e5a6b8c0d2e4f6a8b0c1d}
+
+  # Verifies TR55, TR3, d016 R3
+  - name: station_stock_links_a_count_with_no_attributes_yet_to_its_inferred_version
+    description: >-
+      A station counted before its attributes arrive has its counts linked to the
+      inferred version the batch creates for it, and marked as captured in real time.
+    model: station_stock
+    given:
+      - input: source('lakehouse_extracts', 'dim_station_batch')
+        format: sql
+        rows: *no_stored_versions
+      - input: ref('dim_station')
+        rows:
+          - {station_key: k1, system: bicing, station_id: "1", name: Unknown,
+             is_inferred: true, valid_from: "2026-10-22 07:42:19+00", valid_to: null}
+      - input: ref('stg_ambici__station_status')
+        rows: []
+      - input: ref('stg_bicing__station_status')
+        rows:
+          - {system: bicing, station_id: "1", captured_at: "2026-10-22 07:42:19+00"}
+          - {system: bicing, station_id: "1", captured_at: "2026-10-22 07:43:19+00"}
+    expect:
+      rows:
+        - {system: bicing, station_id: "1", captured_at: "2026-10-22 07:42:19+00",
+           station_key: k1, is_from_archive: false}
+        - {system: bicing, station_id: "1", captured_at: "2026-10-22 07:43:19+00",
+           station_key: k1, is_from_archive: false}
+
+  # Verifies TR55
+  - name: station_stock_links_a_count_after_a_change_to_the_new_version
+    description: >-
+      A count before a change of its station is linked to the version the change ends,
+      and one at the instant of the change or after it to the new version; a station
+      with the same ID in the other system keeps its own version.
+    model: station_stock
+    given:
+      - input: source('lakehouse_extracts', 'dim_station_batch')
+        format: sql
+        rows: |
+          select
+              station_key, system, station_id, name,
+              latitude::double as latitude,
+              longitude::double as longitude,
+              capacity::integer as capacity,
+              has_plus_p, is_inferred,
+              valid_from::timestamptz as valid_from,
+              valid_to::timestamptz as valid_to
+          from (
+              values
+                  ('k1', 'bicing', '1', 'GRAN VIA', 41.39, 2.18, 46, false, false,
+                   '2026-10-22 07:17:19+00', '2026-10-22 09:17:19+00'),
+                  ('k2', 'bicing', '1', 'GRAN VIA', 41.39, 2.18, 30, false, false,
+                   '2026-10-22 09:17:19+00', null),
+                  ('k3', 'ambici', '1', 'PL. SANT JAUME', 41.35, 2.11, 20, false, false,
+                   '2026-10-22 07:17:19+00', null)
+          ) as stored (
+              station_key, system, station_id, name, latitude, longitude, capacity,
+              has_plus_p, is_inferred, valid_from, valid_to
+          )
+      - input: ref('dim_station')
+        rows: []
+      - input: ref('stg_ambici__station_status')
+        rows:
+          - {system: ambici, station_id: "1", captured_at: "2026-10-22 09:18:19+00"}
+      - input: ref('stg_bicing__station_status')
+        rows:
+          - {system: bicing, station_id: "1", captured_at: "2026-10-22 09:16:19+00"}
+          - {system: bicing, station_id: "1", captured_at: "2026-10-22 09:17:19+00"}
+          - {system: bicing, station_id: "1", captured_at: "2026-10-22 09:18:19+00"}
+    expect:
+      rows:
+        - {system: ambici, captured_at: "2026-10-22 09:18:19+00", station_key: k3}
+        - {system: bicing, captured_at: "2026-10-22 09:16:19+00", station_key: k1}
+        - {system: bicing, captured_at: "2026-10-22 09:17:19+00", station_key: k2}
+        - {system: bicing, captured_at: "2026-10-22 09:18:19+00", station_key: k2}
 
   # The dimensions below generate their rows, so each test narrows the range they
   # cover with the variables the model reads; the pipeline sets none and gets the
@@ -1122,23 +1238,9 @@ unit_tests:
       marked as inferred and still in force.
     model: dim_station
     given:
-      # dbt takes an extract's columns from these rows, as it cannot read the file.
       - input: source('lakehouse_extracts', 'dim_station_batch')
         format: sql
-        rows: &no_stored_versions |
-          select
-              null::varchar as station_key,
-              null::varchar as system,
-              null::varchar as station_id,
-              null::varchar as name,
-              null::double as latitude,
-              null::double as longitude,
-              null::integer as capacity,
-              null::boolean as has_plus_p,
-              null::boolean as is_inferred,
-              null::timestamptz as valid_from,
-              null::timestamptz as valid_to
-          limit 0
+        rows: *no_stored_versions
       - input: ref('plus_p_list')
         rows: []
       - input: ref('stg_ambici__station_information')
