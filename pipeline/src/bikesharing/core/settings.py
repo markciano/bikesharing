@@ -109,6 +109,17 @@ TOMBSTONE_RETENTION: Final = timedelta(days=10)
 VACUUM_RETENTION: Final = timedelta(days=7)
 # The local time of day of the daily maintenance.
 MAINTENANCE_LOCAL_TIME: Final = time(4, 0)
+# The local time of day from which the daily update of gold is tried: an hour
+# after the maintenance, so that the captures of the day before that arrive late
+# or wait in a backlog are in. No clock change falls on that hour.
+DAILY_UPDATE_LOCAL_TIME: Final = time(5, 0)
+# The runs a day that try it: a failure that does not pass on its own is not
+# repeated in every run.
+DAILY_UPDATE_ATTEMPTS: Final = 4
+# The longest gap between two counts of a station that does not cut an episode
+# (d016 D3, Empty and full episodes); the daily update also reads the counts of
+# this gap before each day (d016, Storage of the new tables).
+EPISODE_MAX_GAP: Final = timedelta(minutes=10)
 
 # The first load drained in stages, each ending at an instant (d008 D8, First load
 # in chronological stages). None, the last stage, processes every object.
