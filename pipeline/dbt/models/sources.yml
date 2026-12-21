@@ -299,6 +299,41 @@ sources:
             description: When the station last reported its state, in UTC, as published.
           - name: captured_at
             description: The instant of the capture the count comes from, in UTC.
+      - name: dim_station_current
+        description: >-
+          One row per station ever seen, with the attributes it has now: its name,
+          position, capacity and whether it has +P. It carries the main flow to the
+          published file: `published_station_count` adds these attributes to each
+          station's count. It is a part of the lakehouse table `silver/dim_station`,
+          where the model `dim_station` is saved: of each station's versions, only the
+          one in force.
+        config:
+          meta:
+            external_location: "read_parquet('{{ var('dim_station_current_file') }}')"
+            formatter: template
+        columns:
+          - name: station_key
+            description: The version's key.
+          - name: system
+            description: The bike sharing system, `ambici` or `bicing`.
+          - name: station_id
+            description: The station's ID in its system; both systems can use the same ID.
+          - name: name
+            description: The station's public name; `Unknown` until its attributes arrive.
+          - name: latitude
+            description: The station's latitude, in WGS 84 degrees; null until it arrives.
+          - name: longitude
+            description: The station's longitude, in WGS 84 degrees; null until it arrives.
+          - name: capacity
+            description: The station's docks, as its system counts them; null until it arrives.
+          - name: has_plus_p
+            description: Whether the station is one of AMBici's +P stations.
+          - name: is_inferred
+            description: Whether the version was created before the station's attributes arrived.
+          - name: valid_from
+            description: The instant from which the version is in force, in UTC.
+          - name: valid_to
+            description: Always null here, since each version is the one in force.
       - name: dim_station_batch
         description: >-
           One row per version of a station already saved, among those the current

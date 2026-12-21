@@ -1,8 +1,8 @@
 {
-  "contract": "d008 D2 published file latest-station-count.json: the latest count of each station of AMBici and Bicing, as contracts/latest-station-count.schema.json declares it",
+  "contract": "d008 D2 and d016 D8 published file latest-station-count.json: the latest count and the attributes of each station of AMBici and Bicing, and the stations absent from their system's latest capture, as contracts/latest-station-count.schema.json declares it",
   "valid": [
     {
-      "name": "both systems, with a measure the source publishes as null",
+      "name": "both systems, with a measure the source publishes as null and an absent station",
       "file": {
         "data_instant": "2026-10-18T12:00:00Z",
         "stations": [
@@ -14,7 +14,13 @@
             "is_renting": true,
             "is_returning": true,
             "last_reported": "2026-10-18T11:58:42Z",
-            "captured_at": "2026-10-18T11:59:00Z"
+            "captured_at": "2026-10-18T11:59:00Z",
+            "name": "Plaça de la Vila",
+            "latitude": 41.441,
+            "longitude": 2.2373,
+            "capacity": 20,
+            "has_plus_p": true,
+            "is_frozen": false
           },
           {
             "system": "bicing",
@@ -23,17 +29,96 @@
             "num_docks_available": 0,
             "is_renting": false,
             "is_returning": false,
-            "last_reported": "2026-10-18T11:59:30.5Z",
-            "captured_at": "2026-10-18T12:00:00Z"
+            "last_reported": "2026-10-18T10:30:30.5Z",
+            "captured_at": "2026-10-18T12:00:00Z",
+            "name": "GRAN VIA CORTS CATALANES, 760",
+            "latitude": 41.3979779,
+            "longitude": 2.1801069,
+            "capacity": 46,
+            "has_plus_p": false,
+            "is_frozen": true
+          }
+        ],
+        "stations_absent_from_latest_capture": [
+          {
+            "system": "bicing",
+            "station_id": "7",
+            "name": "C/ ROGER DE FLOR, 126",
+            "latitude": 41.3954,
+            "longitude": 2.1773,
+            "capacity": 27,
+            "has_plus_p": false,
+            "last_seen_at": "2026-10-12T09:15:00Z"
           }
         ]
+      }
+    },
+    {
+      "name": "stations whose attributes have not arrived, in both lists",
+      "file": {
+        "data_instant": "2026-10-18T12:00:00Z",
+        "stations": [
+          {
+            "system": "bicing",
+            "station_id": "42",
+            "num_vehicles_available": 3,
+            "num_docks_available": 17,
+            "is_renting": true,
+            "is_returning": true,
+            "last_reported": "2026-10-18T11:59:30Z",
+            "captured_at": "2026-10-18T12:00:00Z",
+            "name": "Unknown",
+            "latitude": null,
+            "longitude": null,
+            "capacity": null,
+            "has_plus_p": false,
+            "is_frozen": false
+          }
+        ],
+        "stations_absent_from_latest_capture": [
+          {
+            "system": "bicing",
+            "station_id": "7",
+            "name": "Unknown",
+            "latitude": null,
+            "longitude": null,
+            "capacity": null,
+            "has_plus_p": false,
+            "last_seen_at": "2026-10-12T09:15:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "no station absent, with the list empty",
+      "file": {
+        "data_instant": "2026-10-18T11:59:00Z",
+        "stations": [
+          {
+            "system": "ambici",
+            "station_id": "1",
+            "num_vehicles_available": 7,
+            "num_docks_available": 13,
+            "is_renting": true,
+            "is_returning": true,
+            "last_reported": "2026-10-18T11:58:42Z",
+            "captured_at": "2026-10-18T11:59:00Z",
+            "name": "Plaça de la Vila",
+            "latitude": 41.441,
+            "longitude": 2.2373,
+            "capacity": 20,
+            "has_plus_p": false,
+            "is_frozen": false
+          }
+        ],
+        "stations_absent_from_latest_capture": []
       }
     }
   ],
   "invalid": [
     {
       "file": {
-        "data_instant": "2026-10-18T12:00:00Z",
+        "data_instant": "2026-10-18T11:59:00Z",
         "stations": [
           {
             "system": "ambici",
@@ -42,15 +127,22 @@
             "is_renting": true,
             "is_returning": true,
             "last_reported": "2026-10-18T11:58:42Z",
-            "captured_at": "2026-10-18T11:59:00Z"
+            "captured_at": "2026-10-18T11:59:00Z",
+            "name": "Plaça de la Vila",
+            "latitude": 41.441,
+            "longitude": 2.2373,
+            "capacity": 20,
+            "has_plus_p": false,
+            "is_frozen": false
           }
-        ]
+        ],
+        "stations_absent_from_latest_capture": []
       },
       "reason": "missing field: a station has no num_docks_available"
     },
     {
       "file": {
-        "data_instant": "2026-10-18T12:00:00Z",
+        "data_instant": "2026-10-18T11:59:00Z",
         "stations": [
           {
             "system": "ambici",
@@ -60,30 +152,130 @@
             "is_renting": "true",
             "is_returning": true,
             "last_reported": "2026-10-18T11:58:42Z",
-            "captured_at": "2026-10-18T11:59:00Z"
+            "captured_at": "2026-10-18T11:59:00Z",
+            "name": "Plaça de la Vila",
+            "latitude": 41.441,
+            "longitude": 2.2373,
+            "capacity": 20,
+            "has_plus_p": false,
+            "is_frozen": false
           }
-        ]
+        ],
+        "stations_absent_from_latest_capture": []
       },
       "reason": "wrong type: is_renting is a string, not a boolean"
     },
     {
       "file": {
-        "data_instant": "2026-10-18T12:00:00Z",
+        "data_instant": "2026-10-18T11:59:00Z",
         "stations": [
           {
             "system": "ambici",
             "station_id": "1",
-            "name": "Plaça de Catalunya",
             "num_vehicles_available": 7,
             "num_docks_available": 13,
             "is_renting": true,
             "is_returning": true,
             "last_reported": "2026-10-18T11:58:42Z",
-            "captured_at": "2026-10-18T11:59:00Z"
+            "captured_at": "2026-10-18T11:59:00Z",
+            "name": null,
+            "latitude": 41.441,
+            "longitude": 2.2373,
+            "capacity": 20,
+            "has_plus_p": false,
+            "is_frozen": false
+          }
+        ],
+        "stations_absent_from_latest_capture": []
+      },
+      "reason": "wrong type: name is null, not Unknown"
+    },
+    {
+      "file": {
+        "data_instant": "2026-10-18T11:59:00Z",
+        "stations": [
+          {
+            "system": "ambici",
+            "station_id": "1",
+            "num_vehicles_available": 7,
+            "num_docks_available": 13,
+            "is_renting": true,
+            "is_returning": true,
+            "last_reported": "2026-10-18T11:58:42Z",
+            "captured_at": "2026-10-18T11:59:00Z",
+            "name": "Plaça de la Vila",
+            "latitude": 41.441,
+            "longitude": 2.2373,
+            "capacity": 20,
+            "has_plus_p": false,
+            "is_frozen": false,
+            "station_key": "0f8fad5b"
+          }
+        ],
+        "stations_absent_from_latest_capture": []
+      },
+      "reason": "field outside the list: a station carries station_key"
+    },
+    {
+      "file": {
+        "data_instant": "2026-10-18T11:59:00Z",
+        "stations": [
+          {
+            "system": "ambici",
+            "station_id": "1",
+            "num_vehicles_available": 7,
+            "num_docks_available": 13,
+            "is_renting": true,
+            "is_returning": true,
+            "last_reported": "2026-10-18T11:58:42Z",
+            "captured_at": "2026-10-18T11:59:00Z",
+            "name": "Plaça de la Vila",
+            "latitude": 41.441,
+            "longitude": 2.2373,
+            "capacity": 20,
+            "has_plus_p": false,
+            "is_frozen": false
           }
         ]
       },
-      "reason": "field outside D2's list: a station carries name"
+      "reason": "missing field: the file has no stations_absent_from_latest_capture"
+    },
+    {
+      "file": {
+        "data_instant": "2026-10-18T11:59:00Z",
+        "stations": [
+          {
+            "system": "ambici",
+            "station_id": "1",
+            "num_vehicles_available": 7,
+            "num_docks_available": 13,
+            "is_renting": true,
+            "is_returning": true,
+            "last_reported": "2026-10-18T11:58:42Z",
+            "captured_at": "2026-10-18T11:59:00Z",
+            "name": "Plaça de la Vila",
+            "latitude": 41.441,
+            "longitude": 2.2373,
+            "capacity": 20,
+            "has_plus_p": false,
+            "is_frozen": false
+          }
+        ],
+        "stations_absent_from_latest_capture": [
+          {
+            "system": "ambici",
+            "station_id": "2",
+            "num_vehicles_available": 4,
+            "name": "Rambla",
+            "latitude": 41.45,
+            "longitude": 2.24,
+            "capacity": 16,
+            "has_plus_p": false,
+            "last_seen_at": "2026-10-12T09:15:00Z"
+          }
+        ]
+      },
+      "reason": "field outside the list: an absent station carries a count"
     }
   ]
 }

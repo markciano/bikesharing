@@ -632,22 +632,50 @@ def test_the_file_keeps_the_earlier_count_of_a_system_with_no_new_capture(
             publishing.publish.web_dir / "public" / "latest-station-count.json"
         ).read_text()
     )
-    # The latest of each system: a station missing from it still has its own
-    # earlier count in the file.
-    captured = {
-        system: max(
-            s["captured_at"] for s in document["stations"] if s["system"] == system
-        )
-        for system in ("ambici", "bicing")
-    }
+    captured = {(s["system"], s["captured_at"]) for s in document["stations"]}
     assert outcome == "succeeded"
     assert captured == {
-        "ambici": "2026-10-19T08:59:45Z",
-        "bicing": "2026-10-22T08:00:19Z",
+        ("ambici", "2026-10-19T08:59:45Z"),
+        ("bicing", "2026-10-22T08:00:19Z"),
     }
     assert document["data_instant"] == "2026-10-22T08:00:19Z"
     built = _named(_events(tmp_path), "file_built")[0]
     assert built["rows"] == len(document["stations"])
+
+
+# Verifies d016 R2, d016 R33, d016 R34
+def test_the_file_lists_a_station_out_of_the_latest_capture_as_absent(
+    config: RunConfig, tmp_path: Path, bronze_folder: Path
+) -> None:
+    removed: list[str] = []
+
+    def remove_the_first(stations: list[dict[str, Any]]) -> None:
+        removed.append(str(stations.pop(0)["station_id"]))
+
+    _rewrite(bronze_folder / BICING[-1], remove_the_first)
+    publishing = _publishing(config, tmp_path)
+
+    outcome = run(publishing)
+
+    assert publishing.publish is not None
+    document = json.loads(
+        (
+            publishing.publish.web_dir / "public" / "latest-station-count.json"
+        ).read_text()
+    )
+    absent = {
+        s["station_id"]: s
+        for s in document["stations_absent_from_latest_capture"]
+        if s["system"] == "bicing"
+    }
+    assert outcome == "succeeded"
+    assert absent[removed[0]]["last_seen_at"] == "2026-10-22T07:44:19Z"
+    assert removed[0] not in {
+        s["station_id"] for s in document["stations"] if s["system"] == "bicing"
+    }
+    # The attributes come from each station's version in dim_station.
+    assert all(s["name"] for s in document["stations"])
+    assert any(s["capacity"] is not None for s in document["stations"])
 
 
 # Verifies d014 R7
@@ -1298,6 +1326,7 @@ def _handed_over_keys(
             empty=work / "empty.json",
             processed_objects_recent=work / "processed_objects_recent.parquet",
             latest_station_count_all=work / "latest_station_count_all.parquet",
+            dim_station_current=work / "dim_station_current.parquet",
             dim_station_batch=work / "dim_station_batch.parquet",
             station_stock_since=work / "station_stock_since.parquet",
             processed_objects_day=work / "processed_objects_day.parquet",

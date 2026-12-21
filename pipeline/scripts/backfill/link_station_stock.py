@@ -168,6 +168,7 @@ def _build_relink(day: _Day, *, run_id: str, code_version: str) -> None:
             },
             "processed_objects_recent_file": str(day.file("processed.parquet")),
             "latest_station_count_all_file": str(day.file("latest.parquet")),
+            "dim_station_current_file": str(day.file("current.parquet")),
             "dim_station_batch_file": str(day.versions),
             "station_stock_since_file": str(day.counts),
             "processed_objects_day_file": str(day.file("processed_day.parquet")),

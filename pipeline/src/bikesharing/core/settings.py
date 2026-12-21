@@ -68,6 +68,10 @@ TABLE_PATHS: Final[Mapping[TableName, str]] = {
 MERGED_TABLES: Final[tuple[TableName, ...]] = ("station_stock", "fct_system_capture")
 # The table the published file holds, under which the run logs the file's rows.
 PUBLISHED_TABLE: Final = "latest_station_count"
+# A station out of its system's feed for a month is closed for a long time or
+# removed, so the published file stops listing it (d016 D1, Current count of a
+# station).
+ABSENCE_LIMIT: Final = timedelta(days=30)
 # Commits between two checkpoints, the number that minimizes R2 requests per run.
 CHECKPOINT_INTERVAL: Final[Mapping[TableName, int]] = {
     "station_stock": 8,

@@ -3,7 +3,7 @@
   "title": "Latest station count",
   "type": "object",
   "additionalProperties": false,
-  "required": ["data_instant", "stations"],
+  "required": ["data_instant", "stations", "stations_absent_from_latest_capture"],
   "properties": {
     "data_instant": {"$ref": "#/$defs/instant"},
     "stations": {
@@ -14,22 +14,56 @@
         "additionalProperties": false,
         "required": [
           "system", "station_id", "num_vehicles_available", "num_docks_available",
-          "is_renting", "is_returning", "last_reported", "captured_at"
+          "is_renting", "is_returning", "last_reported", "captured_at",
+          "name", "latitude", "longitude", "capacity", "has_plus_p", "is_frozen"
         ],
         "properties": {
-          "system": {"enum": ["ambici", "bicing"]},
-          "station_id": {"type": "string", "minLength": 1},
+          "system": {"$ref": "#/$defs/system"},
+          "station_id": {"$ref": "#/$defs/station_id"},
           "num_vehicles_available": {"type": ["integer", "null"], "minimum": 0},
           "num_docks_available": {"type": ["integer", "null"], "minimum": 0},
           "is_renting": {"type": "boolean"},
           "is_returning": {"type": "boolean"},
           "last_reported": {"$ref": "#/$defs/instant"},
-          "captured_at": {"$ref": "#/$defs/instant"}
+          "captured_at": {"$ref": "#/$defs/instant"},
+          "name": {"$ref": "#/$defs/name"},
+          "latitude": {"$ref": "#/$defs/coordinate"},
+          "longitude": {"$ref": "#/$defs/coordinate"},
+          "capacity": {"$ref": "#/$defs/capacity"},
+          "has_plus_p": {"type": "boolean"},
+          "is_frozen": {"type": "boolean"}
+        }
+      }
+    },
+    "stations_absent_from_latest_capture": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "system", "station_id",
+          "name", "latitude", "longitude", "capacity", "has_plus_p",
+          "last_seen_at"
+        ],
+        "properties": {
+          "system": {"$ref": "#/$defs/system"},
+          "station_id": {"$ref": "#/$defs/station_id"},
+          "name": {"$ref": "#/$defs/name"},
+          "latitude": {"$ref": "#/$defs/coordinate"},
+          "longitude": {"$ref": "#/$defs/coordinate"},
+          "capacity": {"$ref": "#/$defs/capacity"},
+          "has_plus_p": {"type": "boolean"},
+          "last_seen_at": {"$ref": "#/$defs/instant"}
         }
       }
     }
   },
   "$defs": {
+    "system": {"enum": ["ambici", "bicing"]},
+    "station_id": {"type": "string", "minLength": 1},
+    "name": {"type": "string"},
+    "coordinate": {"type": ["number", "null"]},
+    "capacity": {"type": ["integer", "null"]},
     "instant": {
       "type": "string",
       "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"

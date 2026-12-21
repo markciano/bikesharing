@@ -1,5 +1,6 @@
 """Tests of the published file's contract against its shared vectors and the fixtures."""
 
+import gzip
 import json
 import stat
 from datetime import UTC, datetime, timedelta
@@ -13,6 +14,8 @@ from obstore.store import LocalStore
 from bikesharing.shell.delta import local_lakehouse
 from bikesharing.shell.run import PublishTarget, RunConfig, run
 
+# The latest of the fixtures' Bicing captures.
+LATEST_BICING = "raw/bicing/station_status/2026-10-22/20261022T074519Z.json.gz"
 REPO = Path(__file__).resolve().parents[3]
 CONTRACTS = REPO / "contracts"
 SCHEMA = json.loads((CONTRACTS / "latest-station-count.schema.json").read_text())
@@ -54,10 +57,18 @@ def _web_dir(tmp_path: Path) -> Path:
     return folder
 
 
-# Verifies d008 R7
-def test_the_file_built_from_the_fixtures_passes_the_schema(
+def _remove_first_station(object_file: Path) -> None:
+    """Rewrite a bronze object without its first station."""
+    body = json.loads(gzip.decompress(object_file.read_bytes()))
+    del body["data"]["stations"][0]
+    object_file.write_bytes(gzip.compress(json.dumps(body).encode()))
+
+
+# Verifies d008 R7, d016 R33, d016 R34
+def test_the_file_built_from_the_fixtures_passes_the_schema_with_both_lists(
     tmp_path: Path, bronze_folder: Path, delta_path: Path
 ) -> None:
+    _remove_first_station(bronze_folder / LATEST_BICING)
     exclusion_list = tmp_path / "excluded_objects.txt"
     exclusion_list.touch()
     web_dir = _web_dir(tmp_path)
@@ -88,3 +99,5 @@ def test_the_file_built_from_the_fixtures_passes_the_schema(
         (web_dir / "public" / "latest-station-count.json").read_text()
     )
     assert list(VALIDATOR.iter_errors(document)) == []
+    assert document["stations"]
+    assert document["stations_absent_from_latest_capture"]

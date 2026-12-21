@@ -8,15 +8,28 @@ production subprocess code with no network (d008, Publishing).
 import json
 import stat
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
+from bikesharing.core.published_file import (
+    build_published_file,
+    validate_published_file,
+)
 from bikesharing.shell.publishing import (
     FILE_NAME,
     DeployResult,
     deploy_page,
     write_published_file,
+)
+
+SCHEMA = json.loads(
+    (
+        Path(__file__).resolve().parents[3]
+        / "contracts"
+        / "latest-station-count.schema.json"
+    ).read_text(encoding="utf-8")
 )
 
 ACCOUNT_ID = "acct-0123"
@@ -82,6 +95,46 @@ def test_the_file_is_written_as_utf8_json_to_the_assets_directory(
     assert path == assets_dir / FILE_NAME
     assert FILE_NAME == "latest-station-count.json"
     assert json.loads(path.read_bytes().decode("utf-8")) == document
+
+
+# Verifies d016 R33, d016 R34
+def test_the_written_file_passes_the_schema_with_both_lists(tmp_path: Path) -> None:
+    captured_at = datetime(2026, 10, 18, 12, 0, tzinfo=UTC)
+    station: dict[str, object] = {
+        "system": "bicing",
+        "station_id": "1",
+        "num_vehicles_available": 7,
+        "num_docks_available": 13,
+        "is_renting": True,
+        "is_returning": True,
+        "last_reported": captured_at,
+        "captured_at": captured_at,
+        "name": "Plaça Catalunya",
+        "latitude": 41.3979779,
+        "longitude": 2.1801069,
+        "capacity": 46,
+        "has_plus_p": False,
+        "is_frozen": False,
+    }
+    absent = {
+        **station,
+        "station_id": "2",
+        "captured_at": captured_at - timedelta(days=1),
+        "name": "Unknown",
+        "latitude": None,
+        "longitude": None,
+        "capacity": None,
+    }
+    document = build_published_file([station, absent], absence_limit=timedelta(days=30))
+
+    path = write_published_file(document, tmp_path)
+
+    written = json.loads(path.read_text(encoding="utf-8"))
+    assert validate_published_file(written, SCHEMA) == []
+    assert [s["station_id"] for s in written["stations"]] == ["1"]
+    assert [
+        s["station_id"] for s in written["stations_absent_from_latest_capture"]
+    ] == ["2"]
 
 
 def test_an_existing_file_is_replaced_by_the_next_one(tmp_path: Path) -> None:

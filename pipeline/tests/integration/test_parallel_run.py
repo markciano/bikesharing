@@ -47,6 +47,7 @@ def _parse_variables(tmp_path: Path) -> dict[str, object]:
         },
         "processed_objects_recent_file": str(tmp_path / "processed.parquet"),
         "latest_station_count_all_file": str(tmp_path / "latest.parquet"),
+        "dim_station_current_file": str(tmp_path / "dim_station_current.parquet"),
         "dim_station_batch_file": str(tmp_path / "dim_station.parquet"),
         "station_stock_since_file": str(tmp_path / "station_stock_since.parquet"),
         "processed_objects_day_file": str(tmp_path / "processed_day.parquet"),

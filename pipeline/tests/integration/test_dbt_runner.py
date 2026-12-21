@@ -44,7 +44,8 @@ LATEST_STATION_COUNT_ALL_COLUMNS = {
     "captured_at": "timestamptz",
 }
 
-DIM_STATION_BATCH_COLUMNS = {
+# The columns of both extracts of dim_station.
+DIM_STATION_COLUMNS = {
     "station_key": "varchar",
     "system": "varchar",
     "station_id": "varchar",
@@ -217,8 +218,11 @@ def batch_variables(tmp_path: Path, bronze_folder: Path) -> dict[str, Any]:
             tmp_path / "latest_station_count_all.parquet",
             LATEST_STATION_COUNT_ALL_COLUMNS,
         ),
+        "dim_station_current_file": write_empty_parquet(
+            tmp_path / "dim_station_current.parquet", DIM_STATION_COLUMNS
+        ),
         "dim_station_batch_file": write_empty_parquet(
-            tmp_path / "dim_station_batch.parquet", DIM_STATION_BATCH_COLUMNS
+            tmp_path / "dim_station_batch.parquet", DIM_STATION_COLUMNS
         ),
         "station_stock_since_file": write_empty_parquet(
             tmp_path / "station_stock_since.parquet", STATION_STOCK_SINCE_COLUMNS
