@@ -365,6 +365,17 @@ _STATION_STOCK_DAY_COLUMNS: Final = (
     "is_from_archive",
 )
 
+# The columns station_keys_since returns: the natural key of a count, its
+# partition and the link that the relink may change (d016, delta).
+_STATION_KEY_COLUMNS: Final = (
+    "system",
+    "station_id",
+    "captured_at",
+    "local_date",
+    "station_key",
+    "is_from_archive",
+)
+
 
 def _values(column: ChunkedArray) -> list[Any]:
     """Return a column's values as Python objects.
@@ -1090,6 +1101,41 @@ def station_stock_day(
         f"and local_date >= {_date(first_date)} "
         f"and local_date <= {_date(local_date)} "
         f"and captured_at >= {_timestamp(since)}",
+    )
+
+
+def station_keys_since(tables: Tables, since: Mapping[System, datetime]) -> ArrowStream:
+    """Return the counts of each system captured at or after its instant, with their link.
+
+    They are the counts whose station's version a change processed late may
+    replace. The read is pruned by the partitions from the local date of the
+    earliest instant on (d016, run.py).
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+    since : Mapping[System, datetime]
+        Per system, the first capture instant included; a system left out has
+        no row.
+
+    Returns
+    -------
+    ArrowStream
+        The counts' ``system``, ``station_id``, ``captured_at``,
+        ``local_date``, ``station_key`` and ``is_from_archive``.
+    """
+    conditions = [
+        f"(system = {_string(system)} "
+        f"and local_date >= {_date(instant.astimezone(LOCAL_TIMEZONE).date())} "
+        f"and captured_at >= {_timestamp(instant)})"
+        for system, instant in sorted(since.items())
+    ]
+    where = " or ".join(conditions) if conditions else "false"
+    return _query(
+        tables,
+        "station_stock",
+        f"select {', '.join(_STATION_KEY_COLUMNS)} from t where {where}",
     )
 
 

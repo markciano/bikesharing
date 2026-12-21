@@ -99,7 +99,9 @@ from bikesharing.shell.delta import (
     processed_objects_recent,
     r2_lakehouse,
     record_processed,
+    relink_station_stock,
     stale_fixed_tables,
+    station_keys_since,
     station_stock_latest,
     station_versions,
     table_files,
@@ -135,7 +137,7 @@ _READ_COLUMNS: Final[Mapping[str, Mapping[System, Mapping[str, str]]]] = {
 }
 # The tables each feed's batch writes, compacted after it commits (d016, run.py).
 _BATCH_TABLES: Final[Mapping[str, tuple[TableName, ...]]] = {
-    "station_information": ("dim_station", "processed_objects"),
+    "station_information": ("dim_station", "station_stock", "processed_objects"),
     "station_status": ("dim_station", "station_stock", "processed_objects"),
 }
 # Each feed's batch builds the models it hands inputs to and their parents; a
@@ -145,6 +147,10 @@ _BATCH_SELECTION: Final[Mapping[str, str]] = {
     "station_information": "+dim_station",
     "station_status": "+station_stock capture_volume schema_drift +dim_station",
 }
+# The model a batch of station_information also builds when it may change the
+# version of counts already stored; otherwise its input is not written (d016,
+# run.py).
+_RELINK_MODEL: Final = "station_stock_relink"
 
 
 class GoldBuildFailed(RuntimeError):
@@ -471,6 +477,9 @@ class _Run:
     )
     failed: bool = False
     failing: list[str] = field(default_factory=list)
+    # Each system's latest processed station_status capture: that of discovery,
+    # moved forward by each batch of station_status committed.
+    latest_status: dict[System, datetime] = field(default_factory=dict)
 
     def emit(self, event: Event) -> None:
         """Log an event, keeping it for the failure ping when it is an error."""
@@ -659,9 +668,18 @@ def _write_fixed_tables(state: _Run, tables: Tables) -> bool:
 def _discover(
     state: _Run, tables: Tables, excluded: frozenset[str]
 ) -> list[BronzeObject]:
-    """List each system and feed and return the pending objects, logging what was found."""
+    """List each system and feed and return the pending objects, logging what was found.
+
+    It also sets ``state.latest_status``, from the same read of what is
+    processed.
+    """
     config = state.config
     latest = latest_processed(tables)
+    state.latest_status = {
+        system: captured_at
+        for (system, feed), captured_at in latest.items()
+        if feed in settings.FACT_FEEDS
+    }
     # Each feed's keys are read from its latest capture minus the lookback, the
     # instant its listing starts after (d010 D3, Discovery keeps a watermark per
     # system and feed).
@@ -723,6 +741,10 @@ def _commit_batch(state: _Run, tables: Tables, batch: Batch, folder: Path) -> bo
         since=batch.first_capture - _VOLUME_WINDOW,
         until=batch.first_capture,
     )
+    selection = _BATCH_SELECTION[batch.feed]
+    relink_since = _relink_since(state, batch)
+    if relink_since:
+        selection = f"{selection} {_RELINK_MODEL}"
     with _connection(state.paths) as con:
         duckdb_session.write_parquet(
             con, history, state.inputs.processed_objects_recent
@@ -733,10 +755,14 @@ def _commit_batch(state: _Run, tables: Tables, batch: Batch, folder: Path) -> bo
         duckdb_session.write_parquet(
             con, station_versions(tables), state.inputs.dim_station_batch
         )
+        if relink_since:
+            duckdb_session.write_parquet(
+                con,
+                station_keys_since(tables, relink_since),
+                state.inputs.station_stock_since,
+            )
 
-    verdict = judge_batch(
-        _build(state, _BATCH_SELECTION[batch.feed], bronze_files, feed=batch.feed)
-    )
+    verdict = judge_batch(_build(state, selection, bronze_files, feed=batch.feed))
     if not verdict.commit:
         state.fail(
             events.batch_failed(
@@ -791,6 +817,11 @@ def _commit_batch(state: _Run, tables: Tables, batch: Batch, folder: Path) -> bo
             for bronze_object in batch.objects
         ],
     )
+    if batch.feed in settings.FACT_FEEDS:
+        for obj in batch.objects:
+            state.latest_status[obj.system] = max(
+                state.latest_status.get(obj.system, obj.captured_at), obj.captured_at
+            )
     state.batches += 1
     state.emit(
         events.batch_committed(
@@ -804,10 +835,12 @@ def _commit_batch(state: _Run, tables: Tables, batch: Batch, folder: Path) -> bo
 
 
 def _write_station_information(state: _Run, tables: Tables, batch: Batch) -> None:
-    """Merge the new or completed versions dbt built into ``dim_station``.
+    """Merge the new or completed versions dbt built into ``dim_station``, then
+    relink the stored counts that a change processed late affects.
 
-    The relink of the counts that a change processed late affects comes with
-    ``station_stock_relink`` (d016, run.py).
+    ``dim_station`` goes first, since the counts take its keys. The relink is
+    derived from the data, not from what the batch changed, so a batch cut
+    between both commits relinks when processed again (d016, run.py).
     """
     with _connection(state.paths) as con:
         versions = duckdb_session.dim_station(con)
@@ -815,6 +848,47 @@ def _write_station_information(state: _Run, tables: Tables, batch: Batch) -> Non
         # the new tables).
         if versions.limit(1).fetchall():
             merge_station_versions(tables, versions)
+        # Without counts to read, this batch did not build the model, whose view
+        # may be left over from an earlier one.
+        if not _relink_since(state, batch):
+            return
+        relink = con.table(f"silver.{_RELINK_MODEL}")
+        ((first_capture, last_capture, local_dates),) = relink.aggregate(
+            "min(captured_at), max(captured_at), list(distinct local_date)"
+        ).fetchall()
+        if first_capture is None:
+            return
+        relink_station_stock(
+            tables,
+            relink,
+            first_capture=first_capture,
+            last_capture=last_capture,
+            local_dates=local_dates,
+            run_id=state.run_id,
+            code_version=state.config.version,
+        )
+
+
+def _relink_since(state: _Run, batch: Batch) -> dict[System, datetime]:
+    """Return, per system, the instant from which a batch of a dimension feed may
+    change the version of the counts stored: its first capture of the system.
+
+    A system is left out when its latest processed count precedes that capture,
+    since then every stored count precedes the change; with
+    ``station_information`` up to date, as in most runs, none is left (d016,
+    run.py).
+    """
+    if batch.feed not in settings.DIMENSION_FEEDS:
+        return {}
+    since: dict[System, datetime] = {}
+    for obj in batch.objects:
+        since[obj.system] = min(since.get(obj.system, obj.captured_at), obj.captured_at)
+    return {
+        system: first_capture
+        for system, first_capture in since.items()
+        if system in state.latest_status
+        and state.latest_status[system] >= first_capture
+    }
 
 
 def _write_station_status(state: _Run, tables: Tables, batch: Batch) -> bool:
