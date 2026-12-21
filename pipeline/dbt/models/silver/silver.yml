@@ -1,7 +1,8 @@
 # Silver models: each system's staging models, of its station status and of its
-# station attributes, the fixed dimensions, the station dimension, and, unioned, the
-# station stock (d008, Transformation in dbt; d016, Reading station_information;
-# d016, dim_date, dim_time_of_day and dim_system; d016, dim_station).
+# station attributes, the fixed dimensions, the station dimension, unioned, the
+# station stock, and the stored counts to relink (d008, Transformation in dbt; d016,
+# Reading station_information; d016, dim_date, dim_time_of_day and dim_system; d016,
+# dim_station; d016, run.py).
 models:
   - name: stg_ambici__station_status
     description: >-
@@ -442,6 +443,48 @@ models:
       - name: code_version
         description: The version of the code that last wrote the row, a Git commit.
         data_type: varchar
+        constraints: [{type: not_null}]
+
+  - name: station_stock_relink
+    description: >-
+      One row per count already saved in `silver/station_stock` that must point to
+      another version of its station: the key of the version in force at its
+      capture, once a batch of station attributes is applied to the versions saved.
+      It supports the main flow: each run updates the key of these counts in the
+      lakehouse table `silver/station_stock`, and no other value, so that every
+      count reads the station as it was at its capture. A batch processed in order
+      gives no row: only attributes processed after counts they affect, and counts
+      saved before stations had versions, give rows.
+    config:
+      contract: {enforced: true}
+    columns:
+      - name: system
+        description: The bike sharing system, `ambici` or `bicing`.
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: station_id
+        description: The station's ID in its system; both systems can use the same ID.
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: captured_at
+        description: The instant of the capture, in UTC.
+        data_type: timestamp with time zone
+        constraints: [{type: not_null}]
+      - name: local_date
+        description: The date of the capture in Barcelona's local time.
+        data_type: date
+        constraints: [{type: not_null}]
+      - name: station_key
+        description: >-
+          The key of the station's version in force at the capture, which the count
+          takes.
+        data_type: varchar
+        constraints: [{type: not_null}]
+      - name: is_from_archive
+        description: >-
+          Whether the count comes from Bicing's status archive or from real-time
+          capture: as saved, or false for a count not marked yet.
+        data_type: boolean
         constraints: [{type: not_null}]
 
 unit_tests:
@@ -1549,3 +1592,173 @@ unit_tests:
       rows:
         - {station_id: "1", run_id: run-20261119T120000Z,
            code_version: 4553811a0c9e2b7f1d3e5a6b8c0d2e4f6a8b0c1d}
+
+  # Each test of station_stock_relink gives the stored counts, the stored versions
+  # and those dim_station builds for the batch, none for the link of the counts
+  # already stored.
+
+  # Verifies TR55, d016 R37
+  - name: station_stock_relink_moves_the_counts_after_a_change_processed_late
+    description: >-
+      A version processed after counts it affects takes the counts from its start
+      on; a count before its start keeps the key of the version it closes.
+    model: station_stock_relink
+    given:
+      - input: ref('station_stock')
+        rows: []
+      - input: source('lakehouse_extracts', 'station_stock_since')
+        format: sql
+        rows: |
+          select
+              system, station_id,
+              captured_at::timestamptz as captured_at,
+              local_date::date as local_date,
+              station_key, is_from_archive
+          from (
+              values
+                  ('bicing', '1', '2026-10-22 08:42:19+00', '2026-10-22', 'k1', false),
+                  ('bicing', '1', '2026-10-22 10:42:19+00', '2026-10-22', 'k1', false)
+          ) as counts (
+              system, station_id, captured_at, local_date, station_key, is_from_archive
+          )
+      - input: source('lakehouse_extracts', 'dim_station_batch')
+        format: sql
+        rows: |
+          select
+              'k1' as station_key,
+              'bicing' as system,
+              '1' as station_id,
+              'GRAN VIA' as name,
+              41.39::double as latitude,
+              2.18::double as longitude,
+              46::integer as capacity,
+              false as has_plus_p,
+              false as is_inferred,
+              '2026-10-22 07:17:19+00'::timestamptz as valid_from,
+              null::timestamptz as valid_to
+      - input: ref('dim_station')
+        rows:
+          - {station_key: k1, system: bicing, station_id: "1",
+             valid_from: "2026-10-22 07:17:19+00", valid_to: "2026-10-22 09:17:19+00"}
+          - {station_key: k2, system: bicing, station_id: "1",
+             valid_from: "2026-10-22 09:17:19+00", valid_to: null}
+    expect:
+      rows:
+        - {system: bicing, station_id: "1", captured_at: "2026-10-22 10:42:19+00",
+           local_date: "2026-10-22", station_key: k2, is_from_archive: false}
+
+  # Verifies TR55, d016 R37
+  - name: station_stock_relink_gives_no_row_for_counts_already_linked
+    description: >-
+      Counts that already store the key of their version in force, one at the
+      instant a version starts included, need no change, so a batch processed again
+      relinks nothing.
+    model: station_stock_relink
+    given:
+      - input: ref('station_stock')
+        rows: []
+      - input: source('lakehouse_extracts', 'station_stock_since')
+        format: sql
+        rows: |
+          select
+              system, station_id,
+              captured_at::timestamptz as captured_at,
+              local_date::date as local_date,
+              station_key, is_from_archive
+          from (
+              values
+                  ('bicing', '1', '2026-10-22 08:42:19+00', '2026-10-22', 'k1', false),
+                  ('bicing', '1', '2026-10-22 09:17:19+00', '2026-10-22', 'k2', false),
+                  ('bicing', '1', '2026-10-22 10:42:19+00', '2026-10-22', 'k2', false)
+          ) as counts (
+              system, station_id, captured_at, local_date, station_key, is_from_archive
+          )
+      - input: source('lakehouse_extracts', 'dim_station_batch')
+        format: sql
+        rows: |
+          select
+              station_key, system, station_id, name,
+              latitude::double as latitude,
+              longitude::double as longitude,
+              capacity::integer as capacity,
+              has_plus_p, is_inferred,
+              valid_from::timestamptz as valid_from,
+              valid_to::timestamptz as valid_to
+          from (
+              values
+                  ('k1', 'bicing', '1', 'GRAN VIA', 41.39, 2.18, 46, false, false,
+                   '2026-10-22 07:17:19+00', '2026-10-22 09:17:19+00'),
+                  ('k2', 'bicing', '1', 'GRAN VIA', 41.39, 2.18, 30, false, false,
+                   '2026-10-22 09:17:19+00', null)
+          ) as stored (
+              station_key, system, station_id, name, latitude, longitude, capacity,
+              has_plus_p, is_inferred, valid_from, valid_to
+          )
+      - input: ref('dim_station')
+        rows: []
+    expect:
+      rows: []
+
+  # Verifies TR55, TR3, d016 R37
+  - name: station_stock_relink_links_a_count_with_no_key_and_no_archive_flag
+    description: >-
+      A count stored before the dimension existed, with no key, gets the key of its
+      station's version in force at its capture, in its own system, and is marked as
+      captured in real time; a count already marked as from the archive keeps it.
+    model: station_stock_relink
+    given:
+      - input: ref('station_stock')
+        rows: []
+      - input: source('lakehouse_extracts', 'station_stock_since')
+        format: sql
+        rows: |
+          select
+              system, station_id,
+              captured_at::timestamptz as captured_at,
+              local_date::date as local_date,
+              station_key::varchar as station_key,
+              is_from_archive::boolean as is_from_archive
+          from (
+              values
+                  ('bicing', '1', '2026-10-22 08:42:19+00', '2026-10-22', null, null),
+                  ('bicing', '1', '2026-10-22 09:17:19+00', '2026-10-22', null, null),
+                  ('bicing', '1', '2026-10-22 10:42:19+00', '2026-10-22', null, true),
+                  ('ambici', '1', '2026-10-22 08:42:19+00', '2026-10-22', null, null)
+          ) as counts (
+              system, station_id, captured_at, local_date, station_key, is_from_archive
+          )
+      - input: source('lakehouse_extracts', 'dim_station_batch')
+        format: sql
+        rows: |
+          select
+              station_key, system, station_id, name,
+              latitude::double as latitude,
+              longitude::double as longitude,
+              capacity::integer as capacity,
+              has_plus_p, is_inferred,
+              valid_from::timestamptz as valid_from,
+              valid_to::timestamptz as valid_to
+          from (
+              values
+                  ('k1', 'bicing', '1', 'GRAN VIA', 41.39, 2.18, 46, false, false,
+                   '2026-10-22 07:17:19+00', '2026-10-22 09:17:19+00'),
+                  ('k2', 'bicing', '1', 'GRAN VIA', 41.39, 2.18, 30, false, false,
+                   '2026-10-22 09:17:19+00', null),
+                  ('k3', 'ambici', '1', 'PL. SANT JAUME', 41.35, 2.11, 20, false, false,
+                   '2026-10-22 07:17:19+00', null)
+          ) as stored (
+              station_key, system, station_id, name, latitude, longitude, capacity,
+              has_plus_p, is_inferred, valid_from, valid_to
+          )
+      - input: ref('dim_station')
+        rows: []
+    expect:
+      rows:
+        - {system: bicing, station_id: "1", captured_at: "2026-10-22 08:42:19+00",
+           local_date: "2026-10-22", station_key: k1, is_from_archive: false}
+        - {system: bicing, station_id: "1", captured_at: "2026-10-22 09:17:19+00",
+           local_date: "2026-10-22", station_key: k2, is_from_archive: false}
+        - {system: bicing, station_id: "1", captured_at: "2026-10-22 10:42:19+00",
+           local_date: "2026-10-22", station_key: k2, is_from_archive: true}
+        - {system: ambici, station_id: "1", captured_at: "2026-10-22 08:42:19+00",
+           local_date: "2026-10-22", station_key: k3, is_from_archive: false}

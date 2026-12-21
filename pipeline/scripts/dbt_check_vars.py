@@ -79,6 +79,18 @@ select
 limit 0
 """
 
+# The columns of station_stock that the relink reads (d016, delta).
+STATION_STOCK_SINCE_SQL = """
+select
+    null::varchar as system,
+    null::varchar as station_id,
+    null::timestamptz as captured_at,
+    null::date as local_date,
+    null::varchar as station_key,
+    null::boolean as is_from_archive
+limit 0
+"""
+
 
 def copy_fixtures(work: Path) -> dict[str, dict[str, list[str]]]:
     """Copy the bronze fixtures to ``work`` under their keys and list them per feed and system.
@@ -160,6 +172,9 @@ def check_vars(work: Path) -> dict[str, object]:
         ),
         "dim_station_batch_file": write_empty_parquet(
             DIM_STATION_BATCH_SQL, work / "dim_station_batch.parquet"
+        ),
+        "station_stock_since_file": write_empty_parquet(
+            STATION_STOCK_SINCE_SQL, work / "station_stock_since.parquet"
         ),
         "run_id": "check",
         "code_version": "check",

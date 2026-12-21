@@ -1268,6 +1268,7 @@ def _handed_over_keys(
             processed_objects_recent=work / "processed_objects_recent.parquet",
             station_stock_latest=work / "station_stock_latest.parquet",
             dim_station_batch=work / "dim_station_batch.parquet",
+            station_stock_since=work / "station_stock_since.parquet",
         ),
     )
     state.inputs.empty.touch()
