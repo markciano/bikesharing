@@ -464,6 +464,7 @@ class _Inputs:
     station_stock_day: Path
     fct_system_capture_day: Path
     dim_date_days: Path
+    fct_episode_running: Path
 
 
 @dataclass
@@ -561,6 +562,7 @@ def run(config: RunConfig) -> Literal["succeeded", "failed"]:
             station_stock_day=work / "station_stock_day.parquet",
             fct_system_capture_day=work / "fct_system_capture_day.parquet",
             dim_date_days=work / "dim_date_days.parquet",
+            fct_episode_running=work / "fct_episode_running.parquet",
         ),
     )
     error: Exception | None = None
@@ -1245,6 +1247,7 @@ def _build(
         "station_stock_day_file": str(inputs.station_stock_day),
         "fct_system_capture_day_file": str(inputs.fct_system_capture_day),
         "dim_date_days_file": str(inputs.dim_date_days),
+        "fct_episode_running_file": str(inputs.fct_episode_running),
         "run_id": state.run_id,
         "code_version": state.config.version,
     }

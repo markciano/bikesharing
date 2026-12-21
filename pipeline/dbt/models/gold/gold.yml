@@ -200,6 +200,99 @@ models:
         description: The version of the code that wrote the row, a Git commit.
         constraints: [{type: not_null}]
 
+  - name: fct_episode
+    description: >-
+      One row per episode, a time during which a station had no vehicles or no free
+      docks, with its duration. It is part of the main flow: it tells which stations run
+      out of vehicles or docks, and for how long. Each episode is saved in the lakehouse
+      table `gold/fct_episode`; here it holds only those that start or go on in the day
+      being computed. An episode measures only what was observed: it is cut where the
+      station stops renting or accepting returns, stops reporting, or has no count for
+      more than 10 minutes, and its duration is then a minimum.
+    config:
+      # Read by its data test and again to save its rows in the lakehouse, so it is
+      # computed once.
+      materialized: table
+      contract: {enforced: true}
+    data_tests:
+      - unique_combination_of_columns:
+          name: DQR18
+          description: >-
+            Checks that each station has a single row per type of episode and start, with
+            none repeated. If it fails, the day is not saved in the lakehouse.
+          arguments:
+            combination_of_columns: [system, station_id, episode_type, started_at]
+          config:
+            severity: error
+            meta:
+              catalog_entry: docs/data-quality.md#facts
+    columns:
+      - name: system
+        data_type: varchar
+        description: The bike sharing system, `ambici` or `bicing`.
+        constraints: [{type: not_null}]
+      - name: station_id
+        data_type: varchar
+        description: The station's ID in its system; both systems can use the same ID.
+        constraints: [{type: not_null}]
+      - name: episode_type
+        data_type: varchar
+        description: >-
+          `Empty` if the station had no vehicles, `Full` if it had no free docks. A
+          station can be both at once, in two episodes.
+        constraints: [{type: not_null}]
+      - name: started_at
+        data_type: timestamp with time zone
+        description: The instant of the episode's first count, in UTC.
+        constraints: [{type: not_null}]
+      - name: station_key
+        data_type: varchar
+        description: The key of the station's version in force at the start.
+        constraints: [{type: not_null}]
+      - name: local_date
+        data_type: date
+        description: The date of the start in Barcelona's local time.
+        constraints: [{type: not_null}]
+      - name: local_minute
+        data_type: smallint
+        description: >-
+          The minute of the day of the start in Barcelona's local time, 0 to 1439.
+        constraints: [{type: not_null}]
+      - name: ended_at
+        data_type: timestamp with time zone
+        description: >-
+          The instant of the count that ends the episode, in UTC, or of its last count if
+          it was cut or is still running.
+        constraints: [{type: not_null}]
+      - name: duration_minutes
+        data_type: double
+        description: The minutes from the start to the end.
+        constraints: [{type: not_null}]
+      - name: is_start_seen
+        data_type: boolean
+        description: >-
+          Whether the count before the start showed a vehicle, or a free dock, so that the
+          start is known.
+        constraints: [{type: not_null}]
+      - name: is_duration_minimum
+        data_type: boolean
+        description: >-
+          Whether the episode may have lasted longer than its duration, since its start
+          or its end was not seen.
+        constraints: [{type: not_null}]
+      - name: is_running
+        data_type: boolean
+        description: Whether the episode was still running at the last count computed.
+        constraints: [{type: not_null}]
+      - name: run_id
+        data_type: varchar
+        description: The ID of the pipeline run that wrote the row.
+        constraints: [{type: not_null}]
+      - name: code_version
+        data_type: varchar
+        description: The version of the code that wrote the row, a Git commit.
+        constraints: [{type: not_null}]
+
 unit_tests:
   # Verifies d008 R6
   - name: latest_station_count_holds_the_fields_of_the_published_file
@@ -918,3 +1011,624 @@ unit_tests:
         - {system: bicing, local_date: "2026-10-25", is_complete: false,
            estimated_fleet: null, peak_use_captured_at: null,
            peak_num_vehicles_in_use: null}
+
+  # Verifies TR83, TR85, TR86, TR87, d016 R7, d016 R9, d016 R12
+  - name: fct_episode_records_the_time_a_station_has_no_vehicles
+    description: >-
+      The consecutive counts with no vehicles of a station that rents and reports are one
+      empty episode, from the first of them to the count that shows a vehicle. A station
+      that does not rent, or a Bicing one that has not reported for over 1 h, has none;
+      the age of an AMBici station's report changes nothing.
+    model: fct_episode
+    overrides:
+      vars: {run_id: run-1, code_version: abc1234, episode_max_gap_minutes: 10}
+    given:
+      - input: ref('station_stock')
+        rows: []
+      - input: source('lakehouse_extracts', 'station_stock_day')
+        format: sql
+        rows: |
+          select
+              system,
+              station_id,
+              ('2026-10-19 ' || instant || '+00')::timestamptz as captured_at,
+              '2026-10-19'::date as local_date,
+              (720 + minute(captured_at))::smallint as local_minute,
+              vehicles as num_vehicles_available,
+              5 as num_docks_available,
+              is_renting,
+              true as is_returning,
+              captured_at - to_minutes(report_age) as last_reported,
+              system || '-' || station_id as station_key
+          from (values
+              ('bicing', '1', '10:00:30', 3, true, 0),
+              ('bicing', '1', '10:01:30', 0, true, 0),
+              ('bicing', '1', '10:02:30', 0, true, 0),
+              ('bicing', '1', '10:04:30', 2, true, 0),
+              ('bicing', '2', '10:00:30', 3, true, 0),
+              ('bicing', '2', '10:01:30', 0, false, 0),
+              ('bicing', '2', '10:04:30', 0, false, 0),
+              ('bicing', '3', '10:00:30', 3, true, 0),
+              ('bicing', '3', '10:01:30', 0, true, 61),
+              ('bicing', '3', '10:04:30', 0, true, 64),
+              ('ambici', '1', '10:00:30', 1, true, 120),
+              ('ambici', '1', '10:01:30', 0, true, 120),
+              ('ambici', '1', '10:03:30', 1, true, 120)
+          ) as t (system, station_id, instant, vehicles, is_renting, report_age)
+          order by captured_at desc
+      - input: source('lakehouse_extracts', 'fct_episode_running')
+        format: sql
+        rows: &no_running_episodes |
+          select
+              null::varchar as system,
+              null::varchar as station_id,
+              null::varchar as episode_type,
+              null::timestamptz as started_at,
+              null::varchar as station_key,
+              null::date as local_date,
+              null::smallint as local_minute,
+              null::timestamptz as ended_at,
+              null::boolean as is_start_seen
+          limit 0
+    expect:
+      rows:
+        - {system: bicing, station_id: "1", episode_type: Empty,
+           started_at: "2026-10-19 10:01:30+00", station_key: bicing-1,
+           local_date: "2026-10-19", local_minute: 721,
+           ended_at: "2026-10-19 10:04:30+00", duration_minutes: 3.0,
+           is_start_seen: true, is_duration_minimum: false, is_running: false,
+           run_id: run-1, code_version: abc1234}
+        - {system: ambici, station_id: "1", episode_type: Empty,
+           started_at: "2026-10-19 10:01:30+00", station_key: ambici-1,
+           local_date: "2026-10-19", local_minute: 721,
+           ended_at: "2026-10-19 10:03:30+00", duration_minutes: 2.0,
+           is_start_seen: true, is_duration_minimum: false, is_running: false,
+           run_id: run-1, code_version: abc1234}
+
+  # Verifies TR83, d016 R8
+  - name: fct_episode_records_the_time_a_station_has_no_free_docks
+    description: >-
+      The consecutive counts with no free docks of a station that accepts returns and
+      reports are one full episode, even if it does not rent. A station that does not
+      accept returns, or has not reported for over 1 h, has none. A station with neither
+      vehicles nor free docks is in two episodes at once.
+    model: fct_episode
+    given:
+      - input: ref('station_stock')
+        rows: []
+      - input: source('lakehouse_extracts', 'station_stock_day')
+        format: sql
+        rows: |
+          select
+              'bicing' as system,
+              station_id,
+              ('2026-10-19 ' || instant || '+00')::timestamptz as captured_at,
+              '2026-10-19'::date as local_date,
+              0::smallint as local_minute,
+              vehicles as num_vehicles_available,
+              docks as num_docks_available,
+              is_renting,
+              is_returning,
+              captured_at - to_minutes(report_age) as last_reported,
+              'bicing-' || station_id as station_key
+          from (values
+              ('1', '10:00:30', 5, 4, false, true, 0),
+              ('1', '10:01:30', 5, 0, false, true, 0),
+              ('1', '10:02:30', 5, 0, false, true, 0),
+              ('1', '10:04:30', 5, 1, false, true, 0),
+              ('2', '10:00:30', 5, 4, true, true, 0),
+              ('2', '10:01:30', 5, 0, true, false, 0),
+              ('2', '10:04:30', 5, 0, true, false, 0),
+              ('3', '10:00:30', 5, 4, true, true, 0),
+              ('3', '10:01:30', 5, 0, true, true, 61),
+              ('3', '10:04:30', 5, 0, true, true, 64),
+              ('4', '10:00:30', 1, 1, true, true, 0),
+              ('4', '10:01:30', 0, 0, true, true, 0),
+              ('4', '10:03:30', 0, 1, true, true, 0),
+              ('4', '10:04:30', 1, 1, true, true, 0)
+          ) as t (
+              station_id, instant, vehicles, docks, is_renting, is_returning, report_age
+          )
+      - input: source('lakehouse_extracts', 'fct_episode_running')
+        format: sql
+        rows: *no_running_episodes
+    expect:
+      rows:
+        - {station_id: "1", episode_type: Full, started_at: "2026-10-19 10:01:30+00",
+           ended_at: "2026-10-19 10:04:30+00", duration_minutes: 3.0,
+           is_duration_minimum: false}
+        - {station_id: "4", episode_type: Empty, started_at: "2026-10-19 10:01:30+00",
+           ended_at: "2026-10-19 10:04:30+00", duration_minutes: 3.0,
+           is_duration_minimum: false}
+        - {station_id: "4", episode_type: Full, started_at: "2026-10-19 10:01:30+00",
+           ended_at: "2026-10-19 10:03:30+00", duration_minutes: 2.0,
+           is_duration_minimum: false}
+
+  # Verifies TR86, TR87, TR88, d016 R9, d016 R10, d016 R12, d016 R13
+  - name: fct_episode_cuts_an_episode_where_the_counts_stop_telling_the_state
+    description: >-
+      An episode is cut at its last count, with its duration as a minimum, when the next
+      count comes 10 min and 1 s later (station 1), does not rent (2) or is frozen (3),
+      though each shows vehicles, and when no other count of the station follows (4). A
+      next count exactly 10 min later still ends the episode (5) or goes on with it (6).
+    model: fct_episode
+    given:
+      - input: ref('station_stock')
+        rows: []
+      - input: source('lakehouse_extracts', 'station_stock_day')
+        format: sql
+        rows: |
+          select
+              'bicing' as system,
+              station_id,
+              ('2026-10-19 ' || instant || '+00')::timestamptz as captured_at,
+              '2026-10-19'::date as local_date,
+              0::smallint as local_minute,
+              vehicles as num_vehicles_available,
+              5 as num_docks_available,
+              is_renting,
+              true as is_returning,
+              captured_at - to_minutes(report_age) as last_reported,
+              'bicing-' || station_id as station_key
+          from (values
+              ('1', '10:00:00', 3, true, 0),
+              ('1', '10:01:00', 0, true, 0),
+              ('1', '10:11:01', 2, true, 0),
+              ('2', '10:00:00', 3, true, 0),
+              ('2', '10:01:00', 0, true, 0),
+              ('2', '10:02:00', 2, false, 0),
+              ('3', '10:00:00', 3, true, 0),
+              ('3', '10:01:00', 0, true, 0),
+              ('3', '10:02:00', 2, true, 61),
+              ('4', '10:00:00', 3, true, 0),
+              ('4', '10:01:00', 0, true, 0),
+              ('5', '10:00:00', 3, true, 0),
+              ('5', '10:01:00', 0, true, 0),
+              ('5', '10:11:00', 2, true, 0),
+              ('6', '10:00:00', 3, true, 0),
+              ('6', '10:01:00', 0, true, 0),
+              ('6', '10:11:00', 0, true, 0),
+              ('6', '10:12:00', 1, true, 0)
+          ) as t (station_id, instant, vehicles, is_renting, report_age)
+      - input: source('lakehouse_extracts', 'fct_episode_running')
+        format: sql
+        rows: *no_running_episodes
+    expect:
+      rows:
+        - {station_id: "1", started_at: "2026-10-19 10:01:00+00",
+           ended_at: "2026-10-19 10:01:00+00", duration_minutes: 0.0,
+           is_start_seen: true, is_duration_minimum: true, is_running: false}
+        - {station_id: "2", started_at: "2026-10-19 10:01:00+00",
+           ended_at: "2026-10-19 10:01:00+00", duration_minutes: 0.0,
+           is_start_seen: true, is_duration_minimum: true, is_running: false}
+        - {station_id: "3", started_at: "2026-10-19 10:01:00+00",
+           ended_at: "2026-10-19 10:01:00+00", duration_minutes: 0.0,
+           is_start_seen: true, is_duration_minimum: true, is_running: false}
+        - {station_id: "4", started_at: "2026-10-19 10:01:00+00",
+           ended_at: "2026-10-19 10:01:00+00", duration_minutes: 0.0,
+           is_start_seen: true, is_duration_minimum: true, is_running: false}
+        - {station_id: "5", started_at: "2026-10-19 10:01:00+00",
+           ended_at: "2026-10-19 10:11:00+00", duration_minutes: 10.0,
+           is_start_seen: true, is_duration_minimum: false, is_running: false}
+        - {station_id: "6", started_at: "2026-10-19 10:01:00+00",
+           ended_at: "2026-10-19 10:12:00+00", duration_minutes: 11.0,
+           is_start_seen: true, is_duration_minimum: false, is_running: false}
+
+  # Verifies TR84, TR88, TR94, d016 R11
+  - name: fct_episode_starts_a_new_episode_at_the_first_valid_count_after_a_cut
+    description: >-
+      A station still empty after a cut starts a new episode, with its start not seen, at
+      its first count that rents and is not frozen, and not at the earlier ones that do
+      not (station 1); after a gap, at the first count that follows it (2).
+    model: fct_episode
+    given:
+      - input: ref('station_stock')
+        rows: []
+      - input: source('lakehouse_extracts', 'station_stock_day')
+        format: sql
+        rows: |
+          select
+              'bicing' as system,
+              station_id,
+              ('2026-10-19 ' || instant || '+00')::timestamptz as captured_at,
+              '2026-10-19'::date as local_date,
+              0::smallint as local_minute,
+              vehicles as num_vehicles_available,
+              5 as num_docks_available,
+              is_renting,
+              true as is_returning,
+              captured_at - to_minutes(report_age) as last_reported,
+              'bicing-' || station_id as station_key
+          from (values
+              ('1', '10:00:00', 3, true, 0),
+              ('1', '10:01:00', 0, true, 0),
+              ('1', '10:02:00', 0, false, 0),
+              ('1', '10:03:00', 0, true, 61),
+              ('1', '10:04:00', 0, true, 0),
+              ('1', '10:05:00', 1, true, 0),
+              ('2', '10:00:00', 3, true, 0),
+              ('2', '10:01:00', 0, true, 0),
+              ('2', '10:20:00', 0, true, 0),
+              ('2', '10:21:00', 1, true, 0)
+          ) as t (station_id, instant, vehicles, is_renting, report_age)
+      - input: source('lakehouse_extracts', 'fct_episode_running')
+        format: sql
+        rows: *no_running_episodes
+    expect:
+      rows:
+        - {station_id: "1", started_at: "2026-10-19 10:01:00+00",
+           ended_at: "2026-10-19 10:01:00+00", is_start_seen: true,
+           is_duration_minimum: true}
+        - {station_id: "1", started_at: "2026-10-19 10:04:00+00",
+           ended_at: "2026-10-19 10:05:00+00", is_start_seen: false,
+           is_duration_minimum: true}
+        - {station_id: "2", started_at: "2026-10-19 10:01:00+00",
+           ended_at: "2026-10-19 10:01:00+00", is_start_seen: true,
+           is_duration_minimum: true}
+        - {station_id: "2", started_at: "2026-10-19 10:20:00+00",
+           ended_at: "2026-10-19 10:21:00+00", is_start_seen: false,
+           is_duration_minimum: true}
+
+  # Verifies TR88, TR94, d016 R13
+  - name: fct_episode_takes_a_start_as_seen_only_after_a_valid_count_with_vehicles
+    description: >-
+      The start of an episode is not seen, and its duration is a minimum, when it is the
+      station's first count (station 1) or the previous one came 10 min and 1 s before
+      (2), did not rent (3) or was frozen (4). With a previous count exactly 10 min before
+      that shows vehicles, the start is seen (5).
+    model: fct_episode
+    given:
+      - input: ref('station_stock')
+        rows: []
+      - input: source('lakehouse_extracts', 'station_stock_day')
+        format: sql
+        rows: |
+          select
+              'bicing' as system,
+              station_id,
+              ('2026-10-19 ' || instant || '+00')::timestamptz as captured_at,
+              '2026-10-19'::date as local_date,
+              0::smallint as local_minute,
+              vehicles as num_vehicles_available,
+              5 as num_docks_available,
+              is_renting,
+              true as is_returning,
+              captured_at - to_minutes(report_age) as last_reported,
+              'bicing-' || station_id as station_key
+          from (values
+              ('1', '10:11:00', 0, true, 0),
+              ('1', '10:12:00', 1, true, 0),
+              ('2', '10:00:59', 3, true, 0),
+              ('2', '10:11:00', 0, true, 0),
+              ('2', '10:12:00', 1, true, 0),
+              ('3', '10:10:00', 3, false, 0),
+              ('3', '10:11:00', 0, true, 0),
+              ('3', '10:12:00', 1, true, 0),
+              ('4', '10:10:00', 3, true, 61),
+              ('4', '10:11:00', 0, true, 0),
+              ('4', '10:12:00', 1, true, 0),
+              ('5', '10:01:00', 3, true, 0),
+              ('5', '10:11:00', 0, true, 0),
+              ('5', '10:12:00', 1, true, 0)
+          ) as t (station_id, instant, vehicles, is_renting, report_age)
+      - input: source('lakehouse_extracts', 'fct_episode_running')
+        format: sql
+        rows: *no_running_episodes
+    expect:
+      rows:
+        - {station_id: "1", started_at: "2026-10-19 10:11:00+00", duration_minutes: 1.0,
+           is_start_seen: false, is_duration_minimum: true}
+        - {station_id: "2", started_at: "2026-10-19 10:11:00+00", duration_minutes: 1.0,
+           is_start_seen: false, is_duration_minimum: true}
+        - {station_id: "3", started_at: "2026-10-19 10:11:00+00", duration_minutes: 1.0,
+           is_start_seen: false, is_duration_minimum: true}
+        - {station_id: "4", started_at: "2026-10-19 10:11:00+00", duration_minutes: 1.0,
+           is_start_seen: false, is_duration_minimum: true}
+        - {station_id: "5", started_at: "2026-10-19 10:11:00+00", duration_minutes: 1.0,
+           is_start_seen: true, is_duration_minimum: false}
+
+  # Verifies TR87, TR88, TR89, d016 R12, d016 R13
+  - name: fct_episode_marks_as_running_an_episode_that_reaches_the_last_counts
+    description: >-
+      An episode whose last count is the last of the system (station 1), or exactly 10 min
+      older (2), is still running, and its duration up to that count is a minimum. One
+      whose last count is 10 min and 1 s older has been cut (3).
+    model: fct_episode
+    given:
+      - input: ref('station_stock')
+        rows: []
+      - input: source('lakehouse_extracts', 'station_stock_day')
+        format: sql
+        rows: |
+          select
+              'bicing' as system,
+              station_id,
+              ('2026-10-19 ' || instant || '+00')::timestamptz as captured_at,
+              '2026-10-19'::date as local_date,
+              0::smallint as local_minute,
+              vehicles as num_vehicles_available,
+              5 as num_docks_available,
+              true as is_renting,
+              true as is_returning,
+              captured_at as last_reported,
+              'bicing-' || station_id as station_key
+          from (values
+              ('1', '10:28:00', 3),
+              ('1', '10:29:00', 0),
+              ('1', '10:30:00', 0),
+              ('2', '10:15:00', 3),
+              ('2', '10:16:00', 0),
+              ('2', '10:20:00', 0),
+              ('3', '10:14:59', 3),
+              ('3', '10:15:59', 0),
+              ('3', '10:19:59', 0)
+          ) as t (station_id, instant, vehicles)
+      - input: source('lakehouse_extracts', 'fct_episode_running')
+        format: sql
+        rows: *no_running_episodes
+    expect:
+      rows:
+        - {station_id: "1", started_at: "2026-10-19 10:29:00+00",
+           ended_at: "2026-10-19 10:30:00+00", duration_minutes: 1.0,
+           is_duration_minimum: true, is_running: true}
+        - {station_id: "2", started_at: "2026-10-19 10:16:00+00",
+           ended_at: "2026-10-19 10:20:00+00", duration_minutes: 4.0,
+           is_duration_minimum: true, is_running: true}
+        - {station_id: "3", started_at: "2026-10-19 10:15:59+00",
+           ended_at: "2026-10-19 10:19:59+00", duration_minutes: 4.0,
+           is_duration_minimum: true, is_running: false}
+
+  # Verifies TR94, d016 R13
+  - name: fct_episode_judges_a_start_by_the_last_counts_of_the_day_before
+    description: >-
+      The counts of the end of the day before tell whether the start of an episode that
+      begins with the day was seen: it was if they show a vehicle (station 1), and not if
+      they show none and no episode was running (2). They give no episode of their own (3).
+    model: fct_episode
+    given:
+      - input: ref('station_stock')
+        rows: []
+      - input: source('lakehouse_extracts', 'station_stock_day')
+        format: sql
+        rows: |
+          select
+              'bicing' as system,
+              station_id,
+              ('2026-10-18 ' || instant || '+00')::timestamptz as captured_at,
+              timezone('Europe/Madrid', captured_at)::date as local_date,
+              0::smallint as local_minute,
+              vehicles as num_vehicles_available,
+              5 as num_docks_available,
+              true as is_renting,
+              true as is_returning,
+              captured_at as last_reported,
+              'bicing-' || station_id as station_key
+          from (values
+              ('1', '21:59:00', 3),
+              ('1', '22:00:00', 0),
+              ('1', '22:01:00', 1),
+              ('2', '21:59:00', 0),
+              ('2', '22:00:00', 0),
+              ('2', '22:01:00', 1),
+              ('3', '21:52:00', 3),
+              ('3', '21:53:00', 0),
+              ('3', '21:55:00', 1),
+              ('3', '22:00:00', 1)
+          ) as t (station_id, instant, vehicles)
+      - input: source('lakehouse_extracts', 'fct_episode_running')
+        format: sql
+        rows: *no_running_episodes
+    expect:
+      rows:
+        - {station_id: "1", started_at: "2026-10-18 22:00:00+00",
+           local_date: "2026-10-19", ended_at: "2026-10-18 22:01:00+00",
+           is_start_seen: true, is_duration_minimum: false}
+        - {station_id: "2", started_at: "2026-10-18 22:00:00+00",
+           local_date: "2026-10-19", ended_at: "2026-10-18 22:01:00+00",
+           is_start_seen: false, is_duration_minimum: true}
+
+  # Verifies TR85, TR86, TR88, TR89, TR94, d016 R10, d016 R12, d016 R13
+  - name: fct_episode_goes_on_with_the_episodes_of_the_day_before
+    description: >-
+      An episode still running at the end of the day before keeps its start, with its
+      station's version and whether it was seen. When a count ends it, its duration is a
+      minimum only if its start was not seen (stations 1 and 2). It may still be running
+      at the end of the day (3), or be cut at its last count, since the station has no
+      more counts (4) or the next one comes too late, which starts a new episode (AMBici).
+    model: fct_episode
+    given:
+      - input: ref('station_stock')
+        rows: []
+      - input: source('lakehouse_extracts', 'station_stock_day')
+        format: sql
+        rows: |
+          select
+              system,
+              station_id,
+              ('2026-10-18 ' || instant || '+00')::timestamptz as captured_at,
+              timezone('Europe/Madrid', captured_at)::date as local_date,
+              0::smallint as local_minute,
+              vehicles as num_vehicles_available,
+              5 as num_docks_available,
+              true as is_renting,
+              true as is_returning,
+              captured_at as last_reported,
+              'new-' || station_id as station_key
+          from (values
+              ('bicing', '1', '21:59:00', 0),
+              ('bicing', '1', '22:00:00', 0),
+              ('bicing', '1', '22:05:00', 2),
+              ('bicing', '2', '21:59:00', 0),
+              ('bicing', '2', '22:00:00', 0),
+              ('bicing', '2', '22:05:00', 2),
+              ('bicing', '3', '21:59:00', 0),
+              ('bicing', '3', '22:05:00', 0),
+              ('bicing', '3', '22:15:00', 0),
+              ('bicing', '4', '21:59:00', 0),
+              ('ambici', '1', '22:00:00', 0),
+              ('ambici', '1', '22:05:00', 2)
+          ) as t (system, station_id, instant, vehicles)
+      - input: source('lakehouse_extracts', 'fct_episode_running')
+        format: sql
+        rows: |
+          select
+              system,
+              station_id,
+              'Empty' as episode_type,
+              '2026-10-18 20:00:00+00'::timestamptz as started_at,
+              'old-' || station_id as station_key,
+              '2026-10-18'::date as local_date,
+              1320::smallint as local_minute,
+              ('2026-10-18 ' || last_count || '+00')::timestamptz as ended_at,
+              is_start_seen
+          from (values
+              ('bicing', '1', '21:59:00', true),
+              ('bicing', '2', '21:59:00', false),
+              ('bicing', '3', '21:59:00', true),
+              ('bicing', '4', '21:59:00', true),
+              ('ambici', '1', '21:45:00', true)
+          ) as t (system, station_id, last_count, is_start_seen)
+    expect:
+      rows:
+        - {system: bicing, station_id: "1", started_at: "2026-10-18 20:00:00+00",
+           station_key: old-1, local_date: "2026-10-18", local_minute: 1320,
+           ended_at: "2026-10-18 22:05:00+00", duration_minutes: 125.0,
+           is_start_seen: true, is_duration_minimum: false, is_running: false}
+        - {system: bicing, station_id: "2", started_at: "2026-10-18 20:00:00+00",
+           station_key: old-2, local_date: "2026-10-18", local_minute: 1320,
+           ended_at: "2026-10-18 22:05:00+00", duration_minutes: 125.0,
+           is_start_seen: false, is_duration_minimum: true, is_running: false}
+        - {system: bicing, station_id: "3", started_at: "2026-10-18 20:00:00+00",
+           station_key: old-3, local_date: "2026-10-18", local_minute: 1320,
+           ended_at: "2026-10-18 22:15:00+00", duration_minutes: 135.0,
+           is_start_seen: true, is_duration_minimum: true, is_running: true}
+        - {system: bicing, station_id: "4", started_at: "2026-10-18 20:00:00+00",
+           station_key: old-4, local_date: "2026-10-18", local_minute: 1320,
+           ended_at: "2026-10-18 21:59:00+00", duration_minutes: 119.0,
+           is_start_seen: true, is_duration_minimum: true, is_running: false}
+        - {system: ambici, station_id: "1", started_at: "2026-10-18 20:00:00+00",
+           station_key: old-1, local_date: "2026-10-18", local_minute: 1320,
+           ended_at: "2026-10-18 21:45:00+00", duration_minutes: 105.0,
+           is_start_seen: true, is_duration_minimum: true, is_running: false}
+        - {system: ambici, station_id: "1", started_at: "2026-10-18 22:00:00+00",
+           station_key: new-1, local_date: "2026-10-19", local_minute: 0,
+           ended_at: "2026-10-18 22:05:00+00", duration_minutes: 5.0,
+           is_start_seen: false, is_duration_minimum: true, is_running: false}
+
+  # Verifies TR83, TR86
+  - name: fct_episode_gives_the_same_episodes_when_a_day_is_computed_again
+    description: >-
+      Computing again a day already saved gives the same rows, though the episodes handed
+      over already include it: one that began the day before and ended in the day
+      (station 1), one that began the day before and still runs (2) and one that began in
+      the day (3).
+    model: fct_episode
+    given:
+      - input: ref('station_stock')
+        rows: []
+      - input: source('lakehouse_extracts', 'station_stock_day')
+        format: sql
+        rows: |
+          select
+              'bicing' as system,
+              station_id,
+              ('2026-10-18 ' || instant || '+00')::timestamptz as captured_at,
+              timezone('Europe/Madrid', captured_at)::date as local_date,
+              0::smallint as local_minute,
+              vehicles as num_vehicles_available,
+              5 as num_docks_available,
+              true as is_renting,
+              true as is_returning,
+              captured_at as last_reported,
+              'bicing-' || station_id as station_key
+          from (values
+              ('1', '21:59:00', 0),
+              ('1', '22:00:00', 0),
+              ('1', '22:05:00', 2),
+              ('2', '21:59:00', 0),
+              ('2', '22:00:00', 0),
+              ('2', '22:10:00', 0),
+              ('3', '22:00:00', 1),
+              ('3', '22:05:00', 0),
+              ('3', '22:10:00', 0)
+          ) as t (station_id, instant, vehicles)
+      - input: source('lakehouse_extracts', 'fct_episode_running')
+        format: sql
+        rows: |
+          select
+              'bicing' as system,
+              station_id,
+              'Empty' as episode_type,
+              ('2026-10-18 ' || first_count || '+00')::timestamptz as started_at,
+              'bicing-' || station_id as station_key,
+              timezone('Europe/Madrid', started_at)::date as local_date,
+              0::smallint as local_minute,
+              ('2026-10-18 ' || last_count || '+00')::timestamptz as ended_at,
+              true as is_start_seen
+          from (values
+              ('1', '20:00:00', '22:05:00'),
+              ('2', '20:00:00', '22:10:00'),
+              ('3', '22:05:00', '22:10:00')
+          ) as t (station_id, first_count, last_count)
+    expect:
+      rows:
+        - {station_id: "1", started_at: "2026-10-18 20:00:00+00",
+           ended_at: "2026-10-18 22:05:00+00", duration_minutes: 125.0,
+           is_start_seen: true, is_duration_minimum: false, is_running: false}
+        - {station_id: "2", started_at: "2026-10-18 20:00:00+00",
+           ended_at: "2026-10-18 22:10:00+00", duration_minutes: 130.0,
+           is_start_seen: true, is_duration_minimum: true, is_running: true}
+        - {station_id: "3", started_at: "2026-10-18 22:05:00+00",
+           ended_at: "2026-10-18 22:10:00+00", duration_minutes: 5.0,
+           is_start_seen: true, is_duration_minimum: true, is_running: true}
+
+  # Verifies TR89
+  - name: fct_episode_leaves_the_running_episodes_as_they_are_on_a_day_with_no_counts
+    description: >-
+      On a day with no count of the system, the only counts are those of the end of the
+      day before: the episode that was running stays as it was, and those counts, already
+      computed with their own day, start none.
+    model: fct_episode
+    given:
+      - input: ref('station_stock')
+        rows: []
+      - input: source('lakehouse_extracts', 'station_stock_day')
+        format: sql
+        rows: |
+          select
+              'bicing' as system,
+              station_id,
+              ('2026-10-18 ' || instant || '+00')::timestamptz as captured_at,
+              '2026-10-18'::date as local_date,
+              0::smallint as local_minute,
+              vehicles as num_vehicles_available,
+              5 as num_docks_available,
+              true as is_renting,
+              true as is_returning,
+              captured_at as last_reported,
+              'bicing-' || station_id as station_key
+          from (values
+              ('1', '21:50:00', 0),
+              ('1', '21:59:00', 0),
+              ('2', '21:52:00', 3),
+              ('2', '21:53:00', 0),
+              ('2', '21:55:00', 1)
+          ) as t (station_id, instant, vehicles)
+      - input: source('lakehouse_extracts', 'fct_episode_running')
+        format: sql
+        rows: |
+          select
+              'bicing' as system,
+              '1' as station_id,
+              'Empty' as episode_type,
+              '2026-10-18 20:00:00+00'::timestamptz as started_at,
+              'bicing-1' as station_key,
+              '2026-10-18'::date as local_date,
+              1320::smallint as local_minute,
+              '2026-10-18 21:59:00+00'::timestamptz as ended_at,
+              true as is_start_seen
+    expect:
+      rows:
+        - {station_id: "1", started_at: "2026-10-18 20:00:00+00",
+           ended_at: "2026-10-18 21:59:00+00", duration_minutes: 119.0,
+           is_start_seen: true, is_duration_minimum: true, is_running: true}

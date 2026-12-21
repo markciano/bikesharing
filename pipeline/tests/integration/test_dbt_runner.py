@@ -120,6 +120,21 @@ DIM_DATE_DAYS_COLUMNS = {
     "hours_in_day": "smallint",
 }
 
+FCT_EPISODE_RUNNING_COLUMNS = {
+    "system": "varchar",
+    "station_id": "varchar",
+    "episode_type": "varchar",
+    "started_at": "timestamptz",
+    "station_key": "varchar",
+    "local_date": "date",
+    "local_minute": "smallint",
+    "ended_at": "timestamptz",
+    "duration_minutes": "double",
+    "is_start_seen": "boolean",
+    "is_duration_minimum": "boolean",
+    "is_running": "boolean",
+}
+
 # Silver's folder and the seed its station dimension reads, which is no model of it.
 SILVER = "silver plus_p_list"
 
@@ -224,6 +239,10 @@ def batch_variables(tmp_path: Path, bronze_folder: Path) -> dict[str, Any]:
         "dim_date_days_file": write_empty_parquet(
             tmp_path / "dim_date_days.parquet", DIM_DATE_DAYS_COLUMNS
         ),
+        "fct_episode_running_file": write_empty_parquet(
+            tmp_path / "fct_episode_running.parquet", FCT_EPISODE_RUNNING_COLUMNS
+        ),
+        "episode_max_gap_minutes": 10,
         "run_id": "test",
         "code_version": "test",
     }
@@ -385,7 +404,7 @@ def test_dbt_build_builds_gold_with_the_variables_of_every_layer(
     results = dbt_build(
         paths,
         # fct_system_capture reads models of silver, which are built with it.
-        select="+fct_system_capture latest_station_count fct_daily_fleet",
+        select="+fct_system_capture latest_station_count fct_daily_fleet fct_episode",
         variables=batch_variables,
         on_node=lambda _: None,
     )
@@ -396,4 +415,6 @@ def test_dbt_build_builds_gold_with_the_variables_of_every_layer(
     assert nodes["DQR16"].status == "pass"
     assert nodes["fct_daily_fleet"].status == "success"
     assert nodes["DQR17"].status == "pass"
+    assert nodes["fct_episode"].status == "success"
+    assert nodes["DQR18"].status == "pass"
     assert judge_batch(results).commit

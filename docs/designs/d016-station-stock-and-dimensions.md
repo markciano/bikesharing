@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 23. The linked copy that Step 35 starts from is kept in `$REHEARSAL/link` (runbook › Rehearsal of the link).
+- Current: Step 24. Before it, the owner decides whether `running_episodes` takes the day and also returns the episodes that started before it and ended in it: when a run stops between writing `fct_episode` and `computed_days`, the day is computed again, and without them the model starts a second episode at 00:00 for each one that crossed midnight. `fct_episode` already takes those rows, with a unit test. The linked copy that Step 35 starts from is kept in `$REHEARSAL/link` (runbook › Rehearsal of the link).
 - Steps revision:
   - Before Step 36, a clean session reviews Steps 36 and 37 and the runbook's Pause and Link sections against their Reads and the Components for gaps (something used that no step builds, a failure path with no command), all fixed in one change, since a gap there is paid for in production.
   - Before Step 26, the same kind of session reviews only the key points of Steps 26 to 34 and 38, which end in the first load of gold: what a step uses that no step builds, and the failure paths of the load with no command.
@@ -552,6 +552,7 @@ Options considered for adding the columns:
 | `local_date`, `local_minute` | The local day and minute of the start, which link to `dim_date` and `dim_time_of_day` |
 | `ended_at` | The count that ends the episode or, if it was cut or is still running, its last count (R12), in UTC |
 | `duration_minutes` | `ended_at` minus `started_at` (R12) |
+| `is_start_seen` | Whether the start was seen (R13); set when the episode starts and never changed, so that the day that ends an episode begun on an earlier one can tell whether its duration is a minimum |
 | `is_duration_minimum` | Whether the duration is a minimum (R13) |
 | `is_running` | Whether the episode was still running at the last count computed |
 
@@ -1514,6 +1515,7 @@ FCT_EPISODE_SCHEMA: Final = Schema(
         _field("local_minute", "short"),
         _field("ended_at", "timestamp"),
         _field("duration_minutes", "double"),
+        _field("is_start_seen", "boolean"),
         _field("is_duration_minimum", "boolean"),
         _field("is_running", "boolean"),
         *_LINEAGE,
@@ -1626,7 +1628,7 @@ _STATION_KEY_COLUMNS: Final = (
 _EPISODE_COLUMNS: Final = (
     "system", "station_id", "episode_type", "started_at", "station_key",
     "local_date", "local_minute", "ended_at", "duration_minutes",
-    "is_duration_minimum", "is_running",
+    "is_start_seen", "is_duration_minimum", "is_running",
 )
 
 
@@ -2203,6 +2205,7 @@ def main() -> int:
 | R12 | Test | A running episode that the next batch extends is replaced in `fct_episode` by `merge_episodes` with its new last count and duration, with no second row, on a local Delta table | integration |
 | R13 | Test | The duration is a minimum for an episode at the start of a station's history, after a previous count 10 min and 1 s earlier, after one without the service flag, frozen, or showing none available, and for one cut or still running; it is not a minimum when both its end and its start were seen | unit (dbt) |
 | R13 | Test | An episode that starts at a station's first count of a day has its start seen from a count of the day before within `episode_max_gap_minutes`, and the counts of the day before give no episode | unit (dbt) |
+| R13 | Test | An episode that runs from the day before and ends in the day is not a minimum when its start was seen, and is one when it was not | unit (dbt) |
 | R13 | Test | `station_stock_day` with a lookback of 10 min returns the day's counts and those of the 10 min before it, from the day before's partition, and no earlier one | integration |
 
 #### Estimated fleet and its use
@@ -3034,7 +3037,7 @@ From here on, C's branch, created from `main` after B: its code needs the link d
 
 ### Step 23 — `fct_episode`
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d016.s23 add fct_episode`
 - **R:** R7–R13
@@ -3046,6 +3049,7 @@ From here on, C's branch, created from `main` after B: its code needs the link d
 - `pipeline/dbt/models/gold/fct_episode.sql` (new): the episodes of one system and local day, from `station_stock_day`, with the counts of `episode_max_gap_minutes` before the day, and `fct_episode_running` ([`fct_episode`](#fct_episode)).
 - `pipeline/dbt/models/sources.yml` (modified): the `fct_episode_running` extract.
 - `pipeline/dbt/models/gold/gold.yml` (modified): contract, the data test of DQR18 and the unit tests of R7–R13.
+- The extract's variable, `fct_episode_running_file`, in the same files and form as those of [Step 22](#step-22--fct_daily_fleet) **DI1**; and `episode_max_gap_minutes` in `dbt_check_vars.py`, `test_dbt_runner.py` and `pyproject.toml`, since the run passes it from Step 30.
 
 #### Reads
 
