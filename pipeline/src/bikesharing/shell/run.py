@@ -8,10 +8,12 @@ each, and builds, validates and deploys the published file from the
 lakehouse's committed state (d008, Bronze reading and Publishing; d010,
 Compaction). The run that starts in the daily maintenance window then applies
 retention, vacuums and cleans the tables' logs before publishing (d010, Daily
-maintenance). A batch of station_information that does not commit skips the
-rest of its feed (d016, Reading station_information); one of station_status
-stops the run with no further batch and no publishing, so the next run retries
-it (d008 D9, A failed batch halts the pipeline until T060.5).
+maintenance), and the runs that start in the daily update's window compute the
+closed days the daily tables of gold miss (d016, When gold is updated). A batch
+of station_information that does not commit skips the rest of its feed (d016,
+Reading station_information); one of station_status stops the run with no
+further batch and no publishing, so the next run retries it (d008 D9, A failed
+batch halts the pipeline until T060.5).
 The run logs every step as an event, uploads its log at its end, pings its
 heartbeat check and copies its events to Grafana, and it never raises: every failure ends as a failed outcome
 (d008, Observability).
@@ -40,6 +42,11 @@ from bikesharing.core.batching import (
     plan_batches,
     stage_drained,
     within_end_instant,
+)
+from bikesharing.core.closed_day_gold import (
+    is_daily_update_run,
+    is_last_attempt,
+    missing_days,
 )
 from bikesharing.core.delta_maintenance import (
     first_open_day,
@@ -88,12 +95,16 @@ from bikesharing.shell.delta import (
     cleanup_log,
     compact,
     compact_table,
+    computed_local_dates,
     current_station_versions,
+    dates,
     delete_partitions,
     ensure_tables,
     latest_processed,
     latest_station_counts,
     local_lakehouse,
+    merge_daily_fleet,
+    merge_episodes,
     merge_latest_station_counts,
     merge_station_stock,
     merge_station_versions,
@@ -102,12 +113,15 @@ from bikesharing.shell.delta import (
     processed_keys,
     processed_objects_recent,
     r2_lakehouse,
+    record_computed_day,
     record_processed,
     relink_station_stock,
+    running_episodes,
     stale_fixed_tables,
     station_keys_since,
     station_stock_day,
     station_versions,
+    system_captures,
     table_files,
     table_partitions,
     vacuum,
@@ -150,6 +164,8 @@ _BATCH_TABLES: Final[Mapping[str, tuple[TableName, ...]]] = {
         "processed_objects",
     ),
 }
+# The daily tables of gold, computed in this order for each system.
+_DAILY_TABLES: Final[tuple[TableName, ...]] = ("fct_daily_fleet", "fct_episode")
 # Each feed's batch builds the models it hands inputs to and their parents; a
 # batch of counts also builds dim_station, for the inferred members of the
 # stations it counts before their attributes arrive (d016, dbt_runner).
@@ -524,13 +540,14 @@ def run(config: RunConfig) -> Literal["succeeded", "failed"]:
     batch while the time budget allows, compacting the tables after each,
     skipping the rest of a dimension feed whose batch does not commit and
     stopping at the first batch of a fact feed that does not commit; in the
-    maintenance run, applies retention, vacuums and cleans the logs; unless a
-    batch of a fact feed failed, builds, validates and deploys the published
-    file; and finally
-    removes the work folder, logs the rows added to each merged table and
-    ``run_finished``, uploads the log and pings ``success`` or ``fail``. A
-    failed maintenance task is logged and changes neither the outcome nor what
-    follows.
+    maintenance run, applies retention, vacuums and cleans the logs; in the runs
+    of the daily update's window, computes the closed days the daily tables of
+    gold miss; unless a batch of a fact feed failed, builds, validates and
+    deploys the published file; and finally removes the work folder, logs the
+    rows added to each merged table and ``run_finished``, uploads the log and
+    pings ``success`` or ``fail``. A failed maintenance task, or a failed day of
+    gold that a later run tries again, is logged and changes neither the outcome
+    nor what follows.
 
     Parameters
     ----------
@@ -540,16 +557,36 @@ def run(config: RunConfig) -> Literal["succeeded", "failed"]:
     Returns
     -------
     {"succeeded", "failed"}
-        ``failed`` when a fixed table or a batch does not commit, the file
-        breaks its schema, the deployment fails, or any exception is raised.
+        ``failed`` when a fixed table or a batch does not commit, a day of gold
+        fails on its last attempt, the file breaks its schema, the deployment
+        fails, or any exception is raised.
     """
     started_at = config.clock()
     run_id = str(uuid.uuid7())
     work = config.work_dir / run_id
+    state = _new_run(config, run_id, work)
+    error: Exception | None = None
+    try:
+        work.mkdir(parents=True)
+        _ping(state, "start")
+        _execute(state, started_at)
+    # Any exception fails the run and goes into run_finished's error, so that
+    # the log and the failure ping carry its cause (d008, Observability).
+    except Exception as raised:  # noqa: BLE001
+        error = raised
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return _finish(state, started_at, error)
+
+
+def _new_run(config: RunConfig, run_id: str, work: Path) -> _Run:
+    """Return the state of a run on its work folder: its log, dbt's paths and the
+    files of ``_Inputs``. It writes nothing.
+    """
     log = EventLog(
         RunContext(run_id=run_id, version=config.version), config.secrets, sys.stdout
     )
-    state = _Run(
+    return _Run(
         config=config,
         run_id=run_id,
         log=log,
@@ -580,23 +617,12 @@ def run(config: RunConfig) -> Literal["succeeded", "failed"]:
             fct_episode_running=work / "fct_episode_running.parquet",
         ),
     )
-    error: Exception | None = None
-    try:
-        work.mkdir(parents=True)
-        _ping(state, "start")
-        _execute(state, started_at)
-    # Any exception fails the run and goes into run_finished's error, so that
-    # the log and the failure ping carry its cause (d008, Observability).
-    except Exception as raised:  # noqa: BLE001
-        error = raised
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
-    return _finish(state, started_at, error)
 
 
 def _execute(state: _Run, started_at: datetime) -> None:
     """Run the phases in order: the stale fixed tables, discovery, the batches
-    with their compaction, the daily maintenance and publishing.
+    with their compaction, the daily maintenance, the daily update and
+    publishing.
 
     A failed fixed table ends the run before the batches; a failed batch of a
     dimension feed skips the rest of that feed; one of a fact feed ends the
@@ -645,8 +671,13 @@ def _execute(state: _Run, started_at: datetime) -> None:
                 continue
             committed = False
             break
-        _compact(state, tables, batch)
+        _compact(
+            state, tables, _BATCH_TABLES[batch.feed], last_capture=batch.last_capture
+        )
     _daily_maintenance(state, tables, started_at)
+    # Even after a failed batch: a closed day already has all its captures
+    # processed (d016, When gold is updated).
+    _daily_update(state, tables, started_at)
     if committed:
         _publish(state, tables)
 
@@ -1020,19 +1051,30 @@ def _write_station_status(state: _Run, tables: Tables, batch: Batch) -> bool:
     return True
 
 
-def _compact(state: _Run, tables: Tables, batch: Batch) -> None:
-    """Compact, in each table the batch's feed writes, what its rule leaves due."""
-    for table in _BATCH_TABLES[batch.feed]:
+def _compact(
+    state: _Run,
+    tables: Tables,
+    written: Sequence[TableName],
+    *,
+    last_capture: datetime,
+) -> None:
+    """Compact, in each written table, what its rule leaves due.
+
+    ``last_capture`` sets the first open day of a table in ``DATE_PARTITION``.
+    """
+    for table in written:
         _maintain(
             state,
             table,
             "compaction",
-            functools.partial(_compact_table, state, tables, table, batch),
+            functools.partial(
+                _compact_table, state, tables, table, last_capture=last_capture
+            ),
         )
 
 
 def _compact_table(
-    state: _Run, tables: Tables, table: TableName, batch: Batch
+    state: _Run, tables: Tables, table: TableName, *, last_capture: datetime
 ) -> Event | None:
     """Compact one table's due partitions; return its event, or None with none due.
 
@@ -1056,7 +1098,7 @@ def _compact_table(
     due = partitions_to_compact(
         table_partitions(tables, table),
         first_open_day=first_open_day(
-            batch.last_capture, lookback=state.config.lookback, timezone=timezone
+            last_capture, lookback=state.config.lookback, timezone=timezone
         ),
         threshold=threshold,
     )
@@ -1160,6 +1202,179 @@ def _maintain(
         return
     if event is not None:
         state.emit(event)
+
+
+def _daily_update(state: _Run, tables: Tables, started_at: datetime) -> None:
+    """In a run of the daily window only: compute the closed days gold still misses.
+
+    Each table and system is computed on its own, oldest day first, so that a
+    failure in one, or a system behind in its captures, holds back no other. Its
+    first day that fails stops it there, since a day's episodes go on from those
+    of the day before: ``gold_day_failed`` is ``given_up`` on the day's last
+    attempt, which fails the run, and ``retrying`` otherwise. A day not started
+    for lack of time stays missing for the next attempt. The tables written are
+    then compacted (d016, When gold is updated).
+    """
+    if not is_daily_update_run(
+        started_at,
+        local_time=settings.DAILY_UPDATE_LOCAL_TIME,
+        attempts=settings.DAILY_UPDATE_ATTEMPTS,
+        cadence=RUN_SETTINGS.cadence,
+        timezone=settings.LOCAL_TIMEZONE,
+    ):
+        return
+    # With no capture processed, no day is closed.
+    if not state.latest_status:
+        return
+    for system in SYSTEMS:
+        if system not in state.latest_status:
+            continue
+        open_day = first_open_day(
+            state.latest_status[system],
+            lookback=state.config.lookback,
+            timezone=settings.LOCAL_TIMEZONE,
+        )
+        for table in _DAILY_TABLES:
+            # A failure to read which days are missing is that of the last
+            # closed day, the one this update is due for.
+            local_date = open_day - timedelta(days=1)
+            try:
+                computed = computed_local_dates(tables, table, system)
+                for local_date in missing_days(computed, first_open_day=open_day):
+                    began = state.now()
+                    if not may_start_batch(
+                        run_started=started_at,
+                        now=began,
+                        budget=state.config.time_budget,
+                    ):
+                        break
+                    rows = _compute_day(state, tables, table, system, local_date)
+                    state.emit(
+                        events.gold_day_computed(
+                            state.now(),
+                            table=table,
+                            system=system,
+                            local_date=local_date,
+                            rows=rows,
+                            duration_s=_since(state, began),
+                        )
+                    )
+            # Any failure, whatever its cause, stops this table and system alone.
+            except Exception as error:  # noqa: BLE001
+                given_up = is_last_attempt(
+                    started_at,
+                    local_time=settings.DAILY_UPDATE_LOCAL_TIME,
+                    attempts=settings.DAILY_UPDATE_ATTEMPTS,
+                    cadence=RUN_SETTINGS.cadence,
+                    timezone=settings.LOCAL_TIMEZONE,
+                )
+                failed = events.gold_day_failed(
+                    state.now(),
+                    table=table,
+                    system=system,
+                    local_date=local_date,
+                    status="given_up" if given_up else "retrying",
+                    error_type=type(error).__name__,
+                    error=str(error),
+                )
+                if given_up:
+                    state.fail(failed)
+                else:
+                    state.emit(failed)
+    # Every day the update writes is closed for its system, so the latest
+    # capture of any of them leaves its partition closed.
+    _compact(
+        state,
+        tables,
+        (*_DAILY_TABLES, "computed_days"),
+        last_capture=max(state.latest_status.values()),
+    )
+
+
+def _compute_day(
+    state: _Run, tables: Tables, table: TableName, system: System, local_date: date
+) -> int:
+    """Compute one system and closed local day of a daily table of gold.
+
+    It writes the inputs of the table's model, builds that model alone, merges
+    its rows and records the day in ``computed_days``, last, so that a day cut
+    between both commits stays missing and gives the same rows again (d016,
+    When gold is updated).
+
+    Returns
+    -------
+    int
+        The rows merged; 0 for a day with no capture, which is recorded too.
+
+    Raises
+    ------
+    GoldBuildFailed
+        If a node of the build ends in ``fail`` or ``error``.
+    """
+    inputs = state.inputs
+    with _connection(state.paths) as con:
+        if table == "fct_daily_fleet":
+            duckdb_session.write_parquet(
+                con,
+                system_captures(tables, system, [local_date]),
+                inputs.fct_system_capture_day,
+            )
+            duckdb_session.write_parquet(
+                con, dates(tables, [local_date]), inputs.dim_date_days
+            )
+        else:
+            # An episode's start is judged by the station's previous count, which
+            # for the day's first ones lies in the day before (d016, Storage of
+            # the new tables).
+            duckdb_session.write_parquet(
+                con,
+                station_stock_day(
+                    tables,
+                    local_date,
+                    systems=[system],
+                    lookback=settings.EPISODE_MAX_GAP,
+                ),
+                inputs.station_stock_day,
+            )
+            duckdb_session.write_parquet(
+                con,
+                running_episodes(tables, system, local_date),
+                inputs.fct_episode_running,
+            )
+
+    verdict = judge_batch(_build(state, table))
+    if not verdict.commit:
+        cause = failure_cause(verdict.blocking)
+        raise GoldBuildFailed(f"the build of {table} failed on {cause}")
+
+    merged = 0
+    with _connection(state.paths) as con:
+        rows = con.table(f"gold.{table}")
+        # A table for which dbt returns no row gets no commit (d016, Storage of
+        # the new tables).
+        if rows.limit(1).fetchall():
+            if table == "fct_daily_fleet":
+                metrics = merge_daily_fleet(
+                    tables, rows, system=system, local_date=local_date
+                )
+            else:
+                ((start_dates,),) = rows.aggregate(
+                    "list(distinct local_date)"
+                ).fetchall()
+                metrics = merge_episodes(
+                    tables, rows, system=system, start_dates=start_dates
+                )
+            merged = metrics.rows_inserted + metrics.rows_updated
+    record_computed_day(
+        tables,
+        table=table,
+        system=system,
+        local_date=local_date,
+        computed_at=state.now(),
+        run_id=state.run_id,
+        code_version=state.config.version,
+    )
+    return merged
 
 
 def _since(state: _Run, began: datetime) -> float:
@@ -1289,6 +1504,8 @@ def _build(
         "fct_system_capture_day_file": str(inputs.fct_system_capture_day),
         "dim_date_days_file": str(inputs.dim_date_days),
         "fct_episode_running_file": str(inputs.fct_episode_running),
+        # The model's cut and the counts read before the day share one value.
+        "episode_max_gap_minutes": settings.EPISODE_MAX_GAP // timedelta(minutes=1),
         "run_id": state.run_id,
         "code_version": state.config.version,
     }

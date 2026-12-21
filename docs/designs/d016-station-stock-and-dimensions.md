@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 30. The linked copy that Step 35 starts from is kept in `$REHEARSAL/link` (runbook › Rehearsal of the link).
+- Current: Step 31. The linked copy that Step 35 starts from is kept in `$REHEARSAL/link` (runbook › Rehearsal of the link).
 - Steps revision:
   - Before Step 36, a clean session reviews Steps 36 and 37 and the runbook's Pause and Link sections against their Reads and the Components for gaps (something used that no step builds, a failure path with no command), all fixed in one change, since a gap there is paid for in production.
   - Before Step 32, a clean session reviews that step alone, with First load of gold and its sections of the runbook, by simulating cases: a last day half captured, a load cut halfway, a reload of some days or tables, and an expired token. Most gaps found in the review of Steps 26 to 34 and 38 were in it.
@@ -3281,7 +3281,7 @@ The model of `latest_station_count` and the publishing change together: today's 
 
 ### Step 30 — The daily update in the run
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d016.s30 compute the closed days of fct_daily_fleet and fct_episode`
 - **R:** R19

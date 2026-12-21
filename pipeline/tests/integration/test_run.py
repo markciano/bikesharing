@@ -17,7 +17,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -31,13 +31,17 @@ from obstore.store import LocalStore
 from bikesharing.core.batching import Batch
 from bikesharing.core.discovery import parse_bronze_key, parse_exclusion_list
 from bikesharing.core.events import RunContext
-from bikesharing.core.settings import TABLE_PATHS, TableName
+from bikesharing.core.settings import TABLE_PATHS, System, TableName
 from bikesharing.core.verdict import NodeResult
 from bikesharing.shell.dbt_runner import DbtPaths, dbt_build
 from bikesharing.shell.delta import (
+    Tables,
+    computed_local_dates,
     ensure_tables,
     local_lakehouse,
+    merge_episodes,
     merge_station_versions,
+    record_computed_day,
 )
 from bikesharing.shell.event_log import EventLog
 from bikesharing.shell.heartbeat import PingFailure, Signal
@@ -1744,3 +1748,339 @@ def test_station_information_up_to_date_reads_no_count_to_relink(
     assert calls == []
     assert len(_versions_of(delta_path, station_id)) == 2
     assert _count_keys(delta_path) == before
+
+
+# 05:00 in Europe/Madrid (CEST) on the day after BICING's captures: the first of
+# the day's four attempts at the daily update, a cadence apart.
+DAILY_START = datetime(2026, 10, 23, 3, 0, tzinfo=UTC)
+LAST_ATTEMPT = DAILY_START + 3 * RUN_SETTINGS.cadence
+# The last day each system has computed. With AMBICI's captures of the two days
+# after its fixtures, the days still missing are the 19th and the 20th; BICING's
+# only one is the 21st, with no capture.
+COMPUTED: dict[System, date] = {
+    "ambici": date(2026, 10, 18),
+    "bicing": date(2026, 10, 20),
+}
+DAILY_TABLES: list[TableName] = ["fct_daily_fleet", "fct_episode"]
+
+
+def _miss_closed_days(config: RunConfig, bronze_folder: Path) -> None:
+    """Leave closed days with no row in ``computed_days``, for the run to compute."""
+    for days in (1, 2):
+        captured_at = _instant(AMBICI[0]) + timedelta(days=days)
+        folder = bronze_folder / (
+            f"raw/ambici/station_status/{captured_at.date().isoformat()}"
+        )
+        folder.mkdir()
+        copy = folder / f"{captured_at:%Y%m%dT%H%M%SZ}.json.gz"
+        shutil.copyfile(bronze_folder / AMBICI[0], copy)
+        _rewrite(copy, functools.partial(_report_later, days=days))
+    tables = ensure_tables(config.lakehouse)
+    for system, local_date in COMPUTED.items():
+        for table in DAILY_TABLES:
+            record_computed_day(
+                tables,
+                table=table,
+                system=system,
+                local_date=local_date,
+                computed_at=NOW,
+                run_id="run-0",
+                code_version=VERSION,
+            )
+
+
+def _report_later(stations: list[dict[str, Any]], *, days: int) -> None:
+    """Move each station's last report, so that its count is not a frozen one."""
+    for station in stations:
+        station["last_reported"] += days * 86_400
+
+
+def _gold_days(events: list[dict[str, Any]], name: str) -> list[tuple[str, str, str]]:
+    """Return the table, system and day of each event ``name``, in their order."""
+    return [(e["table"], e["system"], e["local_date"]) for e in _named(events, name)]
+
+
+def _computed_days(delta_path: Path) -> set[tuple[str, str, str]]:
+    """Return the days the runs recorded, without those of ``COMPUTED``."""
+    rows = _rows(
+        delta_path,
+        "computed_days",
+        "select table_name, system, local_date from t where run_id <> 'run-0'",
+    )
+    return {(table, system, day.isoformat()) for table, system, day in rows}
+
+
+def _episodes(delta_path: Path) -> list[tuple[Any, ...]]:
+    """Return ``fct_episode`` with no ``run_id``, which each run sets."""
+    return _rows(
+        delta_path,
+        "fct_episode",
+        "select system, station_id, episode_type, started_at, local_date, "
+        "ended_at, is_running, code_version from t",
+    )
+
+
+# Verifies d016 R19
+def test_a_run_in_the_daily_window_computes_each_missing_closed_day_oldest_first(
+    config: RunConfig, tmp_path: Path, bronze_folder: Path, delta_path: Path
+) -> None:
+    _miss_closed_days(config, bronze_folder)
+
+    outcome = run(_at(config, DAILY_START))
+
+    events = _events(tmp_path)
+    computed = _gold_days(events, "gold_day_computed")
+    assert outcome == "succeeded"
+    # The captures of the 21st and the 22nd are those of a day still open.
+    assert computed == [
+        ("fct_daily_fleet", "ambici", "2026-10-19"),
+        ("fct_daily_fleet", "ambici", "2026-10-20"),
+        ("fct_episode", "ambici", "2026-10-19"),
+        ("fct_episode", "ambici", "2026-10-20"),
+        ("fct_daily_fleet", "bicing", "2026-10-21"),
+        ("fct_episode", "bicing", "2026-10-21"),
+    ]
+    assert _computed_days(delta_path) == set(computed)
+    # The episode of the 19th is ended by the day after it, which starts one
+    # more; a day with no capture is recorded with no row.
+    assert [e["rows"] for e in _named(events, "gold_day_computed")] == [
+        1, 1, 1, 2, 0, 0,
+    ]  # fmt: skip
+    assert _rows(
+        delta_path,
+        "fct_daily_fleet",
+        "select system, local_date, is_complete from t",
+    ) == [
+        ("ambici", date(2026, 10, 19), False),
+        ("ambici", date(2026, 10, 20), False),
+    ]
+    assert [(day, running) for *_, day, _, running, _ in _episodes(delta_path)] == [
+        (date(2026, 10, 19), False),
+        (date(2026, 10, 20), True),
+    ]
+    names = [e["event"] for e in events]
+    assert names.index("batch_committed") < names.index("gold_day_computed")
+    assert names.index("gold_day_computed") < names.index("file_built")
+
+
+@pytest.mark.parametrize(
+    ("start", "budget"),
+    [
+        (DAILY_START - timedelta(seconds=1), timedelta(hours=1)),
+        (LAST_ATTEMPT + RUN_SETTINGS.cadence, timedelta(hours=1)),
+        # In the window, but with no time left once its batches are done.
+        (DAILY_START, timedelta(0)),
+    ],
+    ids=["before-the-window", "after-the-window", "no-time-left"],
+)
+def test_a_run_outside_the_daily_window_or_its_time_computes_no_day(
+    config: RunConfig,
+    tmp_path: Path,
+    bronze_folder: Path,
+    delta_path: Path,
+    start: datetime,
+    budget: timedelta,
+) -> None:
+    _miss_closed_days(config, bronze_folder)
+    run(config)
+
+    outcome = run(_at(config, start, time_budget=budget))
+
+    assert outcome == "succeeded"
+    names = {e["event"] for e in _events(tmp_path)}
+    assert names.isdisjoint({"gold_day_computed", "gold_day_failed"})
+    assert _computed_days(delta_path) == set()
+
+
+@pytest.mark.parametrize(
+    ("start", "status", "level", "expected"),
+    [
+        (DAILY_START, "retrying", "warn", "succeeded"),
+        (LAST_ATTEMPT, "given_up", "error", "failed"),
+    ],
+    ids=["first-attempt", "last-attempt"],
+)
+def test_a_failed_day_stops_its_table_and_system_and_nothing_else(
+    config: RunConfig,
+    tmp_path: Path,
+    bronze_folder: Path,
+    delta_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    start: datetime,
+    status: str,
+    level: str,
+    expected: str,
+) -> None:
+    cause = "Binder Error: the first day fails"
+    fleet_builds = 0
+
+    def fail_the_first_fleet_day(*args: Any, **kwargs: Any) -> list[NodeResult]:
+        nonlocal fleet_builds
+        results = dbt_build(*args, **kwargs)
+        if kwargs["select"] != "fct_daily_fleet":
+            return results
+        fleet_builds += 1
+        if fleet_builds > 1:
+            return results
+        return [replace(result, status="error", message=cause) for result in results]
+
+    monkeypatch.setattr("bikesharing.shell.run.dbt_build", fail_the_first_fleet_day)
+    _miss_closed_days(config, bronze_folder)
+
+    outcome = run(_at(config, start))
+
+    events = _events(tmp_path)
+    assert outcome == expected
+    assert _gold_days(events, "gold_day_failed") == [
+        ("fct_daily_fleet", "ambici", "2026-10-19")
+    ]
+    failed = _named(events, "gold_day_failed")[0]
+    assert (failed["status"], failed["level"]) == (status, level)
+    assert failed["error_type"] == "GoldBuildFailed"
+    assert cause in failed["error"]
+    computed = _gold_days(events, "gold_day_computed")
+    assert computed == [
+        ("fct_episode", "ambici", "2026-10-19"),
+        ("fct_episode", "ambici", "2026-10-20"),
+        ("fct_daily_fleet", "bicing", "2026-10-21"),
+        ("fct_episode", "bicing", "2026-10-21"),
+    ]
+    assert _computed_days(delta_path) == set(computed)
+    assert _named(events, "file_built")
+
+
+ALL_MISSING_DAYS = {
+    ("fct_daily_fleet", "ambici", "2026-10-19"),
+    ("fct_daily_fleet", "ambici", "2026-10-20"),
+    ("fct_episode", "ambici", "2026-10-19"),
+    ("fct_episode", "ambici", "2026-10-20"),
+    ("fct_daily_fleet", "bicing", "2026-10-21"),
+    ("fct_episode", "bicing", "2026-10-21"),
+}
+
+
+@pytest.mark.parametrize(
+    ("start", "computed_before", "status", "expected"),
+    [
+        (DAILY_START, False, "retrying", "succeeded"),
+        (LAST_ATTEMPT, False, "given_up", "failed"),
+        # The run cannot tell that no day was missing, so it fails too.
+        (LAST_ATTEMPT, True, "given_up", "failed"),
+    ],
+    ids=["first-attempt", "last-attempt", "last-attempt-with-no-day-missing"],
+)
+def test_a_failed_read_of_the_computed_days_stops_its_table_and_system_alone(
+    config: RunConfig,
+    tmp_path: Path,
+    bronze_folder: Path,
+    delta_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    start: datetime,
+    computed_before: bool,
+    status: str,
+    expected: str,
+) -> None:
+    def fail_for_ambici_fleet(
+        tables: Tables, table: TableName, system: System
+    ) -> list[date]:
+        if (table, system) == ("fct_daily_fleet", "ambici"):
+            raise OSError("R2 did not answer")
+        return computed_local_dates(tables, table, system)
+
+    _miss_closed_days(config, bronze_folder)
+    if computed_before:
+        run(_at(config, DAILY_START))
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            "bikesharing.shell.run.computed_local_dates", fail_for_ambici_fleet
+        )
+        outcome = run(_at(config, start))
+    events = _events(tmp_path)
+    computed_after_failure = _computed_days(delta_path)
+
+    run(_at(config, DAILY_START + timedelta(days=1)))
+
+    assert outcome == expected
+    # With the missing days unknown, the failure is that of the last closed one.
+    assert _gold_days(events, "gold_day_failed") == [
+        ("fct_daily_fleet", "ambici", "2026-10-20")
+    ]
+    assert _named(events, "gold_day_failed")[0]["status"] == status
+    assert _named(events, "file_built")
+    unread = {
+        day for day in ALL_MISSING_DAYS if day[:2] == ("fct_daily_fleet", "ambici")
+    }
+    assert computed_after_failure == (
+        ALL_MISSING_DAYS if computed_before else ALL_MISSING_DAYS - unread
+    )
+    # The next day's update leaves no day missing.
+    assert _computed_days(delta_path) == ALL_MISSING_DAYS
+
+
+def test_a_day_cut_before_its_record_gives_the_same_rows_when_computed_again(
+    config: RunConfig,
+    tmp_path: Path,
+    bronze_folder: Path,
+    delta_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def stop(*_: object, **__: object) -> None:
+        raise RuntimeError("stopped before computed_days")
+
+    uncut = replace(config, lakehouse=local_lakehouse(tmp_path / "uncut"))
+    _miss_closed_days(config, bronze_folder)
+    shutil.copytree(delta_path, tmp_path / "uncut")
+    run(_at(uncut, DAILY_START))
+    with monkeypatch.context() as patch:
+        patch.setattr("bikesharing.shell.run.record_computed_day", stop)
+        run(_at(config, DAILY_START))
+    recorded_after_stop = _computed_days(delta_path)
+    episodes_after_stop = _episodes(delta_path)
+
+    run(_at(config, DAILY_START + RUN_SETTINGS.cadence))
+
+    # The first day's rows were committed before the cut, and its record was not.
+    assert recorded_after_stop == set()
+    assert len(episodes_after_stop) == 1
+    assert _computed_days(delta_path) == _computed_days(tmp_path / "uncut")
+    assert _episodes(delta_path) == _episodes(tmp_path / "uncut")
+
+
+def _store_episode(config: RunConfig, station_id: str) -> None:
+    """Store an ended BICING episode of the 18th, in a commit and a file of its own."""
+    started_at = datetime(2026, 10, 18, 10, 0, tzinfo=UTC)
+    rows = duckdb.connect().sql(
+        "select 'bicing' as system, $station_id as station_id, "
+        "'Empty' as episode_type, $started_at::timestamptz as started_at, "
+        "'k1' as station_key, date '2026-10-18' as local_date, "
+        "720::smallint as local_minute, "
+        "$started_at::timestamptz + interval 5 minutes as ended_at, "
+        "5::double as duration_minutes, true as is_start_seen, "
+        "false as is_duration_minimum, false as is_running, "
+        "'run-0' as run_id, 'abc123' as code_version",
+        params={"station_id": station_id, "started_at": started_at},
+    )
+    merge_episodes(
+        ensure_tables(config.lakehouse),
+        rows,
+        system="bicing",
+        start_dates=[started_at.date()],
+    )
+
+
+def test_the_daily_update_compacts_a_partition_of_fct_episode_with_two_files(
+    config: RunConfig, tmp_path: Path, delta_path: Path
+) -> None:
+    _store_episode(config, "1")
+    _store_episode(config, "2")
+
+    outcome = run(_at(config, DAILY_START))
+
+    compacted = [
+        (e["partitions"], e["files_removed"], e["files_added"])
+        for e in _named(_events(tmp_path), "table_compacted")
+        if e["table"] == "fct_episode"
+    ]
+    assert outcome == "succeeded"
+    assert compacted == [(1, 2, 1)]
+    assert [row[1] for row in _episodes(delta_path)] == ["1", "2"]
