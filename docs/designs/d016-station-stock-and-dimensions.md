@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 24. Before it, the owner decides whether `running_episodes` takes the day and also returns the episodes that started before it and ended in it: when a run stops between writing `fct_episode` and `computed_days`, the day is computed again, and without them the model starts a second episode at 00:00 for each one that crossed midnight. `fct_episode` already takes those rows, with a unit test. The linked copy that Step 35 starts from is kept in `$REHEARSAL/link` (runbook › Rehearsal of the link).
+- Current: Step 25. The linked copy that Step 35 starts from is kept in `$REHEARSAL/link` (runbook › Rehearsal of the link).
 - Steps revision:
   - Before Step 36, a clean session reviews Steps 36 and 37 and the runbook's Pause and Link sections against their Reads and the Components for gaps (something used that no step builds, a failure path with no command), all fixed in one change, since a gap there is paid for in production.
   - Before Step 26, the same kind of session reviews only the key points of Steps 26 to 34 and 38, which end in the first load of gold: what a step uses that no step builds, and the failure paths of the load with no command.
@@ -556,7 +556,7 @@ Options considered for adding the columns:
 | `is_duration_minimum` | Whether the duration is a minimum (R13) |
 | `is_running` | Whether the episode was still running at the last count computed |
 
-- **An episode that goes on the next day keeps its row,** which the daily update extends until the episode ends or is cut, as Kimball's accumulating snapshot. `is_running` tells the update which rows to go on with.
+- **An episode that goes on the next day keeps its row,** which the daily update extends until the episode ends or is cut, as Kimball's accumulating snapshot. The update goes on with the rows that were running when its day began: those that started before it and are still running (`is_running`) or ended in it or later, as when a day is computed again.
 - **A station can be empty and full at once,** with no vehicles and every dock disabled. They are two episodes, so the type is part of the key.
 
 #### `latest_station_count`
@@ -739,7 +739,7 @@ dbt builds each step in a DuckDB database that starts empty, with the batch's br
 | The first load of gold, per day | `latest_station_count` and `fct_system_capture` | `station_stock`, `processed_objects` | That day's counts, with no lookback; that day's `station_status` captures, and those of the 7 days before ([First load of gold](#first-load-of-gold)) |
 | Publishing the file | `published_station_count` | `latest_station_count`, `dim_station` | The first whole; the versions in force of the second |
 | The daily update, per system and day | `fct_daily_fleet` | `fct_system_capture`, `dim_date` | That system and day |
-| The daily update, per system and day | `fct_episode` | `station_stock`, `fct_episode` | That system and day of the first, with the counts of the `EPISODE_MAX_GAP` before the day; the system's running episodes of the second |
+| The daily update, per system and day | `fct_episode` | `station_stock`, `fct_episode` | That system and day of the first, with the counts of the `EPISODE_MAX_GAP` before the day; the system's episodes running when the day began of the second |
 
 - **The episodes of a day also read the 10 min before it,** `EPISODE_MAX_GAP` of D3: R13 judges an episode's start by the station's previous count, which for the first counts of a day lies in the day before. Those counts give only that context: the episodes of their day were computed with it, and the model writes none of them.
 - **A batch of `station_status` also writes `dim_station`** when it brings a station whose attributes have not arrived, the inferred member of [`dim_station`](#dim_station).
@@ -756,7 +756,7 @@ Each new table is maintained as [lakehouse › Adding a table](../lakehouse.md#a
 | `fct_daily_fleet`, `computed_days` | 8 | 10 | — | None |
 | `fct_episode` | 8 | None | Every partition the daily update leaves with more than one file is compacted into one | None |
 
-- **Checkpoint interval:** the formula of [lakehouse › `processed_objects` › Log and vacuum](../lakehouse.md#processed_objects) depends on each table only through its commits per open, c/o.
+- **Checkpoint interval:** the formula of [d010 › Checkpoint interval](d010-delta-maintenance-and-access.md#checkpoint-interval) depends on each table only through its commits per open, c/o.
   - **About 1, N = 8:** `latest_station_count` and `fct_system_capture` take one MERGE per batch, as `station_stock` does. `fct_daily_fleet`, `fct_episode` and `computed_days` are opened only by the runs of the daily update and by the daily maintenance, and each update writes its day.
   - **Far below 1, N = 1:** the fixed dimensions, `plus_p_list` and `dim_station` are opened in every run but written only by a deployment or a change of a station. The formula rounds to 1 below about 3.6 commits a day, so the value does not depend on how often stations change.
   - These ratios assume one MERGE per table per batch and per day of the daily update. If `run.py` writes in another way, it computes N again.
@@ -1704,10 +1704,15 @@ def computed_local_dates(
     """Return the local days computed_days holds for one table and system."""
 
 
-def running_episodes(tables: Tables, system: System) -> ArrowStream:
-    """Return the episodes of fct_episode of one system with is_running true, in
-    _EPISODE_COLUMNS; the log's statistics of is_running skip every file that
-    holds none."""
+def running_episodes(
+    tables: Tables, system: System, local_date: date
+) -> ArrowStream:
+    """Return the episodes of fct_episode of one system that were running when
+    local_date began, in _EPISODE_COLUMNS: those that started before it and are
+    still running or ended in it or later, so that a day computed again goes on
+    with the same episodes; pruned by the start days before it whose files may
+    hold one, found from the log's statistics of is_running and ended_at, since
+    the query engine skips no file by a boolean's statistics."""
 
 
 # Each MERGE below takes rows in its table's schema order, at least one: the
@@ -3067,7 +3072,7 @@ From here on, C's branch, created from `main` after B: its code needs the link d
 
 ### Step 24 — Delta tables of gold
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d016.s24 store the gold tables in the lakehouse`
 - **R:** R1, R12
@@ -3079,7 +3084,7 @@ From here on, C's branch, created from `main` after B: its code needs the link d
 - `pipeline/src/bikesharing/core/settings.py` (modified): the four gold tables and `computed_days` in `TableName` and `TABLE_PATHS`, with their `CHECKPOINT_INTERVAL` and `COMPACTION_THRESHOLD`.
 - `pipeline/src/bikesharing/shell/delta.py` (modified), from [`delta`](#delta): their schemas, partitions and `DATE_PARTITION`; the readers `current_station_versions`, `latest_station_counts`, `system_captures`, `daily_fleet`, `latest_complete_day`, `episodes_started`, `dates`, `computed_local_dates` and `running_episodes`; the MERGEs `merge_latest_station_counts`, `merge_system_captures`, `merge_daily_fleet`, `merge_episodes` and `record_computed_day`. `station_stock_latest` stays until Step 26, since today's publishing reads it.
 - `docs/lakehouse.md` (modified): a row and an entry per table.
-- Tests: `tests/integration/test_delta.py` (`merge_latest_station_counts` keeps a later count against an earlier one, R1; `merge_episodes` replaces a running episode with no second row, R12; `record_computed_day` twice adds one row), `test_lakehouse_catalog.py`.
+- Tests: `tests/integration/test_delta.py` (`merge_latest_station_counts` keeps a later count against an earlier one, R1; `merge_episodes` replaces a running episode with no second row, R12; `running_episodes` returns the episodes running when the day began, those that the day already ended included, R12; `record_computed_day` twice adds one row), `test_lakehouse_catalog.py`.
 
 #### Reads
 
