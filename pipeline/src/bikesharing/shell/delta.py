@@ -397,27 +397,6 @@ _PROCESSED_OBJECTS_RECENT_COLUMNS: Final = (
     "code_version",
 )
 
-# The columns station_stock_latest returns, those of station_stock's dbt contract
-# but STATION_KEY_FIELDS, which the published file does not read.
-_STATION_STOCK_LATEST_COLUMNS: Final = (
-    "system",
-    "station_id",
-    "captured_at",
-    "local_date",
-    "local_minute",
-    "num_vehicles_available",
-    "num_docks_available",
-    "num_vehicles_disabled",
-    "num_docks_disabled",
-    "is_installed",
-    "is_renting",
-    "is_returning",
-    "last_reported",
-    "last_updated",
-    "run_id",
-    "code_version",
-)
-
 # The columns the readers of dim_station return, those its model reads: never
 # the lineage, which the run that writes a row sets (d010, Common table access).
 _STATION_VERSION_COLUMNS: Final = (
@@ -1405,40 +1384,6 @@ def record_processed(tables: Tables, objects: Sequence[ProcessedObject]) -> None
         .execute()
     )
     handle.update_incremental()
-
-
-def station_stock_latest(
-    tables: Tables, latest: Mapping[System, datetime]
-) -> ArrowStream:
-    """Return the ``station_stock`` rows of each system's latest capture.
-
-    The read is pruned by each capture's local date, its partition (d008,
-    Publishing).
-
-    Parameters
-    ----------
-    tables : Tables
-        The run's tables.
-    latest : Mapping[System, datetime]
-        Per system, its latest capture instant; a system left out has no row.
-
-    Returns
-    -------
-    ArrowStream
-        The rows, in the columns of ``station_stock``.
-    """
-    conditions = [
-        f"(system = {_string(system)} "
-        f"and local_date = {_date(captured_at.astimezone(LOCAL_TIMEZONE).date())} "
-        f"and captured_at = {_timestamp(captured_at)})"
-        for system, captured_at in sorted(latest.items())
-    ]
-    where = " or ".join(conditions) if conditions else "false"
-    return _query(
-        tables,
-        "station_stock",
-        f"select {', '.join(_STATION_STOCK_LATEST_COLUMNS)} from t where {where}",
-    )
 
 
 def station_versions(tables: Tables) -> ArrowStream:

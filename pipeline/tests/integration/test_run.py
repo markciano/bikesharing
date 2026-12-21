@@ -276,6 +276,7 @@ def test_two_batches_commit_in_one_process_and_log_each_rule(
         ("DQR14", "error"),
         ("DQR15", "error"),
         ("DQR16", "error"),
+        ("DQR20", "error"),
         ("DQR21", "error"),
         ("DQR22", "error"),
         ("DQR23", "error"),
@@ -414,11 +415,11 @@ def test_a_failed_gold_build_logs_the_nodes_that_failed_it_with_their_causes(
 ) -> None:
     cause = 'Binder Error: column "station_id" not found'
 
-    # The gold layer has no data test, so the rule that fails and the node dbt
-    # skips are made up beside its real model.
+    # The published view has no data test, so the rule that fails and the node
+    # dbt skips are made up beside its real model.
     def build_with_a_failed_gold(*args: Any, **kwargs: Any) -> list[NodeResult]:
         results = dbt_build(*args, **kwargs)
-        if kwargs["select"] != "latest_station_count":
+        if kwargs["select"] != "published_station_count":
             return results
         model = next(r for r in results if r.resource_type == "model")
         rule = replace(
@@ -445,8 +446,8 @@ def test_a_failed_gold_build_logs_the_nodes_that_failed_it_with_their_causes(
 
     expected = (
         "the gold build failed on "
-        "model.bikesharing.latest_station_count, test.bikesharing.gold_rule | "
-        f"model.bikesharing.latest_station_count: {cause}"
+        "model.bikesharing.published_station_count, test.bikesharing.gold_rule | "
+        f"model.bikesharing.published_station_count: {cause}"
     )
     assert outcome == "failed"
     assert [e["error"] for e in _named(_events(tmp_path), "run_finished")] == [expected]
@@ -631,11 +632,18 @@ def test_the_file_keeps_the_earlier_count_of_a_system_with_no_new_capture(
             publishing.publish.web_dir / "public" / "latest-station-count.json"
         ).read_text()
     )
-    captured = {(s["system"], s["captured_at"]) for s in document["stations"]}
+    # The latest of each system: a station missing from it still has its own
+    # earlier count in the file.
+    captured = {
+        system: max(
+            s["captured_at"] for s in document["stations"] if s["system"] == system
+        )
+        for system in ("ambici", "bicing")
+    }
     assert outcome == "succeeded"
     assert captured == {
-        ("ambici", "2026-10-19T08:59:45Z"),
-        ("bicing", "2026-10-22T08:00:19Z"),
+        "ambici": "2026-10-19T08:59:45Z",
+        "bicing": "2026-10-22T08:00:19Z",
     }
     assert document["data_instant"] == "2026-10-22T08:00:19Z"
     built = _named(_events(tmp_path), "file_built")[0]
@@ -1289,7 +1297,7 @@ def _handed_over_keys(
         inputs=_Inputs(
             empty=work / "empty.json",
             processed_objects_recent=work / "processed_objects_recent.parquet",
-            station_stock_latest=work / "station_stock_latest.parquet",
+            latest_station_count_all=work / "latest_station_count_all.parquet",
             dim_station_batch=work / "dim_station_batch.parquet",
             station_stock_since=work / "station_stock_since.parquet",
             processed_objects_day=work / "processed_objects_day.parquet",
@@ -1479,6 +1487,69 @@ def test_a_batch_cut_after_its_counts_writes_the_same_system_captures_when_run_a
     assert counts_after_stop > 0
     assert captures_after_stop == 0
     assert _system_captures(delta_path) == _system_captures(uncut_path)
+
+
+def _latest_counts(delta_path: Path) -> list[tuple[Any, ...]]:
+    """Return ``latest_station_count`` with no ``run_id``, which each run sets.
+
+    A null vehicle count, that of a station out of service, reads as -1, so that
+    the rows can be sorted.
+    """
+    return _rows(
+        delta_path,
+        "latest_station_count",
+        "select system, station_id, captured_at, "
+        "coalesce(num_vehicles_available, -1) as num_vehicles_available, "
+        "num_docks_available, is_renting, is_returning, last_reported, "
+        "code_version from t",
+    )
+
+
+# Verifies TR82
+def test_a_run_keeps_the_latest_count_of_each_station(
+    config: RunConfig, delta_path: Path
+) -> None:
+    outcome = run(config)
+
+    assert outcome == "succeeded"
+    latest = _rows(
+        delta_path,
+        "latest_station_count",
+        "select system, station_id, captured_at from t",
+    )
+    assert latest
+    assert latest == _rows(
+        delta_path,
+        "station_stock",
+        "select system, station_id, max(captured_at) as captured_at from t "
+        "group by system, station_id",
+    )
+
+
+def test_a_batch_cut_after_its_counts_keeps_the_same_latest_counts_when_run_again(
+    config: RunConfig,
+    tmp_path: Path,
+    delta_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def stop(*_: object, **__: object) -> None:
+        raise RuntimeError("stopped before latest_station_count")
+
+    uncut_path = tmp_path / "uncut"
+    run(replace(config, lakehouse=local_lakehouse(uncut_path)))
+    with monkeypatch.context() as patch:
+        patch.setattr("bikesharing.shell.run.merge_latest_station_counts", stop)
+        stopped = run(config)
+    counts_after_stop = _stock_rows(delta_path)
+    latest_after_stop = _latest_counts(delta_path)
+
+    completed = run(config)
+
+    assert (stopped, completed) == ("failed", "succeeded")
+    # The counts were committed before the cut, and the latest ones were not.
+    assert counts_after_stop > 0
+    assert latest_after_stop == []
+    assert _latest_counts(delta_path) == _latest_counts(uncut_path)
 
 
 # A station_information object captured between AMBICI's first and second counts,

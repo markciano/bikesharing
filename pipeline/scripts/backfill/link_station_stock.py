@@ -167,7 +167,7 @@ def _build_relink(day: _Day, *, run_id: str, code_version: str) -> None:
                 system: sorted(fields) for system, fields in STATION_FIELDS.items()
             },
             "processed_objects_recent_file": str(day.file("processed.parquet")),
-            "station_stock_latest_file": str(day.file("latest.parquet")),
+            "latest_station_count_all_file": str(day.file("latest.parquet")),
             "dim_station_batch_file": str(day.versions),
             "station_stock_since_file": str(day.counts),
             "processed_objects_day_file": str(day.file("processed_day.parquet")),

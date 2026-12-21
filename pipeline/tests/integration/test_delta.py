@@ -71,7 +71,6 @@ from bikesharing.shell.delta import (
     station_keys_since,
     station_stock_day,
     station_stock_day_rows,
-    station_stock_latest,
     station_versions,
     system_captures,
     table_columns,
@@ -652,63 +651,6 @@ def test_processed_objects_recent_writes_the_objects_captured_in_its_range_as_pa
         ("run_id", "VARCHAR"),
         ("code_version", "VARCHAR"),
     ]
-
-
-# Verifies d008 R6
-# Verifies d010 R1
-def test_station_stock_latest_writes_each_system_latest_capture_as_parquet(
-    tables: Tables, con: duckdb.DuckDBPyConnection, work: Path
-) -> None:
-    # Bicing's latest capture falls on the previous local date.
-    earlier = datetime(2026, 11, 18, 22, 50, tzinfo=UTC)
-    t1 = T0 + timedelta(minutes=10)
-    rows = stock(
-        con,
-        "b1",
-        [
-            ("ambici", "1", T0),
-            ("ambici", "1", t1),
-            ("ambici", "2", t1),
-            ("bicing", "7", earlier),
-        ],
-    )
-    merge(tables, rows, [earlier, T0, t1])
-    scratch = connect(
-        work / "scratch.duckdb",
-        allowed_directories=[work],
-        temp_directory=work / "spill",
-        duckdb_memory_limit_mib=256,
-    )
-    path = work / "station_stock_latest.parquet"
-
-    write_parquet(
-        scratch,
-        station_stock_latest(tables, {"ambici": t1, "bicing": earlier}),
-        path,
-    )
-
-    result = scratch.sql(
-        "select system, station_id, captured_at, local_date "
-        f"from read_parquet('{path}') order by system, station_id"
-    ).fetchall()
-    assert [(s, i, at.astimezone(UTC), d) for s, i, at, d in result] == [
-        ("ambici", "1", t1, date(2026, 11, 19)),
-        ("ambici", "2", t1, date(2026, 11, 19)),
-        ("bicing", "7", earlier, date(2026, 11, 18)),
-    ]
-    columns = scratch.sql(f"describe select * from read_parquet('{path}')").fetchall()
-    # The published file reads no link, so its extract holds none.
-    assert [name for name, *_ in columns] == [
-        field.name for field in UNLINKED_STOCK_SCHEMA.fields
-    ]
-
-
-def test_station_stock_latest_is_empty_with_no_latest_capture(
-    tables: Tables,
-) -> None:
-    reader = station_stock_latest(tables, {})
-
-    assert duckdb.from_arrow(reader).count("*").fetchall() == [(0,)]
 
 
 def test_r2_lakehouse_sets_the_endpoint_and_conditional_put() -> None:

@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 26. The linked copy that Step 35 starts from is kept in `$REHEARSAL/link` (runbook › Rehearsal of the link).
+- Current: Step 27. The linked copy that Step 35 starts from is kept in `$REHEARSAL/link` (runbook › Rehearsal of the link).
 - Steps revision:
   - Before Step 36, a clean session reviews Steps 36 and 37 and the runbook's Pause and Link sections against their Reads and the Components for gaps (something used that no step builds, a failure path with no command), all fixed in one change, since a gap there is paid for in production.
   - Before Step 32, a clean session reviews that step alone, with First load of gold and its sections of the runbook, by simulating cases: a last day half captured, a load cut halfway, a reload of some days or tables, and an expired token. Most gaps found in the review of Steps 26 to 34 and 38 were in it.
@@ -3149,7 +3149,7 @@ From here on, C's branch, created from `main` after B: its code needs the link d
 
 ### Step 26 — Q1 from the lakehouse, with today's fields
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d016.s26 keep the latest count per station in the lakehouse and publish from it`
 - **R:** R1
@@ -3202,7 +3202,7 @@ The model of `latest_station_count` and the publishing change together: today's 
 - `pipeline/src/bikesharing/shell/run.py` (modified): `_publish` also writes `current_station_versions` as the `dim_station_current` Parquet file, and calls `build_published_file` with `settings.ABSENCE_LIMIT`.
 - The extract's variable, `dim_station_current_file`, in the same files and form as those of [Step 22](#step-22--fct_daily_fleet) **DI1**.
 - `contracts/latest-station-count.schema.json`, `latest-station-count.json` (modified): the new fields and `stations_absent_from_latest_capture`.
-- Tests: `tests/unit/core/test_published_file.py` (R2, R33, R34, R35, R36), `tests/integration/test_latest_station_count_contract.py` and `test_publishing.py` (the file validates with both lists, R33, R34).
+- Tests: `tests/unit/core/test_published_file.py` (R2, R33, R34, R35, R36), `tests/integration/test_latest_station_count_contract.py` and `test_publishing.py` (the file validates with both lists, R33, R34), `tests/integration/test_run.py` (`stations` holds only counts of each system's latest capture, which Step 26 stops checking since the file still lists the absent stations with their last count).
 
 #### Reads
 

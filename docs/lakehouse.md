@@ -52,7 +52,6 @@ Silver table: one row per station and capture, the input of every gold model.
 - **Partitions:** `local_date`, the capture's date in Barcelona, since the table is read by range of captures and deleted by whole months.
 - **Readers:**
   - `merge_station_stock`: adds a batch's counts, reading only the days and the capture range of the batch.
-  - `station_stock_latest`: reads each system's latest capture.
 - **Compaction:** closed days only, into one file each. The current day keeps its small files, since its readers need only a few captures of it.
 - **Retention:** the current month and the `RETENTION_MONTHS` before it, which is what the longest gold calculation needs ([ADR-0021](decisions/0021-retention-per-layer.md)).
 - **Checkpoint:** every several commits, since each batch writes the table.
