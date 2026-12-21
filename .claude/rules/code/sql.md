@@ -32,7 +32,7 @@ General comment rules are in `general.md`.
 ## Sources
 
 - **Bronze:** the source is named `bronze_<system>`. A second reading of the same files with no schema adds the suffix `_schemaless` to the table's name.
-- **Lakehouse extracts:** they go in the source `lakehouse_extracts`, each named after its table and then the part of it that it holds, joined by one underscore (e.g. `station_stock_latest`). A figure that can change, such as a number of days, goes in the description, not in the name. The same name is used in the Python code, the dbt variable and the temporary file.
+- **Lakehouse extracts:** they go in the source `lakehouse_extracts`, each named after its table and then the part of it that it holds, joined by one underscore (e.g. `station_stock_day`). A figure that can change, such as a number of days, goes in the description, not in the name. The same name is used in the Python code, the dbt variable and the temporary file.
 
 ## Site documentation
 
