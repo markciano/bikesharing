@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 18. If the rehearsal fails with anything but `refusing to run`, the session stops there and the cause is found in a new one with opus · high, from the script's output and the copy that failed.
+- Current: Step 19. The linked copy that Step 35 starts from is kept in `$REHEARSAL/link` (runbook › Rehearsal of the link).
 - Steps revision:
   - Before Step 36, a clean session reviews Steps 36 and 37 and the runbook's Pause and Link sections against their Reads and the Components for gaps (something used that no step builds, a failure path with no command), all fixed in one change, since a gap there is paid for in production.
   - Before Step 26, the same kind of session reviews only the key points of Steps 26 to 34 and 38, which end in the first load of gold: what a step uses that no step builds, and the failure paths of the load with no command.
@@ -2274,7 +2274,7 @@ Each step is one reviewable result and one commit, touching at most 2–3 files.
 | P1 | The sample of bronze objects that `trim_fixtures.py` reads ([Tests](#tests)): `spikes/cloudflare-capture-spike/data/V4/raw/`, outside Git, which holds every feed of the spike's capture | AMBici's 2026-10-19 and Bicing's 2026-10-22, the days of the fixtures in the repository | ✅ both days hold `station_status` and 24 objects of `station_information` each, one per hour |
 | P2 | Room in Modal's usage limit for the generous sizing of the run until its adjustment ([Deployment](#deployment), #6) | the usage limit on Modal's billing page, unchanged | ✅ since 2026-12-01 the run spends $0.07 a day of CPU and $0.02 of memory, about $2.70 a month, so twice that stays far below the limit |
 
-The lakehouse's read-only token is created at the rehearsal of the link, which first needs it, and the one-day token that writes to the lakehouse (D11, `TH4`) at the link, since it expires after a day. No tool is installed on the local machine: `dbt_utils` is installed by `dbt deps` from the repository's lock.
+The lakehouse's read-only token is the owner's `bikesharing-owner-lakehouse-read`, which already exists and outlives the task; the one-day token that writes to the lakehouse (D11, `TH4`) is created at the link, since it expires after a day. No tool is installed on the local machine: `dbt_utils` is installed by `dbt deps` from the repository's lock.
 
 ### 3.2 Pull requests
 
@@ -2876,7 +2876,7 @@ A in production, following `d016-production-rollout.md` › First deployment: th
 
 ### Step 18 — B merged; rehearsal of the link on a local copy
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Owner, guided by Claude
 - **Commit:** —
 - **R:** R37, R38
@@ -2886,7 +2886,7 @@ A in production, following `d016-production-rollout.md` › First deployment: th
 
 #### Scope
 
-B merged, the lakehouse's read-only token created, and the link rehearsed on a copy, following `d016-production-rollout.md` › Rehearsal of the link.
+B merged, the lakehouse's read-only token set in rclone, and the link rehearsed on a copy, following `d016-production-rollout.md` › Rehearsal of the link.
 
 #### Reads
 
@@ -2896,7 +2896,7 @@ B merged, the lakehouse's read-only token created, and the link rehearsed on a c
 #### Do
 
 1. Push B's branch, open the PR with `Refs` to the task's issue, and merge it by rebase once its checks pass. No deployment: no run calls B's code.
-2. Create the R2 API token `bikesharing-lakehouse-read`, Object Read only on `bikesharing-lakehouse` alone, and set it as the credentials of the rclone remote `r2-prod`.
+2. Set the owner's R2 API token `bikesharing-owner-lakehouse-read`, Object Read only on `bikesharing-lakehouse` alone, as the credentials of the rclone remote `r2-prod`.
 3. Download the prefixes `silver/` and `control/` of `bikesharing-lakehouse` with rclone, from a listed snapshot, to a local folder outside the repository.
 4. Run `link_station_stock.py --local <folder>` from the updated `main`, on a copy of that folder.
 5. Run it again on a fresh copy with `--inject-failure`, for one check.
@@ -3681,6 +3681,16 @@ This step, Step 41 and Step 42 ship in the task's last PR, with `Closes` to its 
 | Discovery backlog of `station_information` at 0 | AMBici and Bicing, 2026-12-19, in the first run whose lines DSH4 showed by feed | DSH4, Discovery backlog |
 
 The plan of `monitoring/` also changed ALR18 and ALR20, only by a `refId` that Grafana stores in each query and the configuration does not set; their queries and thresholds did not change.
+
+**Step 18, rehearsal of the link on a local copy** (Records)
+
+| Record | Result | Source |
+|---|---|---|
+| Copy | 10,486 files of `silver/` and `control/`, listed on 2026-12-21 at 16:23 UTC; `station_stock` at version 3341 | `rclone check`, 0 differences |
+| Link | 69 days and 75,972,609 counts in 2 min 37 s, checks included | `link_station_stock.py --local` |
+| Checks `same_rows`, `linked` and `version_in_force` | Passed, 0 rows fail each | The same run |
+| Injected failure of `linked` | Exit 1 naming `linked`; the table restored to version 3341, without the two columns | `--inject-failure linked` |
+| Cut and restore | Cut after 14 days; restored to version 3341, without the two columns; the repeated link passed the three checks on the same days and counts | Ctrl+C, `--restore 3341` and the link again |
 
 ### 4.2 Known gaps at close
 

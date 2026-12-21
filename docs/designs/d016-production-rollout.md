@@ -71,7 +71,7 @@ Everything is kept in one folder outside the repository, `$REHEARSAL`, with one 
 | `cut` | The link cut halfway, restored and repeated |
 
 1. Push B's branch, open the PR with `Refs` to the task's issue, and merge it by rebase once its checks pass.
-2. In Cloudflare's dashboard, create the R2 API token `bikesharing-lakehouse-read`, Object Read only, on `bikesharing-lakehouse` alone, and set its pair as the credentials of the rclone remote `r2-prod` (provider Cloudflare) with `rclone config`. It does not go in `.env` yet: only the [acceptance queries](#acceptance-and-quality-targets) read it from there.
+2. Set the pair of the owner's R2 API token `bikesharing-owner-lakehouse-read`, Object Read only on `bikesharing-lakehouse` alone, as the credentials of the rclone remote `r2-prod` (provider Cloudflare) with `rclone config`. The rehearsal does not read it from `.env`: only the [acceptance queries](#acceptance-and-quality-targets) do.
 3. Set the folder, an absolute path, in the terminal that runs the rest of the steps:
 
    ```bash
@@ -133,7 +133,7 @@ To repeat a step from a fresh copy, delete its subfolder first: `cp -R` into a f
 
 The fault is fixed in a PR to `main` and the rehearsal repeated on a fresh copy; `link` is kept only from a link that passed, since the first load's rehearsal starts from it.
 
-- **Result:** link of `<days>` days and `<counts>` counts in `<duration>`; checks `<result>`; injected failure `<check>`: `<result>`; cut and restore: `<result>`.
+- **Result:** 2026-12-21; link of 69 days and 75,972,609 counts in 2 min 37 s; checks passed, 0 rows fail each; injected failure `linked`: exit 1, restored to version 3341; cut and restore: cut after 14 days, restored to version 3341, and the second link passed.
 
 ## Rehearsal of the first load
 
