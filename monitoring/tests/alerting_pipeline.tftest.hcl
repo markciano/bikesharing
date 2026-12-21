@@ -22,14 +22,14 @@ run "alr1_counts_rec4s_failed_batches_files_and_rules_at_level_error_as_a_ticket
   assert {
     condition = (
       jsondecode(one(grafana_rule_group.alr1.rule).data[0].model).expr ==
-      "sum by (system, version, rule, event) (sum_over_time(pipeline:events:count5m{event=~\"batch_failed|file_invalid|fixed_table_failed|rule_checked\", status=~\"|error|fail\"}[5m]))"
+      "sum by (system, version, rule, event) (sum_over_time(pipeline:events:count5m{event=~\"batch_failed|file_invalid|fixed_table_failed|gold_day_failed|rule_checked\", status=~\"|error|fail|given_up\"}[5m]))"
     )
-    error_message = "ALR1 must count REC4's failed batches, files and fixed tables and its rules checked with status fail or error, by system, rule and event."
+    error_message = "ALR1 must count REC4's failed batches, files, fixed tables and daily updates given up, and its rules checked with status fail or error, by system, rule and event."
   }
 
   # One notification per event: the summary names the event the series carries.
   assert {
-    condition     = one(grafana_rule_group.alr1.rule).annotations.summary == "A runtime rule failed at level error, or a batch or fixed table failed: {{ $labels.event }}"
+    condition     = one(grafana_rule_group.alr1.rule).annotations.summary == "A runtime rule failed at level error, or a batch, fixed table or daily update failed: {{ $labels.event }}"
     error_message = "ALR1's summary must name the event of the series."
   }
 
@@ -79,6 +79,21 @@ run "alr1_and_alr2_split_the_failing_statuses_by_level" {
   assert {
     condition     = toset(local.alr1_rule_statuses) == toset(["fail", "error"]) && toset(local.alr2_rule_statuses) == toset(["warn"])
     error_message = "ALR1 must select the statuses fail and error, and ALR2 the status warn."
+  }
+}
+
+# The daily update logs each failed attempt: ALR1 counts only the last one of the day,
+# when nothing is left to fix it on its own. The statuses are those of gold_day_failed's
+# status Literal in pipeline/src/bikesharing/core/events.py.
+run "alr1_counts_a_failed_daily_update_once_given_up_and_not_while_retrying" {
+  command = plan
+
+  assert {
+    condition = (
+      can(regex("^(${regex("status=~\"([^\"]*)\"", jsondecode(one(grafana_rule_group.alr1.rule).data[0].model).expr)[0]})$", "given_up")) &&
+      !can(regex("^(${regex("status=~\"([^\"]*)\"", jsondecode(one(grafana_rule_group.alr1.rule).data[0].model).expr)[0]})$", "retrying"))
+    )
+    error_message = "ALR1's status matcher must select given_up and not retrying."
   }
 }
 

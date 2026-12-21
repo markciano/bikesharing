@@ -1,7 +1,8 @@
 """Tests for the run's events, their redaction and the log object's key."""
 
 import json
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
+from typing import Literal
 
 import pytest
 
@@ -289,6 +290,57 @@ def test_fixed_table_failed_is_an_error_with_its_table_and_exception() -> None:
     assert list(record)[6:] == ["table", "error_type", "error"]
     assert record["error_type"] == "CommitFailedError"
     assert record["error"] == "conflict"
+
+
+def test_gold_day_computed_holds_its_table_system_day_and_rows() -> None:
+    record = _line(
+        events.gold_day_computed(
+            TS,
+            table="fct_episode",
+            system="bicing",
+            local_date=date(2026, 3, 29),
+            rows=12,
+            duration_s=1.5,
+        )
+    )
+
+    assert record["level"] == "info"
+    assert record["event"] == "gold_day_computed"
+    assert list(record)[6:] == ["table", "system", "local_date", "rows", "duration_s"]
+    assert record["local_date"] == "2026-03-29"
+    assert record["rows"] == 12
+
+
+@pytest.mark.parametrize(
+    ("status", "level"), [("retrying", "warn"), ("given_up", "error")]
+)
+def test_gold_day_failed_takes_its_level_from_its_status(
+    status: Literal["retrying", "given_up"], level: str
+) -> None:
+    record = _line(
+        events.gold_day_failed(
+            TS,
+            table="fct_daily_fleet",
+            system="ambici",
+            local_date=date(2026, 3, 29),
+            status=status,
+            error_type="IOException",
+            error="disk full",
+        )
+    )
+
+    assert record["level"] == level
+    assert record["event"] == "gold_day_failed"
+    assert list(record)[6:] == [
+        "table",
+        "system",
+        "local_date",
+        "status",
+        "error_type",
+        "error",
+    ]
+    assert record["local_date"] == "2026-03-29"
+    assert record["status"] == status
 
 
 def test_batch_failed_is_an_error_with_its_feed_and_reason() -> None:

@@ -90,7 +90,7 @@ run "each_alert_selects_the_events_that_list_it" {
   }
 
   assert {
-    condition     = local.alert_events["ALR1"] == tolist(["batch_failed", "file_invalid", "fixed_table_failed", "rule_checked"]) && local.alert_event_regex["ALR15"] == "feed_captured|feed_failed|index_rejected"
+    condition     = local.alert_events["ALR1"] == tolist(["batch_failed", "file_invalid", "fixed_table_failed", "gold_day_failed", "rule_checked"]) && local.alert_event_regex["ALR15"] == "feed_captured|feed_failed|index_rejected"
     error_message = "ALR1's events or ALR15's regular expression differ from the registry's."
   }
 }
@@ -358,7 +358,7 @@ run "the_alerts_over_the_pipelines_series_link_the_events_they_count" {
   # events of the series it reads.
   assert {
     condition = (
-      one(grafana_rule_group.alr1.rule).annotations.events_query == "{service_name=\"pipeline\"} | event=~\"batch_failed|file_invalid|fixed_table_failed|rule_checked\" | status=~\"|error|fail\"" &&
+      one(grafana_rule_group.alr1.rule).annotations.events_query == "{service_name=\"pipeline\"} | event=~\"batch_failed|file_invalid|fixed_table_failed|gold_day_failed|rule_checked\" | status=~\"|error|fail|given_up\"" &&
       one(grafana_rule_group.alr2.rule).annotations.events_query == "{service_name=\"pipeline\"} | event=~\"rule_checked|schema_drift_field\" | status=~\"|warn\"" &&
       one(grafana_rule_group.alr3.rule).annotations.events_query == "{service_name=\"pipeline\"} | event=~\"page_deploy_failed\"" &&
       alltrue([for r in grafana_rule_group.alr7.rule : r.annotations.events_query == "{service_name=\"pipeline\"} | event=~\"run_finished\""]) &&

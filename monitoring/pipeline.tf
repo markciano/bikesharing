@@ -95,8 +95,12 @@ locals {
   # which the matcher reads as "", so each alert's other events pass it.
   alr1_rule_statuses = ["error", "fail"]
   alr2_rule_statuses = ["warn"]
-  alr1_matchers      = "event=~\"${local.alert_event_regex["ALR1"]}\", status=~\"|${join("|", local.alr1_rule_statuses)}\""
-  alr2_matchers      = "event=~\"${local.alert_event_regex["ALR2"]}\", status=~\"|${join("|", local.alr2_rule_statuses)}\""
+  # ALR1 counts a failed daily update only on the day's last attempt: the earlier ones are
+  # retried on their own. No rule_checked has this status.
+  alr1_day_statuses = ["given_up"]
+  alr1_status_regex = "|${join("|", concat(local.alr1_rule_statuses, local.alr1_day_statuses))}"
+  alr1_matchers     = "event=~\"${local.alert_event_regex["ALR1"]}\", status=~\"${local.alr1_status_regex}\""
+  alr2_matchers     = "event=~\"${local.alert_event_regex["ALR2"]}\", status=~\"|${join("|", local.alr2_rule_statuses)}\""
 
   # The pipeline's alerts read one interval of its rules, which holds one sample of each
   # series; evaluated every minute, an alert sees each sample for that interval.
@@ -398,7 +402,7 @@ locals {
       },
       {
         refId        = "B"
-        expr         = "sum by (event) (sum_over_time(${local.dsh4_events}{event=~\"${join("|", sort(setsubtract(local.alert_events["ALR1"], ["rule_checked"])))}\"}[$__interval]))"
+        expr         = "sum by (event) (sum_over_time(${local.dsh4_events}{event=~\"${join("|", sort(setsubtract(local.alert_events["ALR1"], ["rule_checked"])))}\", status=~\"|${join("|", local.alr1_day_statuses)}\"}[$__interval]))"
         legendFormat = "{{event}}"
       },
     ]
@@ -507,8 +511,8 @@ resource "grafana_dashboard" "pipeline" {
 # alert's urgency (d012 D21).
 # The system, rule and version come from the series.
 
-# ALR1, a rule checked with a status of level error, a failed batch or an invalid published
-# file: any of REC4's over the window.
+# ALR1, a rule checked with a status of level error, a failed batch or fixed table, an
+# invalid published file or a daily update given up: any of REC4's over the window.
 resource "grafana_rule_group" "alr1" {
   name             = "ALR1 Failed rules and batches"
   folder_uid       = grafana_folder.pipeline.uid
@@ -524,10 +528,10 @@ resource "grafana_rule_group" "alr1" {
     labels = { alert_id = "ALR1", urgency = "ticket", component = "pipeline" }
 
     annotations = {
-      summary          = "A runtime rule failed at level error, or a batch or fixed table failed: {{ $labels.event }}"
+      summary          = "A runtime rule failed at level error, or a batch, fixed table or daily update failed: {{ $labels.event }}"
       checks           = "{{ $labels.rule }}"
       catalog_section  = "runtime-rules"
-      events_query     = "${local.recording_rules["REC4"].selector} | event=~\"${local.alert_event_regex["ALR1"]}\" | status=~\"|${join("|", local.alr1_rule_statuses)}\""
+      events_query     = "${local.recording_rules["REC4"].selector} | event=~\"${local.alert_event_regex["ALR1"]}\" | status=~\"${local.alr1_status_regex}\""
       runbook_url      = "${local.runbook_base_url}#alr1-a-runtime-rule-failed-at-level-error-or-a-batch-failed"
       __dashboardUid__ = jsondecode(grafana_dashboard.pipeline.config_json).uid
       __panelId__      = tostring(local.dsh4_failing_rules.id)

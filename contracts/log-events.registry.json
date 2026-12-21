@@ -137,6 +137,24 @@
       "description": "A fixed table was written with the rows of the deployed version."
     },
     {
+      "event": "gold_day_computed",
+      "component": "pipeline",
+      "levels": ["info"],
+      "fields": ["table", "system", "local_date", "rows", "duration_s"],
+      "needs_action": false,
+      "alerts": [],
+      "description": "A daily table of gold holds one more closed day of a system."
+    },
+    {
+      "event": "gold_day_failed",
+      "component": "pipeline",
+      "levels": ["warn", "error"],
+      "fields": ["table", "system", "local_date", "status", "error_type", "error"],
+      "needs_action": true,
+      "alerts": ["ALR1"],
+      "description": "A closed day of a daily table of gold was not computed for a system."
+    },
+    {
       "event": "heartbeat_failed",
       "component": "pipeline",
       "levels": ["warn"],

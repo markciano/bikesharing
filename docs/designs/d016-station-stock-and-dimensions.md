@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 29. The linked copy that Step 35 starts from is kept in `$REHEARSAL/link` (runbook › Rehearsal of the link).
+- Current: Step 30. The linked copy that Step 35 starts from is kept in `$REHEARSAL/link` (runbook › Rehearsal of the link).
 - Steps revision:
   - Before Step 36, a clean session reviews Steps 36 and 37 and the runbook's Pause and Link sections against their Reads and the Components for gaps (something used that no step builds, a failure path with no command), all fixed in one change, since a gap there is paid for in production.
   - Before Step 32, a clean session reviews that step alone, with First load of gold and its sections of the runbook, by simulating cases: a last day half captured, a load cut halfway, a reload of some days or tables, and an expired token. Most gaps found in the review of Steps 26 to 34 and 38 were in it.
@@ -3248,7 +3248,7 @@ The model of `latest_station_count` and the publishing change together: today's 
 
 ### Step 29 — Events and alert of the daily update
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d016.s29 add the daily update's events and alert on its last failed attempt`
 - **R:** R30, R31
@@ -3751,3 +3751,4 @@ The plan of `monitoring/` also changed ALR18 and ALR20, only by a `refId` that G
 | DI3 | [`delta`](#delta), [`run.py`](#runpy) | A batch of `station_status`, and the link of the counts already stored, read every version of `dim_station` with `station_versions`, as a batch of `station_information` does; `station_versions_in_force` is dropped (Kimball's type 2: a version ends where the next one starts) | With only the versions in force and each first one, the model took the start of a later version as the end of an earlier one, overlapping the versions between them, and DQR15 failed on any station with three versions or more. The table is read whole anyway, since it has no partitions, so the full history costs no extra read | Step 9 |
 | DI4 | [`delta`](#delta), [Step 9](#step-9--delta-tables-of-the-dimensions), [Step 11](#step-11--the-run-reads-station_information-and-writes-the-dimensions) | `_compact_table` takes `table_due` from Step 9, with two new functions of `delta`: `table_files` and `compact_table` | The run's maintenance reaches every key of `TABLE_PATHS`, so the tables Step 9 adds would fail each batch's compaction until Step 11; `table_partitions` and `compact` work by date partition, which these tables lack | Step 9 |
 | DI5 | [`dbt_runner`](#dbt_runner), [Step 11](#step-11--the-run-reads-station_information-and-writes-the-dimensions) | `dbt_build` runs only the data tests whose parents are all selected (`--indirect-selection cautious`) | With dbt's default, a batch of `station_information` runs DQR13 through the staging of `station_status` that `+dim_station` selects, and fails on `station_stock`, which it does not build | Step 11 |
+| DI6 | [`events`](#events), [Step 29](#step-29--events-and-alert-of-the-daily-update) | DSH4's Failing rules and batches counts `gold_day_failed` only with `status` `given_up`, as ALR1 does | The panel takes ALR1's events from the registry, so it would also count the attempts retried on their own, which ALR1 does not | Step 29 |

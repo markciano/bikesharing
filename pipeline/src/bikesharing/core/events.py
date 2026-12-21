@@ -13,7 +13,7 @@ skeleton).
 import json
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Literal
 
 from bikesharing.core.batching import Batch
@@ -610,6 +610,102 @@ def table_merged(ts: datetime, *, table: TableName, rows: int) -> Event:
         The event.
     """
     return Event(ts, "info", "table_merged", {"table": table, "rows": rows})
+
+
+def gold_day_computed(
+    ts: datetime,
+    *,
+    table: TableName,
+    system: System,
+    local_date: date,
+    rows: int,
+    duration_s: float,
+) -> Event:
+    """Build ``gold_day_computed``, at info: a daily table of gold holds one more closed day.
+
+    Parameters
+    ----------
+    ts : datetime
+        When the day was recorded as computed.
+    table : TableName
+        The daily table.
+    system : System
+        The system whose day it is.
+    local_date : date
+        The closed day, in the system's time zone.
+    rows : int
+        The rows the day holds.
+    duration_s : float
+        The day's reads, build and write, in seconds of wall-clock time.
+
+    Returns
+    -------
+    Event
+        The event, with ``local_date`` as ``YYYY-MM-DD``.
+    """
+    return Event(
+        ts,
+        "info",
+        "gold_day_computed",
+        {
+            "table": table,
+            "system": system,
+            "local_date": local_date.isoformat(),
+            "rows": rows,
+            "duration_s": duration_s,
+        },
+    )
+
+
+def gold_day_failed(
+    ts: datetime,
+    *,
+    table: TableName,
+    system: System,
+    local_date: date,
+    status: Literal["retrying", "given_up"],
+    error_type: str,
+    error: str,
+) -> Event:
+    """Build ``gold_day_failed``: a closed day of a daily table of gold was not computed.
+
+    Parameters
+    ----------
+    ts : datetime
+        When it failed.
+    table : TableName
+        The daily table.
+    system : System
+        The system whose day it is.
+    local_date : date
+        The closed day, in the system's time zone.
+    status : {"retrying", "given_up"}
+        ``retrying`` while a later run of the day tries again, ``given_up`` on the
+        day's last attempt.
+    error_type : str
+        The exception's type name.
+    error : str
+        The exception's message; redacted on writing.
+
+    Returns
+    -------
+    Event
+        The event, at warn when ``retrying`` and at error when ``given_up``, with
+        ``local_date`` as ``YYYY-MM-DD``.
+    """
+    return Event(
+        ts,
+        "warn" if status == "retrying" else "error",
+        "gold_day_failed",
+        {
+            "table": table,
+            "system": system,
+            "local_date": local_date.isoformat(),
+            "status": status,
+            "error_type": error_type,
+            "error": error,
+        },
+    )
 
 
 def fixed_table_written(
