@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 17's review point (code and security), then Step 18.
+- Current: Step 18. If the rehearsal fails with anything but `refusing to run`, the session stops there and the cause is found in a new one with opus · high, from the script's output and the copy that failed.
 - Steps revision:
   - Before Step 36, a clean session reviews Steps 36 and 37 and the runbook's Pause and Link sections against their Reads and the Components for gaps (something used that no step builds, a failure path with no command), all fixed in one change, since a gap there is paid for in production.
   - Before Step 26, the same kind of session reviews only the key points of Steps 26 to 34 and 38, which end in the first load of gold: what a step uses that no step builds, and the failure paths of the load with no command.
@@ -463,7 +463,7 @@ The owner runs the link from their own machine, with a script of a single use, f
 - **Its token** writes only to `bikesharing-lakehouse`, expires after one day and is revoked after the link (D11, `TH4`).
 - **If it is cut halfway,** such as by a lost connection, each day is linked whole or not at all. The script shows the noted version when it starts, so the table is restored to it with the script's `--restore` and the link repeated.
 
-It is rehearsed first, the restore included, on a copy of the table on the owner's disk, downloaded with the lakehouse's read-only token. The rehearsal also measures how long the pause lasts.
+It is rehearsed first, the restore included, on a copy of the table on the owner's disk, downloaded with the lakehouse's read-only token. The rehearsal also measures the least time the link takes, since production adds the reads and writes over the network.
 
 Options considered for where the link runs:
 
@@ -2882,7 +2882,7 @@ A in production, following `d016-production-rollout.md` › First deployment: th
 - **R:** R37, R38
 - **Model:** sonnet · medium
 - **Review:** no
-- **Records:** how long the link of the copy took, its number of days and counts, and the result of each check and of the injected failure.
+- **Records:** how long the link of the copy took, its number of days and counts, and the result of each check, of the injected failure and of the cut and restore.
 
 #### Scope
 
@@ -2896,15 +2896,17 @@ B merged, the lakehouse's read-only token created, and the link rehearsed on a c
 #### Do
 
 1. Push B's branch, open the PR with `Refs` to the task's issue, and merge it by rebase once its checks pass. No deployment: no run calls B's code.
-2. Create the R2 API token `bikesharing-lakehouse-read`, Object Read only on `bikesharing-lakehouse` alone, and set `LAKEHOUSE_READ_R2_ACCESS_KEY_ID` and `LAKEHOUSE_READ_R2_SECRET_ACCESS_KEY` in `.env`.
-3. Download the prefixes `silver/` and `control/` of `bikesharing-lakehouse` to a local folder outside the repository, with the owner's own tool and that token.
+2. Create the R2 API token `bikesharing-lakehouse-read`, Object Read only on `bikesharing-lakehouse` alone, and set it as the credentials of the rclone remote `r2-prod`.
+3. Download the prefixes `silver/` and `control/` of `bikesharing-lakehouse` with rclone, from a listed snapshot, to a local folder outside the repository.
 4. Run `link_station_stock.py --local <folder>` from the updated `main`, on a copy of that folder.
 5. Run it again on a fresh copy with `--inject-failure`, for one check.
+6. On another fresh copy, cut a link halfway, restore it with `--restore`, and link it again.
 
 #### Check
 
 - The first run passes every check and every count of the copy has its `station_key` and `is_from_archive`.
 - The second names the injected check, and the copy is back at its noted version, without the two columns.
+- The restore of the cut link leaves the copy at its noted version, without the two columns, and the link repeated on it passes.
 
 ### Step 19 — `station_stock` linked
 
@@ -3592,7 +3594,7 @@ The two checks of [Done when](#14-done-when) on production data:
 
 #### Do
 
-1. Run `uv run --directory pipeline python scripts/run_question_acceptance.py` (owner).
+1. Set the read-only token's pair in `.env`, and run `uv run --env-file ../.env --directory pipeline python scripts/run_question_acceptance.py` (owner).
 2. Run it with `--month YYYY-MM` for each whole local month since October 2026 (owner).
 3. Compare each month's value of each measure with its target and update `data-quality.md` where it changes (Claude).
 
