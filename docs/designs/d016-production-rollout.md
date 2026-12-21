@@ -311,10 +311,27 @@ The point of no return: from here on `station_stock` is not restored and the cod
 
 | Fault | Correction |
 |---|---|
-| A gold table is wrong | Its calculation is fixed in a PR, deployed, and the table loaded again with `load_gold.py --tables <table>`, after `--delete` of it; the counts are not touched |
+| A gold table is wrong | Its calculation is fixed in a PR and deployed, and the table loaded again as [below](#reload-of-a-gold-table); the counts are not touched |
 | The pipeline does not start, or every run fails | Another PR fixes it and is deployed; the capture goes on, so the pipeline catches up afterwards |
 | Some counts have a wrong link | A PR corrects only their `station_key`, the one column DQR2 lets change |
 | Runs are cut for memory, or near their time limit | A PR raises the memory request or limit, or the CPU; a batch cut stays pending and is processed again with the same result |
+
+### Reload of a gold table
+
+With the fix deployed and the pipeline in service, outside 05:00 to 06:00 local time, when the runs do the daily update:
+
+1. Create a one-day token as [the link's step 1](#link) does, since the earlier one is revoked, and set its pair in the shell.
+2. From the updated `main`, empty the table and load it again. `fct_daily_fleet` is computed from `fct_system_capture`, so a reload of the second names both, separated by a space:
+
+   ```bash
+   uv run --directory pipeline python scripts/backfill/load_gold.py --tables <table> --delete
+   uv run --directory pipeline python scripts/backfill/load_gold.py --tables <table>
+   uv run --directory pipeline python scripts/backfill/load_gold.py check
+   ```
+
+3. Revoke the token in Cloudflare's dashboard.
+
+While `latest_station_count` is reloaded, the published file may lack the absent stations.
 
 ## Acceptance and quality targets
 

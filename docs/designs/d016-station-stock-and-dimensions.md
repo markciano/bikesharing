@@ -1030,7 +1030,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
     │   ├── core/
     │   │   ├── batching.py                           (modified)           Batches of `station_information` before those of `station_status` (Reading `station_information`)
     │   │   ├── closed_day_gold.py                    (new)                Whether a run tries the daily update of `fct_daily_fleet` and `fct_episode` (05:00 to 05:45 local) and which closed days are missing
-    │   │   ├── delta_maintenance.py                  (modified)           The partitions of `fct_episode` to compact after the daily update (Storage of the new tables); `table_due`, whether a table with no partitions is over its threshold (`run.py`)
+    │   │   ├── delta_maintenance.py                  (modified)           `table_due`, whether a table with no partitions is over its threshold (`run.py`)
     │   │   ├── events.py                             (modified)           The daily update's events; `batch_started` and `batch_failed` with their feed; `objects_discovered` once per feed
     │   │   ├── published_file.py                     (modified)           The new fields and the list of absent stations, from the rows of `published_station_count` (Published file)
     │   │   ├── read_schema.py                        (modified)           `STATION_INFORMATION_COLUMNS`, the columns read from each system's `station_information` (`run.py`)
@@ -3167,6 +3167,7 @@ The model of `latest_station_count` and the publishing change together: today's 
 - `pipeline/src/bikesharing/shell/delta.py` (modified): `station_stock_latest` and `_STATION_STOCK_LATEST_COLUMNS` removed.
 - `pipeline/src/bikesharing/shell/duckdb_session.py` (modified): `latest_station_count` reads the rows of `published_station_count`.
 - The variable `latest_station_count_all_file` in place of `station_stock_latest_file`, in the same files and form as those of [Step 22](#step-22--fct_daily_fleet) **DI1**; in `run.py`, `_publish` writes its file. `pipeline/tests/integration/test_delta.py` (modified): the tests of `station_stock_latest` removed.
+- `docs/lakehouse.md` (modified): the reader `station_stock_latest` removed from `station_stock`'s entry.
 - Tests: `tests/integration/test_run.py` (one `latest_station_count` row per station; a batch cut after `station_stock` and run again gives the same rows), `test_duckdb_session.py`, `test_publishing.py` (the file of a run on the fixtures validates against the current schema).
 
 #### Reads
@@ -3290,9 +3291,9 @@ The model of `latest_station_count` and the publishing change together: today's 
 #### Scope
 
 - `pipeline/src/bikesharing/shell/run.py` (modified): `_daily_update` and `_compute_day`, the phase after the daily maintenance; `_DAILY_TABLES`; each daily table built alone, with its model as the selection; the run fails on a day `given_up`; `_new_run`, the lines of `run` that prepare a run moved with no change, which Step 32 also calls ([`run.py`](#runpy)).
-- `pipeline/src/bikesharing/core/delta_maintenance.py` (modified): the partitions of `fct_episode` to compact after the daily update.
+- The compaction after the daily update, in `run.py` too, with the functions that exist: `partitions_to_compact` already returns every closed partition with more than one file, and each day the daily update writes is closed.
 - `docs/architecture.md` (modified): the gold tables and the daily update.
-- Tests: `tests/integration/test_run.py` (a run in the window computes each missing closed day of both tables, oldest first, records it and emits `gold_day_computed`; outside the window none; a failed day stops its table and system, `retrying` before the last slot and `given_up` in it), `tests/unit/core/test_delta_maintenance.py`.
+- Tests: `tests/integration/test_run.py` (a run in the window computes each missing closed day of both tables, oldest first, records it and emits `gold_day_computed`; outside the window none; a failed day stops its table and system, `retrying` before the last slot and `given_up` in it; a partition of `fct_episode` left with two files is compacted into one).
 
 #### Reads
 
