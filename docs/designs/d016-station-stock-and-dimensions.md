@@ -642,7 +642,7 @@ The owner learns of it through [ALR1](../observability.md#alerts), extended rath
 | `computed_at` | When the day was written, in UTC |
 | `run_id`, `code_version` | The run and the code version that computed it ([ADR-0043](../decisions/0043-lineage-at-four-levels.md)) |
 
-- **A day is missing** from a table and system when it is closed for that system and has no row for both. Removing a day's rows is all it takes to compute it again.
+- **A day is missing** from a table and system when it is closed for that system and has no row for both. Removing a day's row is all it takes to compute it again in `fct_daily_fleet`; in `fct_episode`, the rows of every later day are removed too, since an episode may go on in the days after.
 - **Data first, then its row:** a table's day is written in its own commit, and its row in `computed_days` after it. A run that stops between the two leaves the day missing, and computing it again gives the same result.
 - **It can be rebuilt** from the `system` and `local_date` of each daily table, as [ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md) asks of the pipeline's processing state.
 
