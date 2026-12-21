@@ -136,6 +136,70 @@ models:
         description: The version of the code that wrote the row, a Git commit.
         constraints: [{type: not_null}]
 
+  - name: fct_daily_fleet
+    description: >-
+      One row per system and day of Barcelona's local time, once the day has ended: an
+      estimate of how many vehicles the system had, and the moment when most of them
+      were in use. It is part of the main flow: it tells how much of the fleet is used
+      along a day. Each day is saved in the lakehouse table `gold/fct_daily_fleet`; here
+      it holds only the days being computed. The systems publish only the vehicles at
+      stations, so the fleet is estimated from them. A day with an hour of data missing
+      keeps its row, with no estimate.
+    config:
+      # Read by its data test and again to save its rows in the lakehouse, so it is
+      # computed once.
+      materialized: table
+      contract: {enforced: true}
+    data_tests:
+      - unique_combination_of_columns:
+          name: DQR17
+          description: >-
+            Checks that each system has a single row per day, with none repeated. If it
+            fails, the day is not saved in the lakehouse.
+          arguments:
+            combination_of_columns: [system, local_date]
+          config:
+            severity: error
+            meta:
+              catalog_entry: docs/data-quality.md#facts
+    columns:
+      - name: system
+        data_type: varchar
+        description: The bike sharing system, `ambici` or `bicing`.
+        constraints: [{type: not_null}]
+      - name: local_date
+        data_type: date
+        description: The day, in Barcelona's local time.
+        constraints: [{type: not_null}]
+      - name: is_complete
+        data_type: boolean
+        description: >-
+          Whether every hour of the day has at least one capture that can be trusted.
+        constraints: [{type: not_null}]
+      - name: estimated_fleet
+        data_type: integer
+        description: >-
+          The estimated vehicles of the system that day: the most seen at its stations
+          at once; null if the day is not complete.
+      - name: peak_use_captured_at
+        data_type: timestamp with time zone
+        description: >-
+          The instant of the capture with the most vehicles in use that day, in UTC, the
+          earliest if several tie; null if the day is not complete.
+      - name: peak_num_vehicles_in_use
+        data_type: integer
+        description: >-
+          The vehicles in use at that capture, those of the estimated fleet that were
+          not at a station; null if the day is not complete.
+      - name: run_id
+        data_type: varchar
+        description: The ID of the pipeline run that wrote the row.
+        constraints: [{type: not_null}]
+      - name: code_version
+        data_type: varchar
+        description: The version of the code that wrote the row, a Git commit.
+        constraints: [{type: not_null}]
+
 unit_tests:
   # Verifies d008 R6
   - name: latest_station_count_holds_the_fields_of_the_published_file
@@ -621,3 +685,236 @@ unit_tests:
            num_stations_over_capacity: 1, lateness_seconds: 1.0,
            num_vehicles_at_stations: 13, has_volume_drop: false,
            is_from_archive: true, run_id: run-1, code_version: abc1234}
+
+  # Verifies TR78, TR80, TR81, d016 R15, d016 R16, d016 R17
+  - name: fct_daily_fleet_measures_the_fleet_and_the_moment_of_most_use
+    description: >-
+      On a complete day with a capture an hour, the fleet is the most vehicles seen at
+      stations at once and the moment of most use is the capture with the fewest, the
+      earliest of two that tie; the vehicles in use then are the difference. Each system
+      has its own values, and each row carries the run and the code version that compute
+      it.
+    model: fct_daily_fleet
+    overrides:
+      vars: {run_id: run-1, code_version: abc1234}
+    given:
+      - input: ref('fct_system_capture')
+        rows: []
+      - input: ref('dim_date')
+        rows: []
+      - input: source('lakehouse_extracts', 'fct_system_capture_day')
+        format: sql
+        rows: |
+          select
+              'bicing' as system,
+              '2026-10-18 22:00:30+00'::timestamptz + i * interval '1 hour'
+                  as captured_at,
+              '2026-10-19'::date as local_date,
+              (case when i = 4 then 130 when i in (18, 20) then 60 else 100 end)::integer
+                  as num_vehicles_at_stations,
+              false as has_volume_drop
+          from range(24) as r (i)
+          union all
+          select
+              'ambici' as system,
+              '2026-10-18 22:00:45+00'::timestamptz + i * interval '1 hour'
+                  as captured_at,
+              '2026-10-19'::date as local_date,
+              (case i when 2 then 15 when 9 then 4 else 10 end)::integer
+                  as num_vehicles_at_stations,
+              false as has_volume_drop
+          from range(24) as r (i)
+          order by captured_at desc
+      - input: source('lakehouse_extracts', 'dim_date_days')
+        format: sql
+        rows: |
+          select '2026-10-19'::date as local_date, 24::smallint as hours_in_day
+    expect:
+      rows:
+        - {system: bicing, local_date: "2026-10-19", is_complete: true,
+           estimated_fleet: 130, peak_use_captured_at: "2026-10-19 16:00:30+00",
+           peak_num_vehicles_in_use: 70, run_id: run-1, code_version: abc1234}
+        - {system: ambici, local_date: "2026-10-19", is_complete: true,
+           estimated_fleet: 15, peak_use_captured_at: "2026-10-19 07:00:45+00",
+           peak_num_vehicles_in_use: 11, run_id: run-1, code_version: abc1234}
+
+  # Verifies TR78, TR80, d016 R18
+  - name: fct_daily_fleet_leaves_out_the_captures_with_a_volume_drop
+    description: >-
+      Two captures that list too few stations to be trusted, one with the most vehicles
+      of the day and one with the fewest, set neither the fleet nor the moment of most
+      use; the day is still complete, since their hours have another capture.
+    model: fct_daily_fleet
+    given:
+      - input: ref('fct_system_capture')
+        rows: []
+      - input: ref('dim_date')
+        rows: []
+      - input: source('lakehouse_extracts', 'fct_system_capture_day')
+        format: sql
+        rows: |
+          select
+              'bicing' as system,
+              '2026-10-18 22:00:30+00'::timestamptz + i * interval '1 hour'
+                  as captured_at,
+              '2026-10-19'::date as local_date,
+              (case i when 4 then 130 when 18 then 60 else 100 end)::integer
+                  as num_vehicles_at_stations,
+              false as has_volume_drop
+          from range(24) as r (i)
+          union all
+          select
+              'bicing' as system,
+              '2026-10-19 03:30:30+00'::timestamptz as captured_at,
+              '2026-10-19'::date as local_date,
+              500 as num_vehicles_at_stations,
+              true as has_volume_drop
+          union all
+          select
+              'bicing' as system,
+              '2026-10-19 10:30:30+00'::timestamptz as captured_at,
+              '2026-10-19'::date as local_date,
+              5 as num_vehicles_at_stations,
+              true as has_volume_drop
+      - input: source('lakehouse_extracts', 'dim_date_days')
+        format: sql
+        rows: |
+          select '2026-10-19'::date as local_date, 24::smallint as hours_in_day
+    expect:
+      rows:
+        - {system: bicing, local_date: "2026-10-19", is_complete: true,
+           estimated_fleet: 130, peak_use_captured_at: "2026-10-19 16:00:30+00",
+           peak_num_vehicles_in_use: 70}
+
+  # Verifies TR77, d016 R19
+  - name: fct_daily_fleet_takes_a_day_with_a_capture_in_each_hour_as_complete
+    description: >-
+      One capture in each hour makes a day complete: 24 on a usual day, 25 on the day
+      the clock goes back and 23 on the day it goes forward.
+    model: fct_daily_fleet
+    given:
+      - input: ref('fct_system_capture')
+        rows: []
+      - input: ref('dim_date')
+        rows: []
+      - input: source('lakehouse_extracts', 'fct_system_capture_day')
+        format: sql
+        rows: |
+          select
+              'bicing' as system,
+              '2026-10-18 22:00:30+00'::timestamptz + i * interval '1 hour'
+                  as captured_at,
+              '2026-10-19'::date as local_date,
+              100 as num_vehicles_at_stations,
+              false as has_volume_drop
+          from range(24) as r (i)
+          union all
+          select
+              'bicing' as system,
+              '2026-10-24 22:00:30+00'::timestamptz + i * interval '1 hour'
+                  as captured_at,
+              '2026-10-25'::date as local_date,
+              100 as num_vehicles_at_stations,
+              false as has_volume_drop
+          from range(25) as r (i)
+          union all
+          select
+              'bicing' as system,
+              '2027-03-27 23:00:30+00'::timestamptz + i * interval '1 hour'
+                  as captured_at,
+              '2027-03-28'::date as local_date,
+              100 as num_vehicles_at_stations,
+              false as has_volume_drop
+          from range(23) as r (i)
+      - input: source('lakehouse_extracts', 'dim_date_days')
+        format: sql
+        rows: |
+          select '2026-10-19'::date as local_date, 24::smallint as hours_in_day
+          union all
+          select '2026-10-25'::date as local_date, 25::smallint as hours_in_day
+          union all
+          select '2027-03-28'::date as local_date, 23::smallint as hours_in_day
+    expect:
+      rows:
+        - {local_date: "2026-10-19", is_complete: true}
+        - {local_date: "2026-10-25", is_complete: true}
+        - {local_date: "2027-03-28", is_complete: true}
+
+  # Verifies TR77, TR79, d016 R19, d016 R20
+  - name: fct_daily_fleet_gives_an_incomplete_day_its_row_with_no_measures
+    description: >-
+      Four days that are not complete keep their row, with no fleet and no moment of
+      most use: one with an hour empty, though it has 24 captures; one with an hour
+      whose only capture lists too few stations to be trusted; one with no capture that
+      can be trusted; and the day the clock goes back, with one of its two hours from
+      2:00 to 3:00 empty.
+    model: fct_daily_fleet
+    given:
+      - input: ref('fct_system_capture')
+        rows: []
+      - input: ref('dim_date')
+        rows: []
+      - input: source('lakehouse_extracts', 'fct_system_capture_day')
+        format: sql
+        rows: |
+          select
+              'bicing' as system,
+              '2026-10-18 22:00:30+00'::timestamptz
+              + (case when i = 5 then 6.5 else i end) * interval '1 hour'
+                  as captured_at,
+              '2026-10-19'::date as local_date,
+              100 as num_vehicles_at_stations,
+              false as has_volume_drop
+          from range(24) as r (i)
+          union all
+          select
+              'bicing' as system,
+              '2026-10-19 22:00:30+00'::timestamptz + i * interval '1 hour'
+                  as captured_at,
+              '2026-10-20'::date as local_date,
+              100 as num_vehicles_at_stations,
+              i = 5 as has_volume_drop
+          from range(24) as r (i)
+          union all
+          select
+              'bicing' as system,
+              '2026-10-20 22:00:30+00'::timestamptz + i * interval '1 hour'
+                  as captured_at,
+              '2026-10-21'::date as local_date,
+              100 as num_vehicles_at_stations,
+              true as has_volume_drop
+          from range(24) as r (i)
+          union all
+          select
+              'bicing' as system,
+              '2026-10-24 22:00:30+00'::timestamptz + i * interval '1 hour'
+                  as captured_at,
+              '2026-10-25'::date as local_date,
+              100 as num_vehicles_at_stations,
+              false as has_volume_drop
+          from range(25) as r (i)
+          where i != 3
+      - input: source('lakehouse_extracts', 'dim_date_days')
+        format: sql
+        rows: |
+          select '2026-10-19'::date as local_date, 24::smallint as hours_in_day
+          union all
+          select '2026-10-20'::date as local_date, 24::smallint as hours_in_day
+          union all
+          select '2026-10-21'::date as local_date, 24::smallint as hours_in_day
+          union all
+          select '2026-10-25'::date as local_date, 25::smallint as hours_in_day
+    expect:
+      rows:
+        - {system: bicing, local_date: "2026-10-19", is_complete: false,
+           estimated_fleet: null, peak_use_captured_at: null,
+           peak_num_vehicles_in_use: null}
+        - {system: bicing, local_date: "2026-10-20", is_complete: false,
+           estimated_fleet: null, peak_use_captured_at: null,
+           peak_num_vehicles_in_use: null}
+        - {system: bicing, local_date: "2026-10-21", is_complete: false,
+           estimated_fleet: null, peak_use_captured_at: null,
+           peak_num_vehicles_in_use: null}
+        - {system: bicing, local_date: "2026-10-25", is_complete: false,
+           estimated_fleet: null, peak_use_captured_at: null,
+           peak_num_vehicles_in_use: null}

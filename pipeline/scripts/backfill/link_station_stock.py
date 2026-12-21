@@ -172,6 +172,8 @@ def _build_relink(day: _Day, *, run_id: str, code_version: str) -> None:
             "station_stock_since_file": str(day.counts),
             "processed_objects_day_file": str(day.file("processed_day.parquet")),
             "station_stock_day_file": str(day.file("stock_day.parquet")),
+            "fct_system_capture_day_file": str(day.file("captures_day.parquet")),
+            "dim_date_days_file": str(day.file("dates.parquet")),
             "run_id": run_id,
             "code_version": code_version,
         },

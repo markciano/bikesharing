@@ -1271,6 +1271,8 @@ def _handed_over_keys(
             station_stock_since=work / "station_stock_since.parquet",
             processed_objects_day=work / "processed_objects_day.parquet",
             station_stock_day=work / "station_stock_day.parquet",
+            fct_system_capture_day=work / "fct_system_capture_day.parquet",
+            dim_date_days=work / "dim_date_days.parquet",
         ),
     )
     state.inputs.empty.touch()

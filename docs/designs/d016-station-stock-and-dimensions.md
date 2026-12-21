@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 22. The linked copy that Step 35 starts from is kept in `$REHEARSAL/link` (runbook › Rehearsal of the link).
+- Current: Step 23. The linked copy that Step 35 starts from is kept in `$REHEARSAL/link` (runbook › Rehearsal of the link).
 - Steps revision:
   - Before Step 36, a clean session reviews Steps 36 and 37 and the runbook's Pause and Link sections against their Reads and the Components for gaps (something used that no step builds, a failure path with no command), all fixed in one change, since a gap there is paid for in production.
   - Before Step 26, the same kind of session reviews only the key points of Steps 26 to 34 and 38, which end in the first load of gold: what a step uses that no step builds, and the failure paths of the load with no command.
@@ -3004,7 +3004,7 @@ From here on, C's branch, created from `main` after B: its code needs the link d
 
 ### Step 22 — `fct_daily_fleet`
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d016.s22 add fct_daily_fleet`
 - **R:** R15–R20
@@ -3016,6 +3016,7 @@ From here on, C's branch, created from `main` after B: its code needs the link d
 - `pipeline/dbt/models/gold/fct_daily_fleet.sql` (new): one row per system and local day, from that day's `fct_system_capture_day` and `dim_date_days` ([`fct_daily_fleet`](#fct_daily_fleet)).
 - `pipeline/dbt/models/sources.yml` (modified): the `fct_system_capture_day` and `dim_date_days` extracts.
 - `pipeline/dbt/models/gold/gold.yml` (modified): contract, the data test of DQR17 and the unit tests of R15–R20.
+- Their variables, `fct_system_capture_day_file` and `dim_date_days_file`, in every invocation of dbt **DI1**: `pipeline/src/bikesharing/shell/run.py` (modified), both in `_Inputs`, two paths not yet written, as no phase selects `fct_daily_fleet` until Step 30; `pipeline/scripts/backfill/link_station_stock.py` (modified), two paths not written; `pipeline/scripts/dbt_check_vars.py` and `pipeline/tests/integration/test_dbt_runner.py` (modified), an empty Parquet file each with its columns; `pipeline/tests/integration/test_run.py` and `test_parallel_run.py` (modified), the paths in their inputs; `pipeline/tests/integration/test_dbt_docs_site.py` (modified), the extracts and the model among the page's nodes; `pipeline/pyproject.toml` (modified), their values for SQLFluff.
 
 #### Reads
 

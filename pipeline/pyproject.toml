@@ -128,6 +128,8 @@ dim_station_batch_file = "dim_station_batch.parquet"
 station_stock_since_file = "station_stock_since.parquet"
 processed_objects_day_file = "processed_objects_day.parquet"
 station_stock_day_file = "station_stock_day.parquet"
+fct_system_capture_day_file = "fct_system_capture_day.parquet"
+dim_date_days_file = "dim_date_days.parquet"
 
 [tool.sqlfluff.templater.dbt.context.bronze_files.station_information]
 ambici = ["ambici.json.gz"]
