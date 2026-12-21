@@ -49,6 +49,11 @@ A new table follows these steps, in order. Each names what checks it; where noth
 | [`dim_time_of_day`](#dim_time_of_day) | Silver | None | Never compacted | None | `CHECKPOINT_INTERVAL` |
 | [`dim_system`](#dim_system) | Silver | None | Never compacted | None | `CHECKPOINT_INTERVAL` |
 | [`plus_p_list`](#plus_p_list) | Silver | None | Never compacted | None | `CHECKPOINT_INTERVAL` |
+| [`latest_station_count`](#latest_station_count) | Gold | None | `COMPACTION_THRESHOLD` | None | `CHECKPOINT_INTERVAL` |
+| [`fct_system_capture`](#fct_system_capture) | Gold | `local_date` | Never compacted | None | `CHECKPOINT_INTERVAL` |
+| [`fct_daily_fleet`](#fct_daily_fleet) | Gold | None | `COMPACTION_THRESHOLD` | None | `CHECKPOINT_INTERVAL` |
+| [`fct_episode`](#fct_episode) | Gold | `local_date` | Never compacted | None | `CHECKPOINT_INTERVAL` |
+| [`computed_days`](#computed_days) | Control | None | `COMPACTION_THRESHOLD` | None | `CHECKPOINT_INTERVAL` |
 
 ### `station_stock`
 
@@ -93,6 +98,7 @@ Silver dimension: one row per version of a station, with its validity period and
 - **Partitions:** none. The table grows with the versions of the stations, not with the captures, so it stays small, and the run cannot know a batch's stations before dbt reads its bronze files: a filter by station would read the same file.
 - **Readers:**
   - `station_versions`: the whole table, for a batch of either feed, since a version ends where the next one starts and a change processed late takes its place in the history.
+  - `current_station_versions`: the whole table, of which it returns the versions in force, those with no `valid_to`.
   - `merge_station_versions`: a MERGE on `station_key` over the whole table.
   - `table_files`: no data read; the table's data files, from the log.
 - **Compaction:** any batch may write the table, so it is one partition always open: after each batch, `compact_table` compacts it whole when it holds at least `COMPACTION_THRESHOLD["dim_station"]` data files. Every reader reads it whole, so the value is that of `processed_objects`, for the same reason: each extra file is one more GetObject per read.
@@ -107,6 +113,7 @@ Silver dimension: one row per local calendar day, with its calendar attributes. 
 - **Readers:**
   - `stale_fixed_tables`: no data read; whether the run's code version wrote the table, from the minimum and maximum of `code_version` in the log.
   - `overwrite_fixed_table`: the whole table, replaced in one commit by the first run after a deployment.
+  - `dates`: the whole table, of which it returns the rows of the days given.
 - **Compaction:** never. The table is written whole, in one file, and has no `COMPACTION_THRESHOLD` entry.
 - **Retention:** none. The table has no `RETENTION_MONTHS` entry: its rows are rewritten whole with each deployment.
 - **Log and vacuum:** as for [`processed_objects`](#processed_objects). The table is opened in every run but written only after a deployment, far below one commit per open, so the formula gives `CHECKPOINT_INTERVAL["dim_date"]` its lowest value.
@@ -140,3 +147,65 @@ Silver reference table: one row per AMBici station of the project's +P list, whi
 - **Compaction:** never, as for [`dim_date`](#dim_date).
 - **Retention:** none, as for [`dim_date`](#dim_date).
 - **Log and vacuum:** as for [`dim_date`](#dim_date), with `CHECKPOINT_INTERVAL["plus_p_list"]`.
+
+### `latest_station_count`
+
+Gold table: one row per station, with its latest count, which the published file shows.
+
+- **Partitions:** none: one row per station, so the table stays small and is read whole.
+- **Readers:**
+  - `latest_station_counts`: the whole table.
+  - `merge_latest_station_counts`: a MERGE on `system` and `station_id` over the whole table, which replaces a row only when the incoming `captured_at` is later.
+- **Compaction:** as for [`dim_station`](#dim_station), with `COMPACTION_THRESHOLD["latest_station_count"]`: any batch may write the table, and its readers read it whole.
+- **Retention:** none. The table has no `RETENTION_MONTHS` entry: gold is kept indefinitely ([ADR-0021](decisions/0021-retention-per-layer.md)).
+- **Log and vacuum:** as for [`processed_objects`](#processed_objects). Each batch writes the table once, about one commit per open, as in [`station_stock`](#station_stock), so `CHECKPOINT_INTERVAL["latest_station_count"]` comes from the same formula and inputs.
+
+### `fct_system_capture`
+
+Gold fact table: one row per system and capture, with the measures of the whole system and of the quality of its feed.
+
+- **Partitions:** `local_date`, as for [`station_stock`](#station_stock): its readers filter by whole local days.
+- **Readers:**
+  - `system_captures`: one system, in the `local_date` partitions of the days given.
+  - `merge_system_captures`: the batch's `local_date` partitions and its `captured_at` range; insert only.
+- **Compaction:** as for [`station_stock`](#station_stock): closed partitions only, into one file each. Its readers read closed days, so active partitions are never compacted and the table has no `COMPACTION_THRESHOLD` entry.
+- **Retention:** none, as for [`latest_station_count`](#latest_station_count).
+- **Log and vacuum:** as for [`latest_station_count`](#latest_station_count), with `CHECKPOINT_INTERVAL["fct_system_capture"]`.
+
+### `fct_daily_fleet`
+
+Gold fact table: one row per system and closed local day, with its estimated fleet and its moment of most use.
+
+- **Partitions:** none: the table gains one row per system and day, so it stays small.
+- **Readers:**
+  - `daily_fleet`: the whole table.
+  - `latest_complete_day`: one system's complete days.
+  - `merge_daily_fleet`: a MERGE on `system` and `local_date` whose predicate names the one system and day it writes, whose row it replaces.
+- **Compaction:** as for [`dim_station`](#dim_station), with `COMPACTION_THRESHOLD["fct_daily_fleet"]`, after the daily update that writes it.
+- **Retention:** none, as for [`latest_station_count`](#latest_station_count).
+- **Log and vacuum:** as for [`processed_objects`](#processed_objects). Only the runs of the daily update and of the daily maintenance use the table, and each update writes its day, about one commit per use, so `CHECKPOINT_INTERVAL["fct_daily_fleet"]` comes from the same formula.
+
+### `fct_episode`
+
+Gold fact table: one row per period in which a station was empty or full. An episode that crosses midnight keeps its row, which the daily update extends.
+
+- **Partitions:** `local_date`, the local day the episode started, the one date of its row that never changes: the end moves while the episode runs, and would move the row between partitions.
+- **Readers:**
+  - `running_episodes`: one system, in the partitions before the day computed whose files may hold an episode that was running when that day began. They are found from the statistics of `is_running` and `ended_at` in the log, with no data read, since `deltalake`'s query engine skips no file by a boolean's statistics.
+  - `episodes_started`: one system, in the `local_date` partitions of the days given.
+  - `merge_episodes`: a MERGE on `system`, `station_id`, `episode_type` and `started_at`, whose predicate names the system and the start days of the rows it writes.
+- **Compaction:** the daily update, the table's one writer, compacts into one file each partition it leaves with more than one. The table has no `COMPACTION_THRESHOLD` entry.
+- **Retention:** none, as for [`latest_station_count`](#latest_station_count).
+- **Log and vacuum:** as for [`fct_daily_fleet`](#fct_daily_fleet), with `CHECKPOINT_INTERVAL["fct_episode"]`.
+
+### `computed_days`
+
+Control table: one row per daily table of gold, system and closed local day it holds, with the run and the code version that computed it. The daily update reads it to know which days are missing; removing a day's rows makes it compute the day again.
+
+- **Partitions:** none: the table gains one row per daily table, system and day, so it stays small.
+- **Readers:**
+  - `computed_local_dates`: the days of one daily table and system.
+  - `record_computed_day`: a MERGE on `table_name`, `system` and `local_date` over the whole table; insert only.
+- **Compaction:** as for [`fct_daily_fleet`](#fct_daily_fleet), with `COMPACTION_THRESHOLD["computed_days"]`.
+- **Retention:** none. The table has no `RETENTION_MONTHS` entry: the daily update looks for missing days from the earliest one recorded, so deleting rows would move that start.
+- **Log and vacuum:** as for [`fct_daily_fleet`](#fct_daily_fleet), with `CHECKPOINT_INTERVAL["computed_days"]`.

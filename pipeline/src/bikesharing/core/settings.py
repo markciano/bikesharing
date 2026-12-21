@@ -21,6 +21,11 @@ type TableName = Literal[
     "dim_system",
     "dim_station",
     "plus_p_list",
+    "latest_station_count",
+    "fct_system_capture",
+    "fct_daily_fleet",
+    "fct_episode",
+    "computed_days",
 ]
 """A Delta table of the lakehouse."""
 
@@ -53,6 +58,11 @@ TABLE_PATHS: Final[Mapping[TableName, str]] = {
     "dim_system": "silver/dim_system",
     "dim_station": "silver/dim_station",
     "plus_p_list": "silver/plus_p_list",
+    "latest_station_count": "gold/latest_station_count",
+    "fct_system_capture": "gold/fct_system_capture",
+    "fct_daily_fleet": "gold/fct_daily_fleet",
+    "fct_episode": "gold/fct_episode",
+    "computed_days": "control/computed_days",
 }
 # The data tables that grow with each run, whose rows added the run logs.
 MERGED_TABLES: Final[tuple[TableName, ...]] = ("station_stock",)
@@ -69,12 +79,22 @@ CHECKPOINT_INTERVAL: Final[Mapping[TableName, int]] = {
     "dim_system": 1,
     "dim_station": 1,
     "plus_p_list": 1,
+    # Written about once each time they are opened, by a batch or by the daily
+    # update, as station_stock is (d016, Storage of the new tables).
+    "latest_station_count": 8,
+    "fct_system_capture": 8,
+    "fct_daily_fleet": 8,
+    "fct_episode": 8,
+    "computed_days": 8,
 }
 # A table left out never compacts its active partitions; the fixed tables are
 # written whole, in one file.
 COMPACTION_THRESHOLD: Final[Mapping[TableName, int]] = {
     "processed_objects": 10,
     "dim_station": 10,
+    "latest_station_count": 10,
+    "fct_daily_fleet": 10,
+    "computed_days": 10,
 }
 # A table left out keeps all its rows.
 RETENTION_MONTHS: Final[Mapping[TableName, int]] = {"station_stock": 12}
