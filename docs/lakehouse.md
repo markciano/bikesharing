@@ -185,7 +185,7 @@ Gold fact table: one row per period in which a station was empty or full. An epi
 
 ### `computed_days`
 
-Control table: one row per daily table of gold, system and closed local day computed. The daily update reads it to know which days are missing; removing a day's rows makes it compute the day again.
+Control table: one row per daily table of gold, system and closed local day computed. The daily update reads it to know which days are missing; removing a day's row makes it compute the day again. For `fct_episode`, the rows of every later day are removed too: each day goes on from the episodes of the one before, so computing one day alone would cut the episodes that cross its midnight.
 
 - **Partitions:** none; the table gains a few rows a day, so it stays small.
 - **Readers:**
