@@ -1995,6 +1995,11 @@ class _Run:
     moved forward by the last capture of each station_status batch committed."""
 
 
+def _new_run(config: RunConfig, run_id: str, work: Path) -> _Run:
+    """Return the state of a run on its work folder: its log, dbt's paths and
+    the files of _Inputs. It writes nothing."""
+
+
 def _execute(state: _Run, started_at: datetime) -> None:
     """Run the phases in order: the stale fixed tables, discovery, the batches
     with their compaction, the daily maintenance, the daily update and
@@ -2094,6 +2099,7 @@ def _build(
 ```
 
 - **The run's outcome is `failed` on every failure at error level,** a job's exit status stating whether it completed its work: a failed batch of either feed, a fixed table, a day `given_up`, the file or the deployment. A day `retrying` does not fail the run, as a failed maintenance task does not: the next attempt is expected to take it.
+- **`_new_run` holds the lines of `run` that prepare a run,** moved with no change, so that `load_gold.py` prepares its own in the same way and calls the same `_build` and `_compute_day`: a new extract is added to `_Inputs` in one place, and a day has one calculation. The script takes its configuration from `_config`, with an empty in-memory store as bronze, which it never reads, its token's pair as secrets, and no log object, page, heartbeat, copy to Grafana or maintenance.
 - **`_publish` keeps its signature:** it reads `latest_station_counts` and `current_station_versions` into their inputs, returns with no rows, and calls `build_published_file` with `settings.ABSENCE_LIMIT`.
 - **Phases of a run,** in this order:
   1. **Fixed tables:** those `stale_fixed_tables` returns are built by dbt and overwritten, before any batch, since the model of `dim_station` reads `plus_p_list` ([Storage of the new tables](#storage-of-the-new-tables)). Each one written emits `fixed_table_written`. A failed build or write emits `fixed_table_failed` and ends the run there, as a failed batch of a fact feed does: no batch, maintenance, daily update or publishing runs, so no row is built on a stale dimension, and the next run tries again, since the table is still stale. It can only happen in the first run after a deployment, when the owner is watching and acts on ALR1, rolling back a faulty version.
@@ -3280,7 +3286,7 @@ The model of `latest_station_count` and the publishing change together: today's 
 
 #### Scope
 
-- `pipeline/src/bikesharing/shell/run.py` (modified): `_daily_update` and `_compute_day`, the phase after the daily maintenance; `_DAILY_TABLES`; each daily table built alone, with its model as the selection; the run fails on a day `given_up` ([`run.py`](#runpy)).
+- `pipeline/src/bikesharing/shell/run.py` (modified): `_daily_update` and `_compute_day`, the phase after the daily maintenance; `_DAILY_TABLES`; each daily table built alone, with its model as the selection; the run fails on a day `given_up`; `_new_run`, the lines of `run` that prepare a run moved with no change, which Step 32 also calls ([`run.py`](#runpy)).
 - `pipeline/src/bikesharing/core/delta_maintenance.py` (modified): the partitions of `fct_episode` to compact after the daily update.
 - `docs/architecture.md` (modified): the gold tables and the daily update.
 - Tests: `tests/integration/test_run.py` (a run in the window computes each missing closed day of both tables, oldest first, records it and emits `gold_day_computed`; outside the window none; a failed day stops its table and system, `retrying` before the last slot and `given_up` in it), `tests/unit/core/test_delta_maintenance.py`.
@@ -3349,6 +3355,7 @@ The first point of [Deployment](#deployment)'s sizing, **#6**:
 
 - `pipeline/scripts/backfill/load_gold.py` (new), [First load of gold](#first-load-of-gold):
   - `main()`: the same code check, credentials and `--local <folder>` as `link_station_stock.py`; `--tables` and `--from`/`--to` local days choose what to load, all four tables and every day with counts by default. With `fct_episode` among the tables and days of it in `computed_days`, from `computed_local_dates`, it refuses to run, before any write and naming the last computed day, when for any system `--to` is before that day or `--from` is more than one day after it.
+  - The run it calculates with: `_new_run` on a temporary folder, with the configuration that [`run.py`](#runpy) sets and a memory request of 4096 MiB, that of Step 31; it creates the folder and the empty file of `_Inputs`, as `run` and `_execute` do.
   - `load`: one local day at a time, oldest first: `latest_station_count` and `fct_system_capture` through their models and MERGEs, with the bronze files empty and the extracts of [First load of gold](#first-load-of-gold) filled: `station_stock_day` with no lookback, and `processed_objects_day` and `processed_objects_recent` from `processed_objects_recent`, for the day and for the 7 days before it; then `fct_daily_fleet` and `fct_episode` through the same `_compute_day` the runs call, each day recorded in `computed_days`, only for the systems for which the day is closed: before the `first_open_day` that `delta_maintenance` gives for the system's latest processed `station_status` capture, from `latest_processed`, and `LISTING_LOOKBACK`, as in the daily update. `fct_system_capture` goes before `fct_daily_fleet`.
   - `check`: the automatic queries of the whole history over every table: days with no row, which for `fct_daily_fleet` and `computed_days` are looked for only up to each system's last closed day, duplicates, negative durations, overlapping episodes and totals that differ from `station_stock`; it exits non-zero naming each failed query.
   - `--delete`: empties with `clear_gold_table` the four tables, or those of `--tables`, and loads nothing, for a load that failed its check; refused with `--from` or `--to`, since it deletes whole tables. `--tables` accepts only the four tables of gold, never `station_stock`.
@@ -3359,6 +3366,7 @@ The first point of [Deployment](#deployment)'s sizing, **#6**:
 #### Reads
 
 - [First load of gold](#first-load-of-gold), [D11](#d11-security-threats) › `TH4`.
+- [`run.py`](#runpy): `_new_run`, `_build`, `_compute_day`; [`delta`](#delta): `clear_gold_table`.
 - `pipeline/scripts/backfill/link_station_stock.py`: `main()`, to share its form.
 
 #### Do
