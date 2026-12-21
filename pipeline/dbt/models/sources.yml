@@ -389,11 +389,13 @@ sources:
         description: >-
           One row per station and capture already saved, from one local day: how many
           vehicles and docks the station had at that moment. It carries the main flow
-          from silver to gold: `fct_system_capture` reads it when gold is built from
-          data already saved and not from the batch. It is a part of the lakehouse table
+          from silver to gold: `fct_episode` finds in it the times a station was empty
+          or full, and `fct_system_capture` reads it when gold is built from data
+          already saved and not from the batch. It is a part of the lakehouse table
           `silver/station_stock`, where the model `station_stock` is saved. For
           `fct_system_capture`, a scheduled run leaves it empty, since the counts come
-          from the batch.
+          from the batch; for `fct_episode`, it also holds the last 10 minutes of the
+          day before.
         config:
           meta:
             external_location: "read_parquet('{{ var('station_stock_day_file') }}')"
@@ -509,3 +511,43 @@ sources:
             description: >-
               The hours the day lasts: 23 or 25 on the days the clock changes, 24 on the
               rest.
+      - name: fct_episode_running
+        description: >-
+          One row per episode already saved that was still running when the day before
+          the one being computed ended: a station that had no vehicles, or no free
+          docks, at its last count. It is part of the main flow: `fct_episode` goes on
+          with these episodes instead of starting them again. It is a part of the
+          lakehouse table `gold/fct_episode`, where the model `fct_episode` is saved.
+        config:
+          meta:
+            external_location: "read_parquet('{{ var('fct_episode_running_file') }}')"
+            formatter: template
+        columns:
+          - name: system
+            description: The bike sharing system, `ambici` or `bicing`.
+          - name: station_id
+            description: The station's ID in its system; both systems can use the same ID.
+          - name: episode_type
+            description: >-
+              `Empty` if the station had no vehicles, `Full` if it had no free docks.
+          - name: started_at
+            description: The instant of the episode's first count, in UTC.
+          - name: station_key
+            description: The key of the station's version in force at the start.
+          - name: local_date
+            description: The date of the start in Barcelona's local time.
+          - name: local_minute
+            description: >-
+              The minute of the day of the start in Barcelona's local time, 0 to 1439.
+          - name: ended_at
+            description: The instant of the episode's last count so far, in UTC.
+          - name: duration_minutes
+            description: The minutes from the start to that count.
+          - name: is_start_seen
+            description: >-
+              Whether the count before the start showed a vehicle, or a free dock, so
+              that the start is known.
+          - name: is_duration_minimum
+            description: Whether the episode may have lasted longer than its duration.
+          - name: is_running
+            description: Whether the episode was still running at the last count computed.

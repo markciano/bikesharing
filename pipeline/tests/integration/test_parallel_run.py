@@ -53,6 +53,7 @@ def _parse_variables(tmp_path: Path) -> dict[str, object]:
         "station_stock_day_file": str(tmp_path / "station_stock_day.parquet"),
         "fct_system_capture_day_file": str(tmp_path / "captures_day.parquet"),
         "dim_date_days_file": str(tmp_path / "dates.parquet"),
+        "fct_episode_running_file": str(tmp_path / "episodes.parquet"),
         "run_id": "test",
         "code_version": "test",
     }

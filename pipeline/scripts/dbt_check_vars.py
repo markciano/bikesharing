@@ -143,6 +143,24 @@ select
 limit 0
 """
 
+# The columns of fct_episode with no lineage (d016, delta).
+FCT_EPISODE_RUNNING_SQL = """
+select
+    null::varchar as system,
+    null::varchar as station_id,
+    null::varchar as episode_type,
+    null::timestamptz as started_at,
+    null::varchar as station_key,
+    null::date as local_date,
+    null::smallint as local_minute,
+    null::timestamptz as ended_at,
+    null::double as duration_minutes,
+    null::boolean as is_start_seen,
+    null::boolean as is_duration_minimum,
+    null::boolean as is_running
+limit 0
+"""
+
 
 def copy_fixtures(work: Path) -> dict[str, dict[str, list[str]]]:
     """Copy the bronze fixtures to ``work`` under their keys and list them per feed and system.
@@ -240,6 +258,10 @@ def check_vars(work: Path) -> dict[str, object]:
         "dim_date_days_file": write_empty_parquet(
             DIM_DATE_DAYS_SQL, work / "dim_date_days.parquet"
         ),
+        "fct_episode_running_file": write_empty_parquet(
+            FCT_EPISODE_RUNNING_SQL, work / "fct_episode_running.parquet"
+        ),
+        "episode_max_gap_minutes": 10,
         "run_id": "check",
         "code_version": "check",
     }
