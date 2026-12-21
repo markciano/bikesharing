@@ -296,11 +296,12 @@ def information_station_counts(
         ``station_information``, keyed by system and capture instant in UTC.
     """
     rows = con.execute(
-        "select system, captured_at, count(*) from ("
+        "with listed as ("
         "select system, captured_at from silver.stg_ambici__station_information "
         "union all "
         "select system, captured_at from silver.stg_bicing__station_information"
-        ") group by system, captured_at"
+        ") select system, captured_at, count(*) from listed "
+        "group by system, captured_at"
     ).fetchall()
     return {
         (cast(System, system), _utc(captured_at)): station_count

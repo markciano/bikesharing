@@ -96,25 +96,40 @@ observed_points as (
 
 ),
 
+known as (
+
+    select
+        system,
+        station_id,
+        valid_from
+    from stored_points
+    union all
+    select
+        system,
+        station_id,
+        valid_from
+    from observed_points
+
+),
+
 first_known as (
 
     select
         system,
         station_id,
         min(valid_from) as valid_from
-    from (
-        select
-            system,
-            station_id,
-            valid_from
-        from stored_points
-        union all
-        select
-            system,
-            station_id,
-            valid_from
-        from observed_points
-    ) as known
+    from known
+    group by system, station_id
+
+),
+
+first_counted as (
+
+    select
+        system,
+        station_id,
+        min(captured_at) as valid_from
+    from status
     group by system, station_id
 
 ),
@@ -133,14 +148,7 @@ inferred_points as (
         plus_p_list.station_id is not null as own_has_plus_p,
         false as is_stored,
         null as attributes
-    from (
-        select
-            system,
-            station_id,
-            min(captured_at) as valid_from
-        from status
-        group by system, station_id
-    ) as first_counted
+    from first_counted
     left join first_known
         on
             first_counted.system = first_known.system
