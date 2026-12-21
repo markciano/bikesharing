@@ -80,7 +80,7 @@ def test_latest_station_count_depends_on_silver_and_on_its_extract(page: Page) -
 
     assert set(depends_on) == {
         "model.bikesharing.station_stock",
-        "source.bikesharing.lakehouse_extracts.station_stock_latest",
+        "source.bikesharing.lakehouse_extracts.station_stock_day",
     }
 
 
@@ -106,7 +106,7 @@ def test_each_node_has_the_colour_and_tags_of_its_role(page: Page) -> None:
         "bronze_bicing.station_status": bronze,
         "bronze_bicing.station_status_schemaless": bronze,
         "lakehouse_extracts.processed_objects_recent": extract,
-        "lakehouse_extracts.station_stock_latest": extract,
+        "lakehouse_extracts.latest_station_count_all": extract,
         "lakehouse_extracts.dim_station_batch": extract,
         "lakehouse_extracts.station_stock_since": extract,
         "lakehouse_extracts.processed_objects_day": extract,
@@ -127,6 +127,7 @@ def test_each_node_has_the_colour_and_tags_of_its_role(page: Page) -> None:
         "capture_volume": quality,
         "schema_drift": quality,
         "latest_station_count": ("#d4a017", {"gold"}),
+        "published_station_count": ("#d4a017", {"gold"}),
         "fct_system_capture": ("#d4a017", {"gold"}),
         "fct_daily_fleet": ("#d4a017", {"gold"}),
         "fct_episode": ("#d4a017", {"gold"}),
@@ -157,7 +158,7 @@ def test_each_table_is_in_the_schema_of_its_layer(page: Page) -> None:
         "bronze_bicing.station_status": "bronze_bicing",
         "bronze_bicing.station_status_schemaless": "bronze_bicing",
         "lakehouse_extracts.processed_objects_recent": "lakehouse_extracts",
-        "lakehouse_extracts.station_stock_latest": "lakehouse_extracts",
+        "lakehouse_extracts.latest_station_count_all": "lakehouse_extracts",
         "lakehouse_extracts.dim_station_batch": "lakehouse_extracts",
         "lakehouse_extracts.station_stock_since": "lakehouse_extracts",
         "lakehouse_extracts.processed_objects_day": "lakehouse_extracts",
@@ -178,6 +179,7 @@ def test_each_table_is_in_the_schema_of_its_layer(page: Page) -> None:
         "capture_volume": "quality",
         "schema_drift": "quality",
         "latest_station_count": "gold",
+        "published_station_count": "gold",
         "fct_system_capture": "gold",
         "fct_daily_fleet": "gold",
         "fct_episode": "gold",
@@ -442,7 +444,7 @@ def test_a_model_cut_from_the_model_of_its_extract_is_named(broken_page: Page) -
 
     message = (
         "latest_station_count: no dependency on station_stock, "
-        "whose extract station_stock_latest it reads"
+        "whose extract station_stock_day it reads"
     )
     assert missing_model_dependencies(broken_page) == [message]
 

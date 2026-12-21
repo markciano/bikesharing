@@ -91,7 +91,9 @@ from bikesharing.shell.delta import (
     delete_partitions,
     ensure_tables,
     latest_processed,
+    latest_station_counts,
     local_lakehouse,
+    merge_latest_station_counts,
     merge_station_stock,
     merge_station_versions,
     merge_system_captures,
@@ -104,7 +106,6 @@ from bikesharing.shell.delta import (
     stale_fixed_tables,
     station_keys_since,
     station_stock_day,
-    station_stock_latest,
     station_versions,
     table_files,
     table_partitions,
@@ -144,6 +145,7 @@ _BATCH_TABLES: Final[Mapping[str, tuple[TableName, ...]]] = {
         "dim_station",
         "station_stock",
         "fct_system_capture",
+        "latest_station_count",
         "processed_objects",
     ),
 }
@@ -153,7 +155,8 @@ _BATCH_TABLES: Final[Mapping[str, tuple[TableName, ...]]] = {
 _BATCH_SELECTION: Final[Mapping[str, str]] = {
     "station_information": "+dim_station",
     "station_status": (
-        "+station_stock capture_volume schema_drift +dim_station fct_system_capture"
+        "+station_stock capture_volume schema_drift +dim_station "
+        "fct_system_capture latest_station_count"
     ),
 }
 # The model a batch of station_information also builds when it may change the
@@ -466,7 +469,7 @@ class _Inputs:
 
     empty: Path
     processed_objects_recent: Path
-    station_stock_latest: Path
+    latest_station_count_all: Path
     dim_station_batch: Path
     station_stock_since: Path
     processed_objects_day: Path
@@ -564,7 +567,7 @@ def run(config: RunConfig) -> Literal["succeeded", "failed"]:
         inputs=_Inputs(
             empty=work / "empty.json",
             processed_objects_recent=work / "processed_objects_recent.parquet",
-            station_stock_latest=work / "station_stock_latest.parquet",
+            latest_station_count_all=work / "latest_station_count_all.parquet",
             dim_station_batch=work / "dim_station_batch.parquet",
             station_stock_since=work / "station_stock_since.parquet",
             processed_objects_day=work / "processed_objects_day.parquet",
@@ -778,9 +781,9 @@ def _commit_batch(state: _Run, tables: Tables, batch: Batch, folder: Path) -> bo
             ),
             state.inputs.processed_objects_day,
         )
-        # fct_system_capture also sums counts already stored, which only the first
-        # load of gold hands over: a batch gives it none, so that it sums its own
-        # counts alone (d016, First load of gold).
+        # fct_system_capture and latest_station_count also take counts already
+        # stored, which only the first load of gold hands over: a batch gives them
+        # none, so that they read its own counts alone (d016, First load of gold).
         if batch.feed in settings.FACT_FEEDS:
             duckdb_session.write_parquet(
                 con,
@@ -932,7 +935,8 @@ def _relink_since(state: _Run, batch: Batch) -> dict[System, datetime]:
 def _write_station_status(state: _Run, tables: Tables, batch: Batch) -> bool:
     """Merge the inferred members into ``dim_station``, the counts into
     ``station_stock`` and, once DQR2 is checked, the captures into
-    ``fct_system_capture``.
+    ``fct_system_capture`` and each station's last count into
+    ``latest_station_count``.
 
     ``dim_station`` goes first, since ``station_stock`` carries their keys.
     Return False, with ``batch_failed``, when DQR2 fails, before gold is written.
@@ -1007,6 +1011,9 @@ def _write_station_status(state: _Run, tables: Tables, batch: Batch) -> bool:
                 local_dates=duckdb_session.station_stock_local_dates(con),
             )
             state.rows_added["fct_system_capture"] += merged.rows_inserted
+        latest = con.table("gold.latest_station_count")
+        if latest.limit(1).fetchall():
+            merge_latest_station_counts(tables, latest)
     return True
 
 
@@ -1158,24 +1165,17 @@ def _since(state: _Run, began: datetime) -> float:
 
 
 def _publish(state: _Run, tables: Tables) -> None:
-    """Build the file from the lakehouse, validate it and deploy it."""
+    """Build the file from the lakehouse, validate it and deploy it.
+
+    With no station counted yet, there is no file to build.
+    """
     config = state.config
-    # station_stock is built from one feed, so each system's latest capture is
-    # that feed's (d010, Bounded calls).
-    latest = {
-        system: captured_at
-        for (system, feed), captured_at in latest_processed(tables).items()
-        if feed in settings.FACT_FEEDS
-    }
-    if not latest:
-        return
+    latest = state.inputs.latest_station_count_all
     with _connection(state.paths) as con:
-        duckdb_session.write_parquet(
-            con,
-            station_stock_latest(tables, latest),
-            state.inputs.station_stock_latest,
-        )
-    verdict = judge_batch(_build(state, "latest_station_count"))
+        duckdb_session.write_parquet(con, latest_station_counts(tables), latest)
+        if not con.read_parquet(str(latest)).limit(1).fetchall():
+            return
+    verdict = judge_batch(_build(state, "published_station_count"))
     if not verdict.commit:
         cause = failure_cause(verdict.blocking)
         raise GoldBuildFailed(f"the gold build failed on {cause}")
@@ -1270,7 +1270,7 @@ def _build(
             system: sorted(fields) for system, fields in STATION_FIELDS.items()
         },
         "processed_objects_recent_file": str(inputs.processed_objects_recent),
-        "station_stock_latest_file": str(inputs.station_stock_latest),
+        "latest_station_count_all_file": str(inputs.latest_station_count_all),
         # dbt renders every source's location when it parses the project, so
         # each invocation names the file, even one whose selection does not
         # read it (d016, Reading station_information).

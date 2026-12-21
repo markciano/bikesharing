@@ -364,7 +364,7 @@ def test_latest_station_count_returns_rows_by_system_and_station(
 ) -> None:
     scratch.execute("create schema gold")
     scratch.execute(
-        "create table gold.latest_station_count as select * from (values "
+        "create table gold.published_station_count as select * from (values "
         "('bicing', '7', 3, 12, true, true, "
         "timestamptz '2026-10-22 07:40:00+00', timestamptz '2026-10-22 07:45:19+00'), "
         "('ambici', '2', null, 5, true, false, "

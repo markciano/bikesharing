@@ -425,7 +425,7 @@ def schema_drift_fields(con: DuckDBPyConnection) -> list[DriftField]:
 
 
 def latest_station_count(con: DuckDBPyConnection) -> list[dict[str, object]]:
-    """Return the rows of ``latest_station_count``, the published file's stations.
+    """Return the rows of ``published_station_count``, the published file's stations.
 
     Parameters
     ----------
@@ -438,7 +438,7 @@ def latest_station_count(con: DuckDBPyConnection) -> list[dict[str, object]]:
         One mapping per station, from each column of the model's contract to
         its value, by system and ``station_id``; instants are datetimes in UTC.
     """
-    relation = con.table("gold.latest_station_count").order("system, station_id")
+    relation = con.table("gold.published_station_count").order("system, station_id")
     columns = relation.columns
     return [
         {

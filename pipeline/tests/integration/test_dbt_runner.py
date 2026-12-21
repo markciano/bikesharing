@@ -33,23 +33,15 @@ PROCESSED_OBJECTS_COLUMNS = {
     "code_version": "varchar",
 }
 
-STATION_STOCK_LATEST_COLUMNS = {
+LATEST_STATION_COUNT_ALL_COLUMNS = {
     "system": "varchar",
     "station_id": "varchar",
-    "captured_at": "timestamptz",
-    "local_date": "date",
-    "local_minute": "smallint",
     "num_vehicles_available": "integer",
     "num_docks_available": "integer",
-    "num_vehicles_disabled": "integer",
-    "num_docks_disabled": "integer",
-    "is_installed": "boolean",
     "is_renting": "boolean",
     "is_returning": "boolean",
     "last_reported": "timestamptz",
-    "last_updated": "timestamptz",
-    "run_id": "varchar",
-    "code_version": "varchar",
+    "captured_at": "timestamptz",
 }
 
 DIM_STATION_BATCH_COLUMNS = {
@@ -221,8 +213,9 @@ def batch_variables(tmp_path: Path, bronze_folder: Path) -> dict[str, Any]:
         "processed_objects_day_file": write_empty_parquet(
             tmp_path / "processed_objects_day.parquet", PROCESSED_OBJECTS_COLUMNS
         ),
-        "station_stock_latest_file": write_empty_parquet(
-            tmp_path / "station_stock_latest.parquet", STATION_STOCK_LATEST_COLUMNS
+        "latest_station_count_all_file": write_empty_parquet(
+            tmp_path / "latest_station_count_all.parquet",
+            LATEST_STATION_COUNT_ALL_COLUMNS,
         ),
         "dim_station_batch_file": write_empty_parquet(
             tmp_path / "dim_station_batch.parquet", DIM_STATION_BATCH_COLUMNS
@@ -403,14 +396,20 @@ def test_dbt_build_builds_gold_with_the_variables_of_every_layer(
 ) -> None:
     results = dbt_build(
         paths,
-        # fct_system_capture reads models of silver, which are built with it.
-        select="+fct_system_capture latest_station_count fct_daily_fleet fct_episode",
+        # fct_system_capture and latest_station_count read models of silver, which
+        # are built with them.
+        select=(
+            "+fct_system_capture latest_station_count published_station_count "
+            "fct_daily_fleet fct_episode"
+        ),
         variables=batch_variables,
         on_node=lambda _: None,
     )
 
     nodes = by_name(results)
     assert nodes["latest_station_count"].status == "success"
+    assert nodes["DQR20"].status == "pass"
+    assert nodes["published_station_count"].status == "success"
     assert nodes["fct_system_capture"].status == "success"
     assert nodes["DQR16"].status == "pass"
     assert nodes["fct_daily_fleet"].status == "success"

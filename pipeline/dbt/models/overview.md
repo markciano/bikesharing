@@ -19,7 +19,7 @@ Data moves through three layers, bronze, silver and gold. The colours are those 
 | 🟨 | Gold | Data ready for the public page |
 | 🟧 | Published file | The file that the page reads |
 
-The lakehouse is the permanent storage. Each run saves silver there, and gold is built by reading it back. The graph joins silver and gold directly because it shows only what dbt, the tool that builds the tables, does in a run.
+The lakehouse is the permanent storage. Each run saves silver and gold there, and the published file is built by reading gold back. The graph joins each table to those built from its saved data because it shows only what dbt, the tool that builds the tables, does in a run.
 
 ## How to read the graph
 

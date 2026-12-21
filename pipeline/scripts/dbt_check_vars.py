@@ -26,8 +26,8 @@ from bikesharing.core.settings import FEEDS, SYSTEMS
 
 FIXTURES = Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "bronze"
 
-# The columns of processed_objects and of station_stock (d008, bikesharing.shell.delta
-# and dbt model contracts), with no rows: dbt needs only their names and types.
+# The columns of processed_objects (d008, bikesharing.shell.delta), with no rows:
+# dbt needs only their names and types.
 PROCESSED_OBJECTS_SQL = """
 select
     null::varchar as key,
@@ -41,24 +41,17 @@ select
 limit 0
 """
 
-STATION_STOCK_LATEST_SQL = """
+# The columns of latest_station_count with no lineage (d016, delta).
+LATEST_STATION_COUNT_ALL_SQL = """
 select
     null::varchar as system,
     null::varchar as station_id,
-    null::timestamptz as captured_at,
-    null::date as local_date,
-    null::smallint as local_minute,
     null::integer as num_vehicles_available,
     null::integer as num_docks_available,
-    null::integer as num_vehicles_disabled,
-    null::integer as num_docks_disabled,
-    null::boolean as is_installed,
     null::boolean as is_renting,
     null::boolean as is_returning,
     null::timestamptz as last_reported,
-    null::timestamptz as last_updated,
-    null::varchar as run_id,
-    null::varchar as code_version
+    null::timestamptz as captured_at
 limit 0
 """
 
@@ -240,8 +233,8 @@ def check_vars(work: Path) -> dict[str, object]:
         "processed_objects_day_file": write_empty_parquet(
             PROCESSED_OBJECTS_SQL, work / "processed_objects_day.parquet"
         ),
-        "station_stock_latest_file": write_empty_parquet(
-            STATION_STOCK_LATEST_SQL, work / "station_stock_latest.parquet"
+        "latest_station_count_all_file": write_empty_parquet(
+            LATEST_STATION_COUNT_ALL_SQL, work / "latest_station_count_all.parquet"
         ),
         "dim_station_batch_file": write_empty_parquet(
             DIM_STATION_BATCH_SQL, work / "dim_station_batch.parquet"

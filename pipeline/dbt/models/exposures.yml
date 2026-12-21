@@ -14,4 +14,4 @@ exposures:
     owner:
       name: bikesharing pipeline
     depends_on:
-      - ref('latest_station_count')
+      - ref('published_station_count')
