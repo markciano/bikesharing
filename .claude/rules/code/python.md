@@ -17,6 +17,7 @@ General comment rules are in `general.md`.
 
 - `ruff format` formats, `ruff check` lints with its default rule set, and mypy checks types in its standard mode (not `strict`), configured in `pipeline/pyproject.toml`. A rule or a stricter mode is added only when a bug or a review finding shows it would have caught something (s016 › D2).
 - A hook formats and fixes after every edit of a `.py` file and reports what remains, and `check-pipeline.sh` fails on it; never run them by hand, the hook output is the result.
+- SQL inside Python follows the style of `sql.md`; SQLFluff does not check it.
 
 ## Structure
 

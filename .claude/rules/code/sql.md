@@ -18,6 +18,7 @@ General comment rules are in `general.md`.
 
 - SQL follows [dbt Labs' SQL style guide](https://docs.getdbt.com/best-practices/how-we-style/2-how-we-style-our-sql).
 - SQLFluff checks it with the `duckdb` dialect, its default rules and the dbt templater, configured in `[tool.sqlfluff]` of `pipeline/pyproject.toml`. A hook fixes and reports after every edit of a `.sql` file, and `check-pipeline.sh` fails on what remains; never run it by hand, the hook output is the result.
+- A subquery is written as a CTE, never inside `from` or `join`; SQLFluff checks it in the models (ST05). A scalar subquery, which returns a single value, may stay in `select`.
 
 ## Models
 
