@@ -65,7 +65,7 @@ TABLE_PATHS: Final[Mapping[TableName, str]] = {
     "computed_days": "control/computed_days",
 }
 # The data tables that grow with each run, whose rows added the run logs.
-MERGED_TABLES: Final[tuple[TableName, ...]] = ("station_stock",)
+MERGED_TABLES: Final[tuple[TableName, ...]] = ("station_stock", "fct_system_capture")
 # The table the published file holds, under which the run logs the file's rows.
 PUBLISHED_TABLE: Final = "latest_station_count"
 # Commits between two checkpoints, the number that minimizes R2 requests per run.
