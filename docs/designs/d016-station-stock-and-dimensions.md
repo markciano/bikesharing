@@ -839,7 +839,7 @@ The four tables of gold are loaded whole during the pause, from the first captur
 - **Order:** `fct_system_capture` goes before `fct_daily_fleet`, since a day computed without its captures would stay as incomplete.
 - **Which days:** `latest_station_count` and `fct_system_capture` take every day with counts, the day the pause began included, whose later captures the runs add. `fct_daily_fleet` and `fct_episode` take only the days closed for each system, by the rule of the daily update ([When gold is updated](#when-gold-is-updated)): a day recorded in `computed_days` is not computed again, so the day the pause began, still without its last captures, is left to the first daily update after the second deployment.
 - **A reload of `fct_episode` runs to its last computed day:** each day goes on from the episodes running at the end of the one before, so a day computed again without those after it would leave the episodes that cross its midnight cut there. For the same reason it starts at most one day after its last computed day, with no day skipped. `load_gold.py` refuses any other range before it writes; the other tables take any range, since each of their rows comes from its own day.
-- **If a check fails,** the tables loaded are deleted and loaded again: they are new, and `station_stock` is only read.
+- **If a check fails,** the tables loaded are emptied with `load_gold.py --delete` and loaded again: they are new, and `station_stock` is only read. Loading over them would not be enough, since `fct_system_capture` only inserts and `latest_station_count` only takes a later count, so their wrong rows would stay. A daily table loses its rows of `computed_days` too, so that no day is recorded without its rows.
 
 It is rehearsed in stages on the copy of the [link's rehearsal](#counts-already-stored), once linked, as [d008 › D8](d008-pipeline-platform-and-walking-skeleton.md#d8-first-load-in-chronological-stages) did with the first load:
 
@@ -1879,6 +1879,14 @@ def restore_table(
 ) -> None:
     """Restore the table to version in one commit that copies no data, whose
     custom metadata names code_version; it takes away the columns added since."""
+
+
+def clear_gold_table(tables: Tables, table: TableName) -> None:
+    """Delete every row of a table of gold, after its rows of computed_days, so
+    that a delete cut between the two never leaves a day recorded without its
+    rows.
+
+    Raises ValueError if table is not one of gold's, before any commit."""
 ```
 
 - **The Delta schema follows the model's dbt contract,** column by column and in its order, as `STATION_STOCK_SCHEMA` does: DuckDB's `varchar`, `smallint`, `integer`, `double`, `timestamptz`, `date` and `boolean` are Delta's `string`, `short`, `integer`, `double`, `timestamp`, `date` and `boolean`. A column is nullable where its section says it can be null.
@@ -1901,6 +1909,7 @@ def restore_table(
 - **`relink_station_stock` serves both links,** a change of a station processed late in a run and the [counts already stored](#counts-already-stored) one day at a time; it can change `station_key` alone of the observed row, the one exception of DQR2, and fills `is_from_archive` only in the link of the stored counts, the one time it is null.
 - **A relinked count keeps the lineage of the run that observed it,** as step 5 of the link checks; who relinked it is in the commit's custom metadata.
 - **`table_version`, `table_columns`, `station_stock_day_rows` and `restore_table` serve the link's script,** which reaches Delta only through this module ([ADR-0052](../decisions/0052-delta-maintenance-and-access-pattern.md)): the noted version, the check that a restore took the added columns away, the comparison of every row with the noted version, and the restore. `station_stock_day_rows` is the one reader that returns the lineage, since it feeds the check, not dbt.
+- **`clear_gold_table` serves only `load_gold.py --delete`,** which the owner runs; no run calls it. `delete_partitions` deletes by date, and two tables of gold have no partitions; `restore_table` returns a whole table to a version, which in `computed_days` would take away the days of the other daily table.
 - **Later tasks:** T060.4 writes `is_from_archive` true when it inserts the archive's counts, through `merge_station_stock`; a new version of a station that T060.6 adds relinks its counts through `relink_station_stock`.
 
 #### `dbt_runner`
@@ -3342,9 +3351,10 @@ The first point of [Deployment](#deployment)'s sizing, **#6**:
   - `main()`: the same code check, credentials and `--local <folder>` as `link_station_stock.py`; `--tables` and `--from`/`--to` local days choose what to load, all four tables and every day with counts by default. With `fct_episode` among the tables and days of it in `computed_days`, from `computed_local_dates`, it refuses to run, before any write and naming the last computed day, when for any system `--to` is before that day or `--from` is more than one day after it.
   - `load`: one local day at a time, oldest first: `latest_station_count` and `fct_system_capture` through their models and MERGEs, with the bronze files empty and the extracts of [First load of gold](#first-load-of-gold) filled: `station_stock_day` with no lookback, and `processed_objects_day` and `processed_objects_recent` from `processed_objects_recent`, for the day and for the 7 days before it; then `fct_daily_fleet` and `fct_episode` through the same `_compute_day` the runs call, each day recorded in `computed_days`, only for the systems for which the day is closed: before the `first_open_day` that `delta_maintenance` gives for the system's latest processed `station_status` capture, from `latest_processed`, and `LISTING_LOOKBACK`, as in the daily update. `fct_system_capture` goes before `fct_daily_fleet`.
   - `check`: the automatic queries of the whole history over every table: days with no row, which for `fct_daily_fleet` and `computed_days` are looked for only up to each system's last closed day, duplicates, negative durations, overlapping episodes and totals that differ from `station_stock`; it exits non-zero naming each failed query.
-  - `--delete`: deletes the tables it loads, for a load that failed its check; refuses `station_stock`.
+  - `--delete`: empties with `clear_gold_table` the four tables, or those of `--tables`, and loads nothing, for a load that failed its check; refused with `--from` or `--to`, since it deletes whole tables. `--tables` accepts only the four tables of gold, never `station_stock`.
+- `pipeline/src/bikesharing/shell/delta.py` (modified): `clear_gold_table` ([`delta`](#delta)); `pipeline/tests/integration/test_delta.py` (modified): it empties a table with partitions and one without, takes away the table's days of `computed_days` and keeps the other's, and refuses `station_stock` with nothing written.
 - `pipeline/scripts/backfill/README.md` (modified): the script.
-- `pipeline/tests/integration/test_load_gold.py` (new), on local Delta tables from the fixtures: a load gives the same rows as the runs; loaded twice, the same rows; a last day not closed for a system gets its rows in `latest_station_count` and `fct_system_capture`, and none in `fct_daily_fleet`, `fct_episode` and `computed_days`, and `check` passes; a range of `fct_episode` that ends before its last computed day, or that skips a day after it, is refused with nothing written; each automatic query fails on a table altered for it.
+- `pipeline/tests/integration/test_load_gold.py` (new), on local Delta tables from the fixtures: a load gives the same rows as the runs; loaded twice, the same rows; a last day not closed for a system gets its rows in `latest_station_count` and `fct_system_capture`, and none in `fct_daily_fleet`, `fct_episode` and `computed_days`, and `check` passes; a range of `fct_episode` that ends before its last computed day, or that skips a day after it, is refused with nothing written; a table emptied with `--delete` and loaded again gives the same rows; each automatic query fails on a table altered for it.
 
 #### Reads
 
