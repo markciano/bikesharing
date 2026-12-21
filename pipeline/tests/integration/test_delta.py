@@ -89,9 +89,21 @@ create table {name} (
     last_reported timestamp with time zone not null,
     last_updated timestamp with time zone not null,
     run_id varchar not null,
-    code_version varchar not null
+    code_version varchar not null,
+    station_key varchar not null,
+    is_from_archive boolean not null
 )
 """
+
+# station_stock as production has it until the link of the counts already stored
+# adds its two columns (d016, Counts already stored).
+UNLINKED_STOCK_SCHEMA = Schema(
+    [
+        field
+        for field in STATION_STOCK_SCHEMA.fields
+        if field.name not in {added.name for added in STATION_KEY_FIELDS}
+    ]
+)
 
 type StockRow = tuple[System, str, datetime]
 
@@ -100,6 +112,18 @@ type StockRow = tuple[System, str, datetime]
 def tables(tmp_path: Path) -> Tables:
     """A run's tables, in a lakehouse in a local folder."""
     return ensure_tables(local_lakehouse(tmp_path / "lakehouse"))
+
+
+@pytest.fixture
+def unlinked(tmp_path: Path) -> Tables:
+    """A run's tables, with ``station_stock`` as it is before the link."""
+    lakehouse = local_lakehouse(tmp_path / "lakehouse")
+    DeltaTable.create(
+        lakehouse.table_uri(TABLE_PATHS["station_stock"]),
+        UNLINKED_STOCK_SCHEMA,
+        partition_by=["local_date"],
+    )
+    return ensure_tables(lakehouse)
 
 
 @pytest.fixture
@@ -127,7 +151,7 @@ def stock(
             f"insert into {name} values "
             "($system, $station_id, $captured_at, $local_date, $local_minute, "
             "3, 5, null, null, true, true, true, $captured_at, $captured_at, "
-            "'run-1', 'abc123')",
+            "'run-1', 'abc123', 'k1', false)",
             {
                 "system": system,
                 "station_id": station_id,
@@ -137,6 +161,13 @@ def stock(
             },
         )
     return con.table(name)
+
+
+def unlinked_stock(
+    con: duckdb.DuckDBPyConnection, name: str, rows: Sequence[StockRow]
+) -> duckdb.DuckDBPyRelation:
+    """A batch's station stock as the runs before the link wrote it."""
+    return stock(con, name, rows).project("* exclude (station_key, is_from_archive)")
 
 
 def merge(
@@ -259,6 +290,10 @@ def test_station_stock_schema_follows_its_dbt_contract() -> None:
         ("last_updated", "timestamp", False),
         ("run_id", "string", False),
         ("code_version", "string", False),
+        # Never null by the contract; nullable in Delta, which cannot add a
+        # mandatory column to a table with rows.
+        ("station_key", "string", True),
+        ("is_from_archive", "boolean", True),
     ]
     expected = Schema(
         [
@@ -644,8 +679,9 @@ def test_station_stock_latest_writes_each_system_latest_capture_as_parquet(
         ("bicing", "7", earlier, date(2026, 11, 18)),
     ]
     columns = scratch.sql(f"describe select * from read_parquet('{path}')").fetchall()
+    # The published file reads no link, so its extract holds none.
     assert [name for name, *_ in columns] == [
-        field.name for field in STATION_STOCK_SCHEMA.fields
+        field.name for field in UNLINKED_STOCK_SCHEMA.fields
     ]
 
 
@@ -1103,32 +1139,36 @@ def file_uris(tables: Tables) -> set[str]:
 
 
 def test_add_columns_adds_nullable_fields_at_the_end_in_one_commit_of_metadata(
-    tables: Tables, con: duckdb.DuckDBPyConnection
+    unlinked: Tables, con: duckdb.DuckDBPyConnection
 ) -> None:
-    merge(tables, stock(con, "s1", [("ambici", "1", T0)]), [T0])
-    before = table_version(tables, "station_stock")
-    files = file_uris(tables)
+    merge(unlinked, unlinked_stock(con, "s1", [("ambici", "1", T0)]), [T0])
+    before = table_version(unlinked, "station_stock")
+    files = file_uris(unlinked)
 
-    add_columns(tables, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION)
+    add_columns(
+        unlinked, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION
+    )
 
-    table = open_table(tables, TABLE_PATHS["station_stock"])
-    assert table.schema().fields == [*STATION_STOCK_SCHEMA.fields, *STATION_KEY_FIELDS]
+    table = open_table(unlinked, TABLE_PATHS["station_stock"])
+    assert table.schema().fields == [*UNLINKED_STOCK_SCHEMA.fields, *STATION_KEY_FIELDS]
     assert table.version() == before + 1
-    assert file_uris(tables) == files
-    assert last_commit(tables)["code_version"] == CODE_VERSION
+    assert file_uris(unlinked) == files
+    assert last_commit(unlinked)["code_version"] == CODE_VERSION
 
 
-def test_table_columns_follows_the_columns_added_and_restored(tables: Tables) -> None:
-    before = tuple(field.name for field in STATION_STOCK_SCHEMA.fields)
-    noted = handle_version(tables, "station_stock")
-    assert table_columns(tables, "station_stock") == before
+def test_table_columns_follows_the_columns_added_and_restored(unlinked: Tables) -> None:
+    before = tuple(field.name for field in UNLINKED_STOCK_SCHEMA.fields)
+    noted = handle_version(unlinked, "station_stock")
+    assert table_columns(unlinked, "station_stock") == before
 
-    add_columns(tables, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION)
-    added = table_columns(tables, "station_stock")
-    restore_table(tables, "station_stock", noted, code_version=CODE_VERSION)
+    add_columns(
+        unlinked, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION
+    )
+    added = table_columns(unlinked, "station_stock")
+    restore_table(unlinked, "station_stock", noted, code_version=CODE_VERSION)
 
     assert added == (*before, "station_key", "is_from_archive")
-    assert table_columns(tables, "station_stock") == before
+    assert table_columns(unlinked, "station_stock") == before
 
 
 @pytest.mark.parametrize(
@@ -1139,21 +1179,21 @@ def test_table_columns_follows_the_columns_added_and_restored(tables: Tables) ->
     ],
 )
 def test_add_columns_refuses_a_mandatory_or_existing_field_before_any_commit(
-    tables: Tables, field: Field, message: str
+    unlinked: Tables, field: Field, message: str
 ) -> None:
-    before = table_version(tables, "station_stock")
+    before = table_version(unlinked, "station_stock")
 
     with pytest.raises(ValueError, match=message):
         add_columns(
-            tables,
+            unlinked,
             "station_stock",
             [STATION_KEY_FIELDS[1], field],
             code_version=CODE_VERSION,
         )
 
-    assert table_version(tables, "station_stock") == before
-    assert open_table(tables, TABLE_PATHS["station_stock"]).schema() == (
-        STATION_STOCK_SCHEMA
+    assert table_version(unlinked, "station_stock") == before
+    assert open_table(unlinked, TABLE_PATHS["station_stock"]).schema() == (
+        UNLINKED_STOCK_SCHEMA
     )
 
 
@@ -1227,17 +1267,21 @@ def day_rows(tables: Tables, version: int | None = None) -> list[tuple[object, .
 
 # Verifies d016 R37
 def test_relink_station_stock_sets_the_key_of_each_count_and_no_other_column(
-    tables: Tables, con: duckdb.DuckDBPyConnection
+    unlinked: Tables, con: duckdb.DuckDBPyConnection
 ) -> None:
     t1 = T0 + timedelta(hours=1)
     merge(
-        tables, stock(con, "s1", [("ambici", "1", T0), ("ambici", "1", t1)]), [T0, t1]
+        unlinked,
+        unlinked_stock(con, "s1", [("ambici", "1", T0), ("ambici", "1", t1)]),
+        [T0, t1],
     )
-    add_columns(tables, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION)
-    before = day_rows(tables)
+    add_columns(
+        unlinked, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION
+    )
+    before = day_rows(unlinked)
 
     metrics = relink(
-        tables,
+        unlinked,
         links(
             con,
             "l1",
@@ -1247,32 +1291,37 @@ def test_relink_station_stock_sets_the_key_of_each_count_and_no_other_column(
     )
 
     assert metrics == MergeMetrics(rows_inserted=0, rows_updated=2, rows_deleted=0)
-    assert stored_links(tables) == [("1", T0, "k1", False), ("1", t1, "k2", False)]
-    assert day_rows(tables) == before
+    assert stored_links(unlinked) == [("1", T0, "k1", False), ("1", t1, "k2", False)]
+    # Only the last two columns, those the link adds, change.
+    assert [row[:-2] for row in day_rows(unlinked)] == [row[:-2] for row in before]
 
 
 # Verifies d016 R37
 def test_relink_station_stock_keeps_an_is_from_archive_already_set(
-    tables: Tables, con: duckdb.DuckDBPyConnection
+    unlinked: Tables, con: duckdb.DuckDBPyConnection
 ) -> None:
-    merge(tables, stock(con, "s1", [("ambici", "1", T0)]), [T0])
-    add_columns(tables, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION)
-    relink(tables, links(con, "l1", [("ambici", "1", T0, "k1", False)]), [T0])
+    merge(unlinked, unlinked_stock(con, "s1", [("ambici", "1", T0)]), [T0])
+    add_columns(
+        unlinked, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION
+    )
+    relink(unlinked, links(con, "l1", [("ambici", "1", T0, "k1", False)]), [T0])
 
-    relink(tables, links(con, "l2", [("ambici", "1", T0, "k2", True)]), [T0])
+    relink(unlinked, links(con, "l2", [("ambici", "1", T0, "k2", True)]), [T0])
 
-    assert stored_links(tables) == [("1", T0, "k2", False)]
+    assert stored_links(unlinked) == [("1", T0, "k2", False)]
 
 
 def test_relink_station_stock_inserts_no_count_the_table_lacks(
-    tables: Tables, con: duckdb.DuckDBPyConnection
+    unlinked: Tables, con: duckdb.DuckDBPyConnection
 ) -> None:
     t1 = T0 + timedelta(hours=1)
-    merge(tables, stock(con, "s1", [("ambici", "1", T0)]), [T0])
-    add_columns(tables, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION)
+    merge(unlinked, unlinked_stock(con, "s1", [("ambici", "1", T0)]), [T0])
+    add_columns(
+        unlinked, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION
+    )
 
     metrics = relink(
-        tables,
+        unlinked,
         links(
             con,
             "l1",
@@ -1282,41 +1331,45 @@ def test_relink_station_stock_inserts_no_count_the_table_lacks(
     )
 
     assert metrics == MergeMetrics(rows_inserted=0, rows_updated=1, rows_deleted=0)
-    assert stored_links(tables) == [("1", T0, "k1", False)]
+    assert stored_links(unlinked) == [("1", T0, "k1", False)]
 
 
 def test_relink_station_stock_names_its_run_in_the_commit(
-    tables: Tables, con: duckdb.DuckDBPyConnection
+    unlinked: Tables, con: duckdb.DuckDBPyConnection
 ) -> None:
-    merge(tables, stock(con, "s1", [("ambici", "1", T0)]), [T0])
-    add_columns(tables, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION)
+    merge(unlinked, unlinked_stock(con, "s1", [("ambici", "1", T0)]), [T0])
+    add_columns(
+        unlinked, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION
+    )
 
-    relink(tables, links(con, "l1", [("ambici", "1", T0, "k1", False)]), [T0])
+    relink(unlinked, links(con, "l1", [("ambici", "1", T0, "k1", False)]), [T0])
 
-    commit = last_commit(tables)
+    commit = last_commit(unlinked)
     assert commit["run_id"] == "run-2"
     assert commit["code_version"] == CODE_VERSION
 
 
 # Verifies d016 R38
 def test_restore_table_returns_the_table_to_a_noted_version_without_its_new_columns(
-    tables: Tables, con: duckdb.DuckDBPyConnection
+    unlinked: Tables, con: duckdb.DuckDBPyConnection
 ) -> None:
     t1 = T0 + timedelta(hours=1)
-    merge(tables, stock(con, "s1", [("ambici", "1", T0)]), [T0])
-    noted = handle_version(tables, "station_stock")
-    rows = day_rows(tables)
-    add_columns(tables, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION)
-    relink(tables, links(con, "l1", [("ambici", "1", T0, "k1", False)]), [T0])
-    merge(tables, stock(con, "s2", [("ambici", "1", t1)]), [t1])
+    merge(unlinked, unlinked_stock(con, "s1", [("ambici", "1", T0)]), [T0])
+    noted = handle_version(unlinked, "station_stock")
+    rows = day_rows(unlinked)
+    add_columns(
+        unlinked, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION
+    )
+    relink(unlinked, links(con, "l1", [("ambici", "1", T0, "k1", False)]), [T0])
+    merge(unlinked, unlinked_stock(con, "s2", [("ambici", "1", t1)]), [t1])
 
-    restore_table(tables, "station_stock", noted, code_version=CODE_VERSION)
+    restore_table(unlinked, "station_stock", noted, code_version=CODE_VERSION)
 
-    table = open_table(tables, TABLE_PATHS["station_stock"])
-    assert table.schema() == STATION_STOCK_SCHEMA
-    assert day_rows(tables) == rows
-    assert last_commit(tables)["code_version"] == CODE_VERSION
-    assert handle_version(tables, "station_stock") == table.version()
+    table = open_table(unlinked, TABLE_PATHS["station_stock"])
+    assert table.schema() == UNLINKED_STOCK_SCHEMA
+    assert day_rows(unlinked) == rows
+    assert last_commit(unlinked)["code_version"] == CODE_VERSION
+    assert handle_version(unlinked, "station_stock") == table.version()
 
 
 def test_table_version_returns_the_version_the_run_handle_loaded(
@@ -1330,24 +1383,29 @@ def test_table_version_returns_the_version_the_run_handle_loaded(
 
 
 def test_station_stock_day_rows_reads_a_noted_version_by_time_travel(
-    tables: Tables, con: duckdb.DuckDBPyConnection
+    unlinked: Tables, con: duckdb.DuckDBPyConnection
 ) -> None:
     t1 = T0 + timedelta(hours=1)
-    merge(tables, stock(con, "s1", [("ambici", "1", T0)]), [T0])
-    noted = handle_version(tables, "station_stock")
-    merge(tables, stock(con, "s2", [("ambici", "1", t1)]), [t1])
+    merge(unlinked, unlinked_stock(con, "s1", [("ambici", "1", T0)]), [T0])
+    noted = handle_version(unlinked, "station_stock")
+    add_columns(
+        unlinked, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION
+    )
+    merge(unlinked, stock(con, "s2", [("ambici", "1", t1)]), [t1])
 
-    stream = station_stock_day_rows(tables, DAY, version=noted)
+    earlier = duckdb.from_arrow(station_stock_day_rows(unlinked, DAY, version=noted))
+    current = duckdb.from_arrow(station_stock_day_rows(unlinked, DAY))
 
-    relation = duckdb.from_arrow(stream)
-    assert relation.columns == [field.name for field in STATION_STOCK_SCHEMA.fields]
-    assert [row[2].astimezone(UTC) for row in relation.fetchall()] == [T0]
-    assert len(day_rows(tables)) == 2
+    # The noted version lacks the columns added since.
+    assert earlier.columns == [field.name for field in UNLINKED_STOCK_SCHEMA.fields]
+    assert [row[2].astimezone(UTC) for row in earlier.fetchall()] == [T0]
+    assert current.columns == [field.name for field in STATION_STOCK_SCHEMA.fields]
+    assert len(current.fetchall()) == 2
 
 
 # Verifies d016 R13
 def test_station_stock_day_returns_the_day_and_the_lookback_before_it(
-    tables: Tables, con: duckdb.DuckDBPyConnection
+    unlinked: Tables, con: duckdb.DuckDBPyConnection
 ) -> None:
     lookback = timedelta(minutes=10)
     captures = [
@@ -1359,14 +1417,16 @@ def test_station_stock_day_returns_the_day_and_the_lookback_before_it(
         DAY_START + timedelta(days=1),
     ]
     rows: list[StockRow] = [("ambici", "1", c) for c in captures]
-    merge(tables, stock(con, "s1", [*rows, ("bicing", "1", T0)]), captures)
-    add_columns(tables, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION)
+    merge(unlinked, unlinked_stock(con, "s1", [*rows, ("bicing", "1", T0)]), captures)
+    add_columns(
+        unlinked, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION
+    )
 
-    stream = station_stock_day(tables, DAY, systems={"ambici"}, lookback=lookback)
+    stream = station_stock_day(unlinked, DAY, systems={"ambici"}, lookback=lookback)
 
     relation = duckdb.from_arrow(stream)
     assert relation.columns == [
-        *(field.name for field in STATION_STOCK_SCHEMA.fields[:-2]),
+        *(field.name for field in UNLINKED_STOCK_SCHEMA.fields[:-2]),
         "station_key", "is_from_archive",
     ]  # fmt: skip
     assert (
@@ -1375,10 +1435,19 @@ def test_station_stock_day_returns_the_day_and_the_lookback_before_it(
 
 
 def test_station_stock_day_with_no_lookback_returns_only_the_day_with_null_links(
-    tables: Tables, con: duckdb.DuckDBPyConnection
+    unlinked: Tables, con: duckdb.DuckDBPyConnection
 ) -> None:
     captures = [DAY_START - timedelta(minutes=1), DAY_START, T0]
-    merge(tables, stock(con, "s1", [("ambici", "1", c) for c in captures]), captures)
-    add_columns(tables, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION)
+    merge(
+        unlinked,
+        unlinked_stock(con, "s1", [("ambici", "1", c) for c in captures]),
+        captures,
+    )
+    add_columns(
+        unlinked, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION
+    )
 
-    assert stored_links(tables) == [("1", DAY_START, None, None), ("1", T0, None, None)]
+    assert stored_links(unlinked) == [
+        ("1", DAY_START, None, None),
+        ("1", T0, None, None),
+    ]

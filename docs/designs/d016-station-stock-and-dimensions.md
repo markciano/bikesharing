@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 19. The linked copy that Step 35 starts from is kept in `$REHEARSAL/link` (runbook › Rehearsal of the link).
+- Current: Step 20. The linked copy that Step 35 starts from is kept in `$REHEARSAL/link` (runbook › Rehearsal of the link).
 - Steps revision:
   - Before Step 36, a clean session reviews Steps 36 and 37 and the runbook's Pause and Link sections against their Reads and the Components for gaps (something used that no step builds, a failure path with no command), all fixed in one change, since a gap there is paid for in production.
   - Before Step 26, the same kind of session reviews only the key points of Steps 26 to 34 and 38, which end in the first load of gold: what a step uses that no step builds, and the failure paths of the load with no command.
@@ -450,7 +450,7 @@ The counts stored before this task are linked once, in the same table, after all
 
 1. **The scheduled runs are paused** until the end ([Deployment](#deployment)), since restoring the table would also undo the counts that a run wrote meanwhile, and fails if a run writes at the same time. The capture goes on, and the pipeline catches up afterwards ([ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md)); until then, the published file keeps its last counts, with their capture time.
 2. **The table's version is noted.** Delta keeps the earlier versions for 7 days ([ADR-0021](../decisions/0021-retention-per-layer.md)), so no separate copy is made.
-3. **The two columns are added,** in a commit of metadata alone that rewrites no file. The script adds them, not `ensure_tables`, which only creates missing tables: until the link, a run with the new code fails at its MERGE, since its rows hold columns the table lacks, rather than writing counts with no `station_key`.
+3. **The two columns are added,** in a commit of metadata alone that rewrites no file. The script adds them, not `ensure_tables`, which only creates missing tables. The new code is deployed only after the link ([Deployment](#deployment)): before it, the MERGE would drop the two columns the table lacks with no error, and write counts with no `station_key`.
 4. **The counts are linked one local day at a time,** the table's partition, oldest first, so that the memory needed does not depend on the length of the history.
    - **Counts taken before their station's first version:** they were processed when `dim_station` did not exist, so that version starts at the station's first `station_information`, captured every hour, while `station_status` is captured every minute. Before a day is linked, the script moves the start of each such version back to the station's first count, as TR67 sets for a first version ([`dim_station`](#dim_station)), with its key, attributes and end kept.
 5. **Every row is compared with the noted version,** not a summary, in which two errors could cancel out: each earlier row is there exactly once, with the same value in every column it had, `run_id` and `code_version` included, and there is no other row.
@@ -476,7 +476,7 @@ Options considered for adding the columns:
 
 | Option | Pros | Cons |
 |---|---|---|
-| A step of the link's script (chosen) | The change of schema is a named step of the operation, as in versioned migrations, and the restore undoes it; a run that comes too early fails loudly | Each later task that adds columns to a table with rows adds a step of its own, through the same function of `bikesharing.shell.delta` |
+| A step of the link's script (chosen) | The change of schema is a named step of the operation, as in versioned migrations, and the restore undoes it | Each later task that adds columns to a table with rows adds a step of its own, through the same function of `bikesharing.shell.delta` |
 | `ensure_tables` adds the missing columns in every run | No manual step, now or in later tasks | A deployment that comes before the link writes counts with no `station_key` and no warning, and so does the first run after a restore |
 
 #### `fct_system_capture`
@@ -2910,7 +2910,7 @@ B merged, the lakehouse's read-only token set in rclone, and the link rehearsed 
 
 ### Step 19 — `station_stock` linked
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d016.s19 link each new count to its station's version`
 - **R:** R3, R37
@@ -2924,6 +2924,7 @@ From here on, C's branch, created from `main` after B: its code needs the link d
 - `pipeline/dbt/models/silver/station_stock.sql` (modified): `station_key`, of the station's version in force at `captured_at` among those of `dim_station_batch` and the inferred members `dim_station` builds for the batch, and `is_from_archive` false ([`station_stock`](#station_stock)).
 - `pipeline/dbt/models/silver/silver.yml` (modified): both columns in the contract, never null; unit tests: a count of a station with no attributes yet is linked to its inferred version (R3), and a count after a change to the new version.
 - `pipeline/src/bikesharing/shell/delta.py` (modified): `STATION_STOCK_SCHEMA` ends with `STATION_KEY_FIELDS`; the existing readers of `station_stock` as [`delta`](#delta) lists them (`_STATION_STOCK_DAY_COLUMNS` is Step 15's); `station_stock_day_rows` reads the columns of `STATION_STOCK_SCHEMA` that the version read has, since a version before the link lacks `STATION_KEY_FIELDS`.
+- `pipeline/scripts/backfill/link_station_stock.py` (modified): the check of every row compares the columns the noted version has, since the current one now returns `STATION_KEY_FIELDS` too.
 - `pipeline/tests/integration/test_delta.py` and `pipeline/tests/integration/test_link_station_stock.py` (modified): the tests of the link, those of `add_columns`, `restore_table` and `station_stock_day_rows` included, start from `station_stock` with the schema before the link, `STATION_STOCK_SCHEMA` without `STATION_KEY_FIELDS`, as production has until the link; `ensure_tables` now creates the table with both columns.
 
 #### Reads
