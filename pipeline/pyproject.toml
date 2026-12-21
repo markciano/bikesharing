@@ -107,6 +107,10 @@ ignore_imports = ["bikesharing.shell.delta -> deltalake"]
 dialect = "duckdb"
 templater = "dbt"
 
+# A subquery in `from` is written as a CTE too; by default ST05 checks only `join`.
+[tool.sqlfluff.rules.structure.subquery]
+forbid_subquery_in = "both"
+
 [tool.sqlfluff.templater.dbt]
 project_dir = "dbt"
 profiles_dir = "dbt"
