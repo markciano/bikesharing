@@ -1,6 +1,6 @@
 """Integration tests of the Delta tables, on a lakehouse in a local folder."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -35,30 +35,45 @@ from bikesharing.shell.delta import (
     PROCESSED_OBJECTS_SCHEMA,
     STATION_KEY_FIELDS,
     STATION_STOCK_SCHEMA,
+    TABLE_SCHEMAS,
     ProcessedObject,
     Tables,
     add_columns,
     compact,
     compact_table,
+    computed_local_dates,
+    current_station_versions,
+    daily_fleet,
+    dates,
     delete_partitions,
     ensure_tables,
+    episodes_started,
+    latest_complete_day,
     latest_processed,
+    latest_station_counts,
     local_lakehouse,
+    merge_daily_fleet,
+    merge_episodes,
+    merge_latest_station_counts,
     merge_station_stock,
     merge_station_versions,
+    merge_system_captures,
     overwrite_fixed_table,
     processed_keys,
     processed_objects_recent,
     r2_lakehouse,
+    record_computed_day,
     record_processed,
     relink_station_stock,
     restore_table,
+    running_episodes,
     stale_fixed_tables,
     station_keys_since,
     station_stock_day,
     station_stock_day_rows,
     station_stock_latest,
     station_versions,
+    system_captures,
     table_columns,
     table_files,
     table_partitions,
@@ -1510,3 +1525,559 @@ def test_station_keys_since_reads_from_the_earliest_instant_partition_on(
 
     rows = duckdb.from_arrow(stream).fetchall()
     assert sorted(row[2].astimezone(UTC) for row in rows) == [DAY_START, T0]
+
+
+# Each table of gold and computed_days: its partitions, and its columns with
+# their Delta type, those marked with "?" nullable, from the type and the
+# not_null constraint of its dbt contract.
+GOLD_TABLES: list[tuple[TableName, list[str], str]] = [
+    (
+        "latest_station_count",
+        [],
+        (
+            "system string, station_id string, num_vehicles_available integer?, "
+            "num_docks_available integer?, is_renting boolean, is_returning boolean, "
+            "last_reported timestamp, captured_at timestamp"
+        ),
+    ),
+    (
+        "fct_system_capture",
+        ["local_date"],
+        (
+            "system string, captured_at timestamp, local_date date, "
+            "local_minute short, num_stations integer, num_stations_frozen integer?, "
+            "num_stations_compared integer, num_stations_over_capacity integer, "
+            "lateness_seconds double, num_vehicles_at_stations integer, "
+            "has_volume_drop boolean, is_from_archive boolean"
+        ),
+    ),
+    (
+        "fct_daily_fleet",
+        [],
+        (
+            "system string, local_date date, is_complete boolean, "
+            "estimated_fleet integer?, peak_use_captured_at timestamp?, "
+            "peak_num_vehicles_in_use integer?"
+        ),
+    ),
+    (
+        "fct_episode",
+        ["local_date"],
+        (
+            "system string, station_id string, episode_type string, "
+            "started_at timestamp, station_key string, local_date date, "
+            "local_minute short, ended_at timestamp, duration_minutes double, "
+            "is_start_seen boolean, is_duration_minimum boolean, is_running boolean"
+        ),
+    ),
+    (
+        "computed_days",
+        [],
+        "table_name string, system string, local_date date, computed_at timestamp",
+    ),
+]
+
+
+@pytest.mark.parametrize(("name", "partitions", "columns"), GOLD_TABLES)
+def test_ensure_tables_creates_each_gold_table_with_its_contract_and_partitions(
+    tables: Tables, name: TableName, partitions: list[str], columns: str
+) -> None:
+    fields = [
+        column.split()
+        for column in f"{columns}, run_id string, code_version string".split(", ")
+    ]
+
+    table = open_table(tables, TABLE_PATHS[name])
+
+    assert table.schema() == Schema(
+        [
+            Field(column, PrimitiveType(kind.rstrip("?")), nullable=kind.endswith("?"))
+            for column, kind in fields
+        ]
+    )
+    assert table.metadata().partition_columns == partitions
+
+
+DUCKDB_TYPES = {
+    "string": "varchar",
+    "short": "smallint",
+    "timestamp": "timestamp with time zone",
+}
+
+
+def table_rows(
+    con: duckdb.DuckDBPyConnection,
+    name: str,
+    table: TableName,
+    rows: Sequence[Mapping[str, object]],
+) -> duckdb.DuckDBPyRelation:
+    """Rows of ``table`` in its schema's columns, as DuckDB hands them to the shell.
+
+    A column a row leaves out is null, but the lineage, which is that of run-1.
+    """
+    fields = TABLE_SCHEMAS[table].fields
+    columns = ", ".join(
+        f"{field.name} {DUCKDB_TYPES.get(kind, kind)}"
+        for field in fields
+        if isinstance(field.type, PrimitiveType) and (kind := field.type.type)
+    )
+    con.execute(f"create table {name} ({columns})")
+    for row in rows:
+        values = {"run_id": "run-1", "code_version": "abc123", **row}
+        con.execute(
+            f"insert into {name} by name select "
+            + ", ".join(f"${column} as {column}" for column in values),
+            values,
+        )
+    return con.table(name)
+
+
+def local_day(instant: datetime) -> date:
+    """The local day of an instant."""
+    return instant.astimezone(LOCAL_TIMEZONE).date()
+
+
+def test_current_station_versions_returns_only_the_versions_in_force(
+    tables: Tables, con: duckdb.DuckDBPyConnection
+) -> None:
+    t1 = T0 + timedelta(days=1)
+    in_force: list[VersionRow] = [
+        ("k2", "ambici", "1", 24, t1, None),
+        ("k3", "bicing", "1", None, T0, None),
+    ]
+    ended: VersionRow = ("k1", "ambici", "1", 20, T0, t1)
+    merge_station_versions(tables, versions(con, "v1", [ended, *in_force]))
+
+    stream = current_station_versions(tables)
+
+    assert stored_versions(stream) == in_force
+
+
+def latest_count(
+    station_id: str, captured_at: datetime, vehicles: int
+) -> dict[str, object]:
+    """A row of latest_station_count, of a Bicing station."""
+    return {
+        "system": "bicing",
+        "station_id": station_id,
+        "num_vehicles_available": vehicles,
+        "num_docks_available": 5,
+        "is_renting": True,
+        "is_returning": True,
+        "last_reported": captured_at,
+        "captured_at": captured_at,
+    }
+
+
+# Verifies d016 R1
+def test_merge_latest_station_counts_keeps_the_later_count_of_each_station(
+    tables: Tables, con: duckdb.DuckDBPyConnection
+) -> None:
+    minute = timedelta(minutes=1)
+    stored = [latest_count("1", T0, 3), latest_count("2", T0, 3)]
+    merge_latest_station_counts(
+        tables, table_rows(con, "c1", "latest_station_count", stored)
+    )
+    incoming = [
+        latest_count("1", T0 + minute, 7),
+        latest_count("2", T0 - minute, 7),
+        latest_count("3", T0 - minute, 7),
+    ]
+
+    metrics = merge_latest_station_counts(
+        tables, table_rows(con, "c2", "latest_station_count", incoming)
+    )
+
+    assert metrics == MergeMetrics(rows_inserted=1, rows_updated=1, rows_deleted=0)
+    relation = duckdb.from_arrow(latest_station_counts(tables))
+    assert relation.columns == [
+        "system", "station_id", "num_vehicles_available", "num_docks_available",
+        "is_renting", "is_returning", "last_reported", "captured_at",
+    ]  # fmt: skip
+    assert sorted(
+        (row[1], row[2], row[7].astimezone(UTC)) for row in relation.fetchall()
+    ) == [("1", 7, T0 + minute), ("2", 3, T0), ("3", 7, T0 - minute)]
+
+
+def system_capture(
+    system: System, captured_at: datetime, vehicles: int = 100
+) -> dict[str, object]:
+    """A row of fct_system_capture."""
+    return {
+        "system": system,
+        "captured_at": captured_at,
+        "local_date": local_day(captured_at),
+        "local_minute": 0,
+        "num_stations": 10,
+        "num_stations_compared": 10,
+        "num_stations_over_capacity": 0,
+        "lateness_seconds": 1.5,
+        "num_vehicles_at_stations": vehicles,
+        "has_volume_drop": False,
+        "is_from_archive": False,
+    }
+
+
+def merge_captures(
+    tables: Tables,
+    con: duckdb.DuckDBPyConnection,
+    name: str,
+    rows: Sequence[tuple[System, datetime, int]],
+) -> MergeMetrics:
+    """Merge a batch of fct_system_capture: a system, instant and vehicles per row."""
+    captures = [captured_at for _, captured_at, _ in rows]
+    return merge_system_captures(
+        tables,
+        table_rows(
+            con, name, "fct_system_capture", [system_capture(*row) for row in rows]
+        ),
+        first_capture=min(captures),
+        last_capture=max(captures),
+        local_dates={local_day(capture) for capture in captures},
+    )
+
+
+def test_merge_system_captures_leaves_a_stored_capture_as_it_is(
+    tables: Tables, con: duckdb.DuckDBPyConnection
+) -> None:
+    t1 = T0 + timedelta(minutes=5)
+    merge_captures(tables, con, "c1", [("bicing", T0, 100)])
+
+    metrics = merge_captures(
+        tables, con, "c2", [("bicing", T0, 200), ("bicing", t1, 200)]
+    )
+
+    assert metrics == MergeMetrics(rows_inserted=1, rows_updated=0, rows_deleted=0)
+    rows = duckdb.from_arrow(system_captures(tables, "bicing", [DAY])).fetchall()
+    assert sorted((row[1].astimezone(UTC), row[9]) for row in rows) == [
+        (T0, 100),
+        (t1, 200),
+    ]
+
+
+def test_system_captures_reads_only_the_system_and_days_given(
+    tables: Tables, con: duckdb.DuckDBPyConnection
+) -> None:
+    next_day = T0 + timedelta(days=1)
+    before = DAY_START - timedelta(minutes=1)
+    merge_captures(
+        tables,
+        con,
+        "c1",
+        [
+            ("bicing", before, 1),
+            ("bicing", DAY_START, 2),
+            ("ambici", T0, 3),
+            ("bicing", next_day, 4),
+        ],
+    )
+    remove_data_files(tables, "local_date=2026-11-18", table="fct_system_capture")
+
+    relation = duckdb.from_arrow(
+        system_captures(tables, "bicing", [DAY, DAY + timedelta(days=1)])
+    )
+
+    assert relation.columns == [
+        field.name for field in TABLE_SCHEMAS["fct_system_capture"].fields[:-2]
+    ]
+    assert sorted(row[9] for row in relation.fetchall()) == [2, 4]
+    assert duckdb.from_arrow(system_captures(tables, "bicing", [])).fetchall() == []
+
+
+def merge_fleet_day(
+    tables: Tables,
+    con: duckdb.DuckDBPyConnection,
+    name: str,
+    day: date,
+    *,
+    fleet: int | None,
+    system: System = "bicing",
+) -> MergeMetrics:
+    """Merge one day of fct_daily_fleet; one with no fleet is incomplete."""
+    row = {
+        "system": system,
+        "local_date": day,
+        "is_complete": fleet is not None,
+        "estimated_fleet": fleet,
+    }
+    return merge_daily_fleet(
+        tables,
+        table_rows(con, name, "fct_daily_fleet", [row]),
+        system=system,
+        local_date=day,
+    )
+
+
+def test_merge_daily_fleet_replaces_the_row_of_a_day_computed_again(
+    tables: Tables, con: duckdb.DuckDBPyConnection
+) -> None:
+    merge_fleet_day(tables, con, "f1", DAY, fleet=5000)
+    merge_fleet_day(tables, con, "f2", DAY, fleet=800, system="ambici")
+
+    metrics = merge_fleet_day(tables, con, "f3", DAY, fleet=6000)
+
+    assert metrics == MergeMetrics(rows_inserted=0, rows_updated=1, rows_deleted=0)
+    assert sorted(duckdb.from_arrow(daily_fleet(tables)).fetchall()) == [
+        ("ambici", DAY, True, 800, None, None),
+        ("bicing", DAY, True, 6000, None, None),
+    ]
+
+
+def test_latest_complete_day_skips_the_incomplete_days_and_the_other_system(
+    tables: Tables, con: duckdb.DuckDBPyConnection
+) -> None:
+    days = [DAY + timedelta(days=n) for n in range(4)]
+    merge_fleet_day(tables, con, "f1", days[0], fleet=5000)
+    merge_fleet_day(tables, con, "f2", days[1], fleet=5000)
+    merge_fleet_day(tables, con, "f3", days[2], fleet=None)
+    merge_fleet_day(tables, con, "f4", days[3], fleet=800, system="ambici")
+
+    assert latest_complete_day(tables, "bicing") == days[1]
+
+
+def test_latest_complete_day_is_none_with_no_complete_day(
+    tables: Tables, con: duckdb.DuckDBPyConnection
+) -> None:
+    merge_fleet_day(tables, con, "f1", DAY, fleet=None)
+
+    assert latest_complete_day(tables, "bicing") is None
+
+
+def episode(
+    station_id: str,
+    started_at: datetime,
+    ended_at: datetime,
+    *,
+    running: bool,
+    system: System = "bicing",
+) -> dict[str, object]:
+    """An empty episode of fct_episode, whose start was seen."""
+    return {
+        "system": system,
+        "station_id": station_id,
+        "episode_type": "Empty",
+        "started_at": started_at,
+        "station_key": "k1",
+        "local_date": local_day(started_at),
+        "local_minute": 0,
+        "ended_at": ended_at,
+        "duration_minutes": (ended_at - started_at) / timedelta(minutes=1),
+        "is_start_seen": True,
+        "is_duration_minimum": running,
+        "is_running": running,
+    }
+
+
+def merge_day_episodes(
+    tables: Tables,
+    con: duckdb.DuckDBPyConnection,
+    name: str,
+    rows: Sequence[dict[str, object]],
+    *,
+    system: System = "bicing",
+) -> MergeMetrics:
+    """Merge the episodes of one system into fct_episode."""
+    start_dates = {day for row in rows if isinstance(day := row["local_date"], date)}
+    return merge_episodes(
+        tables,
+        table_rows(con, name, "fct_episode", rows),
+        system=system,
+        start_dates=start_dates,
+    )
+
+
+def episode_ends(stream: ArrowStream) -> list[tuple[str, datetime, bool]]:
+    """Each episode's station, end and whether it is running, sorted."""
+    return sorted(
+        (row[1], row[7].astimezone(UTC), row[11])
+        for row in duckdb.from_arrow(stream).fetchall()
+    )
+
+
+# Verifies d016 R12
+def test_merge_episodes_extends_a_running_episode_with_no_second_row(
+    tables: Tables, con: duckdb.DuckDBPyConnection
+) -> None:
+    started_at = DAY_START - timedelta(minutes=20)
+    last_count = DAY_START - timedelta(minutes=1)
+    ended_at = DAY_START + timedelta(minutes=30)
+    merge_day_episodes(
+        tables, con, "e1", [episode("1", started_at, last_count, running=True)]
+    )
+
+    metrics = merge_day_episodes(
+        tables,
+        con,
+        "e2",
+        [
+            episode("1", started_at, ended_at, running=False),
+            episode("2", T0, T0, running=True),
+        ],
+    )
+
+    assert metrics == MergeMetrics(rows_inserted=1, rows_updated=1, rows_deleted=0)
+    stream = episodes_started(tables, "bicing", [DAY - timedelta(days=1), DAY])
+    assert episode_ends(stream) == [("1", ended_at, False), ("2", T0, True)]
+
+
+def test_episodes_started_reads_only_the_system_and_start_days_given(
+    tables: Tables, con: duckdb.DuckDBPyConnection
+) -> None:
+    before = DAY_START - timedelta(minutes=1)
+    merge_day_episodes(
+        tables,
+        con,
+        "e1",
+        [
+            episode("1", before, T0, running=False),
+            episode("2", DAY_START, T0, running=False),
+        ],
+    )
+    merge_day_episodes(
+        tables,
+        con,
+        "e2",
+        [episode("3", T0, T0, running=False, system="ambici")],
+        system="ambici",
+    )
+    remove_data_files(tables, "local_date=2026-11-18", table="fct_episode")
+
+    relation = duckdb.from_arrow(episodes_started(tables, "bicing", [DAY]))
+
+    assert relation.columns == [
+        field.name for field in TABLE_SCHEMAS["fct_episode"].fields[:-2]
+    ]
+    assert [row[1] for row in relation.fetchall()] == ["2"]
+
+
+# Verifies d016 R12
+def test_running_episodes_returns_those_running_when_the_day_began(
+    tables: Tables, con: duckdb.DuckDBPyConnection
+) -> None:
+    hour = timedelta(hours=1)
+    last_count = DAY_START - timedelta(minutes=1)
+    started_at = DAY_START - 2 * hour
+    merge_day_episodes(
+        tables,
+        con,
+        "e1",
+        [
+            episode("still-running", started_at, last_count, running=True),
+            # The day was computed before, and its run stopped before recording it.
+            episode("ended-in-the-day", started_at, DAY_START + hour, running=False),
+            episode("ended-at-its-start", started_at, DAY_START, running=False),
+            episode("ended-before", started_at, last_count, running=False),
+            episode("started-in-the-day", DAY_START, T0, running=True),
+        ],
+    )
+    merge_day_episodes(
+        tables,
+        con,
+        "e2",
+        [episode("other", started_at, last_count, running=True, system="ambici")],
+        system="ambici",
+    )
+
+    stream = running_episodes(tables, "bicing", DAY)
+
+    assert episode_ends(stream) == [
+        ("ended-at-its-start", DAY_START, False),
+        ("ended-in-the-day", DAY_START + hour, False),
+        ("still-running", last_count, True),
+    ]
+
+
+def test_running_episodes_reads_no_file_whose_episodes_all_ended_before_the_day(
+    tables: Tables, con: duckdb.DuckDBPyConnection
+) -> None:
+    two_days_before = DAY_START - timedelta(hours=30)
+    last_count = DAY_START - timedelta(minutes=1)
+    merge_day_episodes(
+        tables,
+        con,
+        "e1",
+        [
+            episode("1", two_days_before, two_days_before, running=False),
+            episode("2", last_count, last_count, running=True),
+        ],
+    )
+    remove_data_files(tables, "local_date=2026-11-17", table="fct_episode")
+
+    stream = running_episodes(tables, "bicing", DAY)
+
+    assert episode_ends(stream) == [("2", last_count, True)]
+
+
+def test_running_episodes_is_empty_on_a_new_table(tables: Tables) -> None:
+    assert episode_ends(running_episodes(tables, "bicing", DAY)) == []
+
+
+def test_dates_returns_the_rows_of_the_days_given(
+    tables: Tables, con: duckdb.DuckDBPyConnection
+) -> None:
+    calendar: list[dict[str, object]] = [
+        {
+            "local_date": DAY + timedelta(days=n),
+            "year": 2026,
+            "month": 11,
+            "day": DAY.day + n,
+            "iso_weekday": 4 + n,
+            "is_weekend": False,
+            "is_holiday": False,
+            "hours_in_day": 24,
+        }
+        for n in range(2)
+    ]
+    overwrite_fixed_table(
+        tables, "dim_date", table_rows(con, "d1", "dim_date", calendar)
+    )
+
+    relation = duckdb.from_arrow(dates(tables, [DAY]))
+
+    assert relation.columns == list(calendar[0])
+    assert relation.fetchall() == [tuple(calendar[0].values())]
+
+
+def record_day(
+    tables: Tables, day: date, *, table: TableName, system: System = "bicing"
+) -> None:
+    """Record a day of a daily table in computed_days."""
+    record_computed_day(
+        tables,
+        table=table,
+        system=system,
+        local_date=day,
+        computed_at=T0,
+        run_id="run-1",
+        code_version="abc123",
+    )
+
+
+def test_record_computed_day_twice_adds_one_row(tables: Tables) -> None:
+    record_day(tables, DAY, table="fct_episode")
+
+    record_day(tables, DAY, table="fct_episode")
+
+    reader = (
+        QueryBuilder()
+        .register("t", open_table(tables, TABLE_PATHS["computed_days"]))
+        .execute("select * from t")
+    )
+    [row] = duckdb.from_arrow(reader).fetchall()
+    assert (*row[:3], row[3].astimezone(UTC), *row[4:]) == (
+        "fct_episode", "bicing", DAY, T0, "run-1", "abc123",
+    )  # fmt: skip
+
+
+def test_computed_local_dates_returns_the_days_of_one_table_and_system(
+    tables: Tables,
+) -> None:
+    next_day = DAY + timedelta(days=1)
+    record_day(tables, next_day, table="fct_episode")
+    record_day(tables, DAY, table="fct_episode")
+    record_day(tables, DAY + timedelta(days=2), table="fct_daily_fleet")
+    record_day(tables, DAY + timedelta(days=3), table="fct_episode", system="ambici")
+
+    computed = computed_local_dates(tables, "fct_episode", "bicing")
+
+    assert sorted(computed) == [DAY, next_day]

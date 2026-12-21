@@ -26,7 +26,7 @@ dates and system names), never feed values.
 
 from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from pathlib import Path
 from typing import Any, Final, Literal
@@ -263,6 +263,84 @@ PLUS_P_LIST_SCHEMA: Final = Schema(
     ]
 )
 
+# The columns of each gold model's dbt contract, in its order, with Delta's type
+# for DuckDB's; a column is nullable where the model can leave it null (d016,
+# delta).
+LATEST_STATION_COUNT_SCHEMA: Final = Schema(
+    [
+        _field("system", "string"),
+        _field("station_id", "string"),
+        _field("num_vehicles_available", "integer", nullable=True),
+        _field("num_docks_available", "integer", nullable=True),
+        _field("is_renting", "boolean"),
+        _field("is_returning", "boolean"),
+        _field("last_reported", "timestamp"),
+        _field("captured_at", "timestamp"),
+        *_LINEAGE,
+    ]
+)
+
+FCT_SYSTEM_CAPTURE_SCHEMA: Final = Schema(
+    [
+        _field("system", "string"),
+        _field("captured_at", "timestamp"),
+        _field("local_date", "date"),
+        _field("local_minute", "short"),
+        _field("num_stations", "integer"),
+        _field("num_stations_frozen", "integer", nullable=True),
+        _field("num_stations_compared", "integer"),
+        _field("num_stations_over_capacity", "integer"),
+        _field("lateness_seconds", "double"),
+        _field("num_vehicles_at_stations", "integer"),
+        _field("has_volume_drop", "boolean"),
+        _field("is_from_archive", "boolean"),
+        *_LINEAGE,
+    ]
+)
+
+FCT_DAILY_FLEET_SCHEMA: Final = Schema(
+    [
+        _field("system", "string"),
+        _field("local_date", "date"),
+        _field("is_complete", "boolean"),
+        _field("estimated_fleet", "integer", nullable=True),
+        _field("peak_use_captured_at", "timestamp", nullable=True),
+        _field("peak_num_vehicles_in_use", "integer", nullable=True),
+        *_LINEAGE,
+    ]
+)
+
+FCT_EPISODE_SCHEMA: Final = Schema(
+    [
+        _field("system", "string"),
+        _field("station_id", "string"),
+        _field("episode_type", "string"),
+        _field("started_at", "timestamp"),
+        _field("station_key", "string"),
+        _field("local_date", "date"),
+        _field("local_minute", "short"),
+        _field("ended_at", "timestamp"),
+        _field("duration_minutes", "double"),
+        _field("is_start_seen", "boolean"),
+        _field("is_duration_minimum", "boolean"),
+        _field("is_running", "boolean"),
+        *_LINEAGE,
+    ]
+)
+
+# One row per daily table of gold, system and closed local day it holds, from
+# which the daily update knows the days still missing (d016, When gold is
+# updated).
+COMPUTED_DAYS_SCHEMA: Final = Schema(
+    [
+        _field("table_name", "string"),
+        _field("system", "string"),
+        _field("local_date", "date"),
+        _field("computed_at", "timestamp"),
+        *_LINEAGE,
+    ]
+)
+
 TABLE_SCHEMAS: Final[Mapping[TableName, Schema]] = {
     "station_stock": STATION_STOCK_SCHEMA,
     "processed_objects": PROCESSED_OBJECTS_SCHEMA,
@@ -271,6 +349,11 @@ TABLE_SCHEMAS: Final[Mapping[TableName, Schema]] = {
     "dim_system": DIM_SYSTEM_SCHEMA,
     "dim_station": DIM_STATION_SCHEMA,
     "plus_p_list": PLUS_P_LIST_SCHEMA,
+    "latest_station_count": LATEST_STATION_COUNT_SCHEMA,
+    "fct_system_capture": FCT_SYSTEM_CAPTURE_SCHEMA,
+    "fct_daily_fleet": FCT_DAILY_FLEET_SCHEMA,
+    "fct_episode": FCT_EPISODE_SCHEMA,
+    "computed_days": COMPUTED_DAYS_SCHEMA,
 }
 
 # Each table is partitioned by the range its readers filter by; a small table
@@ -284,12 +367,20 @@ PARTITION_COLUMNS: Final[Mapping[TableName, tuple[str, ...]]] = {
     "dim_system": (),
     "dim_station": (),
     "plus_p_list": (),
+    "latest_station_count": (),
+    "fct_system_capture": ("local_date",),
+    "fct_daily_fleet": (),
+    # The day an episode started, the one date of its row that never changes.
+    "fct_episode": ("local_date",),
+    "computed_days": (),
 }
 
 # Each date-partitioned table's date partition, and the time zone its dates are in.
 DATE_PARTITION: Final[Mapping[TableName, tuple[str, tzinfo]]] = {
     "station_stock": ("local_date", LOCAL_TIMEZONE),
     "processed_objects": ("utc_date", UTC),
+    "fct_system_capture": ("local_date", LOCAL_TIMEZONE),
+    "fct_episode": ("local_date", LOCAL_TIMEZONE),
 }
 
 # The columns processed_objects_recent returns, those dbt's capture_volume reads: a
@@ -376,6 +467,65 @@ _STATION_KEY_COLUMNS: Final = (
     "is_from_archive",
 )
 
+# The columns the readers of dim_date and of gold return, those dbt's models and
+# the questions' queries read: never the lineage (d010, Common table access).
+_DATE_COLUMNS: Final = (
+    "local_date",
+    "year",
+    "month",
+    "day",
+    "iso_weekday",
+    "is_weekend",
+    "is_holiday",
+    "hours_in_day",
+)
+_LATEST_STATION_COUNT_COLUMNS: Final = (
+    "system",
+    "station_id",
+    "num_vehicles_available",
+    "num_docks_available",
+    "is_renting",
+    "is_returning",
+    "last_reported",
+    "captured_at",
+)
+_SYSTEM_CAPTURE_COLUMNS: Final = (
+    "system",
+    "captured_at",
+    "local_date",
+    "local_minute",
+    "num_stations",
+    "num_stations_frozen",
+    "num_stations_compared",
+    "num_stations_over_capacity",
+    "lateness_seconds",
+    "num_vehicles_at_stations",
+    "has_volume_drop",
+    "is_from_archive",
+)
+_DAILY_FLEET_COLUMNS: Final = (
+    "system",
+    "local_date",
+    "is_complete",
+    "estimated_fleet",
+    "peak_use_captured_at",
+    "peak_num_vehicles_in_use",
+)
+_EPISODE_COLUMNS: Final = (
+    "system",
+    "station_id",
+    "episode_type",
+    "started_at",
+    "station_key",
+    "local_date",
+    "local_minute",
+    "ended_at",
+    "duration_minutes",
+    "is_start_seen",
+    "is_duration_minimum",
+    "is_running",
+)
+
 
 def _values(column: ChunkedArray) -> list[Any]:
     """Return a column's values as Python objects.
@@ -401,6 +551,13 @@ def _timestamp(value: datetime) -> str:
 def _date(value: date) -> str:
     """Return a date as a SQL date literal."""
     return f"DATE {_string(value.isoformat())}"
+
+
+def _in_dates(column: str, values: Collection[date]) -> str:
+    """Return the condition that ``column`` is one of the dates; false with none."""
+    if not values:
+        return "false"
+    return f"{column} in ({', '.join(_date(value) for value in sorted(set(values)))})"
 
 
 def _utc_date(value: datetime) -> date:
@@ -808,6 +965,190 @@ def merge_station_versions(
     )
 
 
+def merge_latest_station_counts(tables: Tables, rows: ArrowStream) -> MergeMetrics:
+    """Merge each station's latest count of the batch into ``latest_station_count``.
+
+    The MERGE matches on ``system`` and ``station_id``, and replaces a matched
+    row only when the incoming ``captured_at`` is later, so that an earlier
+    count never replaces a later one (d016, Storage of the new tables). The
+    table has one row per station and no partitions, so it is read whole.
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+    rows : ArrowStream
+        One count per station, in ``LATEST_STATION_COUNT_SCHEMA``'s columns, at
+        least one. It must export afresh each time.
+
+    Returns
+    -------
+    MergeMetrics
+        The rows the MERGE inserted, updated and deleted.
+
+    Raises
+    ------
+    CommitFailedError
+        If the commit still conflicts on the last attempt.
+    """
+    return _merge(
+        tables,
+        "latest_station_count",
+        rows,
+        predicate=(
+            "target.system = source.system and target.station_id = source.station_id"
+        ),
+        when_matched="update_all",
+        matched_condition="source.captured_at > target.captured_at",
+    )
+
+
+def merge_system_captures(
+    tables: Tables,
+    rows: ArrowStream,
+    *,
+    first_capture: datetime,
+    last_capture: datetime,
+    local_dates: Collection[date],
+) -> MergeMetrics:
+    """Insert the batch's rows that ``fct_system_capture`` lacks.
+
+    The insert-only MERGE matches on ``system`` and ``captured_at``, bounded by
+    the batch's capture range and local dates as ``merge_station_stock``'s is
+    (d016, Storage of the new tables).
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+    rows : ArrowStream
+        One row per system and capture, in ``FCT_SYSTEM_CAPTURE_SCHEMA``'s
+        columns, at least one. It must export afresh each time.
+    first_capture : datetime
+        The earliest capture instant of the rows.
+    last_capture : datetime
+        The latest capture instant of the rows.
+    local_dates : Collection[date]
+        The local dates the rows fall on.
+
+    Returns
+    -------
+    MergeMetrics
+        The rows the MERGE inserted; it updates and deletes none.
+
+    Raises
+    ------
+    CommitFailedError
+        If the commit still conflicts on the last attempt.
+    """
+    return _merge(
+        tables,
+        "fct_system_capture",
+        rows,
+        predicate=(
+            "target.system = source.system "
+            "and target.captured_at = source.captured_at "
+            f"and target.captured_at >= {_timestamp(first_capture)} "
+            f"and target.captured_at <= {_timestamp(last_capture)} "
+            f"and {_in_dates('target.local_date', local_dates)}"
+        ),
+        when_matched="ignore",
+    )
+
+
+def merge_daily_fleet(
+    tables: Tables, rows: ArrowStream, *, system: System, local_date: date
+) -> MergeMetrics:
+    """Merge one system and day of ``fct_daily_fleet``.
+
+    The MERGE matches on ``system`` and ``local_date``, so that a day computed
+    again replaces its row (d016, Storage of the new tables).
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+    rows : ArrowStream
+        The day's row, in ``FCT_DAILY_FLEET_SCHEMA``'s columns. It must export
+        afresh each time.
+    system : System
+        The row's system.
+    local_date : date
+        The row's local day.
+
+    Returns
+    -------
+    MergeMetrics
+        The rows the MERGE inserted, updated and deleted.
+
+    Raises
+    ------
+    CommitFailedError
+        If the commit still conflicts on the last attempt.
+    """
+    return _merge(
+        tables,
+        "fct_daily_fleet",
+        rows,
+        predicate=(
+            "target.system = source.system "
+            "and target.local_date = source.local_date "
+            f"and target.system = {_string(system)} "
+            f"and target.local_date = {_date(local_date)}"
+        ),
+        when_matched="update_all",
+    )
+
+
+def merge_episodes(
+    tables: Tables, rows: ArrowStream, *, system: System, start_dates: Collection[date]
+) -> MergeMetrics:
+    """Merge one system's episodes into ``fct_episode``.
+
+    The MERGE matches on ``system``, ``station_id``, ``episode_type`` and
+    ``started_at``, bounded by the local days the rows started on, their
+    partitions. A matched episode is replaced, which extends a running one in
+    its start day's partition; a new one is inserted (d016, Storage of the new
+    tables).
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+    rows : ArrowStream
+        The episodes, in ``FCT_EPISODE_SCHEMA``'s columns, at least one. It must
+        export afresh each time.
+    system : System
+        The episodes' system.
+    start_dates : Collection[date]
+        The local days the episodes started on, their ``local_date``.
+
+    Returns
+    -------
+    MergeMetrics
+        The rows the MERGE inserted, updated and deleted.
+
+    Raises
+    ------
+    CommitFailedError
+        If the commit still conflicts on the last attempt.
+    """
+    return _merge(
+        tables,
+        "fct_episode",
+        rows,
+        predicate=(
+            "target.system = source.system "
+            "and target.station_id = source.station_id "
+            "and target.episode_type = source.episode_type "
+            "and target.started_at = source.started_at "
+            f"and target.system = {_string(system)} "
+            f"and {_in_dates('target.local_date', start_dates)}"
+        ),
+        when_matched="update_all",
+    )
+
+
 def relink_station_stock(
     tables: Tables,
     rows: ArrowStream,
@@ -933,6 +1274,86 @@ def _merge(
     raise ValueError(f"attempts must be at least 1, got {attempts}")
 
 
+def _rows_table(schema: Schema, rows: Sequence[Mapping[str, Any]]) -> Table:
+    """Return rows given as Python values as an Arrow table of ``schema``.
+
+    arro3 builds no timestamp or date array from Python's own: those are cast
+    from the microseconds or the days since the epoch instead.
+    """
+    arrow = schema.to_arrow()
+    arrays = []
+    for name in arrow.names:
+        field = arrow.field(name)
+        values = [row[name] for row in rows]
+        if all(isinstance(value, datetime) for value in values):
+            micros = [(value - _EPOCH) // _MICROSECOND for value in values]
+            arrays.append(Array(micros, type=DataType.int64()).cast(field))
+        elif all(isinstance(value, date) for value in values):
+            days = [value.toordinal() - _EPOCH_ORDINAL for value in values]
+            arrays.append(Array(days, type=DataType.int32()).cast(field))
+        else:
+            arrays.append(Array(values, type=field))
+    return Table.from_arrays(arrays, schema=arrow)
+
+
+def record_computed_day(
+    tables: Tables,
+    *,
+    table: TableName,
+    system: System,
+    local_date: date,
+    computed_at: datetime,
+    run_id: str,
+    code_version: str,
+) -> None:
+    """Record in ``computed_days`` that a daily table holds one system's local day.
+
+    The insert-only MERGE on ``table_name``, ``system`` and ``local_date`` makes
+    a day written again add no row (d016, When gold is updated).
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+    table : TableName
+        The daily table of gold that holds the day.
+    system : System
+        The day's system.
+    local_date : date
+        The closed local day.
+    computed_at : datetime
+        When the day was written.
+    run_id : str
+        The ID of the run that computed it.
+    code_version : str
+        The code version of that run.
+
+    Raises
+    ------
+    CommitFailedError
+        If the commit still conflicts on the last attempt.
+    """
+    row = {
+        "table_name": table,
+        "system": system,
+        "local_date": local_date,
+        "computed_at": computed_at,
+        "run_id": run_id,
+        "code_version": code_version,
+    }
+    _merge(
+        tables,
+        "computed_days",
+        _rows_table(COMPUTED_DAYS_SCHEMA, [row]),
+        predicate=(
+            "target.table_name = source.table_name "
+            "and target.system = source.system "
+            "and target.local_date = source.local_date"
+        ),
+        when_matched="ignore",
+    )
+
+
 def record_processed(tables: Tables, objects: Sequence[ProcessedObject]) -> None:
     """Record the batch's objects in ``processed_objects``, each key once.
 
@@ -951,24 +1372,10 @@ def record_processed(tables: Tables, objects: Sequence[ProcessedObject]) -> None
     """
     if not objects:
         return
-    schema = PROCESSED_OBJECTS_SCHEMA.to_arrow()
-    arrays = []
-    for name in schema.names:
-        field = schema.field(name)
-        if name == "captured_at":
-            # arro3 builds no timestamp array from datetimes: it casts the
-            # instants' microseconds since the epoch instead.
-            micros = [(obj.captured_at - _EPOCH) // _MICROSECOND for obj in objects]
-            arrays.append(Array(micros, type=DataType.int64()).cast(field))
-        elif name == "utc_date":
-            days = [
-                _utc_date(obj.captured_at).toordinal() - _EPOCH_ORDINAL
-                for obj in objects
-            ]
-            arrays.append(Array(days, type=DataType.int32()).cast(field))
-        else:
-            arrays.append(Array([getattr(obj, name) for obj in objects], type=field))
-    source = Table.from_arrays(arrays, schema=schema)
+    source = _rows_table(
+        PROCESSED_OBJECTS_SCHEMA,
+        [{**asdict(obj), "utc_date": _utc_date(obj.captured_at)} for obj in objects],
+    )
     systems = ", ".join(
         _string(system) for system in sorted({o.system for o in objects})
     )
@@ -1137,6 +1544,264 @@ def station_keys_since(tables: Tables, since: Mapping[System, datetime]) -> Arro
         "station_stock",
         f"select {', '.join(_STATION_KEY_COLUMNS)} from t where {where}",
     )
+
+
+def current_station_versions(tables: Tables) -> ArrowStream:
+    """Return the version in force of every station in ``dim_station``.
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+
+    Returns
+    -------
+    ArrowStream
+        The versions with no ``valid_to``, one per station, in the columns of
+        ``station_versions``.
+    """
+    return _query(
+        tables,
+        "dim_station",
+        f"select {', '.join(_STATION_VERSION_COLUMNS)} from t where valid_to is null",
+    )
+
+
+def latest_station_counts(tables: Tables) -> ArrowStream:
+    """Return every row of ``latest_station_count``, a small table read whole.
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+
+    Returns
+    -------
+    ArrowStream
+        One count per station, in the table's columns with no lineage.
+    """
+    return _query(
+        tables,
+        "latest_station_count",
+        f"select {', '.join(_LATEST_STATION_COUNT_COLUMNS)} from t",
+    )
+
+
+def system_captures(
+    tables: Tables, system: System, local_dates: Collection[date]
+) -> ArrowStream:
+    """Return the rows of ``fct_system_capture`` of one system and the days given.
+
+    The read is pruned by the days' partitions (d016, Storage of the new
+    tables).
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+    system : System
+        The system read.
+    local_dates : Collection[date]
+        The local days read; none reads no row.
+
+    Returns
+    -------
+    ArrowStream
+        One row per capture, in the table's columns with no lineage.
+    """
+    return _query(
+        tables,
+        "fct_system_capture",
+        f"select {', '.join(_SYSTEM_CAPTURE_COLUMNS)} from t "
+        f"where system = {_string(system)} "
+        f"and {_in_dates('local_date', local_dates)}",
+    )
+
+
+def daily_fleet(tables: Tables) -> ArrowStream:
+    """Return every row of ``fct_daily_fleet``, a small table read whole.
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+
+    Returns
+    -------
+    ArrowStream
+        One row per system and local day, in the table's columns with no
+        lineage.
+    """
+    return _query(
+        tables,
+        "fct_daily_fleet",
+        f"select {', '.join(_DAILY_FLEET_COLUMNS)} from t",
+    )
+
+
+def latest_complete_day(tables: Tables, system: System) -> date | None:
+    """Return the latest complete local day of one system in ``fct_daily_fleet``.
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+    system : System
+        The system.
+
+    Returns
+    -------
+    date | None
+        The latest ``local_date`` with ``is_complete`` true, or None when the
+        system has none.
+    """
+    table = Table.from_arrow(
+        _query(
+            tables,
+            "fct_daily_fleet",
+            "select local_date from t "
+            f"where system = {_string(system)} and is_complete",
+        )
+    )
+    return max(_values(table["local_date"]), default=None)
+
+
+def episodes_started(
+    tables: Tables, system: System, local_dates: Collection[date]
+) -> ArrowStream:
+    """Return the episodes of one system that started on the days given.
+
+    The read is pruned by the days' partitions (d016, Storage of the new
+    tables).
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+    system : System
+        The system read.
+    local_dates : Collection[date]
+        The local days of the starts; none reads no row.
+
+    Returns
+    -------
+    ArrowStream
+        The episodes, in ``fct_episode``'s columns with no lineage.
+    """
+    return _query(
+        tables,
+        "fct_episode",
+        f"select {', '.join(_EPISODE_COLUMNS)} from t "
+        f"where system = {_string(system)} "
+        f"and {_in_dates('local_date', local_dates)}",
+    )
+
+
+def running_episodes(tables: Tables, system: System, local_date: date) -> ArrowStream:
+    """Return the episodes of one system that were running when a local day began.
+
+    They are those that started before the day and are still running, or ended
+    in it or later. The second case is a day computed again, such as after a
+    run that stopped between writing its episodes and recording it: without
+    them, the day would start a second episode for each one that crossed its
+    midnight. The read is pruned by the start days that may hold such an
+    episode, found from the log's statistics of ``is_running`` and
+    ``ended_at``: the query engine skips no file by a boolean's statistics, and
+    would open the whole history (d016, delta).
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+    system : System
+        The system read.
+    local_date : date
+        The local day being computed.
+
+    Returns
+    -------
+    ArrowStream
+        The episodes, in ``fct_episode``'s columns with no lineage.
+    """
+    day_start = datetime.combine(local_date, time(0), tzinfo=LOCAL_TIMEZONE)
+    actions = Table.from_arrow(
+        tables._handles["fct_episode"].get_add_actions(flatten=True)
+    )
+    start_dates: set[date] = set()
+    if actions.num_rows > 0:
+        # A file with no statistics may hold such an episode, so it is read.
+        start_dates = {
+            start_date
+            for start_date, any_running, last_end in zip(
+                _values(actions["partition.local_date"]),
+                _values(actions["max.is_running"]),
+                _values(actions["max.ended_at"]),
+                strict=True,
+            )
+            if start_date < local_date
+            and (any_running is not False or last_end is None or last_end >= day_start)
+        }
+    return _query(
+        tables,
+        "fct_episode",
+        f"select {', '.join(_EPISODE_COLUMNS)} from t "
+        f"where system = {_string(system)} "
+        f"and {_in_dates('local_date', start_dates)} "
+        f"and (is_running or ended_at >= {_timestamp(day_start)})",
+    )
+
+
+def dates(tables: Tables, local_dates: Collection[date]) -> ArrowStream:
+    """Return the rows of ``dim_date`` of the days given.
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+    local_dates : Collection[date]
+        The local days read; none reads no row.
+
+    Returns
+    -------
+    ArrowStream
+        One row per day, in the table's columns with no lineage.
+    """
+    return _query(
+        tables,
+        "dim_date",
+        f"select {', '.join(_DATE_COLUMNS)} from t "
+        f"where {_in_dates('local_date', local_dates)}",
+    )
+
+
+def computed_local_dates(
+    tables: Tables, table: TableName, system: System
+) -> list[date]:
+    """Return the local days a daily table of gold holds for one system.
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+    table : TableName
+        The daily table of gold.
+    system : System
+        The system.
+
+    Returns
+    -------
+    list[date]
+        The days ``computed_days`` records for both, in no order.
+    """
+    rows = Table.from_arrow(
+        _query(
+            tables,
+            "computed_days",
+            "select local_date from t "
+            f"where table_name = {_string(table)} and system = {_string(system)}",
+        )
+    )
+    return _values(rows["local_date"])
 
 
 # The tables that change only with the code deployed, written whole once per
