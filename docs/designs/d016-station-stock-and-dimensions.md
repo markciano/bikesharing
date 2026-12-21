@@ -302,6 +302,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 - TODO(T060.3): answer the part of [d002 › Q3](d002-requirements.md#guiding-questions) that the episodes of D3 leave out, the occupancy of each station by hour over 12 months, with the formula of [data-model › TR12](../data-model.md#station_stock). It can be built later with no loss of history, from `station_stock` or from bronze. **#1**
 - TODO(T060.5): when a batch set aside returns with captures of a day already computed, compute `fct_daily_fleet` and `fct_episode` again from that day to the last closed one, since an episode may go on in the days after ([When gold is updated](#when-gold-is-updated)).
 - TODO(T060.4): compute the same two tables again after loading Bicing's archive, whose days come before those already computed, with the recomputation of T060.5 if it exists by then.
+- TODO(T060.4): give a version to the archive's counts of a station that is still in service, which come up to ten months before its first version; 290 stations changed `capacity` in that time ([Bicing › History](../sources/bicing.md#history)), so decide whether that version starts at the first count, as the link does ([Counts already stored](#counts-already-stored)), or an inferred one precedes it.
 - TODO(T060.6): add the station's places, such as its neighbourhood, to the published file, once it builds them (D8).
 - TODO(T041): define and publish the files that answer Q2, Q3 and Q5, with the screens that read them (D8).
 - TODO(T041): give the reader a guided path from each question to its answer, since the page is what shows the answers.
@@ -450,10 +451,11 @@ The counts stored before this task are linked once, in the same table, after all
 1. **The scheduled runs are paused** until the end ([Deployment](#deployment)), since restoring the table would also undo the counts that a run wrote meanwhile, and fails if a run writes at the same time. The capture goes on, and the pipeline catches up afterwards ([ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md)); until then, the published file keeps its last counts, with their capture time.
 2. **The table's version is noted.** Delta keeps the earlier versions for 7 days ([ADR-0021](../decisions/0021-retention-per-layer.md)), so no separate copy is made.
 3. **The two columns are added,** in a commit of metadata alone that rewrites no file. The script adds them, not `ensure_tables`, which only creates missing tables: until the link, a run with the new code fails at its MERGE, since its rows hold columns the table lacks, rather than writing counts with no `station_key`.
-4. **The counts are linked one local day at a time,** the table's partition, so that the memory needed does not depend on the length of the history.
+4. **The counts are linked one local day at a time,** the table's partition, oldest first, so that the memory needed does not depend on the length of the history.
+   - **Counts taken before their station's first version:** they were processed when `dim_station` did not exist, so that version starts at the station's first `station_information`, captured every hour, while `station_status` is captured every minute. Before a day is linked, the script moves the start of each such version back to the station's first count, as TR67 sets for a first version ([`dim_station`](#dim_station)), with its key, attributes and end kept.
 5. **Every row is compared with the noted version,** not a summary, in which two errors could cancel out: each earlier row is there exactly once, with the same value in every column it had, `run_id` and `code_version` included, and there is no other row.
 6. **The link is checked:** no count lacks a `station_key` or an `is_from_archive`, and each key is that of the version of its station in force at the capture.
-7. **If any check fails, the whole table is restored** to the noted version, not only the day that failed, so it is never left half linked and the link can be repeated from the start. The restore also takes away the columns added since that version.
+7. **If any check fails, the whole table is restored** to the noted version, not only the day that failed, so it is never left half linked and the link can be repeated from the start. The restore also takes away the columns added since that version. `dim_station` is not restored: a first version that starts at its station's first count is right with or without the link.
 
 The owner runs the link from their own machine, with a script of a single use, following the migration of [d010](d010-delta-maintenance-and-access.md#migration):
 
@@ -1569,12 +1571,15 @@ DATE_PARTITION: Final[Mapping[TableName, tuple[str, tzinfo]]] = {
 }
 
 
-def add_columns(tables: Tables, table: TableName, fields: Sequence[Field]) -> None:
+def add_columns(
+    tables: Tables, table: TableName, fields: Sequence[Field], *, code_version: str
+) -> None:
     """Add fields at the end of an existing table, in one commit of metadata alone.
 
     ``ensure_tables`` creates missing tables only, so a column added to a table
     that holds rows is a step of a migration, run once by its script before any
-    writer that needs it (d016, Counts already stored).
+    writer that needs it (d016, Counts already stored). The commit's custom
+    metadata names code_version.
 
     Raises ValueError if a field is not nullable or the table already has a
     column of its name, before any commit."""
@@ -1845,6 +1850,11 @@ def table_version(tables: Tables, table: TableName) -> int:
     """Return the table's current version, as the run's handle loaded it."""
 
 
+def table_columns(tables: Tables, table: TableName) -> tuple[str, ...]:
+    """Return the names of the table's columns, in order, as the run's handle
+    loaded them."""
+
+
 def station_stock_day_rows(
     tables: Tables, local_date: date, *, version: int | None = None
 ) -> ArrowStream:
@@ -1881,7 +1891,7 @@ def restore_table(
 - **T060.3 changes the rows of `dim_time_of_day`, not this mechanism:** its deployment rewrites the table. A new fixed table joins `FIXED_TABLES`.
 - **`relink_station_stock` serves both links,** a change of a station processed late in a run and the [counts already stored](#counts-already-stored) one day at a time; it can change `station_key` alone of the observed row, the one exception of DQR2, and fills `is_from_archive` only in the link of the stored counts, the one time it is null.
 - **A relinked count keeps the lineage of the run that observed it,** as step 5 of the link checks; who relinked it is in the commit's custom metadata.
-- **`table_version`, `station_stock_day_rows` and `restore_table` serve the link's script,** which reaches Delta only through this module ([ADR-0052](../decisions/0052-delta-maintenance-and-access-pattern.md)): the noted version, the comparison of every row with it, and the restore. `station_stock_day_rows` is the one reader that returns the lineage, since it feeds the check, not dbt.
+- **`table_version`, `table_columns`, `station_stock_day_rows` and `restore_table` serve the link's script,** which reaches Delta only through this module ([ADR-0052](../decisions/0052-delta-maintenance-and-access-pattern.md)): the noted version, the check that a restore took the added columns away, the comparison of every row with the noted version, and the restore. `station_stock_day_rows` is the one reader that returns the lineage, since it feeds the check, not dbt.
 - **Later tasks:** T060.4 writes `is_from_archive` true when it inserts the archive's counts, through `merge_station_stock`; a new version of a station that T060.6 adds relinks its counts through `relink_station_stock`.
 
 #### `dbt_runner`
@@ -2238,6 +2248,7 @@ def main() -> int:
 | R35 | Test | A row of `published_station_count` with extra columns, `station_key`, the validity dates and `run_id` among them, gives a file without them, in both lists | unit |
 | R36 | Test | A name with markup, quotes and SQL is stored by `dim_station` only trimmed, and published by `build_published_file` with the same text | unit (dbt), unit |
 | R37 | Test | The writer that relinks `station_stock.station_key` fills each count with the key of the version of its station in force at its capture, on a local Delta table | integration |
+| R37 | Test | `link_station_stock.py` links a count taken before its station's first version to that version, which then starts at the count with its key, attributes and end kept | integration |
 | R37 | Demonstration | `link_station_stock.py` links the copy of the rehearsal, then production, and passes its check of the link | — |
 | R38 | Test | `restore_table` returns a local Delta table to a noted version, its rows and the columns added since included | integration |
 | R38 | Demonstration | In the rehearsal, a check made to fail restores the whole copy to the noted version, and the script names the check | — |
@@ -2827,7 +2838,7 @@ A in production, following `d016-production-rollout.md` › First deployment: th
 
 ### Step 17 — Link script
 
-- **Status:** 💤 todo
+- **Status:** 🔄 in progress
 - **Who:** Claude
 - **Commit:** `feat: d016.s17 add the script that links the stored counts`
 - **R:** R37, R38
@@ -2838,15 +2849,18 @@ A in production, following `d016-production-rollout.md` › First deployment: th
 
 - `pipeline/scripts/backfill/link_station_stock.py` (new), the steps of [Counts already stored](#counts-already-stored) after the pause:
   - `main()`: on R2, it refuses unless the working tree is clean, untracked files included, and HEAD is `origin/main`, and takes HEAD's full SHA as its code version, as d010's migration did; it reads `BACKFILL_R2_ACCESS_KEY_ID` and `BACKFILL_R2_SECRET_ACCESS_KEY` and builds the lakehouse with `r2_lakehouse`. With `--local <folder>` it works on a local copy with `local_lakehouse`, from any commit. `--inject-failure <check>`, accepted only with `--local`, makes that check fail, for the rehearsal's demonstration of R38. It exits non-zero naming each failed check.
-  - `link`: prints the noted version of `station_stock` first; adds `STATION_KEY_FIELDS` with `add_columns`; for each local day with counts, oldest first, reads `station_versions` and `station_stock_day` with no lookback, builds `station_stock_relink` with dbt through `duckdb_session` and `dbt_runner`, and writes its rows with `relink_station_stock`; then checks every row against the noted version with `station_stock_day_rows`, and the link (step 6 of [Counts already stored](#counts-already-stored)): no count has `station_key` or `is_from_archive` null, and `station_stock_relink` built again for each day returns no row; on any failed check, restores the noted version with `restore_table`.
+  - `link`: prints the noted version of `station_stock` first; adds `STATION_KEY_FIELDS` with `add_columns`; for each local day with counts, oldest first, reads `station_versions` and `station_stock_day` with no lookback, moves the start of each first version that is later than its station's first count back to that count, with `merge_station_versions`, its lineage naming the script's run and code version, builds `station_stock_relink` with dbt through `duckdb_session` and `dbt_runner`, and writes its rows with `relink_station_stock`; then checks every row against the noted version with `station_stock_day_rows`, and the link (step 6 of [Counts already stored](#counts-already-stored)): no count has `station_key` or `is_from_archive` null, and `station_stock_relink` built again for each day returns no row; on any failed check, restores the noted version with `restore_table`.
   - `--restore <version>`: for a link cut halfway, which never reached its checks, restores `station_stock` to the noted version with `restore_table`, and checks that the table is at it, without the two columns; it links nothing.
-  - every commit carries the code version in its custom metadata.
+  - every commit to `station_stock` carries the code version in its custom metadata; the rows it writes to `dim_station` carry it in their lineage.
+- `pipeline/src/bikesharing/shell/delta.py` and `pipeline/tests/integration/test_delta.py` (modified), from [`delta`](#delta): `add_columns` takes `code_version` and its commit names it; `table_columns` returns a table's columns.
+- `pipeline/scripts/check-pipeline.sh` (modified): mypy also checks the script, as it did d010's migration.
 - `pipeline/scripts/backfill/README.md` (new): what each script of the folder does and when, its credentials, commands and checks; `load_gold.py` joins it in Step 32.
-- `pipeline/tests/integration/test_link_station_stock.py` (new), on local Delta tables: a link that passes leaves every count linked and every other value unchanged (R37); one case per check made to fail, a count left with no key and a count left with another version's key included, each naming its check and restoring the noted version, the added columns removed (R38); a link cut after some days, restored with `--restore` to its noted version, is back at it without the two columns, and run again passes.
+- `pipeline/tests/integration/test_link_station_stock.py` (new), on local Delta tables: a link that passes leaves every count linked and every other value unchanged (R37); a count taken before its station's first version is linked to that version, which then starts at the count with its key, attributes and end kept (R37); one case per check made to fail, a count left with no key and a count left with another version's key included, each naming its check and restoring the noted version, the added columns removed (R38); a link cut after some days, restored with `--restore` to its noted version, is back at it without the two columns, and run again passes.
 
 #### Reads
 
 - [Counts already stored](#counts-already-stored), [D11](#d11-security-threats) › `TH3` and `TH4`.
+- [`delta`](#delta): the functions the script calls, `add_columns` and `table_columns` among them.
 - [d010 › Migration](d010-delta-maintenance-and-access.md#migration): the code check, credentials and restore to follow.
 - [`run_question_acceptance.py`](#run_question_acceptancepy): how a script reuses `duckdb_session` and `dbt_runner`.
 
