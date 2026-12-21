@@ -28,7 +28,7 @@ FIXTURES = Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "bron
 
 # The columns of processed_objects and of station_stock (d008, bikesharing.shell.delta
 # and dbt model contracts), with no rows: dbt needs only their names and types.
-PROCESSED_OBJECTS_RECENT_SQL = """
+PROCESSED_OBJECTS_SQL = """
 select
     null::varchar as key,
     null::varchar as system,
@@ -86,6 +86,28 @@ select
     null::varchar as station_id,
     null::timestamptz as captured_at,
     null::date as local_date,
+    null::varchar as station_key,
+    null::boolean as is_from_archive
+limit 0
+"""
+
+# The columns of station_stock with no lineage (d016, delta).
+STATION_STOCK_DAY_SQL = """
+select
+    null::varchar as system,
+    null::varchar as station_id,
+    null::timestamptz as captured_at,
+    null::date as local_date,
+    null::smallint as local_minute,
+    null::integer as num_vehicles_available,
+    null::integer as num_docks_available,
+    null::integer as num_vehicles_disabled,
+    null::integer as num_docks_disabled,
+    null::boolean as is_installed,
+    null::boolean as is_renting,
+    null::boolean as is_returning,
+    null::timestamptz as last_reported,
+    null::timestamptz as last_updated,
     null::varchar as station_key,
     null::boolean as is_from_archive
 limit 0
@@ -165,7 +187,10 @@ def check_vars(work: Path) -> dict[str, object]:
             system: sorted(fields) for system, fields in STATION_FIELDS.items()
         },
         "processed_objects_recent_file": write_empty_parquet(
-            PROCESSED_OBJECTS_RECENT_SQL, work / "processed_objects_recent.parquet"
+            PROCESSED_OBJECTS_SQL, work / "processed_objects_recent.parquet"
+        ),
+        "processed_objects_day_file": write_empty_parquet(
+            PROCESSED_OBJECTS_SQL, work / "processed_objects_day.parquet"
         ),
         "station_stock_latest_file": write_empty_parquet(
             STATION_STOCK_LATEST_SQL, work / "station_stock_latest.parquet"
@@ -175,6 +200,9 @@ def check_vars(work: Path) -> dict[str, object]:
         ),
         "station_stock_since_file": write_empty_parquet(
             STATION_STOCK_SINCE_SQL, work / "station_stock_since.parquet"
+        ),
+        "station_stock_day_file": write_empty_parquet(
+            STATION_STOCK_DAY_SQL, work / "station_stock_day.parquet"
         ),
         "run_id": "check",
         "code_version": "check",

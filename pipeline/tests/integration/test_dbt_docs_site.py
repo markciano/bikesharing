@@ -109,6 +109,8 @@ def test_each_node_has_the_colour_and_tags_of_its_role(page: Page) -> None:
         "lakehouse_extracts.station_stock_latest": extract,
         "lakehouse_extracts.dim_station_batch": extract,
         "lakehouse_extracts.station_stock_since": extract,
+        "lakehouse_extracts.processed_objects_day": extract,
+        "lakehouse_extracts.station_stock_day": extract,
         "stg_ambici__station_information": silver,
         "stg_ambici__station_status": silver,
         "stg_bicing__station_information": silver,
@@ -122,6 +124,7 @@ def test_each_node_has_the_colour_and_tags_of_its_role(page: Page) -> None:
         "capture_volume": quality,
         "schema_drift": quality,
         "latest_station_count": ("#d4a017", {"gold"}),
+        "fct_system_capture": ("#d4a017", {"gold"}),
         "latest_station_count_file": (None, {"published"}),
     }
 
@@ -152,6 +155,8 @@ def test_each_table_is_in_the_schema_of_its_layer(page: Page) -> None:
         "lakehouse_extracts.station_stock_latest": "lakehouse_extracts",
         "lakehouse_extracts.dim_station_batch": "lakehouse_extracts",
         "lakehouse_extracts.station_stock_since": "lakehouse_extracts",
+        "lakehouse_extracts.processed_objects_day": "lakehouse_extracts",
+        "lakehouse_extracts.station_stock_day": "lakehouse_extracts",
         "stg_ambici__station_information": "silver",
         "stg_ambici__station_status": "silver",
         "stg_bicing__station_information": "silver",
@@ -165,6 +170,7 @@ def test_each_table_is_in_the_schema_of_its_layer(page: Page) -> None:
         "capture_volume": "quality",
         "schema_drift": "quality",
         "latest_station_count": "gold",
+        "fct_system_capture": "gold",
     }
     assert quality_folders == {"models/silver/quality"}
 

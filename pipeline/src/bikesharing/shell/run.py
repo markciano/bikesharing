@@ -460,6 +460,8 @@ class _Inputs:
     station_stock_latest: Path
     dim_station_batch: Path
     station_stock_since: Path
+    processed_objects_day: Path
+    station_stock_day: Path
 
 
 @dataclass
@@ -553,6 +555,8 @@ def run(config: RunConfig) -> Literal["succeeded", "failed"]:
             station_stock_latest=work / "station_stock_latest.parquet",
             dim_station_batch=work / "dim_station_batch.parquet",
             station_stock_since=work / "station_stock_since.parquet",
+            processed_objects_day=work / "processed_objects_day.parquet",
+            station_stock_day=work / "station_stock_day.parquet",
         ),
     )
     error: Exception | None = None
@@ -748,6 +752,16 @@ def _commit_batch(state: _Run, tables: Tables, batch: Batch, folder: Path) -> bo
     with _connection(state.paths) as con:
         duckdb_session.write_parquet(
             con, history, state.inputs.processed_objects_recent
+        )
+        # capture_volume also takes captures already stored as its own, which only
+        # the first load of gold hands over: a run gives it none, in a file that
+        # must exist (d016, First load of gold).
+        duckdb_session.write_parquet(
+            con,
+            processed_objects_recent(
+                tables, feeds=(), since=batch.first_capture, until=batch.first_capture
+            ),
+            state.inputs.processed_objects_day,
         )
         # A batch of either feed reads every stored version: the end of a
         # version is the start of the next, so a partial history would give a
@@ -1223,6 +1237,8 @@ def _build(
         # read it (d016, Reading station_information).
         "dim_station_batch_file": str(inputs.dim_station_batch),
         "station_stock_since_file": str(inputs.station_stock_since),
+        "processed_objects_day_file": str(inputs.processed_objects_day),
+        "station_stock_day_file": str(inputs.station_stock_day),
         "run_id": state.run_id,
         "code_version": state.config.version,
     }

@@ -133,6 +133,19 @@ unit_tests:
               null::struct(stations struct(station_id varchar)[]) as data,
               null::varchar as filename
           limit 0
+      - input: source('lakehouse_extracts', 'processed_objects_day')
+        format: sql
+        rows: &no_stored_captures |
+          select
+              null::varchar as key,
+              null::varchar as system,
+              null::varchar as feed,
+              null::timestamptz as captured_at,
+              null::integer as station_count,
+              null::varchar as status,
+              null::varchar as run_id,
+              null::varchar as code_version
+          limit 0
       - input: source('lakehouse_extracts', 'processed_objects_recent')
         format: sql
         rows: |
@@ -179,6 +192,9 @@ unit_tests:
       - input: source('bronze_bicing', 'station_status')
         format: sql
         rows: *no_bicing_objects
+      - input: source('lakehouse_extracts', 'processed_objects_day')
+        format: sql
+        rows: *no_stored_captures
       - input: source('lakehouse_extracts', 'processed_objects_recent')
         format: sql
         rows: |
@@ -226,6 +242,9 @@ unit_tests:
               {'stations': [{'station_id': '1'}]} as data,
               '/work/bronze/raw/bicing/station_status/2026-10-22/20261022T074219Z.json.gz'
                   as filename
+      - input: source('lakehouse_extracts', 'processed_objects_day')
+        format: sql
+        rows: *no_stored_captures
       - input: source('lakehouse_extracts', 'processed_objects_recent')
         format: sql
         rows: |
@@ -286,23 +305,72 @@ unit_tests:
       - input: source('bronze_bicing', 'station_status')
         format: sql
         rows: *no_bicing_objects
+      - input: source('lakehouse_extracts', 'processed_objects_day')
+        format: sql
+        rows: *no_stored_captures
       - input: source('lakehouse_extracts', 'processed_objects_recent')
         format: sql
-        rows: |
-          select
-              null::varchar as key,
-              null::varchar as system,
-              null::varchar as feed,
-              null::timestamptz as captured_at,
-              null::integer as station_count,
-              null::varchar as status,
-              null::varchar as run_id,
-              null::varchar as code_version
-          limit 0
+        rows: *no_stored_captures
     expect:
       rows:
         - {captured_at: "2026-10-19 08:57:45+00", station_count: 0}
         - {captured_at: "2026-10-19 08:58:45+00", station_count: 0}
+
+  # Verifies DQR12
+  - name: capture_volume_marks_a_stored_capture_with_no_bronze_file
+    description: >-
+      With no raw file in the batch, the captures already processed that are handed
+      over as the day's are judged as the batch's are: against a median of 237
+      stations in the 7 days before, one of 226 is `ok` and one of 225 is a `drop`.
+    model: capture_volume
+    given:
+      - input: source('bronze_ambici', 'station_status')
+        format: sql
+        rows: |
+          select
+              null::bigint as last_updated,
+              null::integer as ttl,
+              null::varchar as version,
+              null::struct(stations struct(station_id varchar)[]) as data,
+              null::varchar as filename
+          limit 0
+      - input: source('bronze_bicing', 'station_status')
+        format: sql
+        rows: *no_bicing_objects
+      - input: source('lakehouse_extracts', 'processed_objects_day')
+        format: sql
+        rows: |
+          select
+              'key-day-' || i::varchar as key,
+              'ambici' as system,
+              'station_status' as feed,
+              '2026-10-19 08:57:45+00'::timestamptz + i * interval '1 minute'
+                  as captured_at,
+              (226 - i)::integer as station_count,
+              'processed' as status,
+              'run-0' as run_id,
+              'check' as code_version
+          from range(2) as r (i)
+      - input: source('lakehouse_extracts', 'processed_objects_recent')
+        format: sql
+        rows: |
+          select
+              'key-' || i::varchar as key,
+              'ambici' as system,
+              'station_status' as feed,
+              '2026-10-19 07:57:45+00'::timestamptz + i * interval '1 minute'
+                  as captured_at,
+              237 as station_count,
+              'processed' as status,
+              'run-0' as run_id,
+              'check' as code_version
+          from range(60) as r (i)
+    expect:
+      rows:
+        - {system: ambici, captured_at: "2026-10-19 08:57:45+00", station_count: 226,
+           captures_in_window: 60, median_station_count: 237.0, status: ok}
+        - {system: ambici, captured_at: "2026-10-19 08:58:45+00", station_count: 225,
+           captures_in_window: 61, median_station_count: 237.0, status: drop}
 
   # Verifies DQR11
   - name: schema_drift_names_fields_added_and_dropped_per_object
