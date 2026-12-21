@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 16.
+- Current: Step 17.
 - Steps revision:
   - Before Step 36, a clean session reviews Steps 36 and 37 and the runbook's Pause and Link sections against their Reads and the Components for gaps (something used that no step builds, a failure path with no command), all fixed in one change, since a gap there is paid for in production.
   - Before Step 26, the same kind of session reviews only the key points of Steps 26 to 34 and 38, which end in the first load of gold: what a step uses that no step builds, and the failure paths of the load with no command.
@@ -2797,7 +2797,7 @@ A in production, following `d016-production-rollout.md` › First deployment: th
 
 ### Step 16 — `station_stock_relink`
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d016.s16 find the counts whose station key is not that of their version`
 - **R:** R37
@@ -2807,7 +2807,8 @@ A in production, following `d016-production-rollout.md` › First deployment: th
 #### Scope
 
 - `pipeline/dbt/models/silver/station_stock_relink.sql` (new): from the counts of `station_stock_since` and the versions of `dim_station_batch` with those `dim_station` builds applied, the counts whose `station_key` is not that of their station's version in force at `captured_at`, with that key and `is_from_archive` false where it is null ([`run.py`](#runpy)). A count with no key yet is one of them, so the link of the counts already stored is this same model with no batch: every count of the day comes out with its key.
-- `pipeline/dbt/models/sources.yml` (modified): the `station_stock_since` extract.
+- `pipeline/dbt/models/sources.yml` (modified): the `station_stock_since` extract, in `_STATION_KEY_COLUMNS`.
+- Its variable, `station_stock_since_file`, in every invocation of dbt, since dbt renders a source's location when it parses the project **DI1**: `pipeline/src/bikesharing/shell/run.py` (modified), `_Inputs.station_stock_since`, a path in the work folder that `_build` passes, not yet written, as no phase selects `station_stock_relink` until Step 20; `pipeline/scripts/dbt_check_vars.py` and `pipeline/tests/integration/test_dbt_runner.py` (modified), an empty Parquet file with its columns; `pipeline/tests/integration/test_run.py` and `test_parallel_run.py` (modified), the path in their inputs; `pipeline/tests/integration/test_dbt_docs_site.py` (modified), the extract and the model among the page's nodes; `pipeline/pyproject.toml` (modified), its value for SQLFluff.
 - `pipeline/dbt/models/silver/silver.yml` (modified): contract; unit tests: a count before and after a change processed late, a count already right gives no row, a count with no key gets its key and `is_from_archive` false.
 
 #### Reads

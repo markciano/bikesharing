@@ -66,6 +66,15 @@ DIM_STATION_BATCH_COLUMNS = {
     "valid_to": "timestamptz",
 }
 
+STATION_STOCK_SINCE_COLUMNS = {
+    "system": "varchar",
+    "station_id": "varchar",
+    "captured_at": "timestamptz",
+    "local_date": "date",
+    "station_key": "varchar",
+    "is_from_archive": "boolean",
+}
+
 # Silver's folder and the seed its station dimension reads, which is no model of it.
 SILVER = "silver plus_p_list"
 
@@ -80,6 +89,7 @@ SILVER_NODES = {
     "dim_system",
     "dim_station",
     "station_stock",
+    "station_stock_relink",
     "capture_volume",
     "schema_drift",
     "DQR1",
@@ -153,6 +163,9 @@ def batch_variables(tmp_path: Path, bronze_folder: Path) -> dict[str, Any]:
         ),
         "dim_station_batch_file": write_empty_parquet(
             tmp_path / "dim_station_batch.parquet", DIM_STATION_BATCH_COLUMNS
+        ),
+        "station_stock_since_file": write_empty_parquet(
+            tmp_path / "station_stock_since.parquet", STATION_STOCK_SINCE_COLUMNS
         ),
         "run_id": "test",
         "code_version": "test",

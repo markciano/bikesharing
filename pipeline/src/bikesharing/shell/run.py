@@ -453,6 +453,7 @@ class _Inputs:
     processed_objects_recent: Path
     station_stock_latest: Path
     dim_station_batch: Path
+    station_stock_since: Path
 
 
 @dataclass
@@ -542,6 +543,7 @@ def run(config: RunConfig) -> Literal["succeeded", "failed"]:
             processed_objects_recent=work / "processed_objects_recent.parquet",
             station_stock_latest=work / "station_stock_latest.parquet",
             dim_station_batch=work / "dim_station_batch.parquet",
+            station_stock_since=work / "station_stock_since.parquet",
         ),
     )
     error: Exception | None = None
@@ -1146,6 +1148,7 @@ def _build(
         # each invocation names the file, even one whose selection does not
         # read it (d016, Reading station_information).
         "dim_station_batch_file": str(inputs.dim_station_batch),
+        "station_stock_since_file": str(inputs.station_stock_since),
         "run_id": state.run_id,
         "code_version": state.config.version,
     }

@@ -48,6 +48,7 @@ def _parse_variables(tmp_path: Path) -> dict[str, object]:
         "processed_objects_recent_file": str(tmp_path / "processed.parquet"),
         "station_stock_latest_file": str(tmp_path / "stock.parquet"),
         "dim_station_batch_file": str(tmp_path / "dim_station.parquet"),
+        "station_stock_since_file": str(tmp_path / "station_stock_since.parquet"),
         "run_id": "test",
         "code_version": "test",
     }
