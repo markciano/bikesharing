@@ -259,11 +259,19 @@ PR C on `main`, not deployed, and the four gold tables loaded from its code, sti
 
 **Check:** every automatic query passes, and `check` exits 0.
 
-**If it fails:** the gold tables are new and `station_stock` is only read, so the loaded tables are deleted and loaded again once the fault is fixed in a PR:
+**If it fails:** the gold tables are new and `station_stock` is only read, so nothing in use is at risk:
 
-```bash
-uv run --directory pipeline python scripts/backfill/load_gold.py --delete
-```
+- **It is cut halfway** (a lost connection, an expired token): nothing is deleted, since a day loaded twice gives the same rows. If the token has expired, create another as [the link's step 1](#link) does, and set its pair in the shell. Then go on from the last day the script printed:
+
+  ```bash
+  uv run --directory pipeline python scripts/backfill/load_gold.py --from <last day printed>
+  ```
+
+- **A day fails to build, or `check` fails:** the fault is fixed in a PR and merged; then, from the updated `main`, the tables are emptied and step 2 repeated:
+
+  ```bash
+  uv run --directory pipeline python scripts/backfill/load_gold.py --delete
+  ```
 
 Do not go on to the second deployment until `check` passes.
 
