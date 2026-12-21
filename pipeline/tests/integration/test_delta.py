@@ -54,6 +54,7 @@ from bikesharing.shell.delta import (
     relink_station_stock,
     restore_table,
     stale_fixed_tables,
+    station_keys_since,
     station_stock_day,
     station_stock_day_rows,
     station_stock_latest,
@@ -222,13 +223,15 @@ def processed(
     )
 
 
-def remove_data_files(tables: Tables, partition: str = "") -> None:
-    """Delete from disk the data files of ``processed_objects`` under ``partition``.
+def remove_data_files(
+    tables: Tables, partition: str = "", *, table: TableName = "processed_objects"
+) -> None:
+    """Delete from disk the data files of ``table`` under ``partition``.
 
     A read that opens one of them then fails, so a read that succeeds pruned
     them all.
     """
-    root = Path(tables.lakehouse.uri) / TABLE_PATHS["processed_objects"] / partition
+    root = Path(tables.lakehouse.uri) / TABLE_PATHS[table] / partition
     files = list(root.rglob("*.parquet"))
     assert files, f"no data file under {root}"
     for path in files:
@@ -1451,3 +1454,59 @@ def test_station_stock_day_with_no_lookback_returns_only_the_day_with_null_links
         ("1", DAY_START, None, None),
         ("1", T0, None, None),
     ]
+
+
+# Verifies d016 R37
+def test_station_keys_since_returns_each_system_counts_from_its_instant_on(
+    tables: Tables, con: duckdb.DuckDBPyConnection
+) -> None:
+    second = timedelta(seconds=1)
+    t1 = T0 + timedelta(hours=1)
+    next_day = T0 + timedelta(days=1)
+    captures = [T0 - second, T0, t1 - second, t1, next_day]
+    rows: list[StockRow] = [
+        (system, "1", c) for system in ("ambici", "bicing") for c in captures
+    ]
+    merge(tables, stock(con, "s1", rows), captures)
+
+    stream = station_keys_since(tables, {"ambici": T0, "bicing": t1})
+
+    relation = duckdb.from_arrow(stream)
+    assert relation.columns == [
+        "system", "station_id", "captured_at", "local_date",
+        "station_key", "is_from_archive",
+    ]  # fmt: skip
+    assert sorted((row[0], row[2].astimezone(UTC)) for row in relation.fetchall()) == [
+        ("ambici", T0),
+        ("ambici", t1 - second),
+        ("ambici", t1),
+        ("ambici", next_day),
+        ("bicing", t1),
+        ("bicing", next_day),
+    ]
+
+
+def test_station_keys_since_leaves_out_a_system_not_given(
+    tables: Tables, con: duckdb.DuckDBPyConnection
+) -> None:
+    merge(tables, stock(con, "s1", [("ambici", "1", T0), ("bicing", "1", T0)]), [T0])
+
+    relation = duckdb.from_arrow(station_keys_since(tables, {"bicing": T0}))
+
+    assert [row[0] for row in relation.fetchall()] == ["bicing"]
+
+
+def test_station_keys_since_reads_from_the_earliest_instant_partition_on(
+    tables: Tables, con: duckdb.DuckDBPyConnection
+) -> None:
+    # DAY starts at 23:00 UTC of the day before, so the partition read is that of
+    # the instant's local date, not of its UTC date.
+    before = DAY_START - timedelta(minutes=1)
+    for name, capture in (("s1", before), ("s2", DAY_START), ("s3", T0)):
+        merge(tables, stock(con, name, [("ambici", "1", capture)]), [capture])
+    remove_data_files(tables, "local_date=2026-11-18", table="station_stock")
+
+    stream = station_keys_since(tables, {"ambici": DAY_START, "bicing": T0})
+
+    rows = duckdb.from_arrow(stream).fetchall()
+    assert sorted(row[2].astimezone(UTC) for row in rows) == [DAY_START, T0]

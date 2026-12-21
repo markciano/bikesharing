@@ -1391,3 +1391,168 @@ def test_a_failed_station_information_batch_skips_its_feed_and_the_counts_go_on(
     assert _rows(delta_path, "dim_station", "select bool_and(is_inferred) from t") == [
         (True,)
     ]
+
+
+# A station_information object captured between AMBICI's first and second counts,
+# and one captured after its last.
+LATE_INFORMATION = "raw/ambici/station_information/2026-10-19/20261019T085815Z.json.gz"
+UP_TO_DATE_INFORMATION = (
+    "raw/ambici/station_information/2026-10-19/20261019T091745Z.json.gz"
+)
+
+
+def _add_changed_information(bronze_folder: Path, key: str) -> str:
+    """Add an AMBici ``station_information`` object that changes one station's capacity.
+
+    The object is the fixture's with that change alone. Return the ID of the
+    station, which every AMBICI object counts.
+    """
+    counted = json.loads(gzip.decompress((bronze_folder / AMBICI[0]).read_bytes()))
+    counted_ids = {str(s["station_id"]) for s in counted["data"]["stations"]}
+    changed: list[str] = []
+
+    def change(stations: list[dict[str, Any]]) -> None:
+        station = next(s for s in stations if str(s["station_id"]) in counted_ids)
+        station["capacity"] += 1
+        changed.append(str(station["station_id"]))
+
+    shutil.copyfile(bronze_folder / INFORMATION[0], bronze_folder / key)
+    _rewrite(bronze_folder / key, change)
+    return changed[0]
+
+
+def _stock_version(delta_path: Path) -> int:
+    """Return the version of ``station_stock``."""
+    return DeltaTable(
+        str(delta_path.resolve() / TABLE_PATHS["station_stock"])
+    ).version()
+
+
+def _count_keys(delta_path: Path) -> dict[tuple[str, str, datetime], str]:
+    """Return the ``station_key`` of every count, by its natural key."""
+    rows = _rows(
+        delta_path,
+        "station_stock",
+        "select system, station_id, captured_at, station_key from t",
+    )
+    return {(row[0], row[1], row[2].astimezone(UTC)): row[3] for row in rows}
+
+
+def _versions_of(delta_path: Path, station_id: str) -> list[str]:
+    """Return the keys of an AMBici station's versions, oldest first."""
+    rows = _rows(
+        delta_path,
+        "dim_station",
+        "select valid_from, station_key from t "
+        f"where system = 'ambici' and station_id = '{station_id}'",
+    )
+    return [key for _, key in rows]
+
+
+def _instant(key: str) -> datetime:
+    """Return the capture instant of a bronze key."""
+    return parse_bronze_key(key).captured_at
+
+
+# Verifies d016 R37
+def test_a_station_change_processed_after_the_counts_it_affects_relinks_them(
+    config: RunConfig, tmp_path: Path, bronze_folder: Path, delta_path: Path
+) -> None:
+    run(config)
+    before = _count_keys(delta_path)
+    station_id = _add_changed_information(bronze_folder, LATE_INFORMATION)
+
+    outcome = run(config)
+
+    assert outcome == "succeeded"
+    old, new = _versions_of(delta_path, station_id)
+    after = _count_keys(delta_path)
+    assert [after["ambici", station_id, _instant(key)] for key in AMBICI] == [
+        old,
+        new,
+        new,
+    ]
+    # Every other count keeps its key, and no count is added.
+    relinked = {("ambici", station_id, _instant(key)) for key in AMBICI[1:]}
+    assert after == before | dict.fromkeys(relinked, new)
+    committed = _named(_events(tmp_path), "batch_committed")
+    assert [e["rows_inserted"] for e in committed] == [0]
+
+
+# Verifies d016 R37
+def test_a_batch_cut_after_its_station_versions_relinks_when_processed_again(
+    config: RunConfig,
+    bronze_folder: Path,
+    delta_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def stop(*_: object, **__: object) -> None:
+        raise RuntimeError("stopped before the relink")
+
+    run(config)
+    station_id = _add_changed_information(bronze_folder, LATE_INFORMATION)
+    with monkeypatch.context() as patch:
+        patch.setattr("bikesharing.shell.run.relink_station_stock", stop)
+        stopped = run(config)
+    old, new = _versions_of(delta_path, station_id)
+    cut = _count_keys(delta_path)
+
+    completed = run(config)
+
+    assert (stopped, completed) == ("failed", "succeeded")
+    # The versions were committed before the cut, and the counts were not.
+    assert {cut["ambici", station_id, _instant(key)] for key in AMBICI} == {old}
+    after = _count_keys(delta_path)
+    assert {after["ambici", station_id, _instant(key)] for key in AMBICI[1:]} == {new}
+    assert _versions_of(delta_path, station_id) == [old, new]
+
+
+# Verifies d016 R37
+def test_a_relinked_batch_processed_again_writes_no_count(
+    config: RunConfig,
+    bronze_folder: Path,
+    delta_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def stop(*_: object) -> None:
+        raise RuntimeError("stopped before recording the batch")
+
+    run(config)
+    unlinked = _stock_version(delta_path)
+    _add_changed_information(bronze_folder, LATE_INFORMATION)
+    with monkeypatch.context() as patch:
+        patch.setattr("bikesharing.shell.run.record_processed", stop)
+        run(config)
+    relinked = _stock_version(delta_path)
+
+    completed = run(config)
+
+    assert completed == "succeeded"
+    assert LATE_INFORMATION in _processed(delta_path)
+    assert relinked == unlinked + 1
+    assert _stock_version(delta_path) == relinked
+
+
+def test_station_information_up_to_date_reads_no_count_to_relink(
+    config: RunConfig,
+    bronze_folder: Path,
+    delta_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[object] = []
+
+    def record(_: object, since: object) -> None:
+        calls.append(since)
+        raise RuntimeError("no count should be read")
+
+    run(config)
+    before = _count_keys(delta_path)
+    station_id = _add_changed_information(bronze_folder, UP_TO_DATE_INFORMATION)
+    monkeypatch.setattr("bikesharing.shell.run.station_keys_since", record)
+
+    outcome = run(config)
+
+    assert outcome == "succeeded"
+    assert calls == []
+    assert len(_versions_of(delta_path, station_id)) == 2
+    assert _count_keys(delta_path) == before
