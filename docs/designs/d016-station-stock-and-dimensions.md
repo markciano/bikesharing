@@ -2093,7 +2093,8 @@ def _build(
 ) -> list[NodeResult]:
     """Run dbt build on select, a node selection of the step's models and their
     parents, logging each node and each rule it checks. The variables hand dbt
-    one <field>_file per field of _Inputs; bronze_files and read_columns are keyed
+    one <field>_file per field of _Inputs, and the empty file for the extracts
+    that only the acceptance script fills; bronze_files and read_columns are keyed
     by feed and then system, the batch's feed holding its files and every other
     list the empty file."""
 ```
@@ -3165,6 +3166,7 @@ The model of `latest_station_count` and the publishing change together: today's 
 - `pipeline/src/bikesharing/shell/run.py` (modified): `_write_station_status` writes `latest_station_count` with `merge_latest_station_counts` after `fct_system_capture`, and the `station_status` batch's selection gains `latest_station_count`; `_publish` writes `latest_station_counts` as the `latest_station_count_all` Parquet file with `write_parquet` and builds `published_station_count` alone; `_Inputs` with `latest_station_count_all` instead of `station_stock_latest`; `_BATCH_TABLES` and compaction.
 - `pipeline/src/bikesharing/shell/delta.py` (modified): `station_stock_latest` and `_STATION_STOCK_LATEST_COLUMNS` removed.
 - `pipeline/src/bikesharing/shell/duckdb_session.py` (modified): `latest_station_count` reads the rows of `published_station_count`.
+- The variable `latest_station_count_all_file` in place of `station_stock_latest_file`, in the same files and form as those of [Step 22](#step-22--fct_daily_fleet) **DI1**; in `run.py`, `_publish` writes its file. `pipeline/tests/integration/test_delta.py` (modified): the tests of `station_stock_latest` removed.
 - Tests: `tests/integration/test_run.py` (one `latest_station_count` row per station; a batch cut after `station_stock` and run again gives the same rows), `test_duckdb_session.py`, `test_publishing.py` (the file of a run on the fixtures validates against the current schema).
 
 #### Reads
@@ -3197,6 +3199,7 @@ The model of `latest_station_count` and the publishing change together: today's 
 - `pipeline/dbt/models/gold/published_station_count.sql`, `gold.yml`, `sources.yml` (modified): the view adds the attributes of each station's version in force, from the `dim_station_current` extract, and `is_frozen` from `is_frozen_count`, only the fields of R33 and R34 ([Published file](#published-file)); the unit tests of R3, a station with no attributes yet published with them unknown, of R5's second row and of R6.
 - `pipeline/src/bikesharing/core/settings.py`, `published_file.py` (modified): `ABSENCE_LIMIT`; `STATION_FIELDS`, `ABSENT_STATION_FIELDS` and `build_published_file` ([`published_file`](#published_file)).
 - `pipeline/src/bikesharing/shell/run.py` (modified): `_publish` also writes `current_station_versions` as the `dim_station_current` Parquet file, and calls `build_published_file` with `settings.ABSENCE_LIMIT`.
+- The extract's variable, `dim_station_current_file`, in the same files and form as those of [Step 22](#step-22--fct_daily_fleet) **DI1**.
 - `contracts/latest-station-count.schema.json`, `latest-station-count.json` (modified): the new fields and `stations_absent_from_latest_capture`.
 - Tests: `tests/unit/core/test_published_file.py` (R2, R33, R34, R35, R36), `tests/integration/test_latest_station_count_contract.py` and `test_publishing.py` (the file validates with both lists, R33, R34).
 
@@ -3392,6 +3395,7 @@ The first point of [Deployment](#deployment)'s sizing, **#6**:
 
 - `pipeline/dbt/models/gold/latest_fleet_use.sql` (new), a view built only by the acceptance script ([`latest_fleet_use`](#latest_fleet_use)); `gold.yml` (modified): its contract and its unit tests of R16, R18 and R21.
 - `pipeline/dbt/models/sources.yml` (modified): `fct_system_capture_month`, `fct_episode_month` and `fct_daily_fleet_all`.
+- Their variables, `fct_system_capture_month_file`, `fct_episode_month_file` and `fct_daily_fleet_all_file`, in the same files and form as those of [Step 22](#step-22--fct_daily_fleet) **DI1**, but for `run.py`, `test_run.py` and `test_parallel_run.py`: only the acceptance script fills these extracts, so `_Inputs` gains no field and `_build` names the empty file for the three.
 - `pipeline/src/bikesharing/shell/dbt_runner.py` (modified): `dbt_compile`; `tests/integration/test_dbt_runner.py` (modified): `dbt_compile`.
 
 #### Reads
