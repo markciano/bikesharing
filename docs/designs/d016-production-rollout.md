@@ -59,82 +59,114 @@ PR A in production: the dimensions load the `station_information` captured since
 
 ## Rehearsal of the link
 
-PR B on `main`, not deployed (no run calls its code), and the link rehearsed on a copy of the lakehouse on the owner's disk. It also measures how long the pause lasts.
+PR B on `main`, not deployed (no run calls its code), and the link rehearsed on a copy of the lakehouse on the owner's disk. It also measures the least time the link takes, since production adds the reads and writes over the network.
+
+Everything is kept in one folder outside the repository, `$REHEARSAL`, with one subfolder per use:
+
+| Subfolder | What it holds |
+|---|---|
+| `base` | The download, which no script touches; the others are copied from it |
+| `link` | The link that passes, kept for the [rehearsal of the first load](#rehearsal-of-the-first-load) |
+| `failure` | The link with a check made to fail |
+| `cut` | The link cut halfway, restored and repeated |
 
 1. Push B's branch, open the PR with `Refs` to the task's issue, and merge it by rebase once its checks pass.
-2. In Cloudflare's dashboard, create the R2 API token `bikesharing-lakehouse-read`, Object Read only, on `bikesharing-lakehouse` alone, and set `LAKEHOUSE_READ_R2_ACCESS_KEY_ID` and `LAKEHOUSE_READ_R2_SECRET_ACCESS_KEY` in `.env`.
-3. Download the prefixes `silver/` and `control/` of `bikesharing-lakehouse` to a folder outside the repository, with the owner's own S3 tool and that token; for example, with the AWS CLI as [R2's documentation](https://developers.cloudflare.com/r2/examples/aws/aws-cli/) sets it up:
+2. In Cloudflare's dashboard, create the R2 API token `bikesharing-lakehouse-read`, Object Read only, on `bikesharing-lakehouse` alone, and set its pair as the credentials of the rclone remote `r2-prod` (provider Cloudflare) with `rclone config`. It does not go in `.env` yet: only the [acceptance queries](#acceptance-and-quality-targets) read it from there.
+3. Set the folder, an absolute path, in the terminal that runs the rest of the steps:
 
    ```bash
-   aws s3 sync s3://bikesharing-lakehouse/silver/ <copy>/silver/ --endpoint-url https://<account_id>.r2.cloudflarestorage.com
-   aws s3 sync s3://bikesharing-lakehouse/control/ <copy>/control/ --endpoint-url https://<account_id>.r2.cloudflarestorage.com
+   export REHEARSAL="$HOME/Documents/projects/bikesharing-tmp/d016-station-stock-test"
+   mkdir -p "$REHEARSAL"
    ```
 
-4. Link a copy of that folder, from the updated `main`, timing it:
+4. Download the prefixes `silver/` and `control/`, right after a scheduled run ends. The scheduled runs go on writing, so the files are listed first and only those are copied, for every table to be at the same moment:
 
    ```bash
-   cp -R <copy> <copy>-link
-   time uv run --directory pipeline python scripts/backfill/link_station_stock.py --local <copy>-link
+   rclone lsf -R --files-only --include "/silver/**" --include "/control/**" r2-prod:bikesharing-lakehouse > "$REHEARSAL/keys.txt"
+   rclone copy -P --files-from "$REHEARSAL/keys.txt" r2-prod:bikesharing-lakehouse "$REHEARSAL/base"
+   rclone check --files-from "$REHEARSAL/keys.txt" r2-prod:bikesharing-lakehouse "$REHEARSAL/base"
    ```
 
-5. On a fresh copy, make one check fail, with a check name from `pipeline/scripts/backfill/README.md`:
+   `rclone check` must report 0 differences; otherwise, delete `base` and repeat this step after another run.
+
+5. Link a copy, from the updated `main`, timing it:
 
    ```bash
-   cp -R <copy> <copy>-failure
-   uv run --directory pipeline python scripts/backfill/link_station_stock.py --local <copy>-failure --inject-failure <check>
+   cp -R "$REHEARSAL/base" "$REHEARSAL/link"
+   time uv run --directory pipeline python scripts/backfill/link_station_stock.py --local "$REHEARSAL/link"
    ```
 
-6. On another fresh copy, cut a link halfway (Ctrl+C after some days), then restore it to the version it printed and link it again:
+6. On another copy, make one check fail:
 
    ```bash
-   cp -R <copy> <copy>-cut
-   uv run --directory pipeline python scripts/backfill/link_station_stock.py --local <copy>-cut
-   uv run --directory pipeline python scripts/backfill/link_station_stock.py --local <copy>-cut --restore <version>
-   uv run --directory pipeline python scripts/backfill/link_station_stock.py --local <copy>-cut
+   cp -R "$REHEARSAL/base" "$REHEARSAL/failure"
+   uv run --directory pipeline python scripts/backfill/link_station_stock.py --local "$REHEARSAL/failure" --inject-failure linked
    ```
+
+7. On another copy, cut a link halfway. The script links the counts of one calendar day after another and prints a line for each, `<date>: <n> counts linked`; note the version it prints first, and press Ctrl+C once three or four of those lines have appeared:
+
+   ```bash
+   cp -R "$REHEARSAL/base" "$REHEARSAL/cut"
+   uv run --directory pipeline python scripts/backfill/link_station_stock.py --local "$REHEARSAL/cut"
+   ```
+
+   Then restore it to that version, and link it again to the end:
+
+   ```bash
+   uv run --directory pipeline python scripts/backfill/link_station_stock.py --local "$REHEARSAL/cut" --restore <version>
+   uv run --directory pipeline python scripts/backfill/link_station_stock.py --local "$REHEARSAL/cut"
+   ```
+
+To repeat a step from a fresh copy, delete its subfolder first: `cp -R` into a folder that exists would put the copy inside it.
 
 **Check:**
 
-- Step 4 passes every check, and every count of the copy has its `station_key` and `is_from_archive`.
-- Step 5 exits non-zero naming the injected check, and the copy is back at its noted version, without the two columns.
-- Step 6's restore leaves the copy at its noted version without the two columns, and the second link passes.
+- Step 5 passes every check, and every count of the copy has its `station_key` and `is_from_archive`.
+- Step 6 exits non-zero naming the injected check, and the copy is back at its noted version, without the two columns.
+- Step 7's restore leaves the copy at its noted version without the two columns, and the second link passes.
 
-**If it fails:** the fault is fixed in a PR to `main` and the rehearsal repeated on a fresh copy; `<copy>-link` is kept only from a link that passed, since the first load's rehearsal starts from it.
+**If it fails:** production is untouched, so nothing is urgent. Keep the script's whole output and the copy that failed, and find the cause on them:
+
+- **`refusing to run`:** nothing was written; the message says what is missing, such as dbt's packages or a wrong folder. Correct it and run the command again.
+- **Check `linked`:** look for stations with counts in `station_stock` and no version in `dim_station`, which the script does not name: those gone before the first deployment without ever appearing in `station_information`. How to give them a version is decided in d016 before any code changes.
+- **Check `same_rows` or `version_in_force`, `is not back at version`, or a traceback:** a fault of the script or of the data it met. Do not go on to the next steps.
+
+The fault is fixed in a PR to `main` and the rehearsal repeated on a fresh copy; `link` is kept only from a link that passed, since the first load's rehearsal starts from it.
 
 - **Result:** link of `<days>` days and `<counts>` counts in `<duration>`; checks `<result>`; injected failure `<check>`: `<result>`; cut and restore: `<result>`.
 
 ## Rehearsal of the first load
 
-C's branch, with `load_gold.py --local`, on `<copy>-link` from the link's rehearsal, in the stages of [d016 › First load of gold](d016-station-stock-and-dimensions.md#first-load-of-gold). Between stages, the gold tables are deleted:
+C's branch, with `load_gold.py --local`, on the subfolder `link` of the [link's rehearsal](#rehearsal-of-the-link), with `$REHEARSAL` set as there, in the stages of [d016 › First load of gold](d016-station-stock-and-dimensions.md#first-load-of-gold). Between stages, the gold tables are deleted:
 
 ```bash
-uv run --directory pipeline python scripts/backfill/load_gold.py --local <copy>-link --delete
+uv run --directory pipeline python scripts/backfill/load_gold.py --local "$REHEARSAL/link" --delete
 ```
 
 1. **One day:** load one local day, then check with Claude, over a few stations, each row against the counts it comes from:
 
    ```bash
-   uv run --directory pipeline python scripts/backfill/load_gold.py --local <copy>-link --from <day> --to <day>
+   uv run --directory pipeline python scripts/backfill/load_gold.py --local "$REHEARSAL/link" --from <day> --to <day>
    ```
 
 2. **One week:** delete the tables, load seven days, and check with Claude what goes on from one day to the next, such as an episode that crosses midnight:
 
    ```bash
-   uv run --directory pipeline python scripts/backfill/load_gold.py --local <copy>-link --from <first day> --to <seventh day>
+   uv run --directory pipeline python scripts/backfill/load_gold.py --local "$REHEARSAL/link" --from <first day> --to <seventh day>
    ```
 
 3. **The whole history:** delete the tables, load every day with counts, timing it, and run the automatic queries:
 
    ```bash
-   time uv run --directory pipeline python scripts/backfill/load_gold.py --local <copy>-link
-   uv run --directory pipeline python scripts/backfill/load_gold.py --local <copy>-link check
+   time uv run --directory pipeline python scripts/backfill/load_gold.py --local "$REHEARSAL/link"
+   uv run --directory pipeline python scripts/backfill/load_gold.py --local "$REHEARSAL/link" check
    ```
 
 **Check:** each stage's check passes, and `check` exits 0.
 
 **If it fails:** the fault is fixed in C's branch, the tables deleted, and the stage repeated.
 
-- **Result:** one day `<duration>`, `<result>`; one week `<duration>`, `<result>`; whole history `<duration>`, `check` `<result>`; expected pause: link `<duration>` + load `<duration>`.
+- **Result:** one day `<duration>`, `<result>`; one week `<duration>`, `<result>`; whole history `<duration>`, `check` `<result>`; least pause to expect: link `<duration>` + load `<duration>`.
 
 ## Pause
 
@@ -278,7 +310,7 @@ The point of no return: from here on `station_stock` is not restored and the cod
 
 ## Acceptance and quality targets
 
-The two checks of [d016 › Done when](d016-station-stock-and-dimensions.md#14-done-when) on production data, with the read-only token in `.env`.
+The two checks of [d016 › Done when](d016-station-stock-and-dimensions.md#14-done-when) on production data, with the read-only token of the [link's rehearsal](#rehearsal-of-the-link). Before the first run, set its pair in `.env`, copied from rclone's configuration, as `LAKEHOUSE_READ_R2_ACCESS_KEY_ID` and `LAKEHOUSE_READ_R2_SECRET_ACCESS_KEY`.
 
 1. Answer Q1, Q2, Q3 and Q5 for the last whole local month:
 
