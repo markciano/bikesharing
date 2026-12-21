@@ -12,7 +12,7 @@ from bikesharing.core.settings import TABLE_PATHS
 
 REPO = Path(__file__).resolve().parents[3]
 CATALOG = REPO / "docs" / "lakehouse.md"
-ENTRY_PARTS = ["Partitions", "Readers", "Compaction", "Retention", "Log and vacuum"]
+ENTRY_PARTS = ["Partitions", "Readers", "Compaction", "Retention", "Checkpoint"]
 
 
 def _entries(markdown: str) -> dict[str, str]:
