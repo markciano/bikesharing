@@ -113,6 +113,36 @@ select
 limit 0
 """
 
+# The columns of fct_system_capture and of dim_date with no lineage (d016, delta).
+FCT_SYSTEM_CAPTURE_DAY_SQL = """
+select
+    null::varchar as system,
+    null::timestamptz as captured_at,
+    null::date as local_date,
+    null::smallint as local_minute,
+    null::integer as num_stations,
+    null::integer as num_stations_frozen,
+    null::integer as num_stations_compared,
+    null::integer as num_stations_over_capacity,
+    null::double as lateness_seconds,
+    null::integer as num_vehicles_at_stations,
+    null::boolean as has_volume_drop,
+    null::boolean as is_from_archive
+limit 0
+"""
+DIM_DATE_DAYS_SQL = """
+select
+    null::date as local_date,
+    null::smallint as year,
+    null::smallint as month,
+    null::smallint as day,
+    null::smallint as iso_weekday,
+    null::boolean as is_weekend,
+    null::boolean as is_holiday,
+    null::smallint as hours_in_day
+limit 0
+"""
+
 
 def copy_fixtures(work: Path) -> dict[str, dict[str, list[str]]]:
     """Copy the bronze fixtures to ``work`` under their keys and list them per feed and system.
@@ -203,6 +233,12 @@ def check_vars(work: Path) -> dict[str, object]:
         ),
         "station_stock_day_file": write_empty_parquet(
             STATION_STOCK_DAY_SQL, work / "station_stock_day.parquet"
+        ),
+        "fct_system_capture_day_file": write_empty_parquet(
+            FCT_SYSTEM_CAPTURE_DAY_SQL, work / "fct_system_capture_day.parquet"
+        ),
+        "dim_date_days_file": write_empty_parquet(
+            DIM_DATE_DAYS_SQL, work / "dim_date_days.parquet"
         ),
         "run_id": "check",
         "code_version": "check",

@@ -94,6 +94,32 @@ STATION_STOCK_DAY_COLUMNS = {
     "is_from_archive": "boolean",
 }
 
+FCT_SYSTEM_CAPTURE_DAY_COLUMNS = {
+    "system": "varchar",
+    "captured_at": "timestamptz",
+    "local_date": "date",
+    "local_minute": "smallint",
+    "num_stations": "integer",
+    "num_stations_frozen": "integer",
+    "num_stations_compared": "integer",
+    "num_stations_over_capacity": "integer",
+    "lateness_seconds": "double",
+    "num_vehicles_at_stations": "integer",
+    "has_volume_drop": "boolean",
+    "is_from_archive": "boolean",
+}
+
+DIM_DATE_DAYS_COLUMNS = {
+    "local_date": "date",
+    "year": "smallint",
+    "month": "smallint",
+    "day": "smallint",
+    "iso_weekday": "smallint",
+    "is_weekend": "boolean",
+    "is_holiday": "boolean",
+    "hours_in_day": "smallint",
+}
+
 # Silver's folder and the seed its station dimension reads, which is no model of it.
 SILVER = "silver plus_p_list"
 
@@ -191,6 +217,12 @@ def batch_variables(tmp_path: Path, bronze_folder: Path) -> dict[str, Any]:
         ),
         "station_stock_day_file": write_empty_parquet(
             tmp_path / "station_stock_day.parquet", STATION_STOCK_DAY_COLUMNS
+        ),
+        "fct_system_capture_day_file": write_empty_parquet(
+            tmp_path / "fct_system_capture_day.parquet", FCT_SYSTEM_CAPTURE_DAY_COLUMNS
+        ),
+        "dim_date_days_file": write_empty_parquet(
+            tmp_path / "dim_date_days.parquet", DIM_DATE_DAYS_COLUMNS
         ),
         "run_id": "test",
         "code_version": "test",
@@ -353,7 +385,7 @@ def test_dbt_build_builds_gold_with_the_variables_of_every_layer(
     results = dbt_build(
         paths,
         # fct_system_capture reads models of silver, which are built with it.
-        select="+fct_system_capture latest_station_count",
+        select="+fct_system_capture latest_station_count fct_daily_fleet",
         variables=batch_variables,
         on_node=lambda _: None,
     )
@@ -362,4 +394,6 @@ def test_dbt_build_builds_gold_with_the_variables_of_every_layer(
     assert nodes["latest_station_count"].status == "success"
     assert nodes["fct_system_capture"].status == "success"
     assert nodes["DQR16"].status == "pass"
+    assert nodes["fct_daily_fleet"].status == "success"
+    assert nodes["DQR17"].status == "pass"
     assert judge_batch(results).commit

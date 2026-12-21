@@ -434,3 +434,78 @@ sources:
             description: >-
               Whether the count comes from Bicing's status archive or from real-time
               capture.
+      - name: fct_system_capture_day
+        description: >-
+          One row per capture of a system already saved, from one local day: all its
+          stations summed into one line. It is part of the main flow: `fct_daily_fleet`
+          estimates the fleet of the day from it. It is a part of the lakehouse table
+          `gold/fct_system_capture`, where the model `fct_system_capture` is saved.
+        config:
+          meta:
+            external_location: "read_parquet('{{ var('fct_system_capture_day_file') }}')"
+            formatter: template
+        columns:
+          - name: system
+            description: The bike sharing system, `ambici` or `bicing`.
+          - name: captured_at
+            description: The instant of the capture, in UTC.
+          - name: local_date
+            description: The date of the capture in Barcelona's local time.
+          - name: local_minute
+            description: >-
+              The minute of the day of the capture in Barcelona's local time, 0 to 1439.
+          - name: num_stations
+            description: The stations the capture lists.
+          - name: num_stations_frozen
+            description: >-
+              The stations that had not reported their state for more than 1 hour at the
+              capture; null for AMBici.
+          - name: num_stations_compared
+            description: The stations whose count can be compared with their capacity.
+          - name: num_stations_over_capacity
+            description: >-
+              Of the stations compared, those whose vehicles and docks add up to more
+              than their capacity.
+          - name: lateness_seconds
+            description: >-
+              The seconds between the system's publication of the response and its
+              capture.
+          - name: num_vehicles_at_stations
+            description: >-
+              The vehicles at the stations of the capture, those that cannot be rented
+              included where the system publishes them.
+          - name: has_volume_drop
+            description: Whether the capture lists too few stations to be trusted.
+          - name: is_from_archive
+            description: >-
+              Whether the capture comes from Bicing's status archive or from real-time
+              capture.
+      - name: dim_date_days
+        description: >-
+          One row per day of the calendar, only for the days being computed. It is part
+          of the main flow: `fct_daily_fleet` takes from it how many hours each day
+          lasts, to tell whether any is missing. It is a part of the lakehouse table
+          `silver/dim_date`, where the model `dim_date` is saved.
+        config:
+          meta:
+            external_location: "read_parquet('{{ var('dim_date_days_file') }}')"
+            formatter: template
+        columns:
+          - name: local_date
+            description: The day, in Barcelona's local time.
+          - name: year
+            description: The year of the day.
+          - name: month
+            description: The month of the day, 1 to 12.
+          - name: day
+            description: The day of the month, 1 to 31.
+          - name: iso_weekday
+            description: The day of the week, from 1 for Monday to 7 for Sunday.
+          - name: is_weekend
+            description: Whether the day is a Saturday or a Sunday.
+          - name: is_holiday
+            description: Whether the day is a public holiday in Catalonia.
+          - name: hours_in_day
+            description: >-
+              The hours the day lasts: 23 or 25 on the days the clock changes, 24 on the
+              rest.
