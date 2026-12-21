@@ -15,6 +15,12 @@ bicing as (
 
 ),
 
+processed_objects_day as (
+
+    select * from {{ source('lakehouse_extracts', 'processed_objects_day') }}
+
+),
+
 processed_objects_recent as (
 
     select * from {{ source('lakehouse_extracts', 'processed_objects_recent') }}
@@ -54,6 +60,15 @@ captures as (
         batch_captures.station_count,
         true as is_in_batch
     from batch_captures
+    union all
+    -- The first load of gold judges the captures already stored with no bronze
+    -- file; a run reads none here (d016, First load of gold).
+    select
+        processed_objects_day.system,
+        processed_objects_day.captured_at,
+        processed_objects_day.station_count,
+        true as is_in_batch
+    from processed_objects_day
     union all
     select
         processed_objects_recent.system,

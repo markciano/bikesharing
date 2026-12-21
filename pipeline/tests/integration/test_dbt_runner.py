@@ -22,7 +22,7 @@ from bikesharing.shell.duckdb_session import connect, station_stock_local_dates
 
 DBT_PROJECT = Path(__file__).resolve().parents[2] / "dbt"
 
-PROCESSED_OBJECTS_RECENT_COLUMNS = {
+PROCESSED_OBJECTS_COLUMNS = {
     "key": "varchar",
     "system": "varchar",
     "feed": "varchar",
@@ -71,6 +71,25 @@ STATION_STOCK_SINCE_COLUMNS = {
     "station_id": "varchar",
     "captured_at": "timestamptz",
     "local_date": "date",
+    "station_key": "varchar",
+    "is_from_archive": "boolean",
+}
+
+STATION_STOCK_DAY_COLUMNS = {
+    "system": "varchar",
+    "station_id": "varchar",
+    "captured_at": "timestamptz",
+    "local_date": "date",
+    "local_minute": "smallint",
+    "num_vehicles_available": "integer",
+    "num_docks_available": "integer",
+    "num_vehicles_disabled": "integer",
+    "num_docks_disabled": "integer",
+    "is_installed": "boolean",
+    "is_renting": "boolean",
+    "is_returning": "boolean",
+    "last_reported": "timestamptz",
+    "last_updated": "timestamptz",
     "station_key": "varchar",
     "is_from_archive": "boolean",
 }
@@ -156,7 +175,10 @@ def batch_variables(tmp_path: Path, bronze_folder: Path) -> dict[str, Any]:
         },
         "processed_objects_recent_file": write_empty_parquet(
             tmp_path / "processed_objects_recent.parquet",
-            PROCESSED_OBJECTS_RECENT_COLUMNS,
+            PROCESSED_OBJECTS_COLUMNS,
+        ),
+        "processed_objects_day_file": write_empty_parquet(
+            tmp_path / "processed_objects_day.parquet", PROCESSED_OBJECTS_COLUMNS
         ),
         "station_stock_latest_file": write_empty_parquet(
             tmp_path / "station_stock_latest.parquet", STATION_STOCK_LATEST_COLUMNS
@@ -166,6 +188,9 @@ def batch_variables(tmp_path: Path, bronze_folder: Path) -> dict[str, Any]:
         ),
         "station_stock_since_file": write_empty_parquet(
             tmp_path / "station_stock_since.parquet", STATION_STOCK_SINCE_COLUMNS
+        ),
+        "station_stock_day_file": write_empty_parquet(
+            tmp_path / "station_stock_day.parquet", STATION_STOCK_DAY_COLUMNS
         ),
         "run_id": "test",
         "code_version": "test",
@@ -326,9 +351,15 @@ def test_dbt_build_builds_gold_with_the_variables_of_every_layer(
     paths: DbtPaths, batch_variables: dict[str, Any]
 ) -> None:
     results = dbt_build(
-        paths, select="gold", variables=batch_variables, on_node=lambda _: None
+        paths,
+        # fct_system_capture reads models of silver, which are built with it.
+        select="+fct_system_capture latest_station_count",
+        variables=batch_variables,
+        on_node=lambda _: None,
     )
 
-    assert {result.name: result.status for result in results} == {
-        "latest_station_count": "success"
-    }
+    nodes = by_name(results)
+    assert nodes["latest_station_count"].status == "success"
+    assert nodes["fct_system_capture"].status == "success"
+    assert nodes["DQR16"].status == "pass"
+    assert judge_batch(results).commit

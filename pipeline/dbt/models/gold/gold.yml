@@ -34,6 +34,108 @@ models:
         data_type: timestamp with time zone
         description: The instant of the capture the count comes from, in UTC.
 
+  - name: fct_system_capture
+    description: >-
+      One row per capture of a system: all its stations summed into one line, with how
+      many it lists, how many vehicles they hold and how good the data of the capture
+      is. It is part of the main flow: the quality of each feed is measured on it, and
+      so are the vehicles in use along a day. Each run saves its rows in the lakehouse
+      table `gold/fct_system_capture`; here it holds only the captures being processed.
+      It holds counts and not percentages: the share of a month is the sum of one count
+      divided by the sum of another. A minute with no capture has no row.
+    config:
+      # Read by its data test and again to save its rows in the lakehouse, so it is
+      # computed once.
+      materialized: table
+      contract: {enforced: true}
+    data_tests:
+      - unique_combination_of_columns:
+          name: DQR16
+          description: >-
+            Checks that each system has a single row per capture, with none repeated. If
+            it fails, the batch stops: none of its data is saved in the lakehouse or
+            published.
+          arguments:
+            combination_of_columns: [system, captured_at]
+          config:
+            severity: error
+            meta:
+              catalog_entry: docs/data-quality.md#facts
+    columns:
+      - name: system
+        data_type: varchar
+        description: The bike sharing system, `ambici` or `bicing`.
+        constraints: [{type: not_null}]
+      - name: captured_at
+        data_type: timestamp with time zone
+        description: The instant of the capture, in UTC.
+        constraints: [{type: not_null}]
+      - name: local_date
+        data_type: date
+        description: The date of the capture in Barcelona's local time.
+        constraints: [{type: not_null}]
+      - name: local_minute
+        data_type: smallint
+        description: >-
+          The minute of the day of the capture in Barcelona's local time, 0 to 1439.
+        constraints: [{type: not_null}]
+      - name: num_stations
+        data_type: integer
+        description: The stations the capture lists.
+        constraints: [{type: not_null}]
+      - name: num_stations_frozen
+        data_type: integer
+        description: >-
+          The stations that had not reported their state for more than 1 hour at the
+          capture, so their count may be out of date; null for AMBici, whose feed does
+          not tell when each station reported.
+      - name: num_stations_compared
+        data_type: integer
+        description: >-
+          The stations whose count can be compared with their capacity: those with a
+          known capacity and a known number of vehicles, without AMBici's +P stations,
+          which hold more bikes than docks by design.
+        constraints: [{type: not_null}]
+      - name: num_stations_over_capacity
+        data_type: integer
+        description: >-
+          Of the stations compared, those whose vehicles and docks add up to more than
+          their capacity, a sign of a wrong count.
+        constraints: [{type: not_null}]
+      - name: lateness_seconds
+        data_type: double
+        description: >-
+          The seconds between the system's publication of the response and its capture;
+          close to 0 for Bicing, which gives the time of the request as that of the
+          publication.
+        constraints: [{type: not_null}]
+      - name: num_vehicles_at_stations
+        data_type: integer
+        description: >-
+          The vehicles at the stations of the capture, those that cannot be rented
+          included where the system publishes them.
+        constraints: [{type: not_null}]
+      - name: has_volume_drop
+        data_type: boolean
+        description: >-
+          Whether the capture lists too few stations to be trusted, against the usual
+          number of its system; false when there is too little history to tell.
+        constraints: [{type: not_null}]
+      - name: is_from_archive
+        data_type: boolean
+        description: >-
+          Whether the capture comes from Bicing's status archive or from real-time
+          capture.
+        constraints: [{type: not_null}]
+      - name: run_id
+        data_type: varchar
+        description: The ID of the pipeline run that wrote the row.
+        constraints: [{type: not_null}]
+      - name: code_version
+        data_type: varchar
+        description: The version of the code that wrote the row, a Git commit.
+        constraints: [{type: not_null}]
+
 unit_tests:
   # Verifies d008 R6
   - name: latest_station_count_holds_the_fields_of_the_published_file
@@ -121,3 +223,401 @@ unit_tests:
            num_vehicles_available: null, num_docks_available: 0,
            is_renting: false, is_returning: false,
            last_reported: "2025-10-16 06:18:25.125+00"}
+
+  # Verifies TR54, TR69, TR71, d016 R5, d016 R29
+  - name: fct_system_capture_counts_the_bicing_stations_unreported_for_over_1_h
+    description: >-
+      A Bicing count whose station reported 1 h and 1 s before the capture is frozen,
+      and one at exactly 1 h is not; once the station reports again, its next count is
+      not. AMBici has no number of frozen stations, whatever the age of its report.
+    model: fct_system_capture
+    given:
+      - input: ref('station_stock')
+        rows:
+          - {system: bicing, station_id: "1",
+             captured_at: "2026-10-19 08:57:30+00", local_date: "2026-10-19",
+             local_minute: 657, last_updated: "2026-10-19 08:57:30+00",
+             last_reported: "2026-10-19 07:57:29+00", station_key: bicing-1,
+             is_from_archive: false}
+          - {system: bicing, station_id: "2",
+             captured_at: "2026-10-19 08:57:30+00", local_date: "2026-10-19",
+             local_minute: 657, last_updated: "2026-10-19 08:57:30+00",
+             last_reported: "2026-10-19 07:57:30+00", station_key: bicing-2,
+             is_from_archive: false}
+          - {system: bicing, station_id: "1",
+             captured_at: "2026-10-19 08:58:30+00", local_date: "2026-10-19",
+             local_minute: 657, last_updated: "2026-10-19 08:58:30+00",
+             last_reported: "2026-10-19 08:58:00+00", station_key: bicing-1,
+             is_from_archive: false}
+          - {system: ambici, station_id: "1",
+             captured_at: "2026-10-19 08:57:45+00", local_date: "2026-10-19",
+             local_minute: 657, last_updated: "2026-10-19 08:57:45+00",
+             last_reported: "2026-10-19 06:00:00+00", station_key: ambici-1,
+             is_from_archive: false}
+      - input: source('lakehouse_extracts', 'station_stock_day')
+        format: sql
+        rows: &no_stored_counts |
+          select
+              null::varchar as system,
+              null::varchar as station_id,
+              null::timestamptz as captured_at,
+              null::date as local_date,
+              null::smallint as local_minute,
+              null::integer as num_vehicles_available,
+              null::integer as num_docks_available,
+              null::integer as num_vehicles_disabled,
+              null::integer as num_docks_disabled,
+              null::boolean as is_installed,
+              null::boolean as is_renting,
+              null::boolean as is_returning,
+              null::timestamptz as last_reported,
+              null::timestamptz as last_updated,
+              null::varchar as station_key,
+              null::boolean as is_from_archive
+          limit 0
+      - input: source('lakehouse_extracts', 'dim_station_batch')
+        format: sql
+        rows: &no_stored_versions |
+          select
+              null::varchar as station_key,
+              null::varchar as system,
+              null::varchar as station_id,
+              null::varchar as name,
+              null::double as latitude,
+              null::double as longitude,
+              null::integer as capacity,
+              null::boolean as has_plus_p,
+              null::boolean as is_inferred,
+              null::timestamptz as valid_from,
+              null::timestamptz as valid_to
+          limit 0
+      - input: ref('dim_station')
+        rows: []
+      - input: ref('capture_volume')
+        rows:
+          - {system: bicing, captured_at: "2026-10-19 08:57:30+00", status: ok}
+          - {system: bicing, captured_at: "2026-10-19 08:58:30+00", status: ok}
+          - {system: ambici, captured_at: "2026-10-19 08:57:45+00", status: ok}
+    expect:
+      rows:
+        - {system: bicing, captured_at: "2026-10-19 08:57:30+00", num_stations_frozen: 1}
+        - {system: bicing, captured_at: "2026-10-19 08:58:30+00", num_stations_frozen: 0}
+        - {system: ambici, captured_at: "2026-10-19 08:57:45+00", num_stations_frozen: null}
+
+  # Verifies TR74, d016 R14
+  - name: fct_system_capture_sums_the_vehicles_at_stations
+    description: >-
+      The vehicles available and the disabled ones add up over the stations of the
+      capture, a frozen count included; an unknown number, such as that of a station
+      out of service or AMBici's disabled vehicles, adds nothing.
+    model: fct_system_capture
+    given:
+      - input: ref('station_stock')
+        rows:
+          - {system: bicing, station_id: "1",
+             captured_at: "2026-10-19 08:57:30+00", local_date: "2026-10-19",
+             local_minute: 657, last_updated: "2026-10-19 08:57:30+00",
+             last_reported: "2026-10-19 06:00:00+00", station_key: bicing-1,
+             is_from_archive: false, num_vehicles_available: 3,
+             num_vehicles_disabled: 1}
+          - {system: bicing, station_id: "2",
+             captured_at: "2026-10-19 08:57:30+00", local_date: "2026-10-19",
+             local_minute: 657, last_updated: "2026-10-19 08:57:30+00",
+             last_reported: "2026-10-19 08:57:30+00", station_key: bicing-2,
+             is_from_archive: false, num_vehicles_available: null,
+             num_vehicles_disabled: 2}
+          - {system: ambici, station_id: "1",
+             captured_at: "2026-10-19 08:57:45+00", local_date: "2026-10-19",
+             local_minute: 657, last_updated: "2026-10-19 08:57:45+00",
+             last_reported: "2026-10-19 08:57:45+00", station_key: ambici-1,
+             is_from_archive: false, num_vehicles_available: 5,
+             num_vehicles_disabled: null}
+          - {system: ambici, station_id: "2",
+             captured_at: "2026-10-19 08:57:45+00", local_date: "2026-10-19",
+             local_minute: 657, last_updated: "2026-10-19 08:57:45+00",
+             last_reported: "2026-10-19 08:57:45+00", station_key: ambici-2,
+             is_from_archive: false, num_vehicles_available: 7,
+             num_vehicles_disabled: null}
+      - input: source('lakehouse_extracts', 'station_stock_day')
+        format: sql
+        rows: *no_stored_counts
+      - input: source('lakehouse_extracts', 'dim_station_batch')
+        format: sql
+        rows: *no_stored_versions
+      - input: ref('dim_station')
+        rows: []
+      - input: ref('capture_volume')
+        rows:
+          - {system: bicing, captured_at: "2026-10-19 08:57:30+00", status: ok}
+          - {system: ambici, captured_at: "2026-10-19 08:57:45+00", status: ok}
+    expect:
+      rows:
+        - {system: bicing, captured_at: "2026-10-19 08:57:30+00", num_vehicles_at_stations: 6}
+        - {system: ambici, captured_at: "2026-10-19 08:57:45+00", num_vehicles_at_stations: 12}
+
+  # Verifies TR75, d016 R18
+  - name: fct_system_capture_marks_only_the_captures_with_a_volume_drop
+    description: >-
+      A capture that lists far fewer stations than usual is marked; one that lists the
+      usual number, or has too little history to tell, is not.
+    model: fct_system_capture
+    given:
+      - input: ref('station_stock')
+        rows:
+          - {system: ambici, station_id: "1",
+             captured_at: "2026-10-19 08:57:45+00", local_date: "2026-10-19",
+             local_minute: 657, last_updated: "2026-10-19 08:57:45+00",
+             last_reported: "2026-10-19 08:57:45+00", station_key: ambici-1,
+             is_from_archive: false}
+          - {system: ambici, station_id: "1",
+             captured_at: "2026-10-19 08:58:45+00", local_date: "2026-10-19",
+             local_minute: 657, last_updated: "2026-10-19 08:58:45+00",
+             last_reported: "2026-10-19 08:58:45+00", station_key: ambici-1,
+             is_from_archive: false}
+          - {system: bicing, station_id: "1",
+             captured_at: "2026-10-19 08:57:45+00", local_date: "2026-10-19",
+             local_minute: 657, last_updated: "2026-10-19 08:57:45+00",
+             last_reported: "2026-10-19 08:57:45+00", station_key: bicing-1,
+             is_from_archive: false}
+      - input: source('lakehouse_extracts', 'station_stock_day')
+        format: sql
+        rows: *no_stored_counts
+      - input: source('lakehouse_extracts', 'dim_station_batch')
+        format: sql
+        rows: *no_stored_versions
+      - input: ref('dim_station')
+        rows: []
+      - input: ref('capture_volume')
+        rows:
+          - {system: ambici, captured_at: "2026-10-19 08:57:45+00", status: drop}
+          - {system: ambici, captured_at: "2026-10-19 08:58:45+00", status: ok}
+          - {system: bicing, captured_at: "2026-10-19 08:57:45+00", status: not_evaluated}
+    expect:
+      rows:
+        - {system: ambici, captured_at: "2026-10-19 08:57:45+00", has_volume_drop: true}
+        - {system: ambici, captured_at: "2026-10-19 08:58:45+00", has_volume_drop: false}
+        - {system: bicing, captured_at: "2026-10-19 08:57:45+00", has_volume_drop: false}
+
+  # Verifies TR72, d016 R29
+  - name: fct_system_capture_compares_the_counts_with_a_known_capacity
+    description: >-
+      In Bicing, of a station over its capacity by its disabled vehicles and docks,
+      one exactly at it, one out of service and one of unknown capacity, the first two
+      are compared and the first is over. In AMBici, a station over its capacity is
+      compared, its unknown disabled numbers adding nothing, and a +P station is not.
+    model: fct_system_capture
+    given:
+      - input: ref('station_stock')
+        rows:
+          - {system: bicing, station_id: "1",
+             captured_at: "2026-10-19 08:57:30+00", local_date: "2026-10-19",
+             local_minute: 657, last_updated: "2026-10-19 08:57:30+00",
+             last_reported: "2026-10-19 08:57:30+00", station_key: bicing-1,
+             is_from_archive: false, num_vehicles_available: 5,
+             num_docks_available: 4, num_vehicles_disabled: 1,
+             num_docks_disabled: 1}
+          - {system: bicing, station_id: "2",
+             captured_at: "2026-10-19 08:57:30+00", local_date: "2026-10-19",
+             local_minute: 657, last_updated: "2026-10-19 08:57:30+00",
+             last_reported: "2026-10-19 08:57:30+00", station_key: bicing-2,
+             is_from_archive: false, num_vehicles_available: 5,
+             num_docks_available: 4, num_vehicles_disabled: 1,
+             num_docks_disabled: 0}
+          - {system: bicing, station_id: "3",
+             captured_at: "2026-10-19 08:57:30+00", local_date: "2026-10-19",
+             local_minute: 657, last_updated: "2026-10-19 08:57:30+00",
+             last_reported: "2026-10-19 08:57:30+00", station_key: bicing-3,
+             is_from_archive: false, num_vehicles_available: null,
+             num_docks_available: 4, num_vehicles_disabled: 1,
+             num_docks_disabled: 9}
+          - {system: bicing, station_id: "4",
+             captured_at: "2026-10-19 08:57:30+00", local_date: "2026-10-19",
+             local_minute: 657, last_updated: "2026-10-19 08:57:30+00",
+             last_reported: "2026-10-19 08:57:30+00", station_key: bicing-4,
+             is_from_archive: false, num_vehicles_available: 5,
+             num_docks_available: 4, num_vehicles_disabled: 1,
+             num_docks_disabled: 1}
+          - {system: ambici, station_id: "1",
+             captured_at: "2026-10-19 08:57:45+00", local_date: "2026-10-19",
+             local_minute: 657, last_updated: "2026-10-19 08:57:45+00",
+             last_reported: "2026-10-19 08:57:45+00", station_key: ambici-1,
+             is_from_archive: false, num_vehicles_available: 6,
+             num_docks_available: 5}
+          - {system: ambici, station_id: "2",
+             captured_at: "2026-10-19 08:57:45+00", local_date: "2026-10-19",
+             local_minute: 657, last_updated: "2026-10-19 08:57:45+00",
+             last_reported: "2026-10-19 08:57:45+00", station_key: ambici-2,
+             is_from_archive: false, num_vehicles_available: 40,
+             num_docks_available: 5}
+      - input: source('lakehouse_extracts', 'station_stock_day')
+        format: sql
+        rows: *no_stored_counts
+      - input: source('lakehouse_extracts', 'dim_station_batch')
+        format: sql
+        rows: |
+          select
+              system || '-' || station_id as station_key,
+              system, station_id,
+              'GRAN VIA' as name,
+              41.39::double as latitude,
+              2.18::double as longitude,
+              capacity::integer as capacity,
+              has_plus_p,
+              false as is_inferred,
+              '2026-10-01 00:00:00+00'::timestamptz as valid_from,
+              null::timestamptz as valid_to
+          from (
+              values
+                  ('bicing', '1', 10, false),
+                  ('bicing', '2', 10, false),
+                  ('bicing', '3', 10, false),
+                  ('bicing', '4', null, false),
+                  ('ambici', '1', 10, false),
+                  ('ambici', '2', 10, true)
+          ) as stored (system, station_id, capacity, has_plus_p)
+      - input: ref('dim_station')
+        rows: []
+      - input: ref('capture_volume')
+        rows:
+          - {system: bicing, captured_at: "2026-10-19 08:57:30+00", status: ok}
+          - {system: ambici, captured_at: "2026-10-19 08:57:45+00", status: ok}
+    expect:
+      rows:
+        - {system: bicing, captured_at: "2026-10-19 08:57:30+00",
+           num_stations_compared: 2, num_stations_over_capacity: 1}
+        - {system: ambici, captured_at: "2026-10-19 08:57:45+00",
+           num_stations_compared: 1, num_stations_over_capacity: 1}
+
+  # Verifies TR72
+  - name: fct_system_capture_reads_the_capacity_the_batch_brings
+    description: >-
+      A version of a station already saved with no capacity, which the batch completes,
+      is read as the batch leaves it, and its count is compared once.
+    model: fct_system_capture
+    given:
+      - input: ref('station_stock')
+        rows:
+          - {system: bicing, station_id: "1",
+             captured_at: "2026-10-19 08:57:30+00", local_date: "2026-10-19",
+             local_minute: 657, last_updated: "2026-10-19 08:57:30+00",
+             last_reported: "2026-10-19 08:57:30+00", station_key: bicing-1,
+             is_from_archive: false, num_vehicles_available: 5,
+             num_docks_available: 4}
+      - input: source('lakehouse_extracts', 'station_stock_day')
+        format: sql
+        rows: *no_stored_counts
+      - input: source('lakehouse_extracts', 'dim_station_batch')
+        format: sql
+        rows: |
+          select
+              'bicing-1' as station_key,
+              'bicing' as system,
+              '1' as station_id,
+              'Unknown' as name,
+              null::double as latitude,
+              null::double as longitude,
+              null::integer as capacity,
+              false as has_plus_p,
+              true as is_inferred,
+              '2026-10-01 00:00:00+00'::timestamptz as valid_from,
+              null::timestamptz as valid_to
+      - input: ref('dim_station')
+        rows:
+          - {station_key: bicing-1, system: bicing, station_id: "1", capacity: 8,
+             has_plus_p: false, valid_from: "2026-10-01 00:00:00+00"}
+      - input: ref('capture_volume')
+        rows:
+          - {system: bicing, captured_at: "2026-10-19 08:57:30+00", status: ok}
+    expect:
+      rows:
+        - {system: bicing, captured_at: "2026-10-19 08:57:30+00", num_stations: 1,
+           num_stations_compared: 1, num_stations_over_capacity: 1}
+
+  # Verifies TR73, d016 R29
+  - name: fct_system_capture_measures_the_lateness_of_each_capture
+    description: >-
+      The lateness runs from the system's publication of the response to its capture,
+      with the fraction of a second kept.
+    model: fct_system_capture
+    given:
+      - input: ref('station_stock')
+        rows:
+          - {system: ambici, station_id: "1",
+             captured_at: "2026-10-19 08:57:45+00", local_date: "2026-10-19",
+             local_minute: 657, last_updated: "2026-10-19 08:56:58+00",
+             last_reported: "2026-10-19 08:57:45+00", station_key: ambici-1,
+             is_from_archive: false}
+          - {system: bicing, station_id: "1",
+             captured_at: "2026-10-19 08:57:30+00", local_date: "2026-10-19",
+             local_minute: 657, last_updated: "2026-10-19 08:57:29.75+00",
+             last_reported: "2026-10-19 08:57:30+00", station_key: bicing-1,
+             is_from_archive: false}
+      - input: source('lakehouse_extracts', 'station_stock_day')
+        format: sql
+        rows: *no_stored_counts
+      - input: source('lakehouse_extracts', 'dim_station_batch')
+        format: sql
+        rows: *no_stored_versions
+      - input: ref('dim_station')
+        rows: []
+      - input: ref('capture_volume')
+        rows:
+          - {system: ambici, captured_at: "2026-10-19 08:57:45+00", status: ok}
+          - {system: bicing, captured_at: "2026-10-19 08:57:30+00", status: ok}
+    expect:
+      rows:
+        - {system: ambici, captured_at: "2026-10-19 08:57:45+00", lateness_seconds: 47.0}
+        - {system: bicing, captured_at: "2026-10-19 08:57:30+00", lateness_seconds: 0.25}
+
+  # Verifies TR51, TR70, TR76
+  - name: fct_system_capture_sums_the_stored_counts_of_a_day
+    description: >-
+      With no count in the batch, the counts already saved that are handed over give the
+      same row a batch gives, with the run and the code version that compute it.
+    model: fct_system_capture
+    overrides:
+      vars: {run_id: run-1, code_version: abc1234}
+    given:
+      - input: ref('station_stock')
+        rows: []
+      - input: source('lakehouse_extracts', 'station_stock_day')
+        format: sql
+        rows: |
+          select
+              'bicing' as system,
+              station_id,
+              '2026-10-19 08:57:30+00'::timestamptz as captured_at,
+              '2026-10-19'::date as local_date,
+              657::smallint as local_minute,
+              available::integer as num_vehicles_available,
+              4::integer as num_docks_available,
+              1::integer as num_vehicles_disabled,
+              0::integer as num_docks_disabled,
+              true as is_installed,
+              true as is_renting,
+              true as is_returning,
+              '2026-10-19 08:56:30+00'::timestamptz as last_reported,
+              '2026-10-19 08:57:29+00'::timestamptz as last_updated,
+              'bicing-' || station_id as station_key,
+              true as is_from_archive
+          from (values ('1', 5), ('2', 6)) as counts (station_id, available)
+      - input: source('lakehouse_extracts', 'dim_station_batch')
+        format: sql
+        rows: *no_stored_versions
+      - input: ref('dim_station')
+        rows:
+          - {station_key: bicing-1, system: bicing, station_id: "1", capacity: 10,
+             has_plus_p: false, valid_from: "2026-10-01 00:00:00+00"}
+          - {station_key: bicing-2, system: bicing, station_id: "2", capacity: 10,
+             has_plus_p: false, valid_from: "2026-10-01 00:00:00+00"}
+      - input: ref('capture_volume')
+        rows:
+          - {system: bicing, captured_at: "2026-10-19 08:57:30+00", status: ok}
+    expect:
+      rows:
+        - {system: bicing, captured_at: "2026-10-19 08:57:30+00",
+           local_date: "2026-10-19", local_minute: 657, num_stations: 2,
+           num_stations_frozen: 0, num_stations_compared: 2,
+           num_stations_over_capacity: 1, lateness_seconds: 1.0,
+           num_vehicles_at_stations: 13, has_volume_drop: false,
+           is_from_archive: true, run_id: run-1, code_version: abc1234}
