@@ -58,6 +58,7 @@ from bikesharing.shell.delta import (
     station_stock_day_rows,
     station_stock_latest,
     station_versions,
+    table_columns,
     table_files,
     table_partitions,
     vacuum,
@@ -1108,12 +1109,26 @@ def test_add_columns_adds_nullable_fields_at_the_end_in_one_commit_of_metadata(
     before = table_version(tables, "station_stock")
     files = file_uris(tables)
 
-    add_columns(tables, "station_stock", STATION_KEY_FIELDS)
+    add_columns(tables, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION)
 
     table = open_table(tables, TABLE_PATHS["station_stock"])
     assert table.schema().fields == [*STATION_STOCK_SCHEMA.fields, *STATION_KEY_FIELDS]
     assert table.version() == before + 1
     assert file_uris(tables) == files
+    assert last_commit(tables)["code_version"] == CODE_VERSION
+
+
+def test_table_columns_follows_the_columns_added_and_restored(tables: Tables) -> None:
+    before = tuple(field.name for field in STATION_STOCK_SCHEMA.fields)
+    noted = handle_version(tables, "station_stock")
+    assert table_columns(tables, "station_stock") == before
+
+    add_columns(tables, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION)
+    added = table_columns(tables, "station_stock")
+    restore_table(tables, "station_stock", noted, code_version=CODE_VERSION)
+
+    assert added == (*before, "station_key", "is_from_archive")
+    assert table_columns(tables, "station_stock") == before
 
 
 @pytest.mark.parametrize(
@@ -1129,7 +1144,12 @@ def test_add_columns_refuses_a_mandatory_or_existing_field_before_any_commit(
     before = table_version(tables, "station_stock")
 
     with pytest.raises(ValueError, match=message):
-        add_columns(tables, "station_stock", [STATION_KEY_FIELDS[1], field])
+        add_columns(
+            tables,
+            "station_stock",
+            [STATION_KEY_FIELDS[1], field],
+            code_version=CODE_VERSION,
+        )
 
     assert table_version(tables, "station_stock") == before
     assert open_table(tables, TABLE_PATHS["station_stock"]).schema() == (
@@ -1213,7 +1233,7 @@ def test_relink_station_stock_sets_the_key_of_each_count_and_no_other_column(
     merge(
         tables, stock(con, "s1", [("ambici", "1", T0), ("ambici", "1", t1)]), [T0, t1]
     )
-    add_columns(tables, "station_stock", STATION_KEY_FIELDS)
+    add_columns(tables, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION)
     before = day_rows(tables)
 
     metrics = relink(
@@ -1236,7 +1256,7 @@ def test_relink_station_stock_keeps_an_is_from_archive_already_set(
     tables: Tables, con: duckdb.DuckDBPyConnection
 ) -> None:
     merge(tables, stock(con, "s1", [("ambici", "1", T0)]), [T0])
-    add_columns(tables, "station_stock", STATION_KEY_FIELDS)
+    add_columns(tables, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION)
     relink(tables, links(con, "l1", [("ambici", "1", T0, "k1", False)]), [T0])
 
     relink(tables, links(con, "l2", [("ambici", "1", T0, "k2", True)]), [T0])
@@ -1249,7 +1269,7 @@ def test_relink_station_stock_inserts_no_count_the_table_lacks(
 ) -> None:
     t1 = T0 + timedelta(hours=1)
     merge(tables, stock(con, "s1", [("ambici", "1", T0)]), [T0])
-    add_columns(tables, "station_stock", STATION_KEY_FIELDS)
+    add_columns(tables, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION)
 
     metrics = relink(
         tables,
@@ -1269,7 +1289,7 @@ def test_relink_station_stock_names_its_run_in_the_commit(
     tables: Tables, con: duckdb.DuckDBPyConnection
 ) -> None:
     merge(tables, stock(con, "s1", [("ambici", "1", T0)]), [T0])
-    add_columns(tables, "station_stock", STATION_KEY_FIELDS)
+    add_columns(tables, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION)
 
     relink(tables, links(con, "l1", [("ambici", "1", T0, "k1", False)]), [T0])
 
@@ -1286,7 +1306,7 @@ def test_restore_table_returns_the_table_to_a_noted_version_without_its_new_colu
     merge(tables, stock(con, "s1", [("ambici", "1", T0)]), [T0])
     noted = handle_version(tables, "station_stock")
     rows = day_rows(tables)
-    add_columns(tables, "station_stock", STATION_KEY_FIELDS)
+    add_columns(tables, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION)
     relink(tables, links(con, "l1", [("ambici", "1", T0, "k1", False)]), [T0])
     merge(tables, stock(con, "s2", [("ambici", "1", t1)]), [t1])
 
@@ -1340,7 +1360,7 @@ def test_station_stock_day_returns_the_day_and_the_lookback_before_it(
     ]
     rows: list[StockRow] = [("ambici", "1", c) for c in captures]
     merge(tables, stock(con, "s1", [*rows, ("bicing", "1", T0)]), captures)
-    add_columns(tables, "station_stock", STATION_KEY_FIELDS)
+    add_columns(tables, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION)
 
     stream = station_stock_day(tables, DAY, systems={"ambici"}, lookback=lookback)
 
@@ -1359,6 +1379,6 @@ def test_station_stock_day_with_no_lookback_returns_only_the_day_with_null_links
 ) -> None:
     captures = [DAY_START - timedelta(minutes=1), DAY_START, T0]
     merge(tables, stock(con, "s1", [("ambici", "1", c) for c in captures]), captures)
-    add_columns(tables, "station_stock", STATION_KEY_FIELDS)
+    add_columns(tables, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION)
 
     assert stored_links(tables) == [("1", DAY_START, None, None), ("1", T0, None, None)]

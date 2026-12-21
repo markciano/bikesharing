@@ -509,7 +509,9 @@ def ensure_tables(lakehouse: Lakehouse) -> Tables:
     )
 
 
-def add_columns(tables: Tables, table: TableName, fields: Sequence[Field]) -> None:
+def add_columns(
+    tables: Tables, table: TableName, fields: Sequence[Field], *, code_version: str
+) -> None:
     """Add fields at the end of an existing table, in one commit of metadata alone.
 
     ``ensure_tables`` creates missing tables only, so a column added to a table
@@ -525,6 +527,9 @@ def add_columns(tables: Tables, table: TableName, fields: Sequence[Field]) -> No
         The table that gains the fields.
     fields : Sequence[Field]
         The fields, in the order they are added; each nullable and new.
+    code_version : str
+        The code version of the script that adds them, which the commit's
+        custom metadata names.
 
     Raises
     ------
@@ -542,7 +547,12 @@ def add_columns(tables: Tables, table: TableName, fields: Sequence[Field]) -> No
             )
         if field.name in existing:
             raise ValueError(f"{table} already has a column {field.name}")
-    handle.alter.add_columns(list(fields))
+    handle.alter.add_columns(
+        list(fields),
+        commit_properties=CommitProperties(
+            custom_metadata={"code_version": code_version}
+        ),
+    )
     handle.update_incremental()
 
 
@@ -1330,6 +1340,27 @@ def table_version(tables: Tables, table: TableName) -> int:
         The version of the table's latest commit the handle holds.
     """
     return tables._handles[table].version()
+
+
+def table_columns(tables: Tables, table: TableName) -> tuple[str, ...]:
+    """Return the names of the table's columns, as the run's handle loaded them.
+
+    The link of the counts already stored checks with it that a restore took
+    away the columns it had added (d016, Counts already stored).
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+    table : TableName
+        The table.
+
+    Returns
+    -------
+    tuple[str, ...]
+        The columns' names, in the table's order.
+    """
+    return tuple(field.name for field in tables._handles[table].schema().fields)
 
 
 def station_stock_day_rows(
