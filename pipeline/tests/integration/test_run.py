@@ -89,7 +89,7 @@ MAINTENANCE_WINDOW = timedelta(minutes=15)
 MAINTENANCE_START = datetime(2026, 10, 22, 2, 0, tzinfo=UTC)
 # The tables a batch's compaction reaches; those with no partitions stay below
 # their threshold, or have none, in every run of these fixtures.
-COMPACTED_TABLES = ["station_stock", "processed_objects"]
+COMPACTED_TABLES = ["station_stock", "fct_system_capture", "processed_objects"]
 REGISTRY = json.loads((REPO / "contracts" / "log-events.registry.json").read_text())
 
 # The stand-in records its call in ``calls.json`` and exits with the code in
@@ -182,6 +182,12 @@ def _stock_rows(delta_path: Path) -> int:
     )
 
 
+def _capture_rows(delta_path: Path) -> int:
+    return _count(
+        delta_path, TABLE_PATHS["fct_system_capture"], "select count(*) as n from t"
+    )
+
+
 def _processed_stations(delta_path: Path) -> int:
     """Return the stations the processed ``station_status`` objects list."""
     return _count(
@@ -269,6 +275,7 @@ def test_two_batches_commit_in_one_process_and_log_each_rule(
         ("DQR13", "error"),
         ("DQR14", "error"),
         ("DQR15", "error"),
+        ("DQR16", "error"),
         ("DQR21", "error"),
         ("DQR22", "error"),
         ("DQR23", "error"),
@@ -499,8 +506,15 @@ def test_a_run_logs_the_rows_added_to_each_table_before_run_finished(
     run(config)
 
     events = _events(tmp_path)
-    assert _merged(events) == [("station_stock", _stock_rows(delta_path))]
-    assert [e["event"] for e in events][-2:] == ["table_merged", "run_finished"]
+    assert _merged(events) == [
+        ("station_stock", _stock_rows(delta_path)),
+        ("fct_system_capture", _capture_rows(delta_path)),
+    ]
+    assert [e["event"] for e in events][-3:] == [
+        "table_merged",
+        "table_merged",
+        "run_finished",
+    ]
 
 
 # Verifies d014 R5
@@ -511,7 +525,10 @@ def test_a_run_with_nothing_pending_logs_0_rows_added(
 
     run(config)
 
-    assert _merged(_runs(tmp_path)[1]) == [("station_stock", 0)]
+    assert _merged(_runs(tmp_path)[1]) == [
+        ("station_stock", 0),
+        ("fct_system_capture", 0),
+    ]
 
 
 # Verifies d014 R6
@@ -524,7 +541,10 @@ def test_a_failed_run_logs_the_rows_its_committed_batches_added(
 
     assert outcome == "failed"
     assert _stock_rows(delta_path) > 0
-    assert _merged(_events(tmp_path)) == [("station_stock", _stock_rows(delta_path))]
+    assert _merged(_events(tmp_path)) == [
+        ("station_stock", _stock_rows(delta_path)),
+        ("fct_system_capture", len(BATCH_1)),
+    ]
 
 
 # Verifies d014 R6
@@ -536,7 +556,10 @@ def test_a_run_that_fails_before_any_commit_logs_0_rows_added(
     outcome = run(config)
 
     assert outcome == "failed"
-    assert _merged(_events(tmp_path)) == [("station_stock", 0)]
+    assert _merged(_events(tmp_path)) == [
+        ("station_stock", 0),
+        ("fct_system_capture", 0),
+    ]
 
 
 def test_an_excluded_object_is_never_processed(
@@ -907,7 +930,7 @@ def _at(config: RunConfig, start: datetime, **changes: Any) -> RunConfig:
     return replace(config, clock=lambda: start, **changes)
 
 
-def test_a_batch_that_closes_a_partition_compacts_it_in_both_tables(
+def test_a_batch_that_closes_a_partition_compacts_it_in_each_table(
     config: RunConfig, tmp_path: Path, delta_path: Path
 ) -> None:
     # Batches of 2, after station_information's: AMBICI's day gets a file from
@@ -925,10 +948,10 @@ def test_a_batch_that_closes_a_partition_compacts_it_in_both_tables(
         i for i, e in enumerate(events) if e["event"] == "batch_committed"
     ][2]
     assert outcome == "succeeded"
-    assert compacted == [("station_stock", 1, 2, 1), ("processed_objects", 1, 2, 1)]
+    assert compacted == [(table, 1, 2, 1) for table in COMPACTED_TABLES]
     assert (
-        names[second_counts_commit + 1 : second_counts_commit + 3]
-        == ["table_compacted"] * 2
+        names[second_counts_commit + 1 : second_counts_commit + 4]
+        == ["table_compacted"] * 3
     )
     assert _stock_rows(delta_path) == _processed_stations(delta_path)
     assert _processed(delta_path) == set(INFORMATION + AMBICI + BICING)
@@ -1396,6 +1419,66 @@ def test_a_failed_station_information_batch_skips_its_feed_and_the_counts_go_on(
     assert _rows(delta_path, "dim_station", "select bool_and(is_inferred) from t") == [
         (True,)
     ]
+
+
+def _system_captures(delta_path: Path) -> list[tuple[Any, ...]]:
+    """Return ``fct_system_capture`` with no ``run_id``, which each run sets."""
+    return _rows(
+        delta_path,
+        "fct_system_capture",
+        "select system, captured_at, local_date, local_minute, num_stations, "
+        "num_stations_frozen, num_stations_compared, num_stations_over_capacity, "
+        "lateness_seconds, num_vehicles_at_stations, has_volume_drop, "
+        "is_from_archive, code_version from t",
+    )
+
+
+def test_a_run_writes_one_system_capture_per_capture(
+    config: RunConfig, delta_path: Path
+) -> None:
+    outcome = run(config)
+
+    assert outcome == "succeeded"
+    captures = _rows(
+        delta_path,
+        "fct_system_capture",
+        "select system, captured_at, num_stations from t",
+    )
+    assert [(system, at.astimezone(UTC)) for system, at, _ in captures] == [
+        (key.split("/")[1], _instant(key)) for key in AMBICI + BICING
+    ]
+    # Each row sums its own capture's stations, and no other's.
+    assert captures == _rows(
+        delta_path,
+        "station_stock",
+        "select system, captured_at, count(*) from t group by system, captured_at",
+    )
+
+
+def test_a_batch_cut_after_its_counts_writes_the_same_system_captures_when_run_again(
+    config: RunConfig,
+    tmp_path: Path,
+    delta_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def stop(*_: object, **__: object) -> None:
+        raise RuntimeError("stopped before fct_system_capture")
+
+    uncut_path = tmp_path / "uncut"
+    run(replace(config, lakehouse=local_lakehouse(uncut_path)))
+    with monkeypatch.context() as patch:
+        patch.setattr("bikesharing.shell.run.merge_system_captures", stop)
+        stopped = run(config)
+    counts_after_stop = _stock_rows(delta_path)
+    captures_after_stop = _capture_rows(delta_path)
+
+    completed = run(config)
+
+    assert (stopped, completed) == ("failed", "succeeded")
+    # The counts were committed before the cut, and the captures were not.
+    assert counts_after_stop > 0
+    assert captures_after_stop == 0
+    assert _system_captures(delta_path) == _system_captures(uncut_path)
 
 
 # A station_information object captured between AMBICI's first and second counts,

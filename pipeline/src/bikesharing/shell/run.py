@@ -94,6 +94,7 @@ from bikesharing.shell.delta import (
     local_lakehouse,
     merge_station_stock,
     merge_station_versions,
+    merge_system_captures,
     overwrite_fixed_table,
     processed_keys,
     processed_objects_recent,
@@ -102,6 +103,7 @@ from bikesharing.shell.delta import (
     relink_station_stock,
     stale_fixed_tables,
     station_keys_since,
+    station_stock_day,
     station_stock_latest,
     station_versions,
     table_files,
@@ -138,14 +140,21 @@ _READ_COLUMNS: Final[Mapping[str, Mapping[System, Mapping[str, str]]]] = {
 # The tables each feed's batch writes, compacted after it commits (d016, run.py).
 _BATCH_TABLES: Final[Mapping[str, tuple[TableName, ...]]] = {
     "station_information": ("dim_station", "station_stock", "processed_objects"),
-    "station_status": ("dim_station", "station_stock", "processed_objects"),
+    "station_status": (
+        "dim_station",
+        "station_stock",
+        "fct_system_capture",
+        "processed_objects",
+    ),
 }
 # Each feed's batch builds the models it hands inputs to and their parents; a
 # batch of counts also builds dim_station, for the inferred members of the
 # stations it counts before their attributes arrive (d016, dbt_runner).
 _BATCH_SELECTION: Final[Mapping[str, str]] = {
     "station_information": "+dim_station",
-    "station_status": "+station_stock capture_volume schema_drift +dim_station",
+    "station_status": (
+        "+station_stock capture_volume schema_drift +dim_station fct_system_capture"
+    ),
 }
 # The model a batch of station_information also builds when it may change the
 # version of counts already stored; otherwise its input is not written (d016,
@@ -769,6 +778,15 @@ def _commit_batch(state: _Run, tables: Tables, batch: Batch, folder: Path) -> bo
             ),
             state.inputs.processed_objects_day,
         )
+        # fct_system_capture also sums counts already stored, which only the first
+        # load of gold hands over: a batch gives it none, so that it sums its own
+        # counts alone (d016, First load of gold).
+        if batch.feed in settings.FACT_FEEDS:
+            duckdb_session.write_parquet(
+                con,
+                station_stock_day(tables, batch.first_capture.date(), systems=()),
+                state.inputs.station_stock_day,
+            )
         # A batch of either feed reads every stored version: the end of a
         # version is the start of the next, so a partial history would give a
         # stored version a wrong end (d016 DI3, delta).
@@ -912,11 +930,12 @@ def _relink_since(state: _Run, batch: Batch) -> dict[System, datetime]:
 
 
 def _write_station_status(state: _Run, tables: Tables, batch: Batch) -> bool:
-    """Merge the inferred members into ``dim_station``, then the counts into
-    ``station_stock``, and check DQR2.
+    """Merge the inferred members into ``dim_station``, the counts into
+    ``station_stock`` and, once DQR2 is checked, the captures into
+    ``fct_system_capture``.
 
     ``dim_station`` goes first, since ``station_stock`` carries their keys.
-    Return False, with ``batch_failed``, when DQR2 fails.
+    Return False, with ``batch_failed``, when DQR2 fails, before gold is written.
     """
     with _connection(state.paths) as con:
         for capture in duckdb_session.volume_not_evaluated(con):
@@ -974,6 +993,20 @@ def _write_station_status(state: _Run, tables: Tables, batch: Batch) -> bool:
         )
         return False
     state.rows_added["station_stock"] += metrics.rows_inserted
+
+    with _connection(state.paths) as con:
+        captures = con.table("gold.fct_system_capture")
+        # Captures that list no station have no row, and a table for which dbt
+        # returns none gets no commit (d016, Storage of the new tables).
+        if captures.limit(1).fetchall():
+            merged = merge_system_captures(
+                tables,
+                captures,
+                first_capture=batch.first_capture,
+                last_capture=batch.last_capture,
+                local_dates=duckdb_session.station_stock_local_dates(con),
+            )
+            state.rows_added["fct_system_capture"] += merged.rows_inserted
     return True
 
 

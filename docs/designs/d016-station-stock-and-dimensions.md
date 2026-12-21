@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 25. The linked copy that Step 35 starts from is kept in `$REHEARSAL/link` (runbook › Rehearsal of the link).
+- Current: Step 26, after the review of Steps 26 to 34 and 38 (Steps revision). The linked copy that Step 35 starts from is kept in `$REHEARSAL/link` (runbook › Rehearsal of the link).
 - Steps revision:
   - Before Step 36, a clean session reviews Steps 36 and 37 and the runbook's Pause and Link sections against their Reads and the Components for gaps (something used that no step builds, a failure path with no command), all fixed in one change, since a gap there is paid for in production.
   - Before Step 26, the same kind of session reviews only the key points of Steps 26 to 34 and 38, which end in the first load of gold: what a step uses that no step builds, and the failure paths of the load with no command.
@@ -3103,7 +3103,7 @@ From here on, C's branch, created from `main` after B: its code needs the link d
 
 ### Step 25 — `fct_system_capture` in the batches
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d016.s25 write fct_system_capture in each batch`
 - **R:** —
