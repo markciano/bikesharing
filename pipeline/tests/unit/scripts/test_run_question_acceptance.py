@@ -44,6 +44,7 @@ def asked(monkeypatch: pytest.MonkeyPatch) -> list[date]:
         return {"q1_latest_station_count": [("bicing", "1")]}
 
     monkeypatch.setattr(run_question_acceptance, "answer_questions", answer)
+    monkeypatch.setattr(run_question_acceptance, "_today", lambda: date(2027, 1, 1))
     for name in (
         "CLOUDFLARE_ACCOUNT_ID",
         "LAKEHOUSE_READ_R2_ACCESS_KEY_ID",
@@ -66,6 +67,23 @@ def test_main_with_a_month_asks_from_the_first_day_of_the_next(
 
     assert run_question_acceptance.main() == 0
     assert asked == [today]
+
+
+@pytest.mark.parametrize("month", ["2027-01", "2027-02"])
+def test_main_refuses_a_month_that_has_not_ended(
+    monkeypatch: pytest.MonkeyPatch,
+    asked: list[date],
+    capsys: pytest.CaptureFixture[str],
+    month: str,
+) -> None:
+    monkeypatch.setattr("sys.argv", ["run_question_acceptance.py", "--month", month])
+
+    with pytest.raises(SystemExit) as refused:
+        run_question_acceptance.main()
+
+    assert refused.value.code != 0
+    assert f"{month} has not ended yet" in capsys.readouterr().err
+    assert asked == []
 
 
 def test_main_returns_1_if_a_query_returns_no_rows(
