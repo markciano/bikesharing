@@ -172,7 +172,9 @@ uv run --directory pipeline python scripts/backfill/load_gold.py --local "$REHEA
 
 The scheduled runs stop, so that no run writes `station_stock` while it is linked. The capture goes on; until the second deployment, the published file keeps its last counts, with their capture time.
 
-1. Claude removes the schedule from `pipeline/modal_app.py`, on a branch created from `main`.
+PR C is not merged until the link passes: its code needs the columns the link adds, and without them it would write counts with no `station_key` and no error.
+
+1. Claude removes the schedule from `pipeline/modal_app.py`, on the branch `t060.8-pause-schedule`, created from `main`.
 2. Push, open the PR with `Refs` to the task's issue, and merge it by rebase once its checks pass.
 3. Deploy; the smoke test launches one last run:
 
@@ -182,18 +184,23 @@ The scheduled runs stop, so that no run writes `station_stock` while it is linke
 
 **Check:**
 
-- The run the smoke test launches ends with `run_finished`.
+- The deployment ends with `smoke test passed`: a run that fails also writes `run_finished`, so that event alone is not enough.
 - No `run_started` arrives at the next scheduled time, and Modal's dashboard shows no new call of `bikesharing-pipeline`.
 
-**If it fails:** a run that starts after the deployment means the schedule is still there: do not start the link; check the deployed tag against `main` and deploy again.
+**If it fails:** do not start the link.
 
-During the pause the heartbeat check and [ALR4](../observability.md#alr4-a-published-file-is-older-than-its-target) may notify the owner; this is expected.
+- **The smoke test fails:** the app is already without its schedule, so the pipeline is stopped. Deploy again; if it fails again, return the schedule with steps 2 to 4 of the [contingency](#contingency-of-a-failed-link) and find the cause with the pipeline in service.
+- **A run starts after the deployment:** the schedule is still there. Check the deployed tag against `main` and deploy again.
+
+During the pause the heartbeat check, [ALR4](../observability.md#alr4-a-published-file-is-older-than-its-target) and [ALR8](../observability.md#alr8-a-component-sends-no-events-to-grafana) may notify the owner; this is expected.
 
 - **Result:** pause started `<UTC time>`.
 
 ## Link
 
 The counts already stored linked in production, by the owner's machine, with a one-day token (d016 D11, `TH4`).
+
+No file of the repository is edited until the link has passed or the table is restored: with uncommitted changes the script refuses to run, `--restore` included. The results are kept outside the repository and written here back on C's branch.
 
 1. In Cloudflare's dashboard, create the R2 API token `bikesharing-lakehouse-backfill`, Object Read & Write, on `bikesharing-lakehouse` only, expiring after one day. Set its pair in the shell, not in `.env`:
 
@@ -202,10 +209,10 @@ The counts already stored linked in production, by the owner's machine, with a o
    export BACKFILL_R2_SECRET_ACCESS_KEY=<secret access key>
    ```
 
-2. From the updated `main`, with a clean working tree, run the link; note the version of `station_stock` it prints first:
+2. From the updated `main`, with a clean working tree, run the link; note the version of `station_stock` it prints first. `caffeinate -i` keeps the Mac from sleeping while it runs; the lid stays open:
 
    ```bash
-   time uv run --directory pipeline python scripts/backfill/link_station_stock.py
+   time caffeinate -i uv run --directory pipeline python scripts/backfill/link_station_stock.py
    ```
 
 **Check:** the script passes every check and exits 0.
@@ -219,7 +226,7 @@ The counts already stored linked in production, by the owner's machine, with a o
   uv run --directory pipeline python scripts/backfill/link_station_stock.py --restore <version>
   ```
 
-- **The restore itself fails:** do not deploy anything; the noted version stays in Delta's history for 7 days ([ADR-0021](../decisions/0021-retention-per-layer.md)). Check the table's state with Claude before any other action.
+- **The restore itself fails:** do not deploy anything. Run the same `--restore <version>` again once the connection is back, since restoring twice to one version gives the same table. If it fails again, check the table's state with Claude before any other action; the noted version stays in Delta's history for 7 days ([ADR-0021](../decisions/0021-retention-per-layer.md)).
 
 - **Result:** noted version `<version>`; `<days>` days, `<counts>` counts in `<duration>`; checks `<result>`.
 

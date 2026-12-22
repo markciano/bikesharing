@@ -20,9 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 36, after the review that Steps revision sets before it.
-- Steps revision:
-  - Before Step 36, a clean session reviews Steps 36 and 37 and the runbook's Pause and Link sections against their Reads and the Components for gaps (something used that no step builds, a failure path with no command), all fixed in one change, since a gap there is paid for in production.
+- Current: Step 36. During Steps 36 and 37 the working folder is outside C's branch, so this design and the runbook are read from it, with `git show t060.8-dim-station-stock:<path>`; both steps' Status and results are written in Step 38.
 - From the owner:
   - **A new function needs its reason:** the owner approves one only when no existing function covers the case; each proposal names the functions it reuses.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal.
@@ -780,7 +778,7 @@ The task reaches production in two deployments with a pause between them, follow
 4. **First load of gold.** The PR with the new columns of `station_stock`, gold and the published file, which also returns the schedule, is merged but not deployed yet, and the tables of gold are loaded from that code and checked ([First load of gold](#first-load-of-gold)).
 5. **Second deployment: what reads the dimensions,** that is, that same code, with which the scheduled runs start again.
 
-If the link fails, the table is restored and a PR that returns the schedule is deployed, so the pipeline goes on as after the first deployment until the link is repeated. During the pause, the heartbeat check and ALR4 may notify the owner, which is expected.
+If the link fails, the table is restored and a PR that returns the schedule is deployed, so the pipeline goes on as after the first deployment until the link is repeated. During the pause, the heartbeat check, ALR4 and ALR8 may notify the owner, which is expected.
 
 The second deployment is the point of no return, so it is done only once every check of the link and of the first load of gold has passed. From then on `station_stock` is not restored, since that would take away the counts written since, and a fault is corrected with a fix forward:
 
@@ -3487,7 +3485,9 @@ The stages of [First load of gold](#first-load-of-gold), run from C's branch wit
 
 #### Scope
 
-- `pipeline/modal_app.py` (modified), on a branch created from `main`: the scheduled function without its schedule ([Deployment](#deployment)).
+- `pipeline/modal_app.py` (modified), on the branch `t060.8-pause-schedule`, created from `main`: the scheduled function without its `schedule` argument, and nothing else changed ([Deployment](#deployment)).
+
+C's branch is not merged before the link passes: its code needs the columns the link adds ([Counts already stored](#counts-already-stored)).
 
 #### Reads
 
@@ -3501,7 +3501,7 @@ The stages of [First load of gold](#first-load-of-gold), run from C's branch wit
 
 #### Check
 
-- The run the deployment launches has ended, and no run starts at the next scheduled time.
+- The deployment ends with `smoke test passed`, and no run starts at the next scheduled time.
 
 ### Step 37 — Link in production
 
@@ -3524,7 +3524,7 @@ The counts already stored linked in production, following `d016-production-rollo
 #### Do
 
 1. Create the R2 API token `bikesharing-lakehouse-backfill`, Object Read & Write on `bikesharing-lakehouse` only, expiring after one day, and set `BACKFILL_R2_ACCESS_KEY_ID` and `BACKFILL_R2_SECRET_ACCESS_KEY` in the shell.
-2. Run `link_station_stock.py` from the updated `main` with a clean working tree; note the version it prints.
+2. Run `link_station_stock.py` from the updated `main` with a clean working tree; note the version it prints, outside the repository. No file is edited until the link has passed or the table is restored.
 
 #### Check
 
@@ -3550,6 +3550,7 @@ The counts already stored linked in production, following `d016-production-rollo
 #### Do
 
 1. Restore the schedule.
+2. Write the Status and the results of Steps 36 and 37, here and in the runbook.
 
 #### Check
 
