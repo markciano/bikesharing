@@ -379,6 +379,41 @@ models:
         description: The version of the code that wrote the row, a Git commit.
         constraints: [{type: not_null}]
 
+  - name: latest_fleet_use
+    description: >-
+      One row per capture of each system's latest complete day, with the vehicles in use
+      at that moment and their share of the fleet. It is the end of the main flow: it
+      answers how many vehicles are in use along a day, and a query that the project's
+      owner runs by hand reads it. It is not saved in the lakehouse. Its day is not
+      always yesterday: when yesterday has an hour of data missing, it is the last day
+      that has none, which can differ between the two systems. A capture that lists too
+      few stations to be trusted has no row.
+    config: {materialized: view, contract: {enforced: true}}
+    columns:
+      - name: system
+        data_type: varchar
+        description: The bike sharing system, `ambici` or `bicing`.
+      - name: captured_at
+        data_type: timestamp with time zone
+        description: The instant of the capture, in UTC.
+      - name: local_date
+        data_type: date
+        description: The system's latest complete day, in Barcelona's local time.
+      - name: estimated_fleet
+        data_type: integer
+        description: >-
+          The estimated vehicles of the system that day: the most seen at its stations
+          at once.
+      - name: num_vehicles_in_use
+        data_type: integer
+        description: >-
+          The vehicles in use at the capture, those of the estimated fleet that were not
+          at a station.
+      - name: share_in_use
+        data_type: double
+        description: >-
+          The vehicles in use divided by the estimated fleet, from 0 to 1.
+
 unit_tests:
   # Verifies TR82, d016 R1
   - name: latest_station_count_takes_the_last_count_of_each_station
@@ -1911,3 +1946,100 @@ unit_tests:
         - {station_id: "1", started_at: "2026-10-18 20:00:00+00",
            ended_at: "2026-10-18 21:59:00+00", duration_minutes: 119.0,
            is_start_seen: true, is_duration_minimum: true, is_running: true}
+
+  # Verifies TR91, TR92, TR93, d016 R16, d016 R18
+  - name: latest_fleet_use_measures_the_vehicles_in_use_at_each_capture
+    description: >-
+      Each capture of the day gives the vehicles of the estimated fleet that were not at
+      a station, and their share of the fleet, down to none in use. A capture that lists
+      too few stations to be trusted has no row.
+    model: latest_fleet_use
+    given:
+      - input: ref('fct_system_capture')
+        rows: []
+      - input: ref('fct_daily_fleet')
+        rows: []
+      - input: source('lakehouse_extracts', 'fct_daily_fleet_all')
+        format: sql
+        rows: |
+          select
+              'bicing' as system,
+              '2026-10-19'::date as local_date,
+              true as is_complete,
+              200 as estimated_fleet
+      - input: source('lakehouse_extracts', 'fct_system_capture_day')
+        format: sql
+        rows: |
+          select
+              'bicing' as system,
+              ('2026-10-19 ' || instant || '+00')::timestamptz as captured_at,
+              '2026-10-19'::date as local_date,
+              vehicles as num_vehicles_at_stations,
+              has_volume_drop
+          from (values
+              ('02:00:30', 200, false),
+              ('08:00:30', 150, false),
+              ('08:01:30', 5, true),
+              ('16:00:30', 100, false)
+          ) as t (instant, vehicles, has_volume_drop)
+    expect:
+      rows:
+        - {system: bicing, captured_at: "2026-10-19 02:00:30+00",
+           local_date: "2026-10-19", estimated_fleet: 200, num_vehicles_in_use: 0,
+           share_in_use: 0.0}
+        - {system: bicing, captured_at: "2026-10-19 08:00:30+00",
+           local_date: "2026-10-19", estimated_fleet: 200, num_vehicles_in_use: 50,
+           share_in_use: 0.25}
+        - {system: bicing, captured_at: "2026-10-19 16:00:30+00",
+           local_date: "2026-10-19", estimated_fleet: 200, num_vehicles_in_use: 100,
+           share_in_use: 0.5}
+
+  # Verifies TR91, d016 R21
+  - name: latest_fleet_use_answers_with_the_last_complete_day_of_each_system
+    description: >-
+      A system whose last day is complete answers with it, and not with an earlier one;
+      a system whose last day is not complete answers with its last complete day and that
+      day's date and fleet.
+    model: latest_fleet_use
+    given:
+      - input: ref('fct_system_capture')
+        rows: []
+      - input: ref('fct_daily_fleet')
+        rows: []
+      - input: source('lakehouse_extracts', 'fct_daily_fleet_all')
+        format: sql
+        rows: |
+          select
+              system,
+              local_date::date as local_date,
+              estimated_fleet is not null as is_complete,
+              estimated_fleet
+          from (values
+              ('ambici', '2026-10-17', 60),
+              ('ambici', '2026-10-18', 40),
+              ('ambici', '2026-10-19', null),
+              ('bicing', '2026-10-18', 100),
+              ('bicing', '2026-10-19', 200)
+          ) as t (system, local_date, estimated_fleet)
+      - input: source('lakehouse_extracts', 'fct_system_capture_day')
+        format: sql
+        rows: |
+          select
+              system,
+              (local_date || ' 10:00:30+00')::timestamptz as captured_at,
+              local_date::date as local_date,
+              30 as num_vehicles_at_stations,
+              false as has_volume_drop
+          from (values
+              ('ambici', '2026-10-17'),
+              ('ambici', '2026-10-18'),
+              ('ambici', '2026-10-19'),
+              ('bicing', '2026-10-18'),
+              ('bicing', '2026-10-19')
+          ) as t (system, local_date)
+    expect:
+      rows:
+        - {system: ambici, captured_at: "2026-10-18 10:00:30+00",
+           local_date: "2026-10-18", estimated_fleet: 40, num_vehicles_in_use: 10}
+        - {system: bicing, captured_at: "2026-10-19 10:00:30+00",
+           local_date: "2026-10-19", estimated_fleet: 200, num_vehicles_in_use: 170}

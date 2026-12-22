@@ -3,6 +3,7 @@
 import gzip
 import json
 import shutil
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -17,7 +18,12 @@ from bikesharing.core.read_schema import (
 )
 from bikesharing.core.settings import FEEDS, SYSTEMS
 from bikesharing.core.verdict import NodeResult, judge_batch
-from bikesharing.shell.dbt_runner import DbtInvocationError, DbtPaths, dbt_build
+from bikesharing.shell.dbt_runner import (
+    DbtInvocationError,
+    DbtPaths,
+    dbt_build,
+    dbt_compile,
+)
 from bikesharing.shell.duckdb_session import connect, station_stock_local_dates
 
 DBT_PROJECT = Path(__file__).resolve().parents[2] / "dbt"
@@ -87,7 +93,8 @@ STATION_STOCK_DAY_COLUMNS = {
     "is_from_archive": "boolean",
 }
 
-FCT_SYSTEM_CAPTURE_DAY_COLUMNS = {
+# The columns of both extracts of fct_system_capture.
+FCT_SYSTEM_CAPTURE_COLUMNS = {
     "system": "varchar",
     "captured_at": "timestamptz",
     "local_date": "date",
@@ -113,7 +120,17 @@ DIM_DATE_DAYS_COLUMNS = {
     "hours_in_day": "smallint",
 }
 
-FCT_EPISODE_RUNNING_COLUMNS = {
+FCT_DAILY_FLEET_ALL_COLUMNS = {
+    "system": "varchar",
+    "local_date": "date",
+    "is_complete": "boolean",
+    "estimated_fleet": "integer",
+    "peak_use_captured_at": "timestamptz",
+    "peak_num_vehicles_in_use": "integer",
+}
+
+# The columns of both extracts of fct_episode.
+FCT_EPISODE_COLUMNS = {
     "system": "varchar",
     "station_id": "varchar",
     "episode_type": "varchar",
@@ -231,13 +248,22 @@ def batch_variables(tmp_path: Path, bronze_folder: Path) -> dict[str, Any]:
             tmp_path / "station_stock_day.parquet", STATION_STOCK_DAY_COLUMNS
         ),
         "fct_system_capture_day_file": write_empty_parquet(
-            tmp_path / "fct_system_capture_day.parquet", FCT_SYSTEM_CAPTURE_DAY_COLUMNS
+            tmp_path / "fct_system_capture_day.parquet", FCT_SYSTEM_CAPTURE_COLUMNS
         ),
         "dim_date_days_file": write_empty_parquet(
             tmp_path / "dim_date_days.parquet", DIM_DATE_DAYS_COLUMNS
         ),
         "fct_episode_running_file": write_empty_parquet(
-            tmp_path / "fct_episode_running.parquet", FCT_EPISODE_RUNNING_COLUMNS
+            tmp_path / "fct_episode_running.parquet", FCT_EPISODE_COLUMNS
+        ),
+        "fct_system_capture_month_file": write_empty_parquet(
+            tmp_path / "fct_system_capture_month.parquet", FCT_SYSTEM_CAPTURE_COLUMNS
+        ),
+        "fct_episode_month_file": write_empty_parquet(
+            tmp_path / "fct_episode_month.parquet", FCT_EPISODE_COLUMNS
+        ),
+        "fct_daily_fleet_all_file": write_empty_parquet(
+            tmp_path / "fct_daily_fleet_all.parquet", FCT_DAILY_FLEET_ALL_COLUMNS
         ),
         "episode_max_gap_minutes": 10,
         "run_id": "test",
@@ -404,7 +430,7 @@ def test_dbt_build_builds_gold_with_the_variables_of_every_layer(
         # are built with them.
         select=(
             "+fct_system_capture latest_station_count published_station_count "
-            "fct_daily_fleet fct_episode"
+            "fct_daily_fleet fct_episode latest_fleet_use"
         ),
         variables=batch_variables,
         on_node=lambda _: None,
@@ -420,4 +446,75 @@ def test_dbt_build_builds_gold_with_the_variables_of_every_layer(
     assert nodes["DQR17"].status == "pass"
     assert nodes["fct_episode"].status == "success"
     assert nodes["DQR18"].status == "pass"
+    assert nodes["latest_fleet_use"].status == "success"
     assert judge_batch(results).commit
+
+
+def with_an_analysis(paths: DbtPaths, folder: Path, name: str, sql: str) -> DbtPaths:
+    """Return the paths of a copy of the dbt project, in folder, with one more analysis."""
+    project = folder / "project_with_an_analysis"
+    shutil.copytree(
+        DBT_PROJECT, project, ignore=shutil.ignore_patterns("target", "logs")
+    )
+    analyses = project / "analyses"
+    analyses.mkdir(exist_ok=True)
+    (analyses / f"{name}.sql").write_text(sql)
+    return replace(paths, project_dir=project)
+
+
+def test_dbt_compile_returns_sql_that_runs_on_the_views_dbt_build_left(
+    tmp_path: Path, paths: DbtPaths, batch_variables: dict[str, Any]
+) -> None:
+    project = with_an_analysis(
+        paths,
+        tmp_path,
+        "fleet_rows",
+        "select '{{ var(\"run_id\") }}' as run_id, count(*) as num_rows\n"
+        "from {{ ref('latest_fleet_use') }}\n",
+    )
+    dbt_build(
+        project,
+        select="latest_fleet_use",
+        variables=batch_variables,
+        on_node=lambda _: None,
+    )
+
+    compiled = dbt_compile(project, select="fleet_rows", variables=batch_variables)
+
+    assert set(compiled) == {"fleet_rows"}
+    con = connect(
+        paths.scratch_database,
+        allowed_directories=[paths.allowed_directory],
+        temp_directory=paths.temp_directory,
+        duckdb_memory_limit_mib=paths.duckdb_memory_limit_mib,
+    )
+    assert con.execute(compiled["fleet_rows"]).fetchall() == [("test", 0)]
+
+
+def test_dbt_compile_returns_only_the_selected_nodes_without_their_tests(
+    paths: DbtPaths, batch_variables: dict[str, Any]
+) -> None:
+    compiled = dbt_compile(
+        paths, select="fct_daily_fleet fct_episode", variables=batch_variables
+    )
+
+    assert set(compiled) == {"fct_daily_fleet", "fct_episode"}
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        pytest.param("select * from {{ ref('does_not_exist') }}\n", id="parse"),
+        pytest.param(
+            "{% if execute %}{{ exceptions.raise_compiler_error('no') }}{% endif %}\n",
+            id="compile",
+        ),
+    ],
+)
+def test_dbt_compile_raises_if_dbt_fails(
+    tmp_path: Path, paths: DbtPaths, batch_variables: dict[str, Any], sql: str
+) -> None:
+    broken = with_an_analysis(paths, tmp_path, "broken", sql)
+
+    with pytest.raises(DbtInvocationError):
+        dbt_compile(broken, select="broken", variables=batch_variables)

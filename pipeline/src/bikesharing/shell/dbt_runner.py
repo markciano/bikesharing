@@ -1,10 +1,11 @@
-"""Runs ``dbt build`` in process over a batch and returns its node statuses as values.
+"""Runs dbt in process and returns its results as values.
 
 The shell passes the batch's variables and the run's paths; dbt builds and audits
 the batch in the run's scratch database, and each node's outcome comes back as a
 ``NodeResult``, for the core to judge (d008 #12, #16, Transformation in dbt).
 dbt is parsed once per call: the manifest gives each data test's configured
-severity, which dbt's events do not carry.
+severity, which dbt's events do not carry. It also compiles nodes that build
+nothing, such as the acceptance queries (d016, dbt_runner).
 """
 
 import gc
@@ -85,6 +86,18 @@ def _dbt_environment(paths: DbtPaths) -> Iterator[None]:
                 os.environ.pop(name, None)
             else:
                 os.environ[name] = value
+
+
+def _common_arguments(paths: DbtPaths, variables: Mapping[str, object]) -> list[str]:
+    """Return the arguments every dbt command takes: the project's folder and variables."""
+    return [
+        "--project-dir",
+        str(paths.project_dir),
+        "--profiles-dir",
+        str(paths.project_dir),
+        "--vars",
+        json.dumps(variables),
+    ]
 
 
 def _fail_on_invocation_error(result: dbtRunnerResult, command: str) -> None:
@@ -172,14 +185,7 @@ def dbt_build(
     DbtInvocationError
         If dbt fails outside its nodes, such as on a parse error.
     """
-    common = [
-        "--project-dir",
-        str(paths.project_dir),
-        "--profiles-dir",
-        str(paths.project_dir),
-        "--vars",
-        json.dumps(variables),
-    ]
+    common = _common_arguments(paths, variables)
     with _dbt_environment(paths):
         parsed = dbtRunner().invoke(["parse", *common])
         _fail_on_invocation_error(parsed, "parse")
@@ -241,3 +247,53 @@ def dbt_build(
         if result.unique_id not in reported:
             on_node(result)
     return results
+
+
+def dbt_compile(
+    paths: DbtPaths, *, select: str, variables: Mapping[str, object]
+) -> dict[str, str]:
+    """Compile the selected nodes, such as analyses, and return their SQL.
+
+    It builds nothing: the SQL names the relations of ``paths.scratch_database``,
+    where an earlier ``dbt_build`` left them.
+
+    Parameters
+    ----------
+    paths : DbtPaths
+        The dbt project and the run's folders and limits, as in ``dbt_build``.
+    select : str
+        Any node selection of dbt, passed as is to ``--select``. The tests of a
+        selected model are left out.
+    variables : Mapping[str, object]
+        The dbt variables, as JSON-serialisable values.
+
+    Returns
+    -------
+    dict[str, str]
+        Each node's compiled SQL by node name, with every ref, source and
+        variable resolved.
+
+    Raises
+    ------
+    DbtInvocationError
+        If dbt fails, such as on a parse error or on a node it cannot compile.
+    """
+    with _dbt_environment(paths):
+        compiled = dbtRunner().invoke(
+            [
+                "compile",
+                *_common_arguments(paths, variables),
+                "--select",
+                select,
+                # Selecting a model also selects its tests, and `dbt compile`
+                # has no option for the indirect selection.
+                "--exclude",
+                "resource_type:test",
+                "resource_type:unit_test",
+            ]
+        )
+        _fail_on_invocation_error(compiled, "compile")
+    return {
+        result.node.name: result.node.compiled_code
+        for result in cast(Any, compiled.result).results
+    }

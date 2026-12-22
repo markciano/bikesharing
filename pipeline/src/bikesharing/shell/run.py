@@ -1504,6 +1504,11 @@ def _build(
         "fct_system_capture_day_file": str(inputs.fct_system_capture_day),
         "dim_date_days_file": str(inputs.dim_date_days),
         "fct_episode_running_file": str(inputs.fct_episode_running),
+        # Only the acceptance queries read these three extracts, and no phase of
+        # the run selects them (d016, Tests).
+        "fct_system_capture_month_file": str(inputs.empty),
+        "fct_episode_month_file": str(inputs.empty),
+        "fct_daily_fleet_all_file": str(inputs.empty),
         # The model's cut and the counts read before the day share one value.
         "episode_max_gap_minutes": settings.EPISODE_MAX_GAP // timedelta(minutes=1),
         "run_id": state.run_id,
