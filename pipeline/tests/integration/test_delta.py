@@ -18,6 +18,7 @@ from bikesharing.core.delta_maintenance import (
 from bikesharing.core.settings import (
     CHECKPOINT_INTERVAL,
     LOCAL_TIMEZONE,
+    SYSTEMS,
     TABLE_PATHS,
     TOMBSTONE_RETENTION,
     System,
@@ -39,6 +40,7 @@ from bikesharing.shell.delta import (
     ProcessedObject,
     Tables,
     add_columns,
+    clear_gold_table,
     compact,
     compact_table,
     computed_local_dates,
@@ -2023,3 +2025,55 @@ def test_computed_local_dates_returns_the_days_of_one_table_and_system(
     computed = computed_local_dates(tables, "fct_episode", "bicing")
 
     assert sorted(computed) == [DAY, next_day]
+
+
+# fct_episode has partitions and fct_daily_fleet has none.
+@pytest.mark.parametrize(
+    ("cleared", "kept"),
+    [("fct_episode", "fct_daily_fleet"), ("fct_daily_fleet", "fct_episode")],
+)
+def test_clear_gold_table_empties_one_table_and_its_computed_days_alone(
+    tables: Tables, con: duckdb.DuckDBPyConnection, cleared: TableName, kept: TableName
+) -> None:
+    next_day = T0 + timedelta(days=1)
+    merge_day_episodes(
+        tables,
+        con,
+        "e1",
+        [
+            episode("1", T0, T0, running=False),
+            episode("1", next_day, next_day, running=True),
+        ],
+    )
+    merge_fleet_day(tables, con, "f1", DAY, fleet=5000)
+    merge_fleet_day(tables, con, "f2", DAY, fleet=800, system="ambici")
+    for table in (cleared, kept):
+        record_day(tables, DAY, table=table)
+        record_day(tables, DAY, table=table, system="ambici")
+
+    clear_gold_table(tables, cleared)
+
+    # Read through the run's handle, which the next write of a load goes through.
+    left = {
+        "fct_episode": episodes_started(tables, "bicing", [DAY, next_day.date()]),
+        "fct_daily_fleet": daily_fleet(tables),
+    }
+    assert duckdb.from_arrow(left[cleared]).fetchall() == []
+    assert len(duckdb.from_arrow(left[kept]).fetchall()) == 2
+    for system in SYSTEMS:
+        assert computed_local_dates(tables, cleared, system) == []
+        assert computed_local_dates(tables, kept, system) == [DAY]
+
+
+@pytest.mark.parametrize("table", ["station_stock", "computed_days"])
+def test_clear_gold_table_refuses_a_table_that_is_not_gold_before_any_commit(
+    tables: Tables, con: duckdb.DuckDBPyConnection, table: TableName
+) -> None:
+    merge(tables, stock(con, "s1", [("bicing", "1", T0)]), [T0])
+    record_day(tables, DAY, table="fct_episode")
+    before = {name: table_version(tables, name) for name in TABLE_PATHS}
+
+    with pytest.raises(ValueError, match=table):
+        clear_gold_table(tables, table)
+
+    assert {name: table_version(tables, name) for name in TABLE_PATHS} == before

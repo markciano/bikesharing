@@ -2095,6 +2095,35 @@ def restore_table(
     handle.update_incremental()
 
 
+def clear_gold_table(tables: Tables, table: TableName) -> None:
+    """Delete every row of a table of gold, after its rows of ``computed_days``.
+
+    In that order, a delete cut between the two never leaves a day recorded
+    without its rows, which no later update would compute again (d016, First
+    load of gold).
+
+    Parameters
+    ----------
+    tables : Tables
+        The run's tables.
+    table : TableName
+        The table of gold emptied.
+
+    Raises
+    ------
+    ValueError
+        If ``table`` is not one of gold's, before any commit.
+    """
+    if not TABLE_PATHS[table].startswith("gold/"):
+        raise ValueError(f"{table} is not a table of gold")
+    computed_days = tables._handles["computed_days"]
+    computed_days.delete(f"table_name = {_string(table)}")
+    computed_days.update_incremental()
+    handle = tables._handles[table]
+    handle.delete()
+    handle.update_incremental()
+
+
 def _partition_condition(table: TableName, partition: Partition) -> str:
     """Return the SQL condition that selects ``partition`` of ``table``."""
     date_column, _ = DATE_PARTITION[table]

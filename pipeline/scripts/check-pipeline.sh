@@ -60,7 +60,7 @@ uv run ruff format --check ${ruff_quiet[@]+"${ruff_quiet[@]}"} .
 echo "== ruff check"
 uv run ruff check ${ruff_quiet[@]+"${ruff_quiet[@]}"} .
 echo "== mypy"
-uv run mypy ${mypy_quiet[@]+"${mypy_quiet[@]}"} src tests modal_image.py modal_app.py modal_one_off.py scripts/smoke_test.py scripts/generate_docs_site.py scripts/backfill/link_station_stock.py
+uv run mypy ${mypy_quiet[@]+"${mypy_quiet[@]}"} src tests modal_image.py modal_app.py modal_one_off.py scripts/smoke_test.py scripts/generate_docs_site.py scripts/backfill/link_station_stock.py scripts/backfill/load_gold.py
 echo "== import-linter"
 uv run lint-imports ${lint_imports_quiet[@]+"${lint_imports_quiet[@]}"}
 echo "== sqlfluff"
