@@ -139,12 +139,13 @@ run "alr7_alerts_on_rec5s_run_duration_and_rec6s_peak_memory_as_tickets" {
 # since their sum is not the container's memory (d012 D7). Both rules write bytes and are
 # read in decimal MB, the unit of the threshold.
 # Verifies d012 R15, R22, R25
+# Verifies d016 R31
 run "alr21_alerts_on_rec6s_and_rec16s_peak_memory_near_the_request_as_tickets" {
   command = plan
 
   assert {
-    condition     = local.alr21_memory_mb == 1718
-    error_message = "ALR21's threshold must be 1,718 MB, 80% of the 2,147 MB request."
+    condition     = local.alr21_memory_mb == 3436
+    error_message = "ALR21's threshold must be 3,436 MB, 80% of the 4,295 MB request."
   }
 
   assert {

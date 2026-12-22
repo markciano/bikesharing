@@ -45,7 +45,7 @@ app = modal.App(APP_NAME)
         secret(HEARTBEAT_SECRET),
         secret(MONITORING_SECRET),
     ],
-    cpu=1.0,
+    cpu=2.0,
     memory=(MEMORY_REQUEST_MIB, MEMORY_LIMIT_MIB),
     region="eu",
     timeout=TIMEOUT_S,

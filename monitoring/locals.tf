@@ -168,12 +168,12 @@ locals {
   # 22.5 and 225 per run.
   alr20_operations_per_run = { A = 45, B = 450 }
 
-  # ALR21 warns at 80% of the run's memory request of 2048 MiB, 2,147 MB, the margin ALR7
+  # ALR21 warns at 80% of the run's memory request of 4096 MiB, 4,295 MB, the margin ALR7
   # uses; a peak above the request is billed and granted only when the worker has memory
   # free (d012 D7, ALR21 warns when a run's memory nears its request). The request is set in
   # pipeline/modal_image.py, which Terraform cannot read.
   # TODO(T083): derive from the memory request in run_settings.json
-  alr21_memory_mb = 1718
+  alr21_memory_mb = 3436
 
   # Recording rules (d012 D4, One event counter per component, and one rule per measure;
   # d012, Recording rule windows).
