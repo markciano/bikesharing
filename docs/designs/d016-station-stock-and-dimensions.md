@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 36. During Steps 36 and 37 the working folder is outside C's branch, so this design and the runbook are read from it, with `git show t060.8-dim-station-stock:<path>`; both steps' Status and results are written in Step 38.
+- Current: Step 39. The pipeline is paused since 2026-12-22 19:17 UTC, until Step 40's deployment.
 - From the owner:
   - **A new function needs its reason:** the owner approves one only when no existing function covers the case; each proposal names the functions it reuses.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal.
@@ -3476,7 +3476,7 @@ The stages of [First load of gold](#first-load-of-gold), run from C's branch wit
 
 ### Step 36 — Pause: the app without its schedule
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude, then Owner
 - **Commit:** `chore: d016.s36 remove the pipeline's schedule for the link`
 - **R:** —
@@ -3505,7 +3505,7 @@ C's branch is not merged before the link passes: its code needs the columns the 
 
 ### Step 37 — Link in production
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Owner, guided by Claude
 - **Commit:** —
 - **R:** R37, R38
@@ -3532,7 +3532,7 @@ The counts already stored linked in production, following `d016-production-rollo
 
 ### Step 38 — The schedule back in C
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `chore: d016.s38 restore the pipeline's schedule`
 - **R:** —
@@ -3746,6 +3746,21 @@ The plan of `monitoring/` also changed ALR18 and ALR20, only by a `refId` that G
 | Whole history, 2026-10-14 to 2026-12-21 | 69 days loaded in 2 min 34 s; the last day, still open, has no rows in `fct_daily_fleet` and `fct_episode` | `load_gold.py --local` |
 | Automatic queries | Passed, in 24 s | `load_gold.py --local <folder> check` |
 | Expected length of the pause | At least 5 min 11 s: 2 min 37 s of the link and 2 min 34 s of the load, to which production adds the network's reads and writes, `check` and the deployments | Steps 18 and 35 |
+
+**Step 36, pause** (Records)
+
+| Record | Result | Source |
+|---|---|---|
+| Deployment without the schedule | 2026-12-22, smoke test passed; Modal shows the app without a schedule | `pipeline/scripts/deploy.sh`, Modal's dashboard |
+| Start of the pause | 2026-12-22, 19:17 UTC | The owner's record |
+
+**Step 37, link in production** (Records)
+
+| Record | Result | Source |
+|---|---|---|
+| Version of `station_stock` | 3453 noted before the link, 3524 after it | `link_station_stock.py` |
+| Link | 2026-12-22; 70 days (2026-10-14 to 2026-12-22) and 77,246,403 counts in 13 min 43 s, checks included | The same run |
+| Checks `same_rows`, `linked` and `version_in_force` | Passed, 0 rows fail each | The same run |
 
 ### 4.2 Known gaps at close
 

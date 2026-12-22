@@ -38,6 +38,7 @@ app = modal.App(APP_NAME)
 
 @app.function(
     image=image,
+    schedule=modal.Cron(CRON),
     secrets=[
         secret(BRONZE_READ_SECRET),
         secret(LAKEHOUSE_WRITE_SECRET),
