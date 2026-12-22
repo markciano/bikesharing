@@ -333,6 +333,16 @@ With the fix deployed and the pipeline in service, outside 05:00 to 06:00 local 
 
 While `latest_station_count` is reloaded, the published file may lack the absent stations.
 
+**If it fails:**
+
+- **The load is cut halfway:** go on from the last day it printed, with the same tables, or repeat the load if it printed none. If the token has expired, create another first:
+
+  ```bash
+  uv run --directory pipeline python scripts/backfill/load_gold.py --tables <table> --from <last day printed>
+  ```
+
+- **The load or `check` fails on the current day alone:** a scheduled run may have been writing that day at the same time. Once that run ends, go on with the load as above, or repeat `check`.
+
 ## Acceptance and quality targets
 
 The two checks of [d016 › Done when](d016-station-stock-and-dimensions.md#14-done-when) on production data, with the read-only token of the [link's rehearsal](#rehearsal-of-the-link). Before the first run, set its pair in `.env`, copied from rclone's configuration, as `LAKEHOUSE_READ_R2_ACCESS_KEY_ID` and `LAKEHOUSE_READ_R2_SECRET_ACCESS_KEY`.
