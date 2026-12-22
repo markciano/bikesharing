@@ -569,3 +569,124 @@ sources:
             description: Whether the episode may have lasted longer than its duration.
           - name: is_running
             description: Whether the episode was still running at the last count computed.
+      - name: fct_system_capture_month
+        description: >-
+          One row per capture of a system already saved, from one whole month of
+          Barcelona's local time: all its stations summed into one line. It is a quality
+          check: a query that the project's owner runs by hand measures on it how good
+          the data of each system was that month. It is a part of the lakehouse table
+          `gold/fct_system_capture`, where the model `fct_system_capture` is saved. A
+          scheduled run does not fill it.
+        config:
+          meta:
+            external_location: "read_parquet('{{ var('fct_system_capture_month_file') }}')"
+            formatter: template
+        columns:
+          - name: system
+            description: The bike sharing system, `ambici` or `bicing`.
+          - name: captured_at
+            description: The instant of the capture, in UTC.
+          - name: local_date
+            description: The date of the capture in Barcelona's local time.
+          - name: local_minute
+            description: >-
+              The minute of the day of the capture in Barcelona's local time, 0 to 1439.
+          - name: num_stations
+            description: The stations the capture lists.
+          - name: num_stations_frozen
+            description: >-
+              The stations that had not reported their state for more than 1 hour at the
+              capture; null for AMBici.
+          - name: num_stations_compared
+            description: The stations whose count can be compared with their capacity.
+          - name: num_stations_over_capacity
+            description: >-
+              Of the stations compared, those whose vehicles and docks add up to more
+              than their capacity.
+          - name: lateness_seconds
+            description: >-
+              The seconds between the system's publication of the response and its
+              capture.
+          - name: num_vehicles_at_stations
+            description: >-
+              The vehicles at the stations of the capture, those that cannot be rented
+              included where the system publishes them.
+          - name: has_volume_drop
+            description: Whether the capture lists too few stations to be trusted.
+          - name: is_from_archive
+            description: >-
+              Whether the capture comes from Bicing's status archive or from real-time
+              capture.
+      - name: fct_episode_month
+        description: >-
+          One row per episode already saved, a time during which a station had no
+          vehicles or no free docks, from those that started in one whole month of
+          Barcelona's local time. It is the end of the main flow: a query that the
+          project's owner runs by hand finds in it the stations that run out most. It is
+          a part of the lakehouse table `gold/fct_episode`, where the model
+          `fct_episode` is saved. A scheduled run does not fill it.
+        config:
+          meta:
+            external_location: "read_parquet('{{ var('fct_episode_month_file') }}')"
+            formatter: template
+        columns:
+          - name: system
+            description: The bike sharing system, `ambici` or `bicing`.
+          - name: station_id
+            description: The station's ID in its system; both systems can use the same ID.
+          - name: episode_type
+            description: >-
+              `Empty` if the station had no vehicles, `Full` if it had no free docks.
+          - name: started_at
+            description: The instant of the episode's first count, in UTC.
+          - name: station_key
+            description: The key of the station's version in force at the start.
+          - name: local_date
+            description: The date of the start in Barcelona's local time.
+          - name: local_minute
+            description: >-
+              The minute of the day of the start in Barcelona's local time, 0 to 1439.
+          - name: ended_at
+            description: >-
+              The instant of the count that ends the episode, in UTC, or of its last
+              count if it was cut or is still running.
+          - name: duration_minutes
+            description: The minutes from the start to the end.
+          - name: is_start_seen
+            description: >-
+              Whether the count before the start showed a vehicle, or a free dock, so
+              that the start is known.
+          - name: is_duration_minimum
+            description: Whether the episode may have lasted longer than its duration.
+          - name: is_running
+            description: Whether the episode was still running at the last count computed.
+      - name: fct_daily_fleet_all
+        description: >-
+          One row per system and day already saved: an estimate of how many vehicles the
+          system had, and the moment when most of them were in use. It is part of the
+          main flow: `latest_fleet_use` finds in it the latest complete day of each
+          system. It is the whole lakehouse table `gold/fct_daily_fleet`, where the
+          model `fct_daily_fleet` is saved. A scheduled run does not fill it.
+        config:
+          meta:
+            external_location: "read_parquet('{{ var('fct_daily_fleet_all_file') }}')"
+            formatter: template
+        columns:
+          - name: system
+            description: The bike sharing system, `ambici` or `bicing`.
+          - name: local_date
+            description: The day, in Barcelona's local time.
+          - name: is_complete
+            description: >-
+              Whether every hour of the day has at least one capture that can be trusted.
+          - name: estimated_fleet
+            description: >-
+              The estimated vehicles of the system that day; null if the day is not
+              complete.
+          - name: peak_use_captured_at
+            description: >-
+              The instant of the capture with the most vehicles in use that day, in UTC;
+              null if the day is not complete.
+          - name: peak_num_vehicles_in_use
+            description: >-
+              The vehicles in use at that capture; null if the day is not complete.

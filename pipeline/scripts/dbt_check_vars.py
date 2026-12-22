@@ -107,7 +107,7 @@ limit 0
 """
 
 # The columns of fct_system_capture and of dim_date with no lineage (d016, delta).
-FCT_SYSTEM_CAPTURE_DAY_SQL = """
+FCT_SYSTEM_CAPTURE_SQL = """
 select
     null::varchar as system,
     null::timestamptz as captured_at,
@@ -136,8 +136,20 @@ select
 limit 0
 """
 
+# The columns of fct_daily_fleet with no lineage (d016, delta).
+FCT_DAILY_FLEET_ALL_SQL = """
+select
+    null::varchar as system,
+    null::date as local_date,
+    null::boolean as is_complete,
+    null::integer as estimated_fleet,
+    null::timestamptz as peak_use_captured_at,
+    null::integer as peak_num_vehicles_in_use
+limit 0
+"""
+
 # The columns of fct_episode with no lineage (d016, delta).
-FCT_EPISODE_RUNNING_SQL = """
+FCT_EPISODE_SQL = """
 select
     null::varchar as system,
     null::varchar as station_id,
@@ -249,13 +261,22 @@ def check_vars(work: Path) -> dict[str, object]:
             STATION_STOCK_DAY_SQL, work / "station_stock_day.parquet"
         ),
         "fct_system_capture_day_file": write_empty_parquet(
-            FCT_SYSTEM_CAPTURE_DAY_SQL, work / "fct_system_capture_day.parquet"
+            FCT_SYSTEM_CAPTURE_SQL, work / "fct_system_capture_day.parquet"
         ),
         "dim_date_days_file": write_empty_parquet(
             DIM_DATE_DAYS_SQL, work / "dim_date_days.parquet"
         ),
         "fct_episode_running_file": write_empty_parquet(
-            FCT_EPISODE_RUNNING_SQL, work / "fct_episode_running.parquet"
+            FCT_EPISODE_SQL, work / "fct_episode_running.parquet"
+        ),
+        "fct_system_capture_month_file": write_empty_parquet(
+            FCT_SYSTEM_CAPTURE_SQL, work / "fct_system_capture_month.parquet"
+        ),
+        "fct_episode_month_file": write_empty_parquet(
+            FCT_EPISODE_SQL, work / "fct_episode_month.parquet"
+        ),
+        "fct_daily_fleet_all_file": write_empty_parquet(
+            FCT_DAILY_FLEET_ALL_SQL, work / "fct_daily_fleet_all.parquet"
         ),
         "episode_max_gap_minutes": 10,
         "run_id": "check",

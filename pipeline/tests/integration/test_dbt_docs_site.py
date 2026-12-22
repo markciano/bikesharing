@@ -115,6 +115,9 @@ def test_each_node_has_the_colour_and_tags_of_its_role(page: Page) -> None:
         "lakehouse_extracts.fct_system_capture_day": extract,
         "lakehouse_extracts.dim_date_days": extract,
         "lakehouse_extracts.fct_episode_running": extract,
+        "lakehouse_extracts.fct_system_capture_month": extract,
+        "lakehouse_extracts.fct_episode_month": extract,
+        "lakehouse_extracts.fct_daily_fleet_all": extract,
         "stg_ambici__station_information": silver,
         "stg_ambici__station_status": silver,
         "stg_bicing__station_information": silver,
@@ -132,6 +135,7 @@ def test_each_node_has_the_colour_and_tags_of_its_role(page: Page) -> None:
         "fct_system_capture": ("#d4a017", {"gold"}),
         "fct_daily_fleet": ("#d4a017", {"gold"}),
         "fct_episode": ("#d4a017", {"gold"}),
+        "latest_fleet_use": ("#d4a017", {"gold"}),
         "latest_station_count_file": (None, {"published"}),
     }
 
@@ -168,6 +172,9 @@ def test_each_table_is_in_the_schema_of_its_layer(page: Page) -> None:
         "lakehouse_extracts.fct_system_capture_day": "lakehouse_extracts",
         "lakehouse_extracts.dim_date_days": "lakehouse_extracts",
         "lakehouse_extracts.fct_episode_running": "lakehouse_extracts",
+        "lakehouse_extracts.fct_system_capture_month": "lakehouse_extracts",
+        "lakehouse_extracts.fct_episode_month": "lakehouse_extracts",
+        "lakehouse_extracts.fct_daily_fleet_all": "lakehouse_extracts",
         "stg_ambici__station_information": "silver",
         "stg_ambici__station_status": "silver",
         "stg_bicing__station_information": "silver",
@@ -185,6 +192,7 @@ def test_each_table_is_in_the_schema_of_its_layer(page: Page) -> None:
         "fct_system_capture": "gold",
         "fct_daily_fleet": "gold",
         "fct_episode": "gold",
+        "latest_fleet_use": "gold",
     }
     assert quality_folders == {"models/silver/quality"}
 
