@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 33, after the review of Step 32 (code and security). The linked copy that Step 35 starts from is kept in `$REHEARSAL/link` (runbook › Rehearsal of the link).
+- Current: Step 33. The linked copy that Step 35 starts from is kept in `$REHEARSAL/link` (runbook › Rehearsal of the link).
 - Steps revision:
   - Before Step 36, a clean session reviews Steps 36 and 37 and the runbook's Pause and Link sections against their Reads and the Components for gaps (something used that no step builds, a failure path with no command), all fixed in one change, since a gap there is paid for in production.
 - From the owner:
