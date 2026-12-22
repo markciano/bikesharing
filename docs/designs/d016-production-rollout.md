@@ -318,7 +318,7 @@ The point of no return: from here on `station_stock` is not restored and the cod
 
 ### Reload of a gold table
 
-With the fix deployed and the pipeline in service, outside 05:00 to 06:00 local time, when the runs do the daily update:
+With the fix deployed and the pipeline in service, outside 00:00 to 06:00 local time: until the runs do the daily update, from 05:00 to 06:00, `check` reports the day before as missing.
 
 1. Create a one-day token as [the link's step 1](#link) does, since the earlier one is revoked, and set its pair in the shell.
 2. From the updated `main`, empty the table and load it again. `fct_daily_fleet` is computed from `fct_system_capture`, so a reload of the second names both, separated by a space:
