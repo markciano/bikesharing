@@ -255,6 +255,11 @@ def _month(value: str) -> date:
     return datetime.strptime(value, "%Y-%m").date()
 
 
+def _today() -> date:
+    """Return the current local date."""
+    return datetime.now(LOCAL_TIMEZONE).date()
+
+
 def main() -> int:
     """Answer the questions on production's lakehouse and print each answer.
 
@@ -278,11 +283,14 @@ def main() -> int:
         help="the local month of Q2 and Q3; the last whole one by default",
     )
     month: date | None = parser.parse_args().month
-    if month is None:
-        today = datetime.now(LOCAL_TIMEZONE).date()
-    else:
+    today = _today()
+    if month is not None:
         # Any month ends within the 31 days after its first one.
-        today = (month + timedelta(days=31)).replace(day=1)
+        next_month = (month + timedelta(days=31)).replace(day=1)
+        # The share of minutes captured would count the days still to come as lost.
+        if next_month > today:
+            parser.error(f"{month:%Y-%m} has not ended yet")
+        today = next_month
     names = (
         "CLOUDFLARE_ACCOUNT_ID",
         "LAKEHOUSE_READ_R2_ACCESS_KEY_ID",
