@@ -166,7 +166,7 @@ uv run --directory pipeline python scripts/backfill/load_gold.py --local "$REHEA
 
 **If it fails:** the fault is fixed in C's branch, the tables deleted, and the stage repeated.
 
-- **Result:** one day `<duration>`, `<result>`; one week `<duration>`, `<result>`; whole history `<duration>`, `check` `<result>`; least pause to expect: link `<duration>` + load `<duration>`.
+- **Result:** 2026-12-22; one day (2026-10-21) 5 s, passed; one week (2026-10-20 to 2026-10-26, with the change of time) 17 s, passed; whole history, 69 days, 2 min 34 s, `check` passed in 24 s; least pause to expect: link 2 min 37 s + load 2 min 34 s, about 5 min, before the network's reads and writes.
 
 ## Pause
 
