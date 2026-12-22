@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 35. The linked copy that it starts from is kept in `$REHEARSAL/link` (runbook › Rehearsal of the link).
+- Current: Step 36, after the review that Steps revision sets before it.
 - Steps revision:
   - Before Step 36, a clean session reviews Steps 36 and 37 and the runbook's Pause and Link sections against their Reads and the Components for gaps (something used that no step builds, a failure path with no command), all fixed in one change, since a gap there is paid for in production.
 - From the owner:
@@ -3449,7 +3449,7 @@ The first point of [Deployment](#deployment)'s sizing, **#6**:
 
 ### Step 35 — Rehearsal of the first load of gold on the linked copy
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Owner, guided by Claude
 - **Commit:** —
 - **R:** —
@@ -3735,6 +3735,16 @@ The plan of `monitoring/` also changed ALR18 and ALR20, only by a `refId` that G
 | Checks `same_rows`, `linked` and `version_in_force` | Passed, 0 rows fail each | The same run |
 | Injected failure of `linked` | Exit 1 naming `linked`; the table restored to version 3341, without the two columns | `--inject-failure linked` |
 | Cut and restore | Cut after 14 days; restored to version 3341, without the two columns; the repeated link passed the three checks on the same days and counts | Ctrl+C, `--restore 3341` and the link again |
+
+**Step 35, rehearsal of the first load of gold on the linked copy** (Records)
+
+| Record | Result | Source |
+|---|---|---|
+| One day, 2026-10-21 | Loaded in 5 s. The rows sampled match their counts: the last count of 6 stations, the totals of 6 captures, both systems' fleet and 4 episodes | `load_gold.py --local`, and queries over the copy |
+| One week, 2026-10-20 to 2026-10-26 | Loaded in 17 s. Of the 649 times a station was empty, or full, on both sides of a midnight, 646 have one episode over it, and the other 3 are cut as D3 sets, after more than 10 min with no valid count; the hour repeated by the change of time counts in the durations | The same |
+| Whole history, 2026-10-14 to 2026-12-21 | 69 days loaded in 2 min 34 s; the last day, still open, has no rows in `fct_daily_fleet` and `fct_episode` | `load_gold.py --local` |
+| Automatic queries | Passed, in 24 s | `load_gold.py --local <folder> check` |
+| Expected length of the pause | At least 5 min 11 s: 2 min 37 s of the link and 2 min 34 s of the load, to which production adds the network's reads and writes, `check` and the deployments | Steps 18 and 35 |
 
 ### 4.2 Known gaps at close
 
