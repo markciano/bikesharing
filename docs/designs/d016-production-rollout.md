@@ -194,7 +194,7 @@ PR C is not merged until the link passes: its code needs the columns the link ad
 
 During the pause the heartbeat check, [ALR4](../observability.md#alr4-a-published-file-is-older-than-its-target) and [ALR8](../observability.md#alr8-a-component-sends-no-events-to-grafana) may notify the owner; this is expected.
 
-- **Result:** pause started `<UTC time>`.
+- **Result:** pause started 2026-12-22 19:17 UTC; `smoke test passed`; Modal shows the app without a schedule.
 
 ## Link
 
@@ -228,7 +228,7 @@ No file of the repository is edited until the link has passed or the table is re
 
 - **The restore itself fails:** do not deploy anything. Run the same `--restore <version>` again once the connection is back, since restoring twice to one version gives the same table. If it fails again, check the table's state with Claude before any other action; the noted version stays in Delta's history for 7 days ([ADR-0021](../decisions/0021-retention-per-layer.md)).
 
-- **Result:** noted version `<version>`; `<days>` days, `<counts>` counts in `<duration>`; checks `<result>`.
+- **Result:** 2026-12-22; noted version 3453, version 3524 after the link; 70 days (2026-10-14 to 2026-12-22), 77,246,403 counts in 13 min 43 s, checks included; checks passed, 0 rows fail each.
 
 ### Contingency of a failed link
 
