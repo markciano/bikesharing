@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 31. The linked copy that Step 35 starts from is kept in `$REHEARSAL/link` (runbook › Rehearsal of the link).
+- Current: Step 32. The linked copy that Step 35 starts from is kept in `$REHEARSAL/link` (runbook › Rehearsal of the link).
 - Steps revision:
   - Before Step 36, a clean session reviews Steps 36 and 37 and the runbook's Pause and Link sections against their Reads and the Components for gaps (something used that no step builds, a failure path with no command), all fixed in one change, since a gap there is paid for in production.
   - Before Step 32, a clean session reviews that step alone, with First load of gold and its sections of the runbook, by simulating cases: a last day half captured, a load cut halfway, a reload of some days or tables, and an expired token. Most gaps found in the review of Steps 26 to 34 and 38 were in it.
@@ -805,7 +805,7 @@ The scripts of the operation live in `pipeline/scripts/backfill/`, with a README
 
 The run's CPU and memory start generous and are set from what production measures: **#6**
 
-1. **Second deployment:** the memory request goes from 2048 to 4096 MiB and the limit from 4096 to 8192 MiB, and the CPU from 1 to 2 cores. The request stays at half the limit, so DuckDB, whose memory limit is set from the request ([d011 › D2](d011-modal-run-cost.md#d2-memory-request-of-2-gib-under-the-4-gib-limit)), spills to disk within it, and the limit absorbs the peaks that cannot spill. ALR21's threshold, 80% of the request, follows in the same change; ALR7's follows the limit by itself, as 80% of it. Modal bills the limit only when it is used.
+1. **Second deployment:** the memory request goes from 2048 to 4096 MiB and the limit from 4096 to 8192 MiB, and the CPU from 1 to 2 cores. The request stays at half the limit, so DuckDB, whose memory limit is set from the request ([d011 › D2](d011-modal-run-cost.md#d2-memory-request-of-2-gib-under-the-4-gib-limit)), spills to disk within it, and the limit absorbs the peaks that cannot spill. ALR21's threshold, 80% of the request, follows in the same change; ALR7's follows the limit by itself, as 80% of it. Modal bills the limit only when it is used. The one-off function, which requests its limit, reserves 8192 MiB when it is launched and keeps 1 core.
 2. **Measure:** from the end of the catch-up after the pause, when DSH4's discovery backlog is drained, the owner follows the runs' peak memory (`peak_memory_mb` of `run_finished`) and CPU (Modal's container metrics) for at least one whole day, so that at least one daily update is included, and until they look consistent. The catch-up is left out, since its runs drain the captures of the pause and would inflate the peak.
 3. **Adjust:** a later PR sets the memory and CPU requests to that peak plus 50%, memory rounded up to 256 MiB and CPU to 0.25 cores, and ALR21's threshold with them, so the peak sits at 67% of the request, below the alert. The limit stays at 8192 MiB.
 
@@ -3312,7 +3312,7 @@ The model of `latest_station_count` and the publishing change together: today's 
 
 ### Step 31 — Sizing of the run
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d016.s31 size the run generously until production measures it`
 - **R:** R31
@@ -3657,6 +3657,7 @@ The measure and adjustment of [Deployment](#deployment)'s sizing, **#6**, on a b
 - `monitoring/locals.tf` (modified): ALR21's threshold at 80% of the new request.
 - `docs/observability.md` (modified): ALR21's threshold.
 - `monitoring/tests/alerting_pipeline.tftest.hcl`, `dsh4_pipeline.tftest.hcl` (modified).
+- `pipeline/tests/unit/shell/test_run_settings.py` (modified): the new CPU and memory requests.
 
 #### Reads
 

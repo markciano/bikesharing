@@ -278,7 +278,7 @@ run "dsh4_carries_the_alerts_state_and_thresholds_and_the_pipelines_deployments"
       } if contains(["Run time (ALR7, ALR19)", "Peak memory (ALR21)"], p.title)
       } == {
       "Run time (ALR7, ALR19)" = { style = "dashed", steps = [["orange", 70], ["orange", 480]] }
-      "Peak memory (ALR21)"    = { style = "dashed", steps = [["orange", 1718000000], ["orange", 3436000000]] }
+      "Peak memory (ALR21)"    = { style = "dashed", steps = [["orange", 3436000000], ["orange", 6872000000]] }
     }
     error_message = "Run time and Peak memory must draw ALR7's, ALR19's and ALR21's thresholds as dashed orange lines."
   }

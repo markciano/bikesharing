@@ -39,7 +39,7 @@ def test_parse_run_settings_reads_the_repository_file() -> None:
         cadence=timedelta(minutes=15),
         time_budget=timedelta(seconds=420),
         timeout=timedelta(seconds=600),
-        container_memory_mib=4096,
+        container_memory_mib=8192,
     )
 
 
