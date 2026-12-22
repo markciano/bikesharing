@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 34. The linked copy that Step 35 starts from is kept in `$REHEARSAL/link` (runbook › Rehearsal of the link).
+- Current: Step 35. The linked copy that it starts from is kept in `$REHEARSAL/link` (runbook › Rehearsal of the link).
 - Steps revision:
   - Before Step 36, a clean session reviews Steps 36 and 37 and the runbook's Pause and Link sections against their Reads and the Components for gaps (something used that no step builds, a failure path with no command), all fixed in one change, since a gap there is paid for in production.
 - From the owner:
@@ -3420,7 +3420,7 @@ The first point of [Deployment](#deployment)'s sizing, **#6**:
 
 ### Step 34 — Acceptance queries
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d016.s34 add the acceptance queries of Q1, Q2, Q3 and Q5`
 - **R:** R29
@@ -3431,6 +3431,7 @@ The first point of [Deployment](#deployment)'s sizing, **#6**:
 
 - `pipeline/dbt/analyses/q1_latest_station_count.sql`, `q2_feed_quality.sql`, `q3_empty_and_full_episodes.sql`, `q5_fleet_in_use.sql` (new) ([Tests](#tests)).
 - `pipeline/scripts/run_question_acceptance.py` (new): [`run_question_acceptance.py`](#run_question_acceptancepy).
+- `pipeline/scripts/check-pipeline.sh` (modified): mypy also checks the script.
 - Tests: `tests/unit/scripts/test_run_question_acceptance.py` (`last_whole_month`, a 31-day month and the turn of the year; `--month 2026-12` gives `today` 2027-01-01), `tests/integration/test_run_question_acceptance.py` (each query returns rows on local Delta tables; Q2 gives DQM7 with an archive capture not counting, R29).
 
 #### Reads
