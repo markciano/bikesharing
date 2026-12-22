@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 39. The pipeline is paused since 2026-12-22 19:17 UTC, until Step 40's deployment.
+- Current: Step 40, deployed on 2026-12-22 at 21:46 UTC. Left to check: the first daily update, on 2026-12-23 from 05:00 to 06:00 local time, with one `gold_day_computed` of 2026-12-22 per daily table and system, four in all; and ALR19 and ALR20 after 24 h of normal runs, since the catch-up after the pause can raise ALR19 by itself.
 - From the owner:
   - **A new function needs its reason:** the owner approves one only when no existing function covers the case; each proposal names the functions it reuses.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal.
@@ -3559,7 +3559,7 @@ The counts already stored linked in production, following `d016-production-rollo
 
 ### Step 39 — C merged; first load of gold in production
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Owner, guided by Claude
 - **Commit:** —
 - **R:** —
@@ -3587,7 +3587,7 @@ C on `main`, not deployed, and the four gold tables loaded from it, following `d
 
 ### Step 40 — Second deployment; the token revoked; ALR19 and ALR20 checked
 
-- **Status:** 💤 todo
+- **Status:** 🔄 in progress
 - **Who:** Owner, guided by Claude
 - **Commit:** —
 - **R:** R31
@@ -3761,6 +3761,23 @@ The plan of `monitoring/` also changed ALR18 and ALR20, only by a `refId` that G
 | Version of `station_stock` | 3453 noted before the link, 3524 after it | `link_station_stock.py` |
 | Link | 2026-12-22; 70 days (2026-10-14 to 2026-12-22) and 77,246,403 counts in 13 min 43 s, checks included | The same run |
 | Checks `same_rows`, `linked` and `version_in_force` | Passed, 0 rows fail each | The same run |
+
+**Step 39, first load of gold in production** (Records)
+
+| Record | Result | Source |
+|---|---|---|
+| Load | 2026-12-22; 70 days (2026-10-14 to 2026-12-22) in 31 min 41 s; the last day, still open, has no rows in `fct_daily_fleet` and `fct_episode` | `load_gold.py` |
+| Rows per table | `latest_station_count` 789, `fct_system_capture` 198,366, `fct_daily_fleet` 138, `fct_episode` 481,587 | A count of each table before the second deployment |
+| Automatic queries | Passed, 0 rows fail each, in 2 min 35 s | `load_gold.py check` |
+
+**Step 40, second deployment** (Records)
+
+| Record | Result | Source |
+|---|---|---|
+| Deployment | 2026-12-22, 21:46 UTC, smoke test passed; the pause lasted about 2 h 29 min | `pipeline/scripts/deploy.sh` |
+| First runs | The first run drained the discovery backlog; it and the next one ended with no failure | DSH4 |
+| Published file | `data_instant` 2026-12-22 22:15:39 UTC, with the new fields and 2 stations in `stations_absent_from_latest_capture` | `latest-station-count.json` |
+| One-day token | Revoked on 2026-12-22; the link and the load used the same one | Cloudflare's dashboard |
 
 ### 4.2 Known gaps at close
 

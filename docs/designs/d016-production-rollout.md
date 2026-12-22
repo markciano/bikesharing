@@ -282,7 +282,7 @@ PR C on `main`, not deployed, and the four gold tables loaded from its code, sti
 
 Do not go on to the second deployment until `check` passes.
 
-- **Result:** `<duration>`; rows: `latest_station_count` `<n>`, `fct_system_capture` `<n>`, `fct_daily_fleet` `<n>`, `fct_episode` `<n>`; queries `<result>`.
+- **Result:** 2026-12-22; 70 days in 31 min 41 s; rows: `latest_station_count` 789, `fct_system_capture` 198,366, `fct_daily_fleet` 138, `fct_episode` 481,587; queries passed, 0 rows fail each, in 2 min 35 s.
 
 ## Second deployment
 
@@ -312,7 +312,7 @@ The point of no return: from here on `station_stock` is not restored and the cod
 
 **If it fails:** see the next section.
 
-- **Result:** first runs `<outcome>`; ALR19 `<fired or not, baseline>`; ALR20 `<fired or not, baseline>`; tokens revoked `<date>`.
+- **Result:** deployed 2026-12-22 21:46 UTC, smoke test passed; first two runs with no failure, backlog drained in the first; ALR19 `<fired or not, baseline>`; ALR20 `<fired or not, baseline>`; the only one-day token revoked 2026-12-22.
 
 ### Corrections after the second deployment
 
