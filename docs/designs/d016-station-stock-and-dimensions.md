@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 32. The linked copy that Step 35 starts from is kept in `$REHEARSAL/link` (runbook › Rehearsal of the link).
+- Current: Step 33, after the review of Step 32 (code and security). The linked copy that Step 35 starts from is kept in `$REHEARSAL/link` (runbook › Rehearsal of the link).
 - Steps revision:
   - Before Step 36, a clean session reviews Steps 36 and 37 and the runbook's Pause and Link sections against their Reads and the Components for gaps (something used that no step builds, a failure path with no command), all fixed in one change, since a gap there is paid for in production.
 - From the owner:
@@ -3352,7 +3352,7 @@ The first point of [Deployment](#deployment)'s sizing, **#6**:
 
 ### Step 32 — First load of gold script
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d016.s32 add the script that loads gold from the stored counts`
 - **R:** —
@@ -3739,7 +3739,7 @@ The plan of `monitoring/` also changed ALR18 and ALR20, only by a `refId` that G
 
 <!-- What the task leaves undone or imperfect, each with its `TODO(TNNN)` marker, which names the task that covers it (CLAUDE.md › Pending items): requirements not fully met, File layout items not delivered, TODOs citing this task. "None" is valid. -->
 
-- `<gap>` — TNNN
+- `fct_episode` loses the episodes of a local day whose first count of the system comes at 23:50 or later, since the model takes the day from that count plus 10 min. Accepted, with no task: it needs a system with no counts for almost the whole day, and loses 10 min at most. If a stored day is like that, `load_gold.py check` fails with `fct_episode.counts_in_state`, and the model is then corrected.
 
 ### 4.3 Decisions taken during implementation
 
