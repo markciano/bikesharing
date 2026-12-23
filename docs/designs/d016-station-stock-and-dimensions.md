@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 41. ALR19 and ALR20 stay firing until Step 42 sets their baselines again; its measuring window is open since the catch-up ended, on 2026-12-22.
+- Current: Step 42. ALR19 and ALR20 stay firing until Step 42 sets their baselines again; its measuring window is open since the catch-up ended, on 2026-12-22.
 - From the owner:
   - **A new function needs its reason:** the owner approves one only when no existing function covers the case; each proposal names the functions it reuses.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal.
@@ -3618,7 +3618,7 @@ C deployed, so the scheduled runs start again and catch up, following `d016-prod
 
 ### Step 41 — Acceptance queries and targets of DQM5, DQM7, DQM8 and DQM9
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Owner, then Claude
 - **Commit:** `docs: d016.s41 review the targets of the feeds' quality measures`
 - **R:** R29
@@ -3783,6 +3783,26 @@ The plan of `monitoring/` also changed ALR18 and ALR20, only by a `refId` that G
 | First daily update | 2026-12-23, 04:01 UTC: `fct_daily_fleet` and `fct_episode` computed for 2026-12-22 in both systems, about 23 s in all, with no failure | Loki, `event="gold_day_computed"` |
 | ALR19 | Fired: the runs take about 1.20 min since the deployment, steady, against a threshold of 70 s | DSH4, Run time |
 | ALR20 | Fired: from about 180 to 300 Class A operations an hour and from 1,700 to 3,000 Class B, about 75 and 750 per run at 4 runs an hour, steady but for the hour of the daily update, against thresholds of 45 and 450 | Cloudflare's dashboard |
+
+**Step 41, acceptance queries and quality targets** (Records)
+
+Both runs of `run_question_acceptance.py`, on 2026-12-23, exited 0. October holds data from the 14th on.
+
+| Query | October 2026 | November 2026 |
+|---|---|---|
+| Q1, latest count of each station | 789 rows | 789 rows |
+| Q2, quality of the feeds | AMBici 4 rows, Bicing 6 | AMBici 4 rows, Bicing 6 |
+| Q3, empty and full episodes | AMBici 395 rows, Bicing 929 | AMBici 420 rows, Bicing 1,006 |
+| Q5, fleet in use on 2026-12-22, the latest complete day | 24 rows per system | 24 rows per system. AMBici: fleet of 2,147, at most 11.9% in use, at 18 h; Bicing: fleet of 6,584, at most 17.1%, at 18 h |
+
+| Measure | October 2026 | November 2026 | Target |
+|---|---|---|---|
+| DQM5, Bicing | 14 at most in one capture (99th percentile 9) | 26 (99th percentile 16), missed | 15, kept |
+| DQM7, AMBici | 55.8%, not compared | 99.75% | 99.5%, kept |
+| DQM7, Bicing | 55.8%, not compared | 98.30% | 97%, kept |
+| DQM8, AMBici | 65 s at most in one capture (99th percentile 61 s) | 64 s (99th percentile 60 s) | Raised from 64 s to 65 s |
+| DQM9, AMBici | 1.88% | 2.24% | 3%, kept |
+| DQM9, Bicing | 3.95% | 2.49% | 4%, kept |
 
 ### 4.2 Known gaps at close
 

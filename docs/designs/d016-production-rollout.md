@@ -55,7 +55,11 @@ PR A in production: the dimensions load the `station_information` captured since
 - A batch of `station_information` fails: the run skips that feed and goes on, so the counts keep flowing; the fault is fixed in a PR and deployed, and the backlog drains afterwards. No stored count is touched in this phase.
 - A batch of `station_status` fails: follow [ALR1's runbook](../observability.md#alr1-a-runtime-rule-failed-at-level-error-or-a-batch-failed).
 
-- **Result:** 2026-12-19 10:32 UTC; tables of the first `fixed_table_written`: `dim_date`, `dim_time_of_day`, `dim_system`, `plus_p_list`; backlog of `station_information` at 0: AMBici 2026-12-19, Bicing 2026-12-19.
+**Result:**
+
+- Deployed: 2026-12-19 10:32 UTC.
+- Tables of the first `fixed_table_written`: `dim_date`, `dim_time_of_day`, `dim_system`, `plus_p_list`.
+- Backlog of `station_information` at 0: AMBici 2026-12-19, Bicing 2026-12-19.
 
 ## Rehearsal of the link
 
@@ -133,7 +137,13 @@ To repeat a step from a fresh copy, delete its subfolder first: `cp -R` into a f
 
 The fault is fixed in a PR to `main` and the rehearsal repeated on a fresh copy; `link` is kept only from a link that passed, since the first load's rehearsal starts from it.
 
-- **Result:** 2026-12-21; link of 69 days and 75,972,609 counts in 2 min 37 s; checks passed, 0 rows fail each; injected failure `linked`: exit 1, restored to version 3341; cut and restore: cut after 14 days, restored to version 3341, and the second link passed.
+**Result:**
+
+- Date: 2026-12-21.
+- Link: 69 days and 75,972,609 counts in 2 min 37 s.
+- Checks: passed, 0 rows fail each.
+- Injected failure `linked`: exit 1, restored to version 3341.
+- Cut and restore: cut after 14 days, restored to version 3341, and the second link passed.
 
 ## Rehearsal of the first load
 
@@ -166,7 +176,13 @@ uv run --directory pipeline python scripts/backfill/load_gold.py --local "$REHEA
 
 **If it fails:** the fault is fixed in C's branch, the tables deleted, and the stage repeated.
 
-- **Result:** 2026-12-22; one day (2026-10-21) 5 s, passed; one week (2026-10-20 to 2026-10-26, with the change of time) 17 s, passed; whole history, 69 days, 2 min 34 s, `check` passed in 24 s; least pause to expect: link 2 min 37 s + load 2 min 34 s, about 5 min, before the network's reads and writes.
+**Result:**
+
+- Date: 2026-12-22.
+- One day (2026-10-21): 5 s, passed.
+- One week (2026-10-20 to 2026-10-26, with the change of time): 17 s, passed.
+- Whole history: 69 days in 2 min 34 s; `check` passed in 24 s.
+- Least pause to expect: link 2 min 37 s + load 2 min 34 s, about 5 min, before the network's reads and writes.
 
 ## Pause
 
@@ -194,7 +210,11 @@ PR C is not merged until the link passes: its code needs the columns the link ad
 
 During the pause the heartbeat check, [ALR4](../observability.md#alr4-a-published-file-is-older-than-its-target) and [ALR8](../observability.md#alr8-a-component-sends-no-events-to-grafana) may notify the owner; this is expected.
 
-- **Result:** pause started 2026-12-22 19:17 UTC; `smoke test passed`; Modal shows the app without a schedule.
+**Result:**
+
+- Pause started: 2026-12-22 19:17 UTC.
+- Deployment: `smoke test passed`.
+- Schedule: Modal shows the app without one.
 
 ## Link
 
@@ -228,7 +248,12 @@ No file of the repository is edited until the link has passed or the table is re
 
 - **The restore itself fails:** do not deploy anything. Run the same `--restore <version>` again once the connection is back, since restoring twice to one version gives the same table. If it fails again, check the table's state with Claude before any other action; the noted version stays in Delta's history for 7 days ([ADR-0021](../decisions/0021-retention-per-layer.md)).
 
-- **Result:** 2026-12-22; noted version 3453, version 3524 after the link; 70 days (2026-10-14 to 2026-12-22), 77,246,403 counts in 13 min 43 s, checks included; checks passed, 0 rows fail each.
+**Result:**
+
+- Date: 2026-12-22.
+- Version: 3453 noted before the link, 3524 after it.
+- Link: 70 days (2026-10-14 to 2026-12-22) and 77,246,403 counts in 13 min 43 s, checks included.
+- Checks: passed, 0 rows fail each.
 
 ### Contingency of a failed link
 
@@ -282,7 +307,12 @@ PR C on `main`, not deployed, and the four gold tables loaded from its code, sti
 
 Do not go on to the second deployment until `check` passes.
 
-- **Result:** 2026-12-22; 70 days in 31 min 41 s; rows: `latest_station_count` 789, `fct_system_capture` 198,366, `fct_daily_fleet` 138, `fct_episode` 481,587; queries passed, 0 rows fail each, in 2 min 35 s.
+**Result:**
+
+- Date: 2026-12-22.
+- Load: 70 days in 31 min 41 s.
+- Rows: `latest_station_count` 789, `fct_system_capture` 198,366, `fct_daily_fleet` 138, `fct_episode` 481,587.
+- Queries: passed, 0 rows fail each, in 2 min 35 s.
 
 ## Second deployment
 
@@ -312,7 +342,13 @@ The point of no return: from here on `station_stock` is not restored and the cod
 
 **If it fails:** see the next section.
 
-- **Result:** deployed 2026-12-22 21:46 UTC, smoke test passed; first two runs with no failure, backlog drained in the first; first daily update 2026-12-23 04:01 UTC, no failure; ALR19 and ALR20 fired, since each run does more work; the only one-day token revoked 2026-12-22.
+**Result:**
+
+- Deployed: 2026-12-22 21:46 UTC, smoke test passed.
+- First two runs: no failure, backlog drained in the first.
+- First daily update: 2026-12-23 04:01 UTC, no failure.
+- ALR19 and ALR20: both fired, since each run does more work.
+- One-day token: the only one, revoked 2026-12-22.
 
 ### Corrections after the second deployment
 
@@ -372,7 +408,16 @@ The two checks of [d016 › Done when](d016-station-stock-and-dimensions.md#14-d
 
 **If it fails:** a query with no rows is investigated with Claude on that month's tables before any target is changed.
 
-- **Result:** answers `<summary>`; DQM5 `<per month>`; DQM7 `<per month>`; DQM8 `<per month>`; DQM9 `<per month>`.
+**Result:** on 2026-12-23, both runs exited 0, with rows for every query.
+
+| Measure | October 2026 | November 2026 | Target |
+|---|---|---|---|
+| DQM5, Bicing | 14 | 26, missed | 15, kept |
+| DQM7, AMBici | 55.8%, not compared | 99.75% | 99.5%, kept |
+| DQM7, Bicing | 55.8%, not compared | 98.30% | 97%, kept |
+| DQM8, AMBici | 65 s | 64 s | Raised from 64 s to 65 s |
+| DQM9, AMBici | 1.88% | 2.24% | 3%, kept |
+| DQM9, Bicing | 3.95% | 2.49% | 4%, kept |
 
 ## Sizing from production
 
@@ -392,4 +437,9 @@ The run's CPU and memory set from what production measures ([d016 › Deployment
 
 **If it fails:** a run cut for memory is processed again by the next one; a PR raises the request back towards the generous values.
 
-- **Result:** window `<from>` to `<to>`; peak memory `<MiB>`, peak CPU `<cores>`; requests set: memory `<MiB>`, CPU `<cores>`; new thresholds: ALR19 `<s>`, ALR20 `<Class A>` and `<Class B>` per run.
+**Result:**
+
+- Window: `<from>` to `<to>`.
+- Peaks: memory `<MiB>`, CPU `<cores>`.
+- Requests set: memory `<MiB>`, CPU `<cores>`.
+- New thresholds: ALR19 `<s>`, ALR20 `<Class A>` and `<Class B>` per run.
