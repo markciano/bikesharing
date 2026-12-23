@@ -20,7 +20,7 @@ Current: where work resumes, with only the context the next session needs: the s
 - State: Draft 📝
 - Phase: [x] Questions · [ ] Conclusion (no run: Method, Steps and Steps review do not apply)
 - Started: — · Finished: —
-- Current: D1 to D6 decided, with no question left for a run. Next, in order: deliver the pending records of 5.6, the script first; the owner runs the script and the first real query (D6 › Acceptance); write the Conclusion and close
+- Current: D1 to D6 decided, with no question left for a run. Next, in order: deliver the pending records of 5.6; the owner runs the script and the first real query (D6 › Acceptance); write the Conclusion and close
 
 ## 1. Questions — what we need to know
 
@@ -198,7 +198,7 @@ One script creates the local DuckDB file's schemas, views and macros. The file c
 | Output | From | Destination | Commit |
 |---|---|---|---|
 | ADR: the owner's read access to the lakehouse, and where its key lives | D2 | [ADR-0056](../decisions/0056-owner-read-only-lakehouse-access.md); `docs/architecture.md`, Storage security | Done |
-| Access script | D3, D4, D6 | `pipeline/scripts/create_lakehouse_access.sql` | Pending |
+| Access script | D3, D4, D6 | `pipeline/scripts/create_lakehouse_access.sql` | Done |
 | Connection and query instructions, with the filter table of D1 | D1, D2, D4, D5 | `docs/lakehouse.md`, new section | Pending |
 | Reminder for new tables | D6 | `docs/lakehouse.md` › Adding a table | Pending |
 
