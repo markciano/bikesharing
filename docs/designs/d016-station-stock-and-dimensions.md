@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 40, deployed on 2026-12-22 at 21:46 UTC. Left to check: the first daily update, on 2026-12-23 from 05:00 to 06:00 local time, with one `gold_day_computed` of 2026-12-22 per daily table and system, four in all; and ALR19 and ALR20 after 24 h of normal runs, since the catch-up after the pause can raise ALR19 by itself.
+- Current: Step 41. ALR19 and ALR20 stay firing until Step 42 sets their baselines again; its measuring window is open since the catch-up ended, on 2026-12-22.
 - From the owner:
   - **A new function needs its reason:** the owner approves one only when no existing function covers the case; each proposal names the functions it reuses.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal.
@@ -1010,7 +1010,7 @@ Files marked *written* were written and approved in this Plan; the build verifie
 │   ├── data-model.md                                 (modified, written)  Q5 in Business processes (D4), Gold tables, TR50 as a table, TR69, the entity-to-worksheet table
 │   ├── data-quality.md                               (modified, written)  DQR2's exception, DQR15 to DQR18, DQR20 to DQR23, Built in of DQM5, DQM7, DQM8, DQM9
 │   ├── lakehouse.md                                  (modified)           A row and an entry for each new Delta table: its partitions, compaction, retention and log (Storage of the new tables)
-│   ├── observability.md                              (modified)           ALR1 also fires on the fourth failed daily update and on a failed fixed table, and groups by event (R30), and its Means tells a failed batch by feed; the new events; `run_finished` without `rows_inserted`; the `feed` of `batch_started`, `batch_failed` and `objects_discovered`; REC10 by system and feed; ALR7's and ALR21's memory thresholds with the new limit and request (Deployment)
+│   ├── observability.md                              (modified)           ALR1 also fires on the fourth failed daily update and on a failed fixed table, and groups by event (R30), and its Means tells a failed batch by feed; the new events; `run_finished` without `rows_inserted`; the `feed` of `batch_started`, `batch_failed` and `objects_discovered`; REC10 by system and feed; ALR7's and ALR21's memory thresholds with the new limit and request (Deployment); ALR19's and ALR20's new baselines
 │   ├── testing-strategy.md                           (modified)           The SQL checks' runs load the seeds before `dbt run --empty` **DI2**
 │   ├── data-model/                                   (modified, written)  The 12 worksheets of the Table map
 │   │   ├── station-stock.md                          (modified, written)
@@ -1018,10 +1018,11 @@ Files marked *written* were written and approved in this Plan; the build verifie
 │   │   └── latest-station-count.md, published-station-count.md, fct-system-capture.md, fct-daily-fleet.md, latest-fleet-use.md, fct-episode.md   (new, written)
 │   └── designs/d016-production-rollout.md            (new)                The runbook of the rollout, written with the Steps (Deployment)
 ├── monitoring/
-│   ├── locals.tf                                     (modified)           `discovered_systems` without `feed`, and REC10 by system and feed; ALR21's threshold, 80% of the memory request of 4096 MiB (Deployment)
+│   ├── locals.tf                                     (modified)           `discovered_systems` without `feed`, and REC10 by system and feed; ALR21's threshold, 80% of the memory request of 4096 MiB (Deployment); ALR19's and ALR20's, twice their new baselines
 │   ├── pipeline.tf                                   (modified)           ALR1 groups by event and names it in its summary (R30); DSH4's Discovery backlog panel by system and feed
 │   └── tests/
-│       ├── alerting_pipeline.tftest.hcl              (modified)           ALR1 fires once per event, and on the daily update's failure event; ALR21's new threshold
+│       ├── alerting_pipeline.tftest.hcl              (modified)           ALR1 fires once per event, and on the daily update's failure event; ALR19's and ALR21's new thresholds
+│       ├── alerting_storage.tftest.hcl               (modified)           ALR20's new thresholds
 │       ├── dsh4_pipeline.tftest.hcl                  (modified)           Peak memory draws ALR21's and ALR7's new thresholds
 │       └── recording_rules.tftest.hcl                (modified)           REC10 groups by system and feed, and reads no `feed_pending`
 └── pipeline/
@@ -3587,13 +3588,13 @@ C on `main`, not deployed, and the four gold tables loaded from it, following `d
 
 ### Step 40 — Second deployment; the token revoked; ALR19 and ALR20 checked
 
-- **Status:** 🔄 in progress
+- **Status:** ✅ done
 - **Who:** Owner, guided by Claude
 - **Commit:** —
 - **R:** R31
 - **Model:** sonnet · medium
 - **Review:** no
-- **Records:** the first runs' outcome, and whether ALR19 or ALR20 fired and the baseline set.
+- **Records:** the first runs' outcome, and whether ALR19 or ALR20 fired.
 
 #### Scope
 
@@ -3609,7 +3610,7 @@ C deployed, so the scheduled runs start again and catch up, following `d016-prod
 2. Run `terraform apply` in `monitoring/`.
 3. Revoke the one-day token, and the second one if Step 39 created it.
 4. Follow the runs until DSH4's discovery backlog is drained.
-5. Check ALR19 and ALR20; if either fires because each run does more work, set its baseline again as its runbook says.
+5. Check ALR19 and ALR20; if either fires because each run does more work, its baseline is set again in Step 42.
 
 #### Check
 
@@ -3654,16 +3655,16 @@ The two checks of [Done when](#14-done-when) on production data:
 - **R:** R31
 - **Model:** sonnet · medium
 - **Review:** no
-- **Records:** the peak memory and CPU over the window measured, its dates, and the requests set.
+- **Records:** the peak memory and CPU over the window measured, its dates, and the requests set; the new baselines and thresholds of ALR19 and ALR20.
 
 #### Scope
 
 The measure and adjustment of [Deployment](#deployment)'s sizing, **#6**, on a branch created from `main`:
 
 - `pipeline/modal_app.py`, `pipeline/modal_image.py` (modified): CPU and memory requests at the peak plus 50%, memory rounded up to 256 MiB and CPU to 0.25 cores; the limit stays at 8192 MiB.
-- `monitoring/locals.tf` (modified): ALR21's threshold at 80% of the new request.
-- `docs/observability.md` (modified): ALR21's threshold.
-- `monitoring/tests/alerting_pipeline.tftest.hcl`, `dsh4_pipeline.tftest.hcl` (modified).
+- `monitoring/locals.tf` (modified): ALR21's threshold at 80% of the new request; ALR19's and ALR20's thresholds at twice the new baseline, as their [runbooks](../observability.md#alr19-the-pipelines-runs-grow-slower) set.
+- `docs/observability.md` (modified): the thresholds of the three alerts, and the baselines of ALR19 and ALR20 with their dates.
+- `monitoring/tests/alerting_pipeline.tftest.hcl`, `alerting_storage.tftest.hcl`, `dsh4_pipeline.tftest.hcl` (modified).
 - `pipeline/tests/unit/shell/test_run_settings.py` (modified): the new CPU and memory requests.
 
 #### Reads
@@ -3673,7 +3674,8 @@ The measure and adjustment of [Deployment](#deployment)'s sizing, **#6**, on a b
 #### Do
 
 1. Read, from the end of the catch-up and for at least one whole day with a daily update, `peak_memory_mb` of `run_finished` and Modal's container CPU (owner).
-2. Update the requests, the threshold and their tests (Claude).
+2. Over some days of that same window, read the runs' p50 and p90 of `duration_s`, and the lakehouse's Class A and Class B operations per run (owner).
+3. Update the requests, the thresholds and their tests (Claude).
 
 #### Check
 
@@ -3778,6 +3780,9 @@ The plan of `monitoring/` also changed ALR18 and ALR20, only by a `refId` that G
 | First runs | The first run drained the discovery backlog; it and the next one ended with no failure | DSH4 |
 | Published file | `data_instant` 2026-12-22 22:15:39 UTC, with the new fields and 2 stations in `stations_absent_from_latest_capture` | `latest-station-count.json` |
 | One-day token | Revoked on 2026-12-22; the link and the load used the same one | Cloudflare's dashboard |
+| First daily update | 2026-12-23, 04:01 UTC: `fct_daily_fleet` and `fct_episode` computed for 2026-12-22 in both systems, about 23 s in all, with no failure | Loki, `event="gold_day_computed"` |
+| ALR19 | Fired: the runs take about 1.20 min since the deployment, steady, against a threshold of 70 s | DSH4, Run time |
+| ALR20 | Fired: from about 180 to 300 Class A operations an hour and from 1,700 to 3,000 Class B, about 75 and 750 per run at 4 runs an hour, steady but for the hour of the daily update, against thresholds of 45 and 450 | Cloudflare's dashboard |
 
 ### 4.2 Known gaps at close
 
