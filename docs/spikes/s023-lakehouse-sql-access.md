@@ -18,7 +18,7 @@ Started / Finished: UTC dates of the first step executed and of the Conclusion.
 Current: where work resumes, with only the context the next session needs: the step being executed, or the section of the report; — when concluded. -->
 
 - State: Draft 📝
-- Phase: [ ] Questions · [ ] Conclusion (no run: Method, Steps and Steps review do not apply)
+- Phase: [x] Questions · [ ] Conclusion (no run: Method, Steps and Steps review do not apply)
 - Started: — · Finished: —
 - Current: D1 to D6 decided, with no question left for a run. Next, in order: deliver the records of 5.6, the ADR first; the owner runs the script and the first real query (D6 › Acceptance); write the Conclusion and close
 
