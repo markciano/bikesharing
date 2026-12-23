@@ -302,7 +302,7 @@ The point of no return: from here on `station_stock` is not restored and the cod
 
 3. Revoke the one-day token in Cloudflare's dashboard, and the second one if the first load created it.
 4. Follow the runs on DSH4 until the discovery backlog is drained.
-5. Check [ALR19](../observability.md#alr19-the-pipelines-runs-grow-slower) and [ALR20](../observability.md#alr20-the-pipelines-runs-read-more-from-r2); if either fires because each run now does more work, set its baseline again as its runbook says.
+5. Check [ALR19](../observability.md#alr19-the-pipelines-runs-grow-slower) and [ALR20](../observability.md#alr20-the-pipelines-runs-read-more-from-r2); if either fires because each run now does more work, its baseline is set again in [Sizing from production](#sizing-from-production).
 
 **Check:**
 
@@ -312,7 +312,7 @@ The point of no return: from here on `station_stock` is not restored and the cod
 
 **If it fails:** see the next section.
 
-- **Result:** deployed 2026-12-22 21:46 UTC, smoke test passed; first two runs with no failure, backlog drained in the first; ALR19 `<fired or not, baseline>`; ALR20 `<fired or not, baseline>`; the only one-day token revoked 2026-12-22.
+- **Result:** deployed 2026-12-22 21:46 UTC, smoke test passed; first two runs with no failure, backlog drained in the first; first daily update 2026-12-23 04:01 UTC, no failure; ALR19 and ALR20 fired, since each run does more work; the only one-day token revoked 2026-12-22.
 
 ### Corrections after the second deployment
 
@@ -379,8 +379,9 @@ The two checks of [d016 › Done when](d016-station-stock-and-dimensions.md#14-d
 The run's CPU and memory set from what production measures ([d016 › Deployment](d016-station-stock-and-dimensions.md#deployment), **#6**).
 
 1. From the end of the catch-up after the pause, for at least one whole day that includes a daily update and until they look consistent, read the runs' peak memory, `peak_memory_mb` of `run_finished` in Grafana, and their CPU in Modal's container metrics of `bikesharing-pipeline`. Leave out the catch-up's runs.
-2. Claude sets, in a PR from `main`, the memory and CPU requests to that peak plus 50%, memory rounded up to 256 MiB and CPU to 0.25 cores, and ALR21's threshold at 80% of the new request; the limit stays at 8192 MiB.
-3. The PR ships with the task's last one; once merged, deploy both components:
+2. Over some days of that same window, read the new baselines of ALR19 and ALR20 as the Re-baseline of [their](../observability.md#alr19-the-pipelines-runs-grow-slower) [runbooks](../observability.md#alr20-the-pipelines-runs-read-more-from-r2) says: the runs' p50 and p90 of their time, and the lakehouse's Class A and Class B operations per run.
+3. Claude sets, in a PR from `main`, the memory and CPU requests to that peak plus 50%, memory rounded up to 256 MiB and CPU to 0.25 cores, ALR21's threshold at 80% of the new request, and ALR19's and ALR20's at twice their new baselines; the limit stays at 8192 MiB.
+4. The PR ships with the task's last one; once merged, deploy both components:
 
    ```bash
    bash pipeline/scripts/deploy.sh
@@ -391,4 +392,4 @@ The run's CPU and memory set from what production measures ([d016 › Deployment
 
 **If it fails:** a run cut for memory is processed again by the next one; a PR raises the request back towards the generous values.
 
-- **Result:** window `<from>` to `<to>`; peak memory `<MiB>`, peak CPU `<cores>`; requests set: memory `<MiB>`, CPU `<cores>`.
+- **Result:** window `<from>` to `<to>`; peak memory `<MiB>`, peak CPU `<cores>`; requests set: memory `<MiB>`, CPU `<cores>`; new thresholds: ALR19 `<s>`, ALR20 `<Class A>` and `<Class B>` per run.
