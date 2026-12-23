@@ -7,7 +7,7 @@ Sections marked Optional are kept only when they apply.
 # Spike: SQL access to the lakehouse from the owner's computer
 
 - **Task:** T090
-- **ADRs:** [ADR-0023](../decisions/0023-storage-security-baseline.md), [ADR-0052](../decisions/0052-delta-maintenance-and-access-pattern.md)
+- **ADRs:** [ADR-0023](../decisions/0023-storage-security-baseline.md), [ADR-0052](../decisions/0052-delta-maintenance-and-access-pattern.md), [ADR-0056](../decisions/0056-owner-read-only-lakehouse-access.md)
 - **Code:** none in `spikes/`; the spike needs no run. Its script lives in the pipeline ([D6](#d6-delivery-one-sql-script-in-the-repository-within-t090)).
 
 ## Status
@@ -20,7 +20,7 @@ Current: where work resumes, with only the context the next session needs: the s
 - State: Draft 📝
 - Phase: [x] Questions · [ ] Conclusion (no run: Method, Steps and Steps review do not apply)
 - Started: — · Finished: —
-- Current: D1 to D6 decided, with no question left for a run. Next, in order: deliver the records of 5.6, the ADR first; the owner runs the script and the first real query (D6 › Acceptance); write the Conclusion and close
+- Current: D1 to D6 decided, with no question left for a run. Next, in order: deliver the pending records of 5.6, the script first; the owner runs the script and the first real query (D6 › Acceptance); write the Conclusion and close
 
 ## 1. Questions — what we need to know
 
@@ -84,7 +84,7 @@ A full read takes 0.2% of the free requests. Beyond them, it costs less than $0.
 - **Token:** its own, Object Read only, on the `bikesharing-lakehouse` bucket (least privilege, [ADR-0023](../decisions/0023-storage-security-baseline.md)).
 - **Storage:** registered once as a DuckDB persistent secret, in `~/.duckdb/stored_secrets`. Every DuckDB client on the computer can use it.
 
-**Departures from ADR-0023,** to be recorded in a new ADR:
+**Departures from ADR-0023,** recorded in [ADR-0056](../decisions/0056-owner-read-only-lakehouse-access.md):
 
 | ADR-0023 | This access | Reason |
 |---|---|---|
@@ -197,7 +197,7 @@ One script creates the local DuckDB file's schemas, views and macros. The file c
 
 | Output | From | Destination | Commit |
 |---|---|---|---|
-| ADR: the owner's read access to the lakehouse, and where its key lives | D2 | `docs/decisions/`, next free number | Pending |
+| ADR: the owner's read access to the lakehouse, and where its key lives | D2 | [ADR-0056](../decisions/0056-owner-read-only-lakehouse-access.md); `docs/architecture.md`, Storage security | Done |
 | Access script | D3, D4, D6 | `pipeline/scripts/create_lakehouse_access.sql` | Pending |
 | Connection and query instructions, with the filter table of D1 | D1, D2, D4, D5 | `docs/lakehouse.md`, new section | Pending |
 | Reminder for new tables | D6 | `docs/lakehouse.md` › Adding a table | Pending |
