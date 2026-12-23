@@ -20,7 +20,7 @@ Current: where work resumes, with only the context the next session needs: the s
 - State: Draft 📝
 - Phase: [x] Questions · [ ] Conclusion (no run: Method, Steps and Steps review do not apply)
 - Started: — · Finished: —
-- Current: D1 to D6 decided, with no question left for a run. Next, in order: deliver the pending records of 5.6; the owner runs the script and the first real query (D6 › Acceptance); write the Conclusion and close
+- Current: D1 to D6 decided, with no question left for a run. Records of 5.6 delivered. Next, in order: the owner runs the script and the first real query (D6 › Acceptance); write the Conclusion and close
 
 ## 1. Questions — what we need to know
 
@@ -165,7 +165,7 @@ One script creates the local DuckDB file's schemas, views and macros. The file c
 | What | Where |
 |---|---|
 | Script with the 3 schemas, 8 views and 4 macros | `pipeline/scripts/create_lakehouse_access.sql`, since the pipeline owns the tables |
-| How to connect, register the key and query | A new section of `docs/lakehouse.md` |
+| How to connect, register the key and query | `docs/lakehouse-sql-access.md`, a guide apart from the catalog, which is a reference (Diátaxis) |
 | Reminder to add each new table to the script | `docs/lakehouse.md` › Adding a table |
 | `lakehouse.duckdb` | The owner's computer, outside the repository |
 
@@ -199,8 +199,8 @@ One script creates the local DuckDB file's schemas, views and macros. The file c
 |---|---|---|---|
 | ADR: the owner's read access to the lakehouse, and where its key lives | D2 | [ADR-0056](../decisions/0056-owner-read-only-lakehouse-access.md); `docs/architecture.md`, Storage security | Done |
 | Access script | D3, D4, D6 | `pipeline/scripts/create_lakehouse_access.sql` | Done |
-| Connection and query instructions, with the filter table of D1 | D1, D2, D4, D5 | `docs/lakehouse.md`, new section | Pending |
-| Reminder for new tables | D6 | `docs/lakehouse.md` › Adding a table | Pending |
+| Connection and query instructions, with the filter table of D1 | D1, D2, D4, D5 | [Querying the lakehouse with SQL](../lakehouse-sql-access.md) | Done |
+| Reminder for new tables | D6 | [Lakehouse catalog › Adding a table](../lakehouse.md#adding-a-table) | Done |
 
 ## 6. Sources
 

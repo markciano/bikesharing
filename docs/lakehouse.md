@@ -2,7 +2,7 @@
 
 This catalog lists the Delta tables the pipeline keeps in the `bikesharing-lakehouse` bucket: what each one holds, who reads it and how it is maintained. It is the reference for changing a table's settings and for adding a table. The pattern all of them follow is decided in [ADR-0052](decisions/0052-delta-maintenance-and-access-pattern.md).
 
-The numbers behind the settings, such as how many months are kept, live only in `pipeline/src/bikesharing/core/settings.py`; the catalog names the constant that holds each one. `bikesharing.shell.delta` is the only module that reads or writes the tables.
+The numbers behind the settings, such as how many months are kept, live only in `pipeline/src/bikesharing/core/settings.py`; the catalog names the constant that holds each one. `bikesharing.shell.delta` is the only module that reads or writes the tables; the owner also reads them with SQL ([Querying the lakehouse with SQL](lakehouse-sql-access.md)).
 
 ## How to read an entry
 
@@ -224,12 +224,13 @@ Once a day, at `MAINTENANCE_LOCAL_TIME`, a run does three more tasks after its l
 
 ## Adding a table
 
-The first five steps apply to every table; the last two, only to some.
+The first six steps apply to every table; the last two, only to some.
 
 1. **Name and path:** add the table to `TableName` and `TABLE_PATHS` in `settings.py`.
 2. **Entry:** add its row to the summary and its entry under [Tables](#tables), with the five parts in order. `tests/integration/test_lakehouse_catalog.py` fails if the entry or a part is missing.
 3. **Schema and partitions:** add its schema to `TABLE_SCHEMAS` in `bikesharing.shell.delta`, and its partition columns to `PARTITION_COLUMNS` and `DATE_PARTITION`. Partition only by what the readers filter by, and leave a small table without partitions.
 4. **Readers:** add each read and MERGE to `bikesharing.shell.delta`, limited to the part of the table it needs and naming the columns it returns. No test checks that limit.
 5. **Checkpoint:** add the table to `CHECKPOINT_INTERVAL`, choosing between the two cases of [Checkpoints](#checkpoints). The test of the table properties fails if it is missing.
-6. **Compaction:** add the table to `COMPACTION_THRESHOLD` only if its readers need whole the partitions still being written.
-7. **Retention:** add the table to `RETENTION_MONTHS` only if [ADR-0021](decisions/0021-retention-per-layer.md) limits how long its layer is kept.
+6. **SQL access:** add the table to `pipeline/scripts/create_lakehouse_access.sql`, as a view if it has no partitions or as a macro with its partition columns if it does. Once the table exists in production, the owner runs the script again ([Setting up the access](lakehouse-sql-access.md#setting-up-the-access)). No test checks this step.
+7. **Compaction:** add the table to `COMPACTION_THRESHOLD` only if its readers need whole the partitions still being written.
+8. **Retention:** add the table to `RETENTION_MONTHS` only if [ADR-0021](decisions/0021-retention-per-layer.md) limits how long its layer is kept.
