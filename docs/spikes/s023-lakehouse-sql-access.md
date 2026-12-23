@@ -20,13 +20,15 @@ Current: where work resumes, with only the context the next session needs: the s
 - State: Draft 📝
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
-- Current: Questions, 1.2 Decided at framing: D1 and D2 written. Pending, in order: D3 layers, D4 guards against full reads, D5 SQL client, D6 delivery. If none leaves a question that only a run can settle, the spike closes with its decisions, without Method or Steps
+- Current: D1 to D6 decided, with no question left for a run, so Method and Steps do not apply. Next, in order: remove the sections that do not apply; deliver the records of 5.6, the ADR first; the owner runs the script and the first real query (D6 › Acceptance); write the Conclusion and close
 
 ## 1. Questions — what we need to know
 
 ### 1.1 Context
 
 <!-- 2–4 sentences: the decisions this spike takes, which of them depend on evidence and why, and the spikes or designs it builds on. -->
+
+The lakehouse tables are Delta files on R2, with no database to connect to. This spike decides how the owner queries them with SQL from their own computer: securely, with bounded reads and nothing new to operate. Every decision is taken at framing, from documentation and arithmetic: no unknown left would change a choice, so nothing is measured.
 
 ### 1.2 Decided at framing
 
@@ -101,7 +103,81 @@ The protection is similar: both are plain text on the same disk. The secret's fi
 
 **Rejected:** the key in `.env`. DBeaver would have to be opened from a terminal with the variables loaded every time.
 
-#### D`<N>`. `<Title of decision N>`
+#### D3. Scope: every table of the lakehouse
+
+The access covers the 12 tables of the [lakehouse catalog](../lakehouse.md#tables), in one schema per layer:
+
+| Schema | Tables | Useful for |
+|---|---|---|
+| `gold` | `latest_station_count`, `fct_system_capture`, `fct_daily_fleet`, `fct_episode` | Analysis |
+| `silver` | `station_stock`, `dim_station`, `dim_date`, `dim_time_of_day`, `dim_system`, `plus_p_list` | Dimensions, and the detail behind a gold figure |
+| `control` | `processed_objects`, `computed_days` | What the pipeline has processed |
+
+- **Security:** leaving a layer out protects nothing, since R2 tokens scope to a whole bucket and the three layers share one.
+- **Cost:** the worst case of D1 is already a silver table.
+
+**Rejected:**
+
+- **Gold only:** a gold figure could not be traced to its detail.
+- **Bronze:** it holds captured files, not tables, in a bucket the token cannot read.
+
+#### D4. Guards: macros with required dates for the large tables
+
+The large tables are read through table macros, which are saved queries with parameters. A call without its dates fails and reads nothing, so the filter cannot be forgotten. This applies the rule of [ADR-0052](../decisions/0052-delta-maintenance-and-access-pattern.md) that each read states its range.
+
+| Tables | Access | Parameters |
+|---|---|---|
+| `station_stock`, `fct_system_capture`, `fct_episode` | Macro | First and last `local_date` |
+| `processed_objects` | Macro | `system`, `feed`, first and last `utc_date` |
+| The other 8 | View | None; they are small |
+
+- **Where they live:** in a DuckDB file on the owner's computer, which holds definitions and no data. They affect neither R2 nor the pipeline.
+- **Changes:** a macro is replaced or dropped with one statement.
+- **Freshness:** each query reads the latest version of the table.
+- **Cache:** DuckDB's own, in memory while the session is open. Repeated work on the same days uses a temporary table.
+
+**Not documented:** whether the dates of a macro skip files as a written filter does. If they did not, the cost is the worst case of D1. `EXPLAIN ANALYZE` shows it in the first real query.
+
+**Rejected:**
+
+- **Views for every table:** closer to a usual database, but a forgotten filter reads the whole table. DuckDB has no setting that requires one.
+- **Disk cache extension:** one more element, for reads that already cost almost nothing.
+
+#### D5. Client: DBeaver
+
+The owner queries from DBeaver, through a connection to the local DuckDB file of D4. It is already installed and known to the owner, and DuckDB documents the connection.
+
+| Limit | What to do |
+|---|---|
+| Only one program can open the file for writing | Close the connection before using another client |
+| Versions before DuckDB 2.0 cannot open a 2.0 file | Use a 2.0 driver in DBeaver |
+| Macros may not show in its navigator (not documented) | Call them from the editor all the same |
+
+**Not chosen as the main client,** though both can open the same file later:
+
+- **DuckDB's web interface:** a second tool to learn. The data stays on the computer, but its page loads from the internet.
+- **Terminal:** uncomfortable for exploring large results.
+
+#### D6. Delivery: one SQL script in the repository, within T090
+
+One script creates the local DuckDB file's schemas, views and macros. The file can then be recreated on any computer.
+
+| What | Where |
+|---|---|
+| Script with the 3 schemas, 8 views and 4 macros | `pipeline/scripts/create_lakehouse_access.sql`, since the pipeline owns the tables |
+| How to connect, register the key and query | A new section of `docs/lakehouse.md` |
+| Reminder to add each new table to the script | `docs/lakehouse.md` › Adding a table |
+| `lakehouse.duckdb` | The owner's computer, outside the repository |
+
+- **The key:** neither the script nor the instructions contain it, and registering it must leave no copy in a client's history. How is checked in DuckDB's documentation before the instructions are written.
+- **Acceptance:** the owner's first real query with a macro returns data, and `EXPLAIN ANALYZE` shows how many files it read.
+
+**Departure from the repository's rules:** code worth keeping goes through a design. This script is built here without one, since it only defines reads of existing tables, and T090 allows a small script.
+
+**Rejected:**
+
+- **Script only on the owner's computer:** it would be lost with the computer, and new tables would not reach it.
+- **A separate task:** another branch and PR for one small script.
 
 <!-- In this order, so the reader finds what matters first:
 1. The decision and why, in one short paragraph. If it depends on a Q, name it and what happens if its Gate fails.
@@ -273,7 +349,10 @@ Observed window: `<from–to, UTC; what it does not cover>`
 
 | Output | From | Destination | Commit |
 |---|---|---|---|
-| `<ADR, requirement, source card or task>` | `<e.g. D1, F3>` | `<document and section>` | `<Done, or Pending>` |
+| ADR: the owner's read access to the lakehouse, and where its key lives | D2 | `docs/decisions/`, next free number | Pending |
+| Access script | D3, D4, D6 | `pipeline/scripts/create_lakehouse_access.sql` | Pending |
+| Connection and query instructions, with the filter table of D1 | D1, D2, D4, D5 | `docs/lakehouse.md`, new section | Pending |
+| Reminder for new tables | D6 | `docs/lakehouse.md` › Adding a table | Pending |
 
 ## 6. Sources
 
