@@ -40,7 +40,6 @@ paths: # mirrors the lint scope (globs) in .markdownlint-cli2.yaml; keep both in
 ## Tone & writing style guidelines
 
 - **Professional & Accessible:** Maintain a rigorous, technical, yet clear and approachable tone. Avoid complex phrasing, or pretentious vocabulary.
-- **Clarity First:** Prioritize practical understanding over formal complexity.
 - **Direct & Action-Oriented:** Use active voice and concise sentences.
 - **Plain Technical English:** Use precise industry terms (e.g., *idempotency, schema evolution, pipeline latency*) without unnecessary buzzwords or fluff.
 - **Neutral:** neutral wording about vendors and tools (e.g. "not exact", not "incoherent").
