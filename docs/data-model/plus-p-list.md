@@ -12,7 +12,7 @@
   - Foreign keys: —
 - **History:** none: the list holds the current state, and [`dim_station`](dim-station.md) keeps its history as versions of each station.
 - **Business process and questions:** feeds `has_plus_p` of [`dim_station`](dim-station.md), which DQM9 and the published answers read.
-- **Sources:** [`nextbike-live.json`](../sources/ambici.md#nextbike-livejson) and [`station_information`](../sources/ambici.md#station_information) of AMBici, read by the script that rebuilds the list on demand, never by the pipeline ([d005 › D18](../designs/d005-data-model.md#d18-ambicis-p-stations), [d016 › D7](../designs/d016-station-stock-and-dimensions.md#d7-upkeep-of-the-p-list)).
+- **Sources:** [`nextbike-live.json`](../sources/ambici.md#nextbike-livejson) and [`station_information`](../sources/ambici.md#station_information) of AMBici, read when the list is rebuilt by hand every 3 months, with the [script of the spike](../../spikes/d005-data-model/README.md#11-plus-p), never by the pipeline ([d005 › D18](../designs/d005-data-model.md#d18-ambicis-p-stations), [d016 › D7](../designs/d016-station-stock-and-dimensions.md#d7-upkeep-of-the-p-list)).
 - **Table rules:**
   - Transformation specs: [TR45](../data-model.md#dimensions).
   - Runtime rules: —
