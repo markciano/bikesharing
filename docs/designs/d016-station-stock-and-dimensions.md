@@ -1858,32 +1858,6 @@ def compact_table(tables: Tables, table: TableName) -> CompactionMetrics:
     counted as one partition."""
 
 
-def table_version(tables: Tables, table: TableName) -> int:
-    """Return the table's current version, as the run's handle loaded it."""
-
-
-def table_columns(tables: Tables, table: TableName) -> tuple[str, ...]:
-    """Return the names of the table's columns, in order, as the run's handle
-    loaded them."""
-
-
-def station_stock_day_rows(
-    tables: Tables, local_date: date, *, version: int | None = None
-) -> ArrowStream:
-    """Return every row of station_stock of one local day with every column of
-    STATION_STOCK_SCHEMA that the version read has, its lineage included, pruned
-    by the day's partition; of the table's version when it is given, by time
-    travel, or of the current one otherwise. A version before the link lacks
-    STATION_KEY_FIELDS."""
-
-
-def restore_table(
-    tables: Tables, table: TableName, version: int, *, code_version: str
-) -> None:
-    """Restore the table to version in one commit that copies no data, whose
-    custom metadata names code_version; it takes away the columns added since."""
-
-
 def clear_gold_table(tables: Tables, table: TableName) -> None:
     """Delete every row of a table of gold, after its rows of computed_days, so
     that a delete cut between the two never leaves a day recorded without its
@@ -1911,8 +1885,8 @@ def clear_gold_table(tables: Tables, table: TableName) -> None:
 - **T060.3 changes the rows of `dim_time_of_day`, not this mechanism:** its deployment rewrites the table. A new fixed table joins `FIXED_TABLES`.
 - **`relink_station_stock` serves both links,** a change of a station processed late in a run and the [counts already stored](#counts-already-stored) one day at a time; it can change `station_key` alone of the observed row, the one exception of DQR2, and fills `is_from_archive` only in the link of the stored counts, the one time it is null.
 - **A relinked count keeps the lineage of the run that observed it,** as step 5 of the link checks; who relinked it is in the commit's custom metadata.
-- **`table_version`, `table_columns`, `station_stock_day_rows` and `restore_table` serve the link's script,** which reaches Delta only through this module ([ADR-0052](../decisions/0052-delta-maintenance-and-access-pattern.md)): the noted version, the check that a restore took the added columns away, the comparison of every row with the noted version, and the restore. `station_stock_day_rows` is the one reader that returns the lineage, since it feeds the check, not dbt.
-- **`clear_gold_table` serves only `load_gold.py --delete`,** which the owner runs; no run calls it. `delete_partitions` deletes by date, and two tables of gold have no partitions; `restore_table` returns a whole table to a version, which in `computed_days` would take away the days of the other daily table.
+- **What served only the link's script is removed with it:** `table_version`, `table_columns`, `station_stock_day_rows` and `restore_table`, which were in this module because it is the only way to Delta ([ADR-0052](../decisions/0052-delta-maintenance-and-access-pattern.md)). **DI8**
+- **`clear_gold_table` serves only `load_gold.py --delete`,** which the owner runs; no run calls it. `delete_partitions` deletes by date, and two tables of gold have no partitions; a restore of the whole table to an earlier version would, in `computed_days`, take away the days of the other daily table.
 - **Later tasks:** T060.4 writes `is_from_archive` true when it inserts the archive's counts, through `merge_station_stock`; a new version of a station that T060.6 adds relinks its counts through `relink_station_stock`.
 
 #### `dbt_runner`
@@ -2277,9 +2251,9 @@ def main() -> int:
 | R35 | Test | A row of `published_station_count` with extra columns, `station_key`, the validity dates and `run_id` among them, gives a file without them, in both lists | unit |
 | R36 | Test | A name with markup, quotes and SQL is stored by `dim_station` only trimmed, and published by `build_published_file` with the same text | unit (dbt), unit |
 | R37 | Test | The writer that relinks `station_stock.station_key` fills each count with the key of the version of its station in force at its capture, on a local Delta table | integration |
-| R37 | Test | `link_station_stock.py` links a count taken before its station's first version to that version, which then starts at the count with its key, attributes and end kept | integration |
+| R37 | Test | `link_station_stock.py` links a count taken before its station's first version to that version, which then starts at the count with its key, attributes and end kept; removed with the script in Step 43 | integration |
 | R37 | Demonstration | `link_station_stock.py` links the copy of the rehearsal, then production, and passes its check of the link | — |
-| R38 | Test | `restore_table` returns a local Delta table to a noted version, its rows and the columns added since included | integration |
+| R38 | Test | `restore_table` returns a local Delta table to a noted version, its rows and the columns added since included; removed with the function in Step 43 **DI8** | integration |
 | R38 | Demonstration | In the rehearsal, a check made to fail restores the whole copy to the noted version, and the script names the check | — |
 
 ## 3. Steps
@@ -3839,3 +3813,4 @@ Measured from the end of the catch-up, on 2026-12-22 at about 23:00 local time, 
 | DI5 | [`dbt_runner`](#dbt_runner), [Step 11](#step-11--the-run-reads-station_information-and-writes-the-dimensions) | `dbt_build` runs only the data tests whose parents are all selected (`--indirect-selection cautious`) | With dbt's default, a batch of `station_information` runs DQR13 through the staging of `station_status` that `+dim_station` selects, and fails on `station_stock`, which it does not build | Step 11 |
 | DI6 | [`events`](#events), [Step 29](#step-29--events-and-alert-of-the-daily-update) | DSH4's Failing rules and batches counts `gold_day_failed` only with `status` `given_up`, as ALR1 does | The panel takes ALR1's events from the registry, so it would also count the attempts retried on their own, which ALR1 does not | Step 29 |
 | DI7 | [First load of gold](#first-load-of-gold), [Step 32](#step-32--first-load-of-gold-script) | `check` reconciles each table of gold with `station_stock`, the episodes included, and writes the rule of the frozen count (TR69) a second time, in its own SQL (source-to-target reconciliation) | Episodes that are missing leave no wrong row, so only their source shows them; a check that shared the model's rule would share its fault, and if the two drift apart, `check` fails | Step 32 |
+| DI8 | [`delta`](#delta), [Test plan](#published-answers-and-stored-counts), [Step 43](#step-43--link-script-removed) | `table_version`, `table_columns`, `station_stock_day_rows` and `restore_table` are removed with their tests, after the link's script; `add_columns` stays (expand and contract: what served only the migration goes with it) | Only the script called them and no later task plans to, while T060.3 and T060.6 add columns with `add_columns`; R38 is a requirement of the link alone, which has passed in production | Step 43 |
