@@ -15,7 +15,7 @@ resource "grafana_mute_timing" "pages_active" {
 }
 
 # The tree has two policies and tickets have none: a ticket falls to the root, whose default
-# is IRM, where its route leads to a chain with no steps. An alert groups by its ID and
+# is IRM, where the default route leads to the tickets' chain. An alert groups by its ID and
 # system into one notification, repeated every 4 h while it fires, Grafana's default
 # (d009, Notification grouping).
 resource "grafana_notification_policy" "root" {

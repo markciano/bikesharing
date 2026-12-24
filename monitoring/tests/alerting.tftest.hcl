@@ -140,8 +140,8 @@ run "a_page_chain_notifies_the_owner_as_important_waits_five_minutes_and_repeats
   }
 }
 
-# Verifies d009 R35
-run "a_ticket_chain_has_no_steps" {
+# Verifies d009 R35, as T091 changes it
+run "a_ticket_chain_notifies_the_owner_once_as_not_important" {
   command = plan
 
   # An id exists only after apply; a known one lets the plan compare which chain a step hangs from.
@@ -157,8 +157,18 @@ run "a_ticket_chain_has_no_steps" {
     override_during = plan
   }
 
-  # The chain exists and is the integration's default route; every step declared in
-  # irm.tf hangs from the pages' chain, so the ticket's has none.
+  # The steps that wait and repeat hang from the pages' chain, so the ticket's only step
+  # notifies once.
+  assert {
+    condition     = grafana_oncall_escalation.ticket_notify.escalation_chain_id == "ticket-chain" && grafana_oncall_escalation.ticket_notify.position == 0
+    error_message = "The ticket's step must be the first of the tickets' chain."
+  }
+
+  assert {
+    condition     = grafana_oncall_escalation.ticket_notify.type == "notify_persons" && grafana_oncall_escalation.ticket_notify.important == false && grafana_oncall_escalation.ticket_notify.persons_to_notify == grafana_oncall_escalation.page_notify.persons_to_notify
+    error_message = "The ticket's step must notify the owner, as not important."
+  }
+
   assert {
     condition     = grafana_oncall_escalation_chain.ticket.name == "ticket" && grafana_oncall_escalation_chain.page.name == "page"
     error_message = "Both escalation chains must exist."
@@ -172,7 +182,7 @@ run "a_ticket_chain_has_no_steps" {
         grafana_oncall_escalation.page_repeat,
       ] : s.escalation_chain_id == "page-chain"
     ])
-    error_message = "Every escalation step must belong to the pages' chain."
+    error_message = "Every step of a page must belong to the pages' chain."
   }
 }
 
