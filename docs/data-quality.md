@@ -1,77 +1,167 @@
 # Data quality
 
-The quality catalog of silver and gold: the runtime rules, checked on real data in every run, and the quality indicators, measured over time ([d007 › D4](designs/d007-pipeline-design.md#d4-data-quality-in-four-classes)). How each table and value is built, and what the model's documents hold, live in [data-model.md › Data contract](data-model.md#data-contract). Each item cites the decision it applies, and the test or alert that checks it cites the item's ID. IDs are flat, with a prefix per class, and never reused: `DQR` for a runtime rule and `DQM` for a quality indicator, a quality measure in ISO/IEC 25024. Dimensions follow DAMA-DMBOK: accuracy, completeness, consistency, timeliness, validity and uniqueness.
+This catalog lists the checks the project makes on the quality of its data, in silver, in gold and in the files it publishes. There are two kinds, because they answer different questions:
 
-## Schema
+- **Runtime rules (`DQR`): is this data correct?** The pipeline checks them in every run. Each one passes or fails, and a failure can stop the data from being published.
+- **Quality indicators (`DQM`): how good is the data over time?** Each one is a measurement compared with a target. It never stops the data.
 
-Every run checks each column of silver and gold against its schema, the type, nullability and accepted values of its row in its table's worksheet. A schema carries no ID and is not repeated here ([d007 › #1](designs/d007-pipeline-design.md#22-decision-summary)).
+For example, suppose Bicing publishes a capture with far fewer stations than usual. DQR12 fails in that run and the owner gets a warning. If captures are missing altogether, there is nothing for a rule to check: the gap shows up in DQM7, which measures how much of the month was captured.
 
-A row that fails its schema is quarantined: it is written to the quarantine table with the check it failed and the bronze object it comes from, the failure is logged in the run's events, and the rest of its batch publishes. When a new code version is deployed, each bronze object with rows in quarantine is processed again, adding only the rows silver and gold do not hold yet ([d007 › #1](designs/d007-pipeline-design.md#22-decision-summary)). DQR13 counts the quarantined rows as accounted for. TODO(T060.5): until the quarantine table is built, a row that fails its schema halts its batch, which stays pending ([d008 › D9](designs/d008-pipeline-platform-and-walking-skeleton.md#d9-a-failed-batch-halts-the-pipeline-until-t0605)).
+Each check has an ID, which its test or alert cites and which is never reused. Its **dimension** is the aspect of quality it protects, as DAMA-DMBOK names them: accuracy, completeness, consistency, timeliness, validity or uniqueness.
 
-## Severity
-
-A runtime rule's severity follows who causes its failure ([d007 › D4](designs/d007-pipeline-design.md#d4-data-quality-in-four-classes)):
-
-- **error:** a rule on the pipeline's own logic. Following Write-Audit-Publish, a batch that fails commits nothing to silver and gold and is set aside until a new code version; a file that fails is not deployed, and the run ends with no failure signal. The page keeps the last file that passed, and the failure is logged in the run's events ([d007 › #9](designs/d007-pipeline-design.md#22-decision-summary)). TODO(T060.5): until batches can be set aside, a batch that fails stays pending and fails the run ([d008 › D9](designs/d008-pipeline-platform-and-walking-skeleton.md#d9-a-failed-batch-halts-the-pipeline-until-t0605)).
-- **warn:** a rule on a provider's data. The failure is logged and the batch is committed.
+This catalog does not explain how tables and values are built: that is in the [data contract](data-model.md#data-contract) of the data model. The reasons for this way of checking quality are in [ADR-0042](decisions/0042-data-quality-classes-and-severity.md).
 
 ## Runtime rules
 
+The pipeline checks the data before making it visible, a pattern known as Write-Audit-Publish. Each run makes two kinds of check: the schema of every column, and the rules in the tables below.
+
+### Schema checks
+
+Every column of silver and gold has a type, says whether it can be null and, in some cases, lists its accepted values. The [worksheet](data-model.md#star-schemas) of each table defines them, so they have no ID and are not repeated here.
+
+A row that fails is set apart in a quarantine table, with the check it failed and the bronze object it came from. The rest of its batch is published. When a new version of the code is deployed, the objects with quarantined rows are processed again, and only the missing rows are added.
+
+TODO(T060.5): build the quarantine table. Until then, a row that fails halts its whole batch, which stays pending.
+
+### Severity
+
+What happens when a rule fails depends on who caused the failure:
+
+- **error:** the pipeline's own logic is wrong, so the data is not published.
+  - A batch that fails adds nothing to silver or gold, and is set aside until a new version of the code.
+  - A file that fails is not deployed. The page keeps the last file that passed, and the run sends no failure signal.
+- **warn:** the provider's data is unusual. The project cannot fix it, so the data is published anyway.
+
+Both are logged in the run's events.
+
+TODO(T060.5): set failed batches aside. Until then, a batch that fails stays pending and the run fails.
+
 ### Facts
 
-| ID | Rule | Dimension | Severity |
+These rules protect the fact tables, which hold what happened at the stations. Most of them make sure that nothing is counted twice.
+
+| ID | Dimension | Rule | Severity |
 |---|---|---|---|
-| DQR1 | `station_stock` shall hold one row per station and capture ([d005 › D4](designs/d005-data-model.md#d4-business-processes-and-the-grain-of-the-stock)). | Uniqueness | error |
-| DQR2 | `station_stock` shall never update or delete a row once written, except its `station_key`, a link the pipeline computes, which is corrected when a change to a station is processed late and filled in the counts stored before it existed ([d005 › D4](designs/d005-data-model.md#d4-business-processes-and-the-grain-of-the-stock), [d016 › `station_stock`](designs/d016-station-stock-and-dimensions.md#station_stock)). | Consistency | error |
-| DQR3 | The stock by vehicle type shall hold one row per station, capture and vehicle type ([d005 › D4](designs/d005-data-model.md#d4-business-processes-and-the-grain-of-the-stock)). TODO(T060.3): build its data test. | Uniqueness | error |
-| DQR4 | The stock movements shall hold one row per station and pair of consecutive counts with departures or arrivals ([d005 › D4](designs/d005-data-model.md#d4-business-processes-and-the-grain-of-the-stock)). TODO(T060.3): build its data test. | Uniqueness | error |
-| DQR5 | Each row of the stock movements shall hold departures or arrivals above 0, never both ([d005 › D22](designs/d005-data-model.md#d22-departures-and-arrivals)). TODO(T060.3): build its data test. | Validity | error |
-| DQR6 | For each station and day, the stock movements' arrivals minus departures shall equal the sum, over the pairs of consecutive real-time counts whose later count falls on that day, of each rise in the vehicles at the station with `is_returning` true in both counts and each drop, as a negative, with `is_renting` true in both ([d005 › D22](designs/d005-data-model.md#d22-departures-and-arrivals), [D23](designs/d005-data-model.md#d23-movements-across-gaps-in-capture), [D24](designs/d005-data-model.md#d24-movements-at-an-out-of-service-station)). TODO(T060.3): build its data test. | Consistency | error |
-| DQR10 | Every fact row shall reference an existing row of each dimension its process has in the bus matrix ([d005 › D5](designs/d005-data-model.md#d5-conformed-dimensions)). TODO(T060.3): build its data test on the facts T060.3 builds. | Consistency | error |
-| DQR16 | `fct_system_capture` shall hold one row per system and capture ([d016 › `fct_system_capture`](designs/d016-station-stock-and-dimensions.md#fct_system_capture)). | Uniqueness | error |
-| DQR17 | `fct_daily_fleet` shall hold one row per system and closed local day ([d016 › `fct_daily_fleet`](designs/d016-station-stock-and-dimensions.md#fct_daily_fleet)). | Uniqueness | error |
-| DQR18 | `fct_episode` shall hold one row per station, episode type and start ([d016 › `fct_episode`](designs/d016-station-stock-and-dimensions.md#fct_episode)). | Uniqueness | error |
+| DQR1 | Uniqueness | `station_stock` has one row per station and capture. | error |
+| DQR2 | Consistency | A row of `station_stock` is never updated or deleted once written. The only exception is `station_key`, a link the pipeline computes: it is corrected when a change to a station is processed late, and filled in for counts stored before the column existed. | error |
+| DQR3 | Uniqueness | The stock by vehicle type has one row per station, capture and vehicle type. TODO(T060.3): build its data test. | error |
+| DQR4 | Uniqueness | The stock movements have one row per station and pair of consecutive counts with departures or arrivals. TODO(T060.3): build its data test. | error |
+| DQR5 | Validity | Each row of the stock movements has departures or arrivals above 0, never both. TODO(T060.3): build its data test. | error |
+| DQR6 | Consistency | The stock movements match a separate calculation made from `station_stock`. For each station and day, arrivals minus departures equal the sum of the changes in vehicles between consecutive real-time counts. A rise counts only if `is_returning` is true in both counts, and a drop only if `is_renting` is. Each change belongs to the day of its later count. TODO(T060.3): build its data test, without reusing the code that builds the table. | error |
+| DQR10 | Consistency | Every fact row points to an existing row in each dimension its process uses. TODO(T060.3): build its data test on the facts T060.3 builds. | error |
+| DQR16 | Uniqueness | `fct_system_capture` has one row per system and capture. | error |
+| DQR17 | Uniqueness | `fct_daily_fleet` has one row per system and closed local day. | error |
+| DQR18 | Uniqueness | `fct_episode` has one row per station, episode type and start. | error |
 
 ### Dimensions
 
-| ID | Rule | Dimension | Severity |
+These rules protect the dimension tables, which describe the systems, dates, times and stations that the facts point to.
+
+| ID | Dimension | Rule | Severity |
 |---|---|---|---|
-| DQR7 | `dim_system` shall hold one row per system: AMBici and Bicing ([d005 › D5](designs/d005-data-model.md#d5-conformed-dimensions)). | Uniqueness | error |
-| DQR8 | `dim_date` shall hold one row per day ([d005 › D5](designs/d005-data-model.md#d5-conformed-dimensions)). | Completeness | error |
-| DQR9 | `dim_time_of_day` shall hold one row per minute of the day ([d005 › D5](designs/d005-data-model.md#d5-conformed-dimensions)). | Completeness | error |
-| DQR15 | `dim_station` shall hold, for each station, exactly one version in force at each instant from its first `valid_from` on: the validity periods neither overlap nor leave gaps, and only the last one has a null `valid_to` ([d016 › `dim_station`](designs/d016-station-stock-and-dimensions.md#dim_station)). | Uniqueness | error |
+| DQR7 | Uniqueness | `dim_system` has one row per system: AMBici and Bicing. | error |
+| DQR8 | Completeness | `dim_date` has one row per day. | error |
+| DQR9 | Completeness | `dim_time_of_day` has one row per minute of the day. | error |
+| DQR15 | Uniqueness | `dim_station` has exactly one version of each station in force at any instant, from its first `valid_from` on. Versions neither overlap nor leave gaps, and only the last one has a null `valid_to`. | error |
 
 ### Reference data
 
-| ID | Rule | Dimension | Severity |
+These rules protect [`plus_p_list`](data-model/plus-p-list.md), the AMBici stations where a bike can be left beside the docks when they are full. No feed publishes this list, so the owner rebuilds it by hand every 3 months.
+
+| ID | Dimension | Rule | Severity |
 |---|---|---|---|
-| DQR21 | `plus_p_list` shall list each station once ([d016 › `plus_p_list`](designs/d016-station-stock-and-dimensions.md#plus_p_list)). | Uniqueness | error |
-| DQR22 | Every row of `plus_p_list` shall name its station ([d016 › `plus_p_list`](designs/d016-station-stock-and-dimensions.md#plus_p_list)). | Completeness | error |
-| DQR23 | Every row of `plus_p_list` shall have a name ([d016 › `plus_p_list`](designs/d016-station-stock-and-dimensions.md#plus_p_list)). | Completeness | error |
+| DQR21 | Uniqueness | Each station appears once. | error |
+| DQR22 | Completeness | Every row identifies its station. | error |
+| DQR23 | Completeness | Every row has a name. | error |
 
 ### Runs and published files
 
-| ID | Rule | Dimension | Severity |
+These rules check what enters and leaves a run: the feeds it reads, the rows it adds and the data it publishes.
+
+| ID | Dimension | Rule | Severity |
 |---|---|---|---|
-| DQR11 | If a bronze feed adds or drops a field of those the model reads ([data-model.md › RDM2, RDM6](data-model.md#model-as-a-whole)), then the run shall log a schema drift ([d007 › D4](designs/d007-pipeline-design.md#d4-data-quality-in-four-classes)). | Validity | warn |
-| DQR12 | If a capture of a system lists fewer than 95% of the median number of stations of that system's captures in the 7 days before its capture instant, then the run shall log a volume drop; with fewer than 60 such captures, the rule is not evaluated and the run logs it as such ([d007 › D4](designs/d007-pipeline-design.md#d4-data-quality-in-four-classes), [d009 › D6](designs/d009-monitoring.md#d6-volume-drop-at-95-of-a-7-day-median)). | Completeness | warn |
-| DQR13 | The rows a run adds to silver and gold shall match the items it reads from bronze, by count, or by total in a gold table that aggregates ([d007 › D4](designs/d007-pipeline-design.md#d4-data-quality-in-four-classes)). | Completeness | error |
-| DQR14 | Each file the pipeline publishes shall match its JSON Schema before it is deployed ([d007 › D2](designs/d007-pipeline-design.md#d2-visualization-after-all-slices), [D4](designs/d007-pipeline-design.md#d4-data-quality-in-four-classes)). | Validity | error |
-| DQR20 | `latest_station_count` shall hold one row per station ([d016 › `latest_station_count`](designs/d016-station-stock-and-dimensions.md#latest_station_count)). | Uniqueness | error |
+| DQR11 | Validity | The [feeds the model reads](data-model.md#model-as-a-whole) keep the same fields: none is added or dropped. | warn |
+| DQR12 | Completeness | A capture lists at least 95% of its system's usual number of stations: the median of its captures in the previous 7 days. With fewer than 60 captures in those days, the rule is not evaluated and the run logs it. | warn |
+| DQR13 | Completeness | The rows a run adds to silver and gold match what it read from bronze: the same count or, in gold tables that aggregate, the same total. Quarantined rows count as accounted for. | error |
+| DQR14 | Validity | Each published file matches its JSON Schema before it is deployed. | error |
+| DQR20 | Uniqueness | `latest_station_count` has one row per station. | error |
 
 ## Quality indicators
 
-Each indicator is kept because it prompts an action, on capture, on a provider or on the model's reference data, or because it measures a provider's quality ([d002 › Q2](designs/d002-requirements.md#guiding-questions)); Why says which. A target's initial value comes from what the source cards measured on real captures. DQM4, DQM5, DQM8 and DQM9 form each provider's scorecard. Built in says where each indicator is built: a gold table, and the query that gives its value when there is one, when it measures silver and gold, the observability of the pipeline and capture when it measures something outside the model ([d007 › D4](designs/d007-pipeline-design.md#d4-data-quality-in-four-classes)). Rows are ordered by Built in, observability last. Each target is reviewed against weeks of production indicators by the child that closes it ([d007 › #11](designs/d007-pipeline-design.md#22-decision-summary)). TODO(T060.3): review DQM4's target.
+An indicator shows a trend that a single run cannot: whether captures are being missed, or a provider's data is getting worse. Each one has a target, and is here either because the owner can act on it or because it measures a provider's quality.
 
-| ID | Indicator | Dimension | Target | Built in | Why |
-|---|---|---|---|---|---|
-| DQM7 | The model shall measure each system's completeness as the share of UTC minutes with at least one real-time capture in `station_stock`, counted on each capture's instant, with a minute of two captures counted once ([d005 › D26](designs/d005-data-model.md#d26-timeliness-and-completeness-of-the-feeds), [D33](designs/d005-data-model.md#d33-local-calendar-keys)). | Completeness | At least 99.5% of the minutes of each calendar month for AMBici and 97% for Bicing ([d009 › D7](designs/d009-monitoring.md#d7-capture-completeness-target-per-system)); read by [ALR6](observability.md#alerts) | [`fct_system_capture`](data-model/fct-system-capture.md); the value, `pipeline/dbt/analyses/q2_feed_quality.sql` | A missed month leads the owner to review its cause in capture |
-| DQM5 | The model shall take a Bicing count of `station_stock` as frozen as [TR69](data-model.md#drill-across-service-and-timeliness) defines it ([d005 › D19](designs/d005-data-model.md#d19-last-reported-time-in-the-stock), [D25](designs/d005-data-model.md#d25-lack-of-service-and-frozen-counts), [D27](designs/d005-data-model.md#d27-gold-per-question)). | Timeliness | At most 15 stations frozen in one capture (the most in one capture was 14 in October 2026, from the 14th on, and 26 in November) | [`fct_system_capture`](data-model/fct-system-capture.md); the value, `pipeline/dbt/analyses/q2_feed_quality.sql` | Measures a provider's quality; a published file marks a frozen count to the visitor |
-| DQM8 | The model shall measure each capture's lateness as its capture time minus its response's `last_updated` ([d005 › D26](designs/d005-data-model.md#d26-timeliness-and-completeness-of-the-feeds)). | Timeliness | AMBici: at most 65 s per capture (the most in one capture was 65 s in October 2026, from the 14th on, and 64 s in November); Bicing: —, its `last_updated` is the request time ([bicing › General facts](sources/bicing.md#general-facts)) | [`fct_system_capture`](data-model/fct-system-capture.md); the value, `pipeline/dbt/analyses/q2_feed_quality.sql` | Measures a provider's quality |
-| DQM9 | The model shall measure the share of station items whose vehicles and docks exceed the station's `capacity`, leaving out AMBici's +P stations ([dim_station › TR44](data-model/dim-station.md#mapping)), whose bikes in +P spaces exceed it by design ([d007 › D4](designs/d007-pipeline-design.md#d4-data-quality-in-four-classes)). | Consistency | At most 3% of station items per month in AMBici (1.9% in October 2026, from the 14th on, and 2.2% in November) and 4% in Bicing (3.8%, [bicing › `station_status`](sources/bicing.md#station_status)) | [`fct_system_capture`](data-model/fct-system-capture.md); the value, `pipeline/dbt/analyses/q2_feed_quality.sql` | Measures a provider's quality |
-| DQM4 | The model shall measure the share of real-time station items whose per-type counts in the stock by vehicle type do not add up to the station's `num_vehicles_available` in `station_stock`, over the items whose `num_vehicles_available` is not null ([d005 › D16](designs/d005-data-model.md#d16-vehicles-at-an-out-of-service-station), [D21](designs/d005-data-model.md#d21-per-type-counts-that-do-not-add-up-to-the-stations)). | Consistency | At most 3% of station items per month (Bicing 2.7%, [bicing › `station_status`](sources/bicing.md#station_status)) | Provider scorecard | Measures a provider's quality |
-| DQM1 | When a station whose post code comes from ICGC first appears or its coordinates change, if the 5 nearest addresses ICGC returns do not share one post code, then the review table shall hold a row for that station version ([d005 › D5](designs/d005-data-model.md#d5-conformed-dimensions), [D6](designs/d005-data-model.md#d6-ambicis-post-code)). | Accuracy | TODO(T060.6): from the review table's first rows | Review table | The owner confirms or corrects the station's post code |
-| DQM2 | If a station's municipality, taken from AMBici's region or as Barcelona for Bicing, differs from the one that contains its coordinates, then the review table shall hold a row for that station version ([d005 › D5](designs/d005-data-model.md#d5-conformed-dimensions), [D9](designs/d005-data-model.md#d9-station-municipality)). | Consistency | TODO(T060.6): from the review table's first rows | Review table | The owner confirms or corrects the station's municipality |
-| DQM3 | If a Bicing station's district or neighbourhood codes from `cross_street` differ from those of [data-model.md › TR38](data-model.md#dimensions), then the review table shall hold a row for that station version ([d005 › D5](designs/d005-data-model.md#d5-conformed-dimensions), [D10](designs/d005-data-model.md#d10-barcelona-district-and-neighbourhood)). | Consistency | TODO(T060.6): from the review table's first rows | Review table | The owner confirms or corrects the station's district and neighbourhood |
-| DQM10 | The model shall measure the time since the capture of the data in each file the page serves ([d007 › D4](designs/d007-pipeline-design.md#d4-data-quality-in-four-classes)). | Timeliness | At most one cadence plus one run ([d002 › R3](designs/d002-requirements.md#requirements), [d009 › D8](designs/d009-monitoring.md#d8-page-data-age-keeps-its-target)); read by [ALR4](observability.md#alerts) | Observability (T060.2) | The owner checks the pipeline and the deployment when the page serves old data |
-| DQM11 | The solution shall measure the minutes with no capture of each feed, giving each to capture or to the provider by the cause its pass logs, and leaving out a minute captured but missing from `station_stock` ([d002 › R14](designs/d002-requirements.md#requirements), [d007 › D4](designs/d007-pipeline-design.md#d4-data-quality-in-four-classes), [d009 › D9](designs/d009-monitoring.md#d9-a-missed-minutes-cause-goes-to-whoever-can-act-on-it)). | Completeness | At most 30 minutes given to capture per feed and calendar month, with no target on the provider's ([d009 › D10](designs/d009-monitoring.md#d10-a-target-on-captures-own-missed-minutes-only)); read by [ALR15](observability.md#alerts) | Observability (T060.2) | The owner acts on capture for its own gaps, and on nothing for a provider's |
+Three of them have an [alert](observability.md#alerts) that warns the owner: DQM7 (ALR6), DQM10 (ALR4) and DQM11 (ALR15).
+
+### Capture
+
+These indicators measure how much data the project fails to capture. When one misses its target, the owner looks for the cause in capture.
+
+| ID | Dimension | What it measures | Target |
+|---|---|---|---|
+| DQM7 | Completeness | Share of the minutes of a month with at least one capture of the system in `station_stock` | AMBici: 99.5% or more. Bicing: 97% or more |
+| DQM11 | Completeness | Minutes of a month in which a feed was not captured, separating those missed by capture from those missed by the provider | Missed by capture: 30 minutes or fewer per feed. Missed by the provider: no target, since the project cannot act on them |
+
+### Provider scorecard
+
+These indicators measure the quality of what each provider publishes. The project cannot fix these problems, but it can show them.
+
+| ID | Dimension | What it measures | Target |
+|---|---|---|---|
+| DQM8 | Timeliness | How old the provider's data is when it is captured | AMBici: 65 s or less in every capture. Bicing: cannot be measured |
+| DQM5 | Timeliness | Bicing stations with a frozen count: the station last reported more than 1 h before the capture ([TR69](data-model.md#drill-across-service-and-timeliness)) | 15 stations or fewer in any capture |
+| DQM9 | Consistency | Share of station records with more vehicles and docks than the station's `capacity` | Per month, AMBici: 3% or less. Bicing: 4% or less |
+| DQM4 | Consistency | Share of station records whose vehicles by type do not add up to the station's total | Per month: 3% or less. TODO(T060.3): build it with the stock by vehicle type, and review its target |
+
+### Station location
+
+These indicators find stations whose location data is doubtful. Each case is a row in a review table, where the owner confirms or corrects it.
+
+| ID | Dimension | What it measures | Target |
+|---|---|---|---|
+| DQM1 | Accuracy | Stations whose post code is uncertain: the 5 addresses nearest to them do not share one | TODO(T060.6): set it from the review table's first rows |
+| DQM2 | Consistency | Stations whose municipality is not the one that contains their coordinates | TODO(T060.6): set it from the review table's first rows |
+| DQM3 | Consistency | Bicing stations whose published district or neighbourhood is not the one that contains their coordinates | TODO(T060.6): set it from the review table's first rows |
+
+### Published page
+
+This indicator measures what the visitor sees. When it misses its target, the owner checks the pipeline and the page's deployment.
+
+| ID | Dimension | What it measures | Target |
+|---|---|---|---|
+| DQM10 | Timeliness | How old the data is in each file the page serves | At most the time between two runs plus the time one run takes |
+
+### Calculation details
+
+#### Where each value is calculated
+
+Most indicators are calculated from the lakehouse. Two are not, because the lakehouse cannot see what they measure: a page that has gone stale, or the reason a capture is missing.
+
+| Indicator | Calculated in | From |
+|---|---|---|
+| DQM5, DQM7, DQM8, DQM9 | Pipeline: `pipeline/dbt/analyses/q2_feed_quality.sql`, run by the owner | The table [`fct_system_capture`](data-model/fct-system-capture.md) |
+| DQM10 | Grafana: a scheduled check that opens each published file | The date of the data in the file |
+| DQM11 | Grafana for the last 7 days; SQL run by the owner for the month | The logs of the capture Worker |
+
+#### What counts and what does not
+
+- **DQM1:** only stations whose post code comes from ICGC, the Catalan mapping agency. They are checked when they first appear and when their coordinates change.
+- **DQM2:** the municipality compared is AMBici's region, or Barcelona for every Bicing station.
+- **DQM3:** the published codes come from Bicing's `cross_street` field.
+- **DQM4:** only real-time records with a value in `num_vehicles_available`.
+- **DQM5:** only Bicing, because AMBici does not publish when each station last reported. The published files mark a frozen count, so that visitors do not take it as current.
+- **DQM7:** only real-time captures, by UTC minute. Two captures in the same minute count once.
+- **DQM8:** the age is the capture time minus the feed's `last_updated`. Bicing fills that field with the time of the request, so its age cannot be measured.
+- **DQM9:** AMBici's +P stations are left out, because their extra spaces let them exceed their capacity by design.
+- **DQM11:** the cause comes from what capture logs. A minute that was captured but is missing from `station_stock` does not count.
+
+#### Where the targets come from
+
+Each target starts from what was measured on real captures, and is reviewed after some weeks in production. These are the measurements behind three of them:
+
+| Indicator | Target | October 2026, from the 14th | November 2026 |
+|---|---|---|---|
+| DQM5, Bicing | 15 stations or fewer | 14 | 26, above the target |
+| DQM8, AMBici | 65 s or less | 65 s | 64 s |
+| DQM9, AMBici | 3% or less | 1.9% | 2.2% |
+
+For Bicing, DQM9 was 3.8% and DQM4 was 2.7% in the captures analysed in its [source card](sources/bicing.md#station_status).
