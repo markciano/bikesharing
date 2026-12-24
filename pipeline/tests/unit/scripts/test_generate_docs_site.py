@@ -1,5 +1,6 @@
 """Tests of the pure functions of the dbt docs site generator."""
 
+import json
 from typing import Any
 
 import pytest
@@ -59,6 +60,18 @@ def test_assemble_page_puts_each_document_in_place_of_its_marker() -> None:
     page = assemble_page(template, {"a": 1}, {"b": 2})
 
     assert page == '<script>m={"a": 1};c={"b": 2};</script>'
+
+
+def test_assemble_page_keeps_the_script_open_with_a_script_tag_in_a_document() -> None:
+    document = {"name": '<script>alert("x")</script><!--'}
+    template = f"<script>[{MANIFEST_MARKER},{CATALOG_MARKER}]</script>"
+
+    page = assemble_page(template, document, document)
+
+    # A browser ends the script at the first closing tag, wherever it is.
+    script = page.removeprefix("<script>").partition("</script>")[0]
+    assert "<" not in script
+    assert json.loads(script) == [document, document]
 
 
 # Verifies d015 R8

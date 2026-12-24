@@ -101,8 +101,14 @@ def assemble_page(
             raise ValueError(
                 f"marker {marker} appears {template.count(marker)} times, expected 1"
             )
-    return template.replace(MANIFEST_MARKER, json.dumps(manifest)).replace(
-        CATALOG_MARKER, json.dumps(catalog)
+    # The documents go inside a <script>, which the browser ends at the first closing
+    # tag, even within a string. In JSON, `<` only appears within strings, where its
+    # escape reads back as the same character.
+    manifest_json, catalog_json = (
+        json.dumps(document).replace("<", "\\u003c") for document in (manifest, catalog)
+    )
+    return template.replace(MANIFEST_MARKER, manifest_json).replace(
+        CATALOG_MARKER, catalog_json
     )
 
 
