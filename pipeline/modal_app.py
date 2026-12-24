@@ -46,7 +46,9 @@ app = modal.App(APP_NAME)
         secret(HEARTBEAT_SECRET),
         secret(MONITORING_SECRET),
     ],
-    cpu=2.0,
+    # The run's usual use while it computes, not its peaks: they last a few seconds
+    # and use the worker's free CPU above the request (d016, Deployment).
+    cpu=1.0,
     memory=(MEMORY_REQUEST_MIB, MEMORY_LIMIT_MIB),
     region="eu",
     timeout=TIMEOUT_S,

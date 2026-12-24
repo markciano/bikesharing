@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 42. ALR19 and ALR20 stay firing until Step 42 sets their baselines again; its measuring window is open since the catch-up ended, on 2026-12-22.
+- Current: Step 43. ALR19 and ALR20 stay firing until the task's last PR is merged and both components are deployed; after it, the owner checks the run time on DSH4 with the CPU request at 1 core.
 - From the owner:
   - **A new function needs its reason:** the owner approves one only when no existing function covers the case; each proposal names the functions it reuses.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal.
@@ -804,7 +804,7 @@ The run's CPU and memory start generous and are set from what production measure
 
 1. **Second deployment:** the memory request goes from 2048 to 4096 MiB and the limit from 4096 to 8192 MiB, and the CPU from 1 to 2 cores. The request stays at half the limit, so DuckDB, whose memory limit is set from the request ([d011 › D2](d011-modal-run-cost.md#d2-memory-request-of-2-gib-under-the-4-gib-limit)), spills to disk within it, and the limit absorbs the peaks that cannot spill. ALR21's threshold, 80% of the request, follows in the same change; ALR7's follows the limit by itself, as 80% of it. Modal bills the limit only when it is used. The one-off function, which requests its limit, reserves 8192 MiB when it is launched and keeps 1 core.
 2. **Measure:** from the end of the catch-up after the pause, when DSH4's discovery backlog is drained, the owner follows the runs' peak memory (`peak_memory_mb` of `run_finished`) and CPU (Modal's container metrics) for at least one whole day, so that at least one daily update is included, and until they look consistent. The catch-up is left out, since its runs drain the captures of the pause and would inflate the peak.
-3. **Adjust:** a later PR sets the memory and CPU requests to that peak plus 50%, memory rounded up to 256 MiB and CPU to 0.25 cores, and ALR21's threshold with them, so the peak sits at 67% of the request, below the alert. The limit stays at 8192 MiB.
+3. **Adjust:** a later PR sets the memory request to that peak plus 50%, rounded up to 256 MiB, and ALR21's threshold with it, so the peak sits at 67% of the request, below the alert. The limit stays at 8192 MiB. The CPU request is set to the run's usual use while it computes, 1 core, not to its peaks: they last a few seconds and use the worker's free CPU above the request, and a run short of CPU is slower but not cut.
 
 Options considered for the number of deployments:
 
@@ -938,7 +938,7 @@ Entries follow .claude/rules/docs/decision-log.md (log only, change links).
 | 3 | [D11](#d11-security-threats), [Done when](#14-done-when), [Counts already stored](#counts-already-stored) | The owner links the stored counts from their own machine, with a token that writes only to the lakehouse and expires after one day; following least privilege with a short-lived credential **→ #4** | The permission to write to production ends with the link, and the method has already been used in d010 | — | Plan |
 | 4 | [D11](#d11-security-threats), [Done when](#14-done-when), [First load of gold](#first-load-of-gold) | The owner also loads the five tables of gold during the pause, from their own machine and with the same kind of token; following Kimball's historic load apart from the incremental one, **extends #3** **→ #5** | Every answer is complete and checked before the scheduled runs start again | — | Plan |
 | 5 | [Context](#11-context), [D1](#d1-current-count-of-a-station), [When gold is updated](#when-gold-is-updated), [First load of gold](#first-load-of-gold) | Q8 leaves this task, with no task planned for it; a station missing from the feed is handled by Q1 alone; following YAGNI in vertical slicing, **refines [d002 › Q8](d002-requirements.md#guiding-questions)**, **refines [d007 › Children](d007-pipeline-design.md#16-children)**, **refines #2**, **refines #4** | Its model is the hardest of this task, it would show few changes before 2027, and bronze, kept indefinitely ([ADR-0021](../decisions/0021-retention-per-layer.md)), holds what a later answer would need | R2, R22–R26 | Plan |
-| 6 | [Deployment](#deployment), [Done when](#14-done-when) | The second deployment raises the memory request to 4096 MiB, the limit to 8192 MiB and the CPU to 2 cores; after at least one whole day of production, the requests are set to the measured peak plus 50%; following right-sizing from measured use, **refines [d011 › D2](d011-modal-run-cost.md#d2-memory-request-of-2-gib-under-the-4-gib-limit)** | The run does more work, unmeasured until now; a generous request for some days costs less than an environment to measure it before, production measures the daily update too, and the request at half the limit keeps d011's margin for what DuckDB cannot spill | — | Plan review |
+| 6 | [Deployment](#deployment), [Done when](#14-done-when) | The second deployment raises the memory request to 4096 MiB, the limit to 8192 MiB and the CPU to 2 cores; after at least one whole day of production, the memory request is set to the measured peak plus 50% and the CPU request to the usual use; following right-sizing from measured use, **refines [d011 › D2](d011-modal-run-cost.md#d2-memory-request-of-2-gib-under-the-4-gib-limit)** | The run does more work, unmeasured until now; a generous request for some days costs less than an environment to measure it before, production measures the daily update too, and the request at half the limit keeps d011's margin for what DuckDB cannot spill | — | Plan review |
 
 ### 2.3 Architecture
 
@@ -3649,7 +3649,7 @@ The two checks of [Done when](#14-done-when) on production data:
 
 ### Step 42 — The run's CPU and memory set from production
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Owner, then Claude
 - **Commit:** `feat: d016.s42 set the run's CPU and memory from production`
 - **R:** R31
@@ -3661,8 +3661,8 @@ The two checks of [Done when](#14-done-when) on production data:
 
 The measure and adjustment of [Deployment](#deployment)'s sizing, **#6**, on a branch created from `main`:
 
-- `pipeline/modal_app.py`, `pipeline/modal_image.py` (modified): CPU and memory requests at the peak plus 50%, memory rounded up to 256 MiB and CPU to 0.25 cores; the limit stays at 8192 MiB.
-- `monitoring/locals.tf` (modified): ALR21's threshold at 80% of the new request; ALR19's and ALR20's thresholds at twice the new baseline, as their [runbooks](../observability.md#alr19-the-pipelines-runs-grow-slower) set.
+- `pipeline/modal_app.py`, `pipeline/modal_image.py` (modified): the memory request at the peak plus 50%, rounded up to 256 MiB, and the CPU request at the run's usual use, 1 core; the limit stays at 8192 MiB.
+- `monitoring/locals.tf` (modified): ALR21's threshold at 80% of the new request; ALR20's thresholds at twice the new baseline and ALR19's at 1.2 times it, as their [runbooks](../observability.md#alr19-the-pipelines-runs-grow-slower) state.
 - `docs/observability.md` (modified): the thresholds of the three alerts, and the baselines of ALR19 and ALR20 with their dates.
 - `monitoring/tests/alerting_pipeline.tftest.hcl`, `alerting_storage.tftest.hcl`, `dsh4_pipeline.tftest.hcl` (modified).
 - `pipeline/tests/unit/shell/test_run_settings.py` (modified): the new CPU and memory requests.
@@ -3803,6 +3803,17 @@ Both runs of `run_question_acceptance.py`, on 2026-12-23, exited 0. October hold
 | DQM8, AMBici | 65 s at most in one capture (99th percentile 61 s) | 64 s (99th percentile 60 s) | Raised from 64 s to 65 s |
 | DQM9, AMBici | 1.88% | 2.24% | 3%, kept |
 | DQM9, Bicing | 3.95% | 2.49% | 4%, kept |
+
+**Step 42, sizing from production** (Records)
+
+Measured from the end of the catch-up, on 2026-12-22 at about 23:00 local time, to 2026-12-24 at about 10:00, with the daily updates of 2026-12-23 and 2026-12-24.
+
+| Measure | Result | Set |
+|---|---|---|
+| Peak memory | 2.25 GB in the daily update, a peak seen on both days; 1.5 GB in the other runs | Request of 3328 MiB; ALR21 at 2,792 MB |
+| CPU | Peaks of a few seconds, about 3 cores in the daily update and 2.2 in another run; about 1 core while they compute, and near 0 for half of the run or more | Request of 1 core |
+| Run time | p90 of 90 s over 24 h; most runs between 50 s and 65 s since the night of 2026-12-23. The runs of that day were slower from about 08:00 to 22:00, with the operations on R2, the dbt times and the backlog flat; the cause is not confirmed | ALR19 at 108 s |
+| Operations on R2 per run | About 80 Class A and 770 Class B over 24 h | ALR20 at 160 and 1,540 |
 
 ### 4.2 Known gaps at close
 
