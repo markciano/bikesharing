@@ -13,7 +13,7 @@ Cycle: Produce → Review. Produce runs over several sessions of about 3 steps e
 
 - **Design step:** the owner asks for a step or a range of a design ("dNNN step 3", "steps 3–5"), in any wording. Follow the Step protocol.
 - **Spike step:** the same for a spike ("sNNN step 3"). Follow the Step protocol as adapted in [spike.md](spike.md).
-- **One-step change** (no design): propose (what, why) → owner approves → if it touches code, write the test, see it fail → apply → Change report.
+- **One-step change** (no design): a small change, or a task with only its issue (`/implement TNNN`). Follow the One-step protocol.
 - **Review:** `/implement dNNN review`, in a fresh session once every step is ✅. Follow `review.md`.
 
 ## Step protocol
@@ -28,6 +28,16 @@ A step with Who: Owner is run by the owner: give its commands in code blocks and
 6. End with the Change report.
 7. **Review point.** If the step's Review is not `no`, once the owner has committed the step, run the built-in reviews over the changes since the previous review point: `/code-review medium <base>..HEAD` for `code`, `/security-review` for `security`, never with `--fix`. `<base>` is the commit of the previous review point, found in `git log` by its `dNNN.sN` ID, or `main` for the first. Report the findings by severity; the owner picks the fixes, each applied as a one-step change and committed before the next step.
 8. When running a range, stop before a step in another area, or past half context. The commit of a step must exist before the next step starts.
+
+## One-step protocol
+
+1. **Read.** For a task, its issue, which holds what is wanted, why and its Done when; then only the files the change needs.
+2. **Propose** what changes and why, with the files it touches and the documents that describe the behaviour it changes, found with one `grep -rln` for its names or IDs in `docs/`, `.claude/` and `CLAUDE.md`. The owner approves the change and the list together.
+   - A closed design or spike on the list is not rewritten: it gets only the change link of [the decision log rules](../../rules/docs/decision-log.md).
+   - If the cause is unknown, stop and propose `/spike`; if it needs several steps or open decisions, `/design`. The same applies if this shows up halfway.
+3. **Apply.** If it touches code, write the test and see it fail first; then the change and its documents, in the same commit. Run the component's tests.
+4. End with the Change report.
+5. **Close**, only for a task, once the owner has committed: check each Done when item with its evidence, that every document on the list is updated, and that no `TODO(TNNN)` is left; then give the commands of the push and the PR, as CLAUDE.md › Branches, PRs and CI sets.
 
 ## Change report
 
