@@ -32,7 +32,7 @@ locals {
       expr         = "sum by (system, feed, error_type) (sum_over_time(${local.dsh1_provider_failures}[$__interval]))"
       legendFormat = "{{system}} · {{feed}} · {{error_type}}"
     }]
-    fieldConfig = { defaults = { color = local.colour_by_label, custom = local.bars }, overrides = [] }
+    fieldConfig = { defaults = { color = local.colour_by_label, decimals = 0, custom = local.bars }, overrides = [] }
     options     = local.timeseries_options
   }
 
@@ -69,7 +69,7 @@ locals {
       expr         = "sum by (system, feed) (sum_over_time(${local.dsh1_capture_events}{event=\"fetch_retried\", system=~\"$system\"}[$__interval]))"
       legendFormat = "{{system}} · {{feed}}"
     }]
-    fieldConfig = { defaults = { color = { mode = "fixed", fixedColor = local.colours.warning }, custom = local.bars }, overrides = [] }
+    fieldConfig = { defaults = { color = { mode = "fixed", fixedColor = local.colours.warning }, decimals = 0, custom = local.bars }, overrides = [] }
     options     = local.timeseries_options
   }
 
@@ -101,7 +101,7 @@ locals {
       expr         = "sum by (system) (sum_over_time(${local.dsh1_capture_events}{event=\"index_rejected\", system=~\"$system\"}[$__interval]))"
       legendFormat = "{{system}}"
     }]
-    fieldConfig = { defaults = { color = local.colour_by_label, custom = local.bars }, overrides = [] }
+    fieldConfig = { defaults = { color = local.colour_by_label, decimals = 0, custom = local.bars }, overrides = [] }
     options     = local.timeseries_options
   }
 
@@ -118,7 +118,7 @@ locals {
       expr         = "sum by (system, unknown_feeds) (sum_over_time(${local.dsh1_capture_events}{event=\"index_refreshed\", unknown_feeds!=\"\", system=~\"$system\"}[$__interval]))"
       legendFormat = "{{system}} · {{unknown_feeds}}"
     }]
-    fieldConfig = { defaults = { color = local.colour_by_label, custom = local.bars }, overrides = [] }
+    fieldConfig = { defaults = { color = local.colour_by_label, decimals = 0, custom = local.bars }, overrides = [] }
     options     = local.timeseries_options
   }
 
@@ -134,7 +134,7 @@ locals {
       expr         = "sum by (system, change) (sum_over_time(${local.dsh1_pipeline_events}{event=\"schema_drift_field\", system=~\"$system\"}[$__interval]))"
       legendFormat = "{{system}} · {{change}}"
     }]
-    fieldConfig = { defaults = { color = local.colour_by_label, custom = local.bars }, overrides = [] }
+    fieldConfig = { defaults = { color = local.colour_by_label, decimals = 0, custom = local.bars }, overrides = [] }
     options     = local.timeseries_options
   }
 

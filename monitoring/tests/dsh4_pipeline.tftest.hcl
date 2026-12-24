@@ -198,15 +198,17 @@ run "dsh4_panels_read_the_pipelines_series" {
   assert {
     condition = {
       for p in jsondecode(grafana_dashboard.pipeline.config_json).panels : p.title => p.fieldConfig.defaults.unit
-      if contains(["Run time (ALR7, ALR19)", "Peak memory (ALR21)", "dbt model time", "dbt test time", "Maintenance time"], p.title)
+      if contains(["Run time (ALR7, ALR19)", "Peak memory (ALR21)", "dbt model time", "dbt test time", "Maintenance time", "Rows added per run", "Rows published"], p.title)
       } == {
-      "Run time (ALR7, ALR19)" = "s"
+      "Run time (ALR7, ALR19)" = "suffix:s"
       "Peak memory (ALR21)"    = "decbytes"
       "dbt model time"         = "s"
       "dbt test time"          = "s"
       "Maintenance time"       = "s"
+      "Rows added per run"     = "locale"
+      "Rows published"         = "locale"
     }
-    error_message = "DSH4's times must be in seconds and its memory in bytes."
+    error_message = "DSH4's times must be in seconds, the run's never turned into minutes, its memory in bytes and its rows with a thousands separator."
   }
 
   # The moving 24 h p90 is a line over the runs' points.

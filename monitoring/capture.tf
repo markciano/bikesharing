@@ -285,7 +285,7 @@ locals {
       expr         = "label_replace(sum by (system, feed, error_type) (sum_over_time(${local.dsh2_capture_events}{event=~\"${local.alert_event_regex["ALR11"]}\", error_type!~\"${join("|", local.classified_error_types)}\", system=~\"$system\"}[$__interval])), \"feed\", \"index\", \"feed\", \"\")"
       legendFormat = "{{system}} · {{feed}} · {{error_type}}"
     }]
-    fieldConfig = { defaults = { color = local.colour_by_label, custom = local.bars }, overrides = [] }
+    fieldConfig = { defaults = { color = local.colour_by_label, decimals = 0, custom = local.bars }, overrides = [] }
     options     = local.timeseries_options
   }
 
@@ -350,7 +350,7 @@ locals {
       root_selector = format(local.infinity_jsonata, "[${local.dsh2_invocation_rows}.{\"time\": ${local.dsh2_hour_end}, \"invocations\": sum.requests}]")
       columns       = [local.dsh2_time, { selector = "invocations", text = "Cut-off invocations", type = "number" }]
     })]
-    fieldConfig = { defaults = { color = { mode = "fixed", fixedColor = local.colours.failure }, unit = "short", custom = local.bars }, overrides = [] }
+    fieldConfig = { defaults = { color = { mode = "fixed", fixedColor = local.colours.failure }, unit = "short", decimals = 0, custom = local.bars }, overrides = [] }
     options     = local.timeseries_options
   }
 
@@ -367,7 +367,7 @@ locals {
       legendFormat = "{{system}} · {{feed}} · {{event}}"
     }]
     fieldConfig = {
-      defaults  = { color = local.colour_by_label, custom = local.bars }
+      defaults  = { color = local.colour_by_label, decimals = 0, custom = local.bars }
       overrides = [local.dsh2_event_overrides["feed_captured"], local.dsh2_event_overrides["feed_failed"]]
     }
     options = local.timeseries_options

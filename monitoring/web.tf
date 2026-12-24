@@ -36,7 +36,7 @@ locals {
       legendFormat = "{{event}}"
     }]
     fieldConfig = {
-      defaults = { color = local.colour_by_label, custom = local.bars }
+      defaults = { color = local.colour_by_label, decimals = 0, custom = local.bars }
       overrides = [
         for event, colour in { page_deployed = local.colours.ok, page_deploy_failed = local.colours.failure } : {
           matcher                            = { id = "byName", options = event }

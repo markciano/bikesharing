@@ -310,7 +310,7 @@ locals {
       expr         = "label_replace(sum by (system, feed) (sum_over_time(${local.dsh3_capture_events}{event=~\"${join("|", local.dsh3_write_events)}\", write_attempts!~\"|1\"}[$__interval])), \"feed\", \"index\", \"feed\", \"\")"
       legendFormat = "{{system}} · {{feed}}"
     }]
-    fieldConfig = { defaults = { color = { mode = "fixed", fixedColor = local.colours.warning }, custom = local.bars }, overrides = [] }
+    fieldConfig = { defaults = { color = { mode = "fixed", fixedColor = local.colours.warning }, decimals = 0, custom = local.bars }, overrides = [] }
     options     = local.timeseries_options
   }
 

@@ -67,7 +67,7 @@ The two quality panels are read together, as [s021 › D4](../spikes/s021-dbt-mo
 
 #### D6. Count panels show whole numbers on their axis
 
-DSH2's Passes, DSH3's Operations by response status and DSH4's Discovery backlog count things, passes, requests and objects, yet show decimals on their axis today; all three show only whole numbers. The other panels already read well and keep their axis. **#3** **#5**
+DSH2's Passes, DSH3's Operations by response status and DSH4's Discovery backlog count things, passes, requests and objects, yet show decimals on their axis today; all three show only whole numbers. The other panels already read well and keep their axis. **#3** **#5** **→ T091**
 
 #### D7. The Data row adds no alert
 
@@ -158,7 +158,7 @@ Dashboards:
 - **R20** Failing rows per rule shall leave out every `rule_checked` in `error`, whatever its `failures`. (D3)
 - **R21** Rows added per run shall show one point per run and one series per data table that grows with each run, and Rows published one point per run and one series per published file, each series with its own colour and legend entry. (D5, D9)
 - **R22** Failing rules and batches shall keep its query and its panel ID, and Failing rows per rule shall take Failing rows per test's panel ID. (D5, D8)
-- **R23** DSH2's Passes, DSH3's Operations by response status and DSH4's Discovery backlog shall show only whole numbers on their axis. (D6, #3, #5)
+- **R23** DSH2's Passes, DSH3's Operations by response status and DSH4's Discovery backlog shall show only whole numbers on their axis. (D6, #3, #5) **→ T091**
 - **R24** The monitoring shall add no alert rule on the Data row's series. (D7)
 
 What must not break:
@@ -263,9 +263,9 @@ DSH2's Passes (`monitoring/capture.tf`), DSH3's Operations by response status (`
 |---|---|---|---|---|---|
 | #1 | [Volume events](#volume-events), [D8](#d8-what-must-not-break), R28 | Rows published is logged by `file_built`, which gains `table` and renames `stations` to `rows`, instead of a new event; its field change is recorded with the others | One fact in one event, as s021 › D4 kept failing rows in `rule_checked` only | R7, R28 | Plan |
 | #2 | [Out of scope](#15-out-of-scope) | The quarantine table's series on Rows added per run's secondary axis is set by T060.5, not prepared here | YAGNI: the override needs the table's name, which T060.5 sets, and can be tested only once the table logs | R21 | Plan |
-| #3 | [D6](#d6-count-panels-show-whole-numbers-on-their-axis), [Count axes](#whole-numbers-on-count-axes) | Only DSH2's Passes and DSH4's Discovery backlog set `decimals` to 0, not every count panel **refines D6** **→ #5** | The owner sees decimals only on those two; the other panels read well as they are | R23 | Plan |
+| #3 | [D6](#d6-count-panels-show-whole-numbers-on-their-axis), [Count axes](#whole-numbers-on-count-axes) | Only DSH2's Passes and DSH4's Discovery backlog set `decimals` to 0, not every count panel **refines D6** **→ #5** **→ T091** | The owner sees decimals only on those two; the other panels read well as they are | R23 | Plan |
 | #4 | [D4](#d4-a-rule-that-could-not-be-checked-logs-its-cause), [Rule outcomes](#rule-outcomes-and-dbt-nodes) | Every event's `error` is cut to one bound of 1,000 characters, not only `rule_checked`'s **refines D4** | One rule in one place, as OpenTelemetry's attribute length limit | R12 | Plan |
-| #5 | [D6](#d6-count-panels-show-whole-numbers-on-their-axis), [Count axes](#whole-numbers-on-count-axes) | DSH3's Operations by response status also sets `decimals` to 0 **extends #3** | It counts requests and the owner sees decimals on its axis too | R23 | Plan review |
+| #5 | [D6](#d6-count-panels-show-whole-numbers-on-their-axis), [Count axes](#whole-numbers-on-count-axes) | DSH3's Operations by response status also sets `decimals` to 0 **extends #3** **→ T091** | It counts requests and the owner sees decimals on its axis too | R23 | Plan review |
 | #6 | [D11](#d11-a-dbt-model-that-fails-logs-its-cause) | A dbt model in `error` logs dbt's message in `node_finished`, and the `batch_failed` or `run_finished` it fails repeats it per node; added to the scope | Exception chaining: the outer failure carries its cause, so ALR1's link opens it, as D4 set for rules | R15, R29–R34 | Implementation |
 
 ### 2.3 File layout
