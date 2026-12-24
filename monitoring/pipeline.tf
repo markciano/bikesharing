@@ -146,12 +146,13 @@ locals {
       expr         = "sum by (outcome) (sum_over_time(${local.dsh4_events}{event=\"run_finished\"}[$__interval]))"
       legendFormat = "{{outcome}}"
     }]
-    fieldConfig = { defaults = { color = local.colour_by_label, custom = local.bars }, overrides = local.dsh4_outcome_overrides }
+    fieldConfig = { defaults = { color = local.colour_by_label, decimals = 0, custom = local.bars }, overrides = local.dsh4_outcome_overrides }
     options     = local.timeseries_options
   }
 
   # Each run's time as a point and the moving p90 over 24 h, the window ALR19 reads, as a
-  # line, with ALR19's and ALR7's thresholds; steps ascend, as Grafana reads them.
+  # line, with ALR19's and ALR7's thresholds; steps ascend, as Grafana reads them. The unit
+  # is a plain suffix, since Grafana's `s` turns 90 s into 1.5 min.
   dsh4_run_time = {
     id         = 3
     type       = "timeseries"
@@ -174,7 +175,7 @@ locals {
     fieldConfig = {
       defaults = {
         color  = local.dsh4_neutral
-        unit   = "s"
+        unit   = "suffix:s"
         custom = merge(local.points, { thresholdsStyle = local.threshold_style })
         thresholds = {
           mode = "absolute"
@@ -277,7 +278,7 @@ locals {
       expr         = "sum by (event) (sum_over_time(${local.dsh4_events}{event=\"stage_drained\"}[$__interval]))"
       legendFormat = "{{event}}"
     }]
-    fieldConfig = { defaults = { color = local.dsh4_neutral, custom = local.bars }, overrides = [] }
+    fieldConfig = { defaults = { color = local.dsh4_neutral, decimals = 0, custom = local.bars }, overrides = [] }
     options     = local.timeseries_options
   }
 
@@ -301,7 +302,7 @@ locals {
         legendFormat = "{{table}} · added"
       },
     ]
-    fieldConfig = { defaults = { color = local.colour_by_label, custom = local.bars }, overrides = local.dsh4_stack_apart }
+    fieldConfig = { defaults = { color = local.colour_by_label, decimals = 0, custom = local.bars }, overrides = local.dsh4_stack_apart }
     options     = local.timeseries_options
   }
 
@@ -325,7 +326,7 @@ locals {
         legendFormat = "{{table}} · files deleted"
       },
     ]
-    fieldConfig = { defaults = { color = local.colour_by_label, custom = local.bars }, overrides = local.dsh4_stack_apart }
+    fieldConfig = { defaults = { color = local.colour_by_label, decimals = 0, custom = local.bars }, overrides = local.dsh4_stack_apart }
     options     = local.timeseries_options
   }
 
@@ -348,7 +349,7 @@ locals {
         legendFormat = "{{table}} · rows deleted"
       },
     ]
-    fieldConfig = { defaults = { color = local.colour_by_label, custom = local.bars }, overrides = local.dsh4_stack_apart }
+    fieldConfig = { defaults = { color = local.colour_by_label, decimals = 0, custom = local.bars }, overrides = local.dsh4_stack_apart }
     options     = local.timeseries_options
   }
 
@@ -380,7 +381,7 @@ locals {
       expr         = "sum by (table, task) (sum_over_time(${local.dsh4_events}{event=\"maintenance_failed\"}[$__interval]))"
       legendFormat = "{{table}} · {{task}}"
     }]
-    fieldConfig = { defaults = { color = local.colour_by_label, custom = local.bars }, overrides = [] }
+    fieldConfig = { defaults = { color = local.colour_by_label, decimals = 0, custom = local.bars }, overrides = [] }
     options     = local.timeseries_options
   }
 
@@ -406,7 +407,7 @@ locals {
         legendFormat = "{{event}}"
       },
     ]
-    fieldConfig = { defaults = { color = local.colour_by_label, custom = local.bars }, overrides = [] }
+    fieldConfig = { defaults = { color = local.colour_by_label, decimals = 0, custom = local.bars }, overrides = [] }
     options     = local.timeseries_options
   }
 
@@ -424,7 +425,7 @@ locals {
       expr         = "max by (rule) (max_over_time(${local.recording_rules["REC9"].metric}[$__interval]))"
       legendFormat = "{{rule}}"
     }]
-    fieldConfig = { defaults = { color = local.colour_by_label, custom = local.bars }, overrides = [] }
+    fieldConfig = { defaults = { color = local.colour_by_label, decimals = 0, custom = local.bars }, overrides = [] }
     options     = local.timeseries_options
   }
 
@@ -440,7 +441,7 @@ locals {
       expr         = "max by (table) (max_over_time(${local.recording_rules["REC18"].metric}[$__interval]))"
       legendFormat = "{{table}}"
     }]
-    fieldConfig = { defaults = { color = local.colour_by_label, unit = "none", custom = local.points }, overrides = [] }
+    fieldConfig = { defaults = { color = local.colour_by_label, unit = "locale", decimals = 0, custom = local.points }, overrides = [] }
     options     = local.timeseries_options
   }
 
@@ -456,7 +457,7 @@ locals {
       expr         = "max by (table) (max_over_time(${local.recording_rules["REC19"].metric}[$__interval]))"
       legendFormat = "{{table}}"
     }]
-    fieldConfig = { defaults = { color = local.colour_by_label, unit = "none", custom = local.points }, overrides = [] }
+    fieldConfig = { defaults = { color = local.colour_by_label, unit = "locale", decimals = 0, custom = local.points }, overrides = [] }
     options     = local.timeseries_options
   }
 

@@ -55,7 +55,7 @@ locals {
         legendFormat = local.recording_rules[id].component
       }
     ]
-    fieldConfig = { defaults = { color = local.colour_by_label, custom = local.bars }, overrides = [] }
+    fieldConfig = { defaults = { color = local.colour_by_label, decimals = 0, custom = local.bars }, overrides = [] }
     options     = local.timeseries_options
   }
 

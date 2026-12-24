@@ -47,6 +47,35 @@ run "each_meaning_takes_its_colour_of_d19" {
   }
 }
 
+# DSH3's Operations by action type and Object count are left out: they shorten thousands,
+# and with no decimals 1.5 K would read 2 K.
+# Verifies d014 R23, as T091 extends it
+run "every_count_panel_shows_whole_numbers_on_its_axis" {
+  command = plan
+
+  assert {
+    condition = [
+      for title in [
+        "Provider's minutes (DQM11)", "Blocked requests", "Feed index", "Unknown feeds (ALR10)", "Schema drift",
+        "Passes", "New causes of a missed minute (ALR11)", "Cut-off invocations", "Captured and missed minutes",
+        "Operations by response status", "Write retries",
+        "Runs by outcome", "Discovery backlog", "Stage drained", "Compaction", "Vacuum (ALR16)", "Retention",
+        "Maintenance failures", "Failing rules and batches (ALR1, ALR2)", "Failing rows per rule",
+        "Rows added per run", "Rows published",
+        "Deployments (ALR3)",
+        "Events reaching Grafana (ALR8)",
+      ] : title
+      if !contains(flatten([
+        for d in [
+          grafana_dashboard.source, grafana_dashboard.capture, grafana_dashboard.storage,
+          grafana_dashboard.pipeline, grafana_dashboard.web, grafana_dashboard.monitoring,
+        ] : [for p in jsondecode(d.config_json).panels : p.title if try(p.fieldConfig.defaults.decimals, null) == 0]
+      ]), title)
+    ] == []
+    error_message = "Every panel that counts must show only whole numbers on its axis."
+  }
+}
+
 run "the_system_variable_shows_one_system_or_both" {
   command = plan
 
