@@ -25,13 +25,13 @@ DuckDB reads the tables from R2 with a read-only token ([ADR-0056](decisions/005
    )
    ```
 
-3. **Definitions:** create the local file, from the project root:
+3. **Definitions:** create the local file, from the project root. It can live in any folder outside the repository; this guide uses `~/lakehouse.duckdb`:
 
    ```bash
    duckdb -bail ~/lakehouse.duckdb < pipeline/scripts/create_lakehouse_access.sql
    ```
 
-4. **DBeaver:** create a DuckDB connection to `~/lakehouse.duckdb`, written as a full path, with a driver of version 2.0 or later, since earlier ones cannot open the file.
+4. **DBeaver:** create a DuckDB connection to `~/lakehouse.duckdb`, written as a full path. Its driver must be version 2.0 or later: an earlier one fails with `Trying to read a database file with version number`. To update it, open Driver Manager › DuckDB › Edit › Libraries › Download/Update, and restart DBeaver.
 
 Only one program at a time can open the file for writing: close DBeaver's connection before running the script again or using another client.
 

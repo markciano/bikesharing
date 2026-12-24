@@ -1,9 +1,3 @@
-<!--
-Spike doc template. A spike is a time-boxed investigation of one task: it reaches the decisions a task needs, by analysis where possible and with evidence only where an unknown would change the choice. Its output is knowledge (decisions, answers, a verdict, inputs for designs and ADRs); its code is throwaway and lives in spikes/<name>/.
-Blocks: Questions (what we need to know), Method (how we find out), Steps, Findings (filled during execution), Conclusion (filled after the last step).
-Sections marked Optional are kept only when they apply.
--->
-
 # Spike: SQL access to the lakehouse from the owner's computer
 
 - **Task:** T090
@@ -12,21 +6,14 @@ Sections marked Optional are kept only when they apply.
 
 ## Status
 
-<!-- State: Draft 📝 · Ready 🎬 · Running 🔄 · Concluded ✅.
-Phase: the blocks and the review completed.
-Started / Finished: UTC dates of the first step executed and of the Conclusion.
-Current: where work resumes, with only the context the next session needs: the step being executed, or the section of the report; — when concluded. -->
-
-- State: Draft 📝
-- Phase: [x] Questions · [ ] Conclusion (no run: Method, Steps and Steps review do not apply)
-- Started: — · Finished: —
-- Current: D1 to D6 decided, with no question left for a run. Records of 5.6 delivered. Next, in order: the owner runs the script and the first real query (D6 › Acceptance); write the Conclusion and close
+- State: Concluded ✅
+- Phase: [x] Questions · [x] Conclusion (no run: Method, Steps and Steps review do not apply)
+- Started: — · Finished: 2026-12-23
+- Current: —
 
 ## 1. Questions — what we need to know
 
 ### 1.1 Context
-
-<!-- 2–4 sentences: the decisions this spike takes, which of them depend on evidence and why, and the spikes or designs it builds on. -->
 
 The lakehouse tables are Delta files on R2, with no database to connect to. This spike decides how the owner queries them with SQL from their own computer: securely, with bounded reads and nothing new to operate. Every decision is taken at framing, from documentation and arithmetic: no unknown left would change a choice, so nothing is measured.
 
@@ -136,7 +123,7 @@ The large tables are read through table macros, which are saved queries with par
 - **Freshness:** each query reads the latest version of the table.
 - **Cache:** DuckDB's own, in memory while the session is open. Repeated work on the same days uses a temporary table.
 
-**Not documented:** whether the dates of a macro skip files as a written filter does. If they did not, the cost is the worst case of D1. `EXPLAIN ANALYZE` shows it in the first real query.
+**Not documented, confirmed in the first real query:** the dates of a macro skip files as a written filter does ([Verdict](#53-verdict)).
 
 **Rejected:**
 
@@ -169,7 +156,7 @@ One script creates the local DuckDB file's schemas, views and macros. The file c
 | Reminder to add each new table to the script | `docs/lakehouse.md` › Adding a table |
 | `lakehouse.duckdb` | The owner's computer, outside the repository |
 
-- **The key:** neither the script nor the instructions contain it, and registering it must leave no copy in a client's history. How is checked in DuckDB's documentation before the instructions are written.
+- **The key:** neither the script nor the instructions contain it, and registering it leaves no copy in a client's history: the command reads it from variables typed without being shown.
 - **Acceptance:** the owner's first real query with a macro returns data, and `EXPLAIN ANALYZE` shows how many files it read.
 
 **Departure from the repository's rules:** code worth keeping goes through a design. This script is built here without one, since it only defines reads of existing tables, and T090 allows a small script.
@@ -179,21 +166,15 @@ One script creates the local DuckDB file's schemas, views and macros. The file c
 - **Script only on the owner's computer:** it would be lost with the computer, and new tables would not reach it.
 - **A separate task:** another branch and PR for one small script.
 
-<!-- In this order, so the reader finds what matters first:
-1. The decision and why, in one short paragraph. If it depends on a Q, name it and what happens if its Gate fails.
-2. What would change it, and what would not, each with the action to take. Only when a later event could reopen it.
-3. The options rejected and how robust the result is.
-4. The evaluation behind it: the table or weighted matrix (needs, cuts, anchors and scores) if one was used. A security decision lists its threats in a table: `| # | Threat (STRIDE) | Impact | Control | Requirement |`, with IDs `TH1`, `TH2`… per document. -->
-
 ## 5. Conclusion
 
 ### 5.3 Verdict
 
-<!-- The answer to the main question in 2–3 sentences. -->
+The owner queries the lakehouse with SQL from DBeaver, through a local DuckDB file that reads the Delta tables from R2 with a read-only token of its own. Macros with required dates bound the reads of the large tables, and there is nothing new to operate.
+
+The first real query, three days of `fct_system_capture` through its macro, met D6's acceptance on 2026-12-23: it returned 8,637 rows, the same count in DBeaver, and read 3 of the table's 74 files, 107 kB in 2.6 s.
 
 ### 5.6 Records
-
-<!-- Documents this spike updates before it closes: ADRs from Decided at framing (each in its own commit), architecture, requirements, source cards and new tasks agreed with the owner. A decision that updates no document has no row. Commit: "Done", or "Pending" until delivered; the spike closes when every row is Done. Production inputs are not repeated here. -->
 
 | Output | From | Destination | Commit |
 |---|---|---|---|
@@ -203,8 +184,6 @@ One script creates the local DuckDB file's schemas, views and macros. The file c
 | Reminder for new tables | D6 | [Lakehouse catalog › Adding a table](../lakehouse.md#adding-a-table) | Done |
 
 ## 6. Sources
-
-<!-- Optional. Earlier spikes, benchmarks and documentation used. -->
 
 Read on 2026-12-23:
 
