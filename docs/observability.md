@@ -49,7 +49,7 @@ The pipeline checks the runtime rule DQR12 on a capture of Bicing and finds that
 1. The run writes the event `rule_checked` with `rule` `DQR12`, `rule_severity` `warn` and `status` `warn`, at level `warn`. It goes to R2 and, as a copy, to Grafana.
 2. REC4 counts it in its series, labelled with its `rule` and `status`. The registry entry of `rule_checked` (component `pipeline`) lists `ALR1` and `ALR2` in `alerts`; ALR2 selects its `status` `warn`, so ALR2 reads it. ALR2 is a ticket: a rule of severity warn blocks nothing.
 3. Grafana raises ALR2 with the rule's ID, `DQR12`, taken from the series, groups it by alert and system, and sends it to IRM as a ticket.
-4. The ticket enters the list of alerts of the Grafana mobile app with no notification, until the owner closes it. It reads:
+4. IRM notifies the owner on the phone once, and the ticket stays in the list of alerts of the Grafana mobile app until the owner closes it. It reads:
 
 ```text
 [FIRING] [ALR2] A runtime rule failed at level warn, or a feed's schema changed · DQR12
@@ -195,7 +195,7 @@ The playlist `Components` shows DSH1 to DSH6 in turn, one every 20 s, to present
 
 ## Alerts
 
-One row per alert. The urgency follows [d009 › D11](designs/d009-monitoring.md#d11-pages-for-what-waiting-makes-worse-tickets-for-the-rest): a page when waiting makes the harm worse, a ticket when the action can wait for days. A page notifies the owner on the phone from 08:00 to 23:00, Madrid time, and a ticket sends no notification. An alert that covers a class of items takes the failing item's ID from the event.
+One row per alert. The urgency follows [d009 › D11](designs/d009-monitoring.md#d11-pages-for-what-waiting-makes-worse-tickets-for-the-rest): a page when waiting makes the harm worse, a ticket when the action can wait for days. A page notifies the owner on the phone from 08:00 to 23:00, Madrid time, every 5 min, up to 6 times, until acknowledged; a ticket notifies once, at any hour, without overriding the phone's Do Not Disturb. An alert that covers a class of items takes the failing item's ID from the event.
 
 | ID | Summary | Checks | Urgency |
 |---|---|---|---|

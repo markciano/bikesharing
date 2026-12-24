@@ -29,9 +29,18 @@ resource "grafana_oncall_integration" "alerting" {
   }
 }
 
-# A ticket enters the list of alert groups with no notification: its chain has no steps.
 resource "grafana_oncall_escalation_chain" "ticket" {
   name = "ticket"
+}
+
+# A ticket notifies the owner once, by the default notification rules, which do not
+# override Do Not Disturb; its alert group stays in the list until the owner closes it.
+resource "grafana_oncall_escalation" "ticket_notify" {
+  escalation_chain_id = grafana_oncall_escalation_chain.ticket.id
+  type                = "notify_persons"
+  persons_to_notify   = [data.grafana_oncall_user.owner.id]
+  important           = false
+  position            = 0
 }
 
 resource "grafana_oncall_escalation_chain" "page" {

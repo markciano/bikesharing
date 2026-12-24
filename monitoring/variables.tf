@@ -56,7 +56,7 @@ variable "page_base_url" {
 }
 
 variable "irm_owner_username" {
-  description = "Username of the owner's Grafana IRM user, whom the pages' escalation chain notifies; set in .env, so that it stays out of the repository."
+  description = "Username of the owner's Grafana IRM user, whom both escalation chains notify; set in .env, so that it stays out of the repository."
   type        = string
 }
 
