@@ -18,17 +18,17 @@ def _nodes(module: str) -> list[ast.AST]:
     return list(ast.walk(ast.parse((PIPELINE_DIR / module).read_text("utf-8"))))
 
 
-def test_scheduled_function_requests_two_cpu_cores() -> None:
+def test_scheduled_function_requests_one_cpu_core() -> None:
     cpu = [
         ast.literal_eval(node.value)
         for node in _nodes("modal_app.py")
         if isinstance(node, ast.keyword) and node.arg == "cpu"
     ]
 
-    assert cpu == [2.0]
+    assert cpu == [1.0]
 
 
-def test_memory_request_is_4096_mib() -> None:
+def test_memory_request_is_3328_mib() -> None:
     request = [
         ast.literal_eval(node.value)
         for node in _nodes("modal_image.py")
@@ -39,7 +39,7 @@ def test_memory_request_is_4096_mib() -> None:
         )
     ]
 
-    assert request == [4096]
+    assert request == [3328]
 
 
 def test_run_settings_equal_the_repository_file() -> None:

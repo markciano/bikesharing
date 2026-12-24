@@ -425,7 +425,7 @@ The run's CPU and memory set from what production measures ([d016 › Deployment
 
 1. From the end of the catch-up after the pause, for at least one whole day that includes a daily update and until they look consistent, read the runs' peak memory, `peak_memory_mb` of `run_finished` in Grafana, and their CPU in Modal's container metrics of `bikesharing-pipeline`. Leave out the catch-up's runs.
 2. Over some days of that same window, read the new baselines of ALR19 and ALR20 as the Re-baseline of [their](../observability.md#alr19-the-pipelines-runs-grow-slower) [runbooks](../observability.md#alr20-the-pipelines-runs-read-more-from-r2) says: the runs' p50 and p90 of their time, and the lakehouse's Class A and Class B operations per run.
-3. Claude sets, in a PR from `main`, the memory and CPU requests to that peak plus 50%, memory rounded up to 256 MiB and CPU to 0.25 cores, ALR21's threshold at 80% of the new request, and ALR19's and ALR20's at twice their new baselines; the limit stays at 8192 MiB.
+3. Claude sets, in a PR from `main`, the memory request to that peak plus 50%, rounded up to 256 MiB, the CPU request to the runs' usual use, 1 core, ALR21's threshold at 80% of the new request, ALR20's at twice their new baselines and ALR19's at 1.2 times its own; the limit stays at 8192 MiB.
 4. The PR ships with the task's last one; once merged, deploy both components:
 
    ```bash
@@ -439,7 +439,7 @@ The run's CPU and memory set from what production measures ([d016 › Deployment
 
 **Result:**
 
-- Window: `<from>` to `<to>`.
-- Peaks: memory `<MiB>`, CPU `<cores>`.
-- Requests set: memory `<MiB>`, CPU `<cores>`.
-- New thresholds: ALR19 `<s>`, ALR20 `<Class A>` and `<Class B>` per run.
+- Window: from the end of the catch-up, on 2026-12-22 at about 23:00 local time, to 2026-12-24 at about 10:00.
+- Peaks: memory 2.25 GB (about 2146 MiB) in the daily update, on both days, and 1.5 GB in the other runs; CPU about 3 cores in the daily update and 2.2 in another run, for a few seconds, with about 1 core while they compute.
+- Requests set: memory 3328 MiB, CPU 1 core.
+- New thresholds: ALR19 108 s, ALR20 160 Class A and 1,540 Class B operations per run, ALR21 2,792 MB.

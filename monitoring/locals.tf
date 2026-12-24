@@ -154,26 +154,28 @@ locals {
     class_b_operations = 10000000
   }
 
-  # ALR19 and ALR20 report a run that grows slower or reads more: twice the baseline, measured
-  # in Modal's and Cloudflare's consoles since 2026-11-28 03:00 UTC at 4 runs an hour, over
-  # 24 h, so one long run such as the daily maintenance does not move them (d012 D5, ALR19
-  # and ALR20). The baseline is measured again after a change that adds models or tables, as
-  # their runbooks in docs/observability.md set, and these change with it.
+  # ALR19 and ALR20 report a run that grows slower or reads more than its baseline, read on
+  # DSH4 and DSH3 over the 24 h up to 2026-12-24, at 4 runs an hour. Their window is 24 h, so
+  # one long run such as the daily maintenance does not move them (d012 D5, ALR19 and ALR20).
+  # The baseline is measured again after a change that adds models or tables, as their
+  # runbooks in docs/observability.md set, and these change with it.
   regression_window_h = 24
 
-  # Baseline: the runs' p50 of 35 s, and their p90 about the same.
-  alr19_duration_s = 70
+  # Baseline: the runs' p90 of 90 s, with most runs between 50 s and 65 s since the night of
+  # 2026-12-23. The threshold is 1.2 times that p90, not twice: it holds some hours of slower
+  # runs with no more work, so twice it would only report runs about three times slower.
+  alr19_duration_s = 108
 
-  # Baseline on bikesharing-lakehouse: about 90 Class A and 900 Class B operations an hour,
-  # 22.5 and 225 per run.
-  alr20_operations_per_run = { A = 45, B = 450 }
+  # Twice the baseline on bikesharing-lakehouse: about 80 Class A and 770 Class B operations
+  # per run.
+  alr20_operations_per_run = { A = 160, B = 1540 }
 
-  # ALR21 warns at 80% of the run's memory request of 4096 MiB, 4,295 MB, the margin ALR7
+  # ALR21 warns at 80% of the run's memory request of 3328 MiB, 3,490 MB, the margin ALR7
   # uses; a peak above the request is billed and granted only when the worker has memory
   # free (d012 D7, ALR21 warns when a run's memory nears its request). The request is set in
   # pipeline/modal_image.py, which Terraform cannot read.
   # TODO(T083): derive from the memory request in run_settings.json
-  alr21_memory_mb = 3436
+  alr21_memory_mb = 2792
 
   # Recording rules (d012 D4, One event counter per component, and one rule per measure;
   # d012, Recording rule windows).

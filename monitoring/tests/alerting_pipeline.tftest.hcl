@@ -144,8 +144,8 @@ run "alr21_alerts_on_rec6s_and_rec16s_peak_memory_near_the_request_as_tickets" {
   command = plan
 
   assert {
-    condition     = local.alr21_memory_mb == 3436
-    error_message = "ALR21's threshold must be 3,436 MB, 80% of the 4,295 MB request."
+    condition     = local.alr21_memory_mb == 2792
+    error_message = "ALR21's threshold must be 2,792 MB, 80% of the 3,490 MB request."
   }
 
   assert {
@@ -232,15 +232,15 @@ run "alr16_links_its_runbook_entry_and_dsh4s_vacuum_panel" {
   }
 }
 
-# ALR19 reads the runs' p90 over 24 h from REC5, against twice the baseline's p90 of 35 s.
-# Its window exceeds 1 h, so it is evaluated every hour (ADR-0054).
+# ALR19 reads the runs' p90 over 24 h from REC5, against 1.2 times the baseline's p90 of
+# 90 s. Its window exceeds 1 h, so it is evaluated every hour (ADR-0054).
 # Verifies d012 R15, R20, R60
-run "alr19_tickets_a_24h_p90_of_rec5s_run_time_above_twice_its_baseline" {
+run "alr19_tickets_a_24h_p90_of_rec5s_run_time_above_its_threshold" {
   command = plan
 
   assert {
-    condition     = local.alr19_duration_s == 70
-    error_message = "ALR19's threshold must be 70 s, twice the baseline's p90 of 35 s."
+    condition     = local.alr19_duration_s == 108
+    error_message = "ALR19's threshold must be 108 s, 1.2 times the baseline's p90 of 90 s."
   }
 
   assert {

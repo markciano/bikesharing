@@ -120,8 +120,8 @@ run "alr20_tickets_a_24h_mean_of_lakehouse_operations_per_run_above_twice_its_ba
   command = plan
 
   assert {
-    condition     = local.alr20_operations_per_run == { A = 45, B = 450 }
-    error_message = "ALR20's thresholds must be 45 Class A and 450 Class B operations per run, twice the baseline."
+    condition     = local.alr20_operations_per_run == { A = 160, B = 1540 }
+    error_message = "ALR20's thresholds must be 160 Class A and 1,540 Class B operations per run, twice the baseline."
   }
 
   assert {
@@ -139,14 +139,14 @@ run "alr20_tickets_a_24h_mean_of_lakehouse_operations_per_run_above_twice_its_ba
         "([{\"operations\": $sum(data.viewer.accounts.r2OperationsAdaptiveGroups.sum.requests)}])",
         "sum(sum_over_time(pipeline:events:count5m{event=~\"run_finished\"}[24h]))",
         "$A / $B",
-        45,
+        160,
       ]
       "ALR20 Class B operations per run" = [
         local.r2_queries.lakehouse_operations_hourly["B"],
         "([{\"operations\": $sum(data.viewer.accounts.r2OperationsAdaptiveGroups.sum.requests)}])",
         "sum(sum_over_time(pipeline:events:count5m{event=~\"run_finished\"}[24h]))",
         "$A / $B",
-        450,
+        1540,
       ]
     }
     error_message = "ALR20 must fire when the lakehouse's operations of a class over 24 h, divided by REC4's runs over 24 h, exceed its threshold."
