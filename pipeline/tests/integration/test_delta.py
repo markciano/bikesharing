@@ -67,20 +67,16 @@ from bikesharing.shell.delta import (
     record_computed_day,
     record_processed,
     relink_station_stock,
-    restore_table,
     running_episodes,
     stale_fixed_tables,
     station_keys_since,
     station_stock_day,
-    station_stock_day_rows,
     station_versions,
     system_captures,
-    table_columns,
     table_files,
     table_partitions,
     vacuum,
 )
-from bikesharing.shell.delta import table_version as handle_version
 from bikesharing.shell.duckdb_session import ArrowStream, connect, write_parquet
 
 T0 = datetime(2026, 11, 19, 10, 0, tzinfo=UTC)
@@ -1118,21 +1114,6 @@ def test_add_columns_adds_nullable_fields_at_the_end_in_one_commit_of_metadata(
     assert last_commit(unlinked)["code_version"] == CODE_VERSION
 
 
-def test_table_columns_follows_the_columns_added_and_restored(unlinked: Tables) -> None:
-    before = tuple(field.name for field in UNLINKED_STOCK_SCHEMA.fields)
-    noted = handle_version(unlinked, "station_stock")
-    assert table_columns(unlinked, "station_stock") == before
-
-    add_columns(
-        unlinked, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION
-    )
-    added = table_columns(unlinked, "station_stock")
-    restore_table(unlinked, "station_stock", noted, code_version=CODE_VERSION)
-
-    assert added == (*before, "station_key", "is_from_archive")
-    assert table_columns(unlinked, "station_stock") == before
-
-
 @pytest.mark.parametrize(
     ("field", "message"),
     [
@@ -1218,13 +1199,15 @@ def last_commit(tables: Tables) -> dict[str, object]:
     return next(iter(open_table(tables, TABLE_PATHS["station_stock"]).history(1)))
 
 
-def day_rows(tables: Tables, version: int | None = None) -> list[tuple[object, ...]]:
-    """Every row of DAY in station_stock, of ``version`` when given, sorted."""
-    return sorted(
-        duckdb.from_arrow(
-            station_stock_day_rows(tables, DAY, version=version)
-        ).fetchall()
+def stock_rows(tables: Tables) -> list[tuple[object, ...]]:
+    """Every row of station_stock with every column, its lineage included, sorted."""
+    columns = ", ".join(field.name for field in STATION_STOCK_SCHEMA.fields)
+    reader = (
+        QueryBuilder()
+        .register("t", open_table(tables, TABLE_PATHS["station_stock"]))
+        .execute(f"select {columns} from t")
     )
+    return sorted(duckdb.from_arrow(reader).fetchall())
 
 
 # Verifies d016 R37
@@ -1240,7 +1223,7 @@ def test_relink_station_stock_sets_the_key_of_each_count_and_no_other_column(
     add_columns(
         unlinked, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION
     )
-    before = day_rows(unlinked)
+    before = stock_rows(unlinked)
 
     metrics = relink(
         unlinked,
@@ -1255,7 +1238,7 @@ def test_relink_station_stock_sets_the_key_of_each_count_and_no_other_column(
     assert metrics == MergeMetrics(rows_inserted=0, rows_updated=2, rows_deleted=0)
     assert stored_links(unlinked) == [("1", T0, "k1", False), ("1", t1, "k2", False)]
     # Only the last two columns, those the link adds, change.
-    assert [row[:-2] for row in day_rows(unlinked)] == [row[:-2] for row in before]
+    assert [row[:-2] for row in stock_rows(unlinked)] == [row[:-2] for row in before]
 
 
 # Verifies d016 R37
@@ -1309,60 +1292,6 @@ def test_relink_station_stock_names_its_run_in_the_commit(
     commit = last_commit(unlinked)
     assert commit["run_id"] == "run-2"
     assert commit["code_version"] == CODE_VERSION
-
-
-# Verifies d016 R38
-def test_restore_table_returns_the_table_to_a_noted_version_without_its_new_columns(
-    unlinked: Tables, con: duckdb.DuckDBPyConnection
-) -> None:
-    t1 = T0 + timedelta(hours=1)
-    merge(unlinked, unlinked_stock(con, "s1", [("ambici", "1", T0)]), [T0])
-    noted = handle_version(unlinked, "station_stock")
-    rows = day_rows(unlinked)
-    add_columns(
-        unlinked, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION
-    )
-    relink(unlinked, links(con, "l1", [("ambici", "1", T0, "k1", False)]), [T0])
-    merge(unlinked, unlinked_stock(con, "s2", [("ambici", "1", t1)]), [t1])
-
-    restore_table(unlinked, "station_stock", noted, code_version=CODE_VERSION)
-
-    table = open_table(unlinked, TABLE_PATHS["station_stock"])
-    assert table.schema() == UNLINKED_STOCK_SCHEMA
-    assert day_rows(unlinked) == rows
-    assert last_commit(unlinked)["code_version"] == CODE_VERSION
-    assert handle_version(unlinked, "station_stock") == table.version()
-
-
-def test_table_version_returns_the_version_the_run_handle_loaded(
-    tables: Tables, con: duckdb.DuckDBPyConnection
-) -> None:
-    merge(tables, stock(con, "s1", [("ambici", "1", T0)]), [T0])
-
-    assert handle_version(tables, "station_stock") == table_version(
-        tables, "station_stock"
-    )
-
-
-def test_station_stock_day_rows_reads_a_noted_version_by_time_travel(
-    unlinked: Tables, con: duckdb.DuckDBPyConnection
-) -> None:
-    t1 = T0 + timedelta(hours=1)
-    merge(unlinked, unlinked_stock(con, "s1", [("ambici", "1", T0)]), [T0])
-    noted = handle_version(unlinked, "station_stock")
-    add_columns(
-        unlinked, "station_stock", STATION_KEY_FIELDS, code_version=CODE_VERSION
-    )
-    merge(unlinked, stock(con, "s2", [("ambici", "1", t1)]), [t1])
-
-    earlier = duckdb.from_arrow(station_stock_day_rows(unlinked, DAY, version=noted))
-    current = duckdb.from_arrow(station_stock_day_rows(unlinked, DAY))
-
-    # The noted version lacks the columns added since.
-    assert earlier.columns == [field.name for field in UNLINKED_STOCK_SCHEMA.fields]
-    assert [row[2].astimezone(UTC) for row in earlier.fetchall()] == [T0]
-    assert current.columns == [field.name for field in STATION_STOCK_SCHEMA.fields]
-    assert len(current.fetchall()) == 2
 
 
 # Verifies d016 R13
