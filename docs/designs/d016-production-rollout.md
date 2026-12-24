@@ -433,9 +433,15 @@ The run's CPU and memory set from what production measures ([d016 › Deployment
    bash monitoring/scripts/deploy.sh
    ```
 
-**Check:** the runs after the deployment succeed and their peak stays below ALR21's threshold.
+**Check:**
 
-**If it fails:** a run cut for memory is processed again by the next one; a PR raises the request back towards the generous values.
+- The runs after the deployment succeed and their peak stays below ALR21's threshold.
+- At least 24 h after the deployment, the runs' p90 on DSH4 › Run time is below 108 s and ALR19 has cleared. Its baseline was measured with a request of 2 cores, and a run with 1 core may be slower.
+
+**If it fails:**
+
+- A run cut for memory is processed again by the next one; a PR raises the request back towards the generous values.
+- If the p90 stays above 108 s with no catch-up and no more work per run, 1 core is the new baseline: ALR19's threshold is set again as the Re-baseline of [its runbook](../observability.md#alr19-the-pipelines-runs-grow-slower) says.
 
 **Result:**
 

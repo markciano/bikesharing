@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 43's review point, then the final review. ALR19 and ALR20 stay firing until the task's last PR is merged and both components are deployed; after it, the owner checks the run time on DSH4 with the CPU request at 1 core.
+- Current: the final review; Step 43's review point is closed. ALR19 and ALR20 stay firing until the task's last PR is merged and both components are deployed; after it, the owner checks the run time with the CPU request at 1 core, as the Check of [Sizing from production](d016-production-rollout.md#sizing-from-production) sets.
 - From the owner:
   - **A new function needs its reason:** the owner approves one only when no existing function covers the case; each proposal names the functions it reuses.
   - **Before each decision:** say where the Plan stands and which question the table answers, and explain the implications until the owner understands them. Nothing counts as approved until the owner says so explicitly; a general criterion from the owner is not the approval of a concrete proposal.
