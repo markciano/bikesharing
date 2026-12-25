@@ -2,7 +2,7 @@
 
 This document describes how the project is monitored: what is watched, how a problem is detected and how the owner finds out. One person runs the project, so the system has to report its own problems.
 
-The monitoring lives in [Grafana Cloud](#services-and-tools) and has four kinds of piece. Each one is built on the one before:
+The monitoring lives in [Grafana Cloud](#services-and-tools) and has four kinds of piece. Events become metrics, and the dashboards and alerts read those metrics:
 
 - **Events:** the log lines that capture and the pipeline write about their own work.
 - **Recording rules (`REC`):** queries that turn those events into metrics.
@@ -92,8 +92,15 @@ An event is a log line that a component writes when something happens in its wor
 
 Each event goes to two places:
 
-- **R2** keeps the complete record.
+- **R2** keeps the complete record: capture's with no time limit, and the pipeline's for 30 days.
 - **Grafana** receives a copy, stored in [Loki](#services-and-tools) for 14 days. The dashboards and alerts work from this copy. If sending it fails, the component carries on with its work.
+
+The events use some of the project's own terms:
+
+- **Pass:** one execution of capture, every minute.
+- **Run:** one execution of the pipeline.
+- **Batch:** a group of captured files of one feed that a run processes together.
+- **Bronze, silver and gold:** the layers of the data. Bronze holds it as captured, silver cleaned, and gold as the tables that answer the project's questions.
 
 ### Common fields
 
@@ -298,6 +305,8 @@ The urgency depends on what happens if the owner does not act:
 | **ticket** | The problem can wait for days | Once, at any hour, respecting the phone's Do Not Disturb |
 
 ### Alert catalog
+
+The alerts are grouped by component. Their numbers only identify them and follow no order.
 
 Some alerts watch a check of the [data quality catalog](data-quality.md): a runtime rule (`DQR`) or a quality indicator (`DQM`). The column **Data check** says which one. ALR1 and ALR2 cover all the runtime rules, and their notification names the one that failed.
 
