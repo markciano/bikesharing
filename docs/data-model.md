@@ -168,22 +168,18 @@ The rules of silver and gold that the model's design sets, in two classes ([d005
 
 | Class | Prefix | What it states | Verified by | Where it lives |
 |---|---|---|---|---|
-| Transformation spec | `TR` | How a table or a value is built | Tests in CI | A table rule here; a column rule in its table's worksheet, under Mapping |
+| Transformation spec | `TR` | How a table or a value is built | Tests in CI | A rule on several tables here; a rule on one table in its worksheet, under Mapping |
 | Documentation item | `RDM` | What the model's documents hold | Inspection | Here |
 
 - **Elsewhere:** a column's type, nullability and accepted values are its schema, in its table's worksheet ([d007 › #1](designs/d007-pipeline-design.md#22-decision-summary)); the rules checked on real data in every run and the quality indicators are in the quality catalog, [data-quality.md](data-quality.md).
 - **IDs** are flat, with one prefix per class, and never reused; a rule keeps its ID when it moves.
 - **One behaviour per rule,** so each is a table rule or a column rule; a rule split in two keeps its ID in its table part, and its column part takes the next free ID of its class.
-- **Until its worksheet exists,** a column rule stays here with a pending marker for the slice that builds its table, which moves it there: a transformation to the column's Rule, a rule on nullability or accepted values to the column's schema ([d007 › #1](designs/d007-pipeline-design.md#22-decision-summary)).
+- **Until its table or column is built,** a rule on one table stays here, and the slice that builds it moves the rule to the worksheet: a rule on the whole table to Table rules, a transformation to the column's Rule, a rule on nullability or accepted values to the column's schema ([d007 › #1](designs/d007-pipeline-design.md#22-decision-summary)).
 
 ### `station_stock`
 
-The rules on one column of `station_stock`, TR3, TR5 to TR10, TR53 and TR55, are in its worksheet, [station-stock.md](data-model/station-stock.md#mapping).
+The rules on `station_stock` alone, TR1 to TR11, TR53 and TR55, are in its worksheet, [station-stock.md](data-model/station-stock.md).
 
-- **TR1** When a capture is stored, `station_stock` shall add a row for every station the capture lists, whether or not the station changed ([d005 › D4](designs/d005-data-model.md#d4-business-processes-and-the-grain-of-the-stock)).
-- **TR2** `station_stock` shall take Bicing's rows before the cutover from the status archive, from its December 2025 month on, and every other row from real-time capture; the cutover is the start of the first local day (`Europe/Madrid`) that begins after Bicing's first real-time `station_status` capture in bronze ([d005 › D3](designs/d005-data-model.md#d3-feeds-that-enter-the-model)).
-- **TR4** If the archive holds more than one row for a station and snapshot, then `station_stock` shall keep the one with the latest `last_updated`, and on a tie the first in the archive ([d005 › D31](designs/d005-data-model.md#d31-duplicate-rows-in-the-archive)).
-- **TR11** `station_stock` shall store no occupancy, only its two terms, `num_vehicles_available` and `num_docks_available` ([d005 › D17](designs/d005-data-model.md#d17-occupancy)).
 - **TR12** When occupancy is computed over one or more counts, the model shall divide the sum of `num_vehicles_available` by the sum of `num_vehicles_available` and `num_docks_available`, over the counts whose `num_vehicles_available` is not null ([d005 › D17](designs/d005-data-model.md#d17-occupancy)).
 - **TR13** If none of the counts that occupancy is computed over has a `num_vehicles_available`, then the model shall give null as the occupancy ([d005 › D16](designs/d005-data-model.md#d16-vehicles-at-an-out-of-service-station), [D17](designs/d005-data-model.md#d17-occupancy)).
 
@@ -209,11 +205,9 @@ The rules on one column of `station_stock`, TR3, TR5 to TR10, TR53 and TR55, are
 
 ### Dimensions
 
-The rules on one column of the dimensions are in their worksheets: TR58 to TR61 in [dim-date.md](data-model/dim-date.md#mapping), TR62 in [dim-time-of-day.md](data-model/dim-time-of-day.md#mapping), TR63 in [dim-system.md](data-model/dim-system.md#mapping), TR31, TR32, TR44 and TR64 to TR67 in [dim-station.md](data-model/dim-station.md#mapping), and TR46 and TR68 in [plus-p-list.md](data-model/plus-p-list.md#mapping).
+The rules on one dimension alone are in its worksheet: TR57 to TR61 in [dim-date.md](data-model/dim-date.md), TR62 in [dim-time-of-day.md](data-model/dim-time-of-day.md), TR63 in [dim-system.md](data-model/dim-system.md), TR28, TR30 to TR32, TR44 and TR64 to TR67 in [dim-station.md](data-model/dim-station.md), and TR45, TR46 and TR68 in [plus-p-list.md](data-model/plus-p-list.md).
 
-- **TR28** When any attribute of a station changes, `dim_station` shall add a new version of the station with its validity period, keeping the earlier one (SCD type 2) ([d005 › D5](designs/d005-data-model.md#d5-conformed-dimensions)).
-- **TR29** `dim_station` shall hold post code, municipality, district and neighbourhood as attributes of the station, with no table of their own ([d005 › D5](designs/d005-data-model.md#d5-conformed-dimensions), [D10](designs/d005-data-model.md#d10-barcelona-district-and-neighbourhood)).
-- **TR30** If a station in the archive's stock is absent from real-time `station_information`, then `dim_station` shall hold one inferred member for its `station_id`, never completed afterwards ([d005 › D30](designs/d005-data-model.md#d30-archive-stations-with-no-attributes)).
+- **TR29** `dim_station` shall hold post code, municipality, district and neighbourhood as attributes of the station, with no table of their own ([d005 › D5](designs/d005-data-model.md#d5-conformed-dimensions), [D10](designs/d005-data-model.md#d10-barcelona-district-and-neighbourhood)). TODO(T060.6): move to the worksheet of `dim_station`.
 - **TR56** An inferred member of `dim_station` shall take Barcelona as its municipality ([d005 › D30](designs/d005-data-model.md#d30-archive-stations-with-no-attributes)). TODO(T060.6): move to the worksheet of `dim_station`, and decide the municipality of an inferred AMBici station, which [d016 › R3](designs/d016-station-stock-and-dimensions.md#counts-of-a-station) can create and which may lie outside Barcelona.
 - **TR33** `dim_station` shall take AMBici's post code from ICGC's reverse geocoder, as the post code of the address nearest to the station ([d005 › D6](designs/d005-data-model.md#d6-ambicis-post-code)). TODO(T060.6): move to the worksheet of `dim_station`.
 - **TR34** `dim_station` shall left-pad Bicing's `post_code` with zeros to 5 digits, and take a missing one from ICGC as in TR33 ([d005 › D6](designs/d005-data-model.md#d6-ambicis-post-code)). TODO(T060.6): move to the worksheet of `dim_station`.
@@ -226,7 +220,6 @@ The rules on one column of the dimensions are in their worksheets: TR58 to TR61 
 - **TR41** `dim_station` shall store `Not applicable` as district and neighbourhood of a station outside Barcelona ([d005 › D10](designs/d005-data-model.md#d10-barcelona-district-and-neighbourhood), [D13](designs/d005-data-model.md#d13-model-labels)). TODO(T060.6): move to the worksheet of `dim_station`.
 - **TR42** `dim_station` shall name municipalities, districts and neighbourhoods in their official form, as ICGC and the City Council publish it, with a leading article in lower case ([d005 › D11](designs/d005-data-model.md#d11-place-names)). TODO(T060.6): move to the worksheet of `dim_station`.
 - **TR43** `dim_station` shall keep a sorting form of each place name, with the leading article moved to the end: ICGC's `NOMMUNIIND` for municipalities, and the same rule for districts and neighbourhoods ([d005 › D11](designs/d005-data-model.md#d11-place-names)). TODO(T060.6): move to the worksheet of `dim_station`.
-- **TR45** `plus_p_list` shall hold one row per +P station, sorted by `station_id` ([d005 › D18](designs/d005-data-model.md#d18-ambicis-p-stations)).
 - **TR47** The vehicle type dimension shall hold one row per vehicle type each system publishes ([d005 › D8](designs/d005-data-model.md#d8-vehicle-propulsion)).
 - **TR48** The vehicle type dimension shall keep each type's `vehicle_type_id`, name and `form_factor` as published ([d005 › D8](designs/d005-data-model.md#d8-vehicle-propulsion)). TODO(T060.3): move to the vehicle type dimension's worksheet.
 - **TR49** The vehicle type dimension shall derive propulsion from `propulsion_type`: `human` as `Mechanical`, `electric_assist` as `Electric` ([d005 › D8](designs/d005-data-model.md#d8-vehicle-propulsion)). TODO(T060.3): move to the vehicle type dimension's worksheet.
@@ -239,7 +232,6 @@ The rules on one column of the dimensions are in their worksheets: TR58 to TR61 
   | `Unknown` | [`dim_station`](data-model/dim-station.md) | `name` | The station's attributes have not arrived (TR31) |
   | `Empty`, `Full` | [`fct_episode`](data-model/fct-episode.md) | `episode_type` | The station had no vehicles, or no free docks |
 
-- **TR57** `dim_date` shall hold every day from 2025-12-01, the first day of Bicing's status archive that `station_stock` takes (TR2), to 2035-12-31 ([d016 › `dim_date`, `dim_time_of_day` and `dim_system`](designs/d016-station-stock-and-dimensions.md#dim_date-dim_time_of_day-and-dim_system)).
 - **TR51** Every fact row shall keep its UTC instant and reference the date and time-of-day dimensions by the local date and minute of that instant in `Europe/Madrid` ([d005 › D33](designs/d005-data-model.md#d33-local-calendar-keys)).
 
 ### Drill-across, service and timeliness

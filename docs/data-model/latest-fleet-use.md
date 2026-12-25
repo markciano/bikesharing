@@ -33,9 +33,15 @@
 
 ## Mapping
 
+### Table rules
+
+- **TR91** `latest_fleet_use` shall hold, for each system, one row per capture without a volume drop of the system's latest `local_date` with `is_complete` true in `fct_daily_fleet`, with that day's `estimated_fleet` ([d016 › `latest_fleet_use`](../designs/d016-station-stock-and-dimensions.md#latest_fleet_use)).
+
+### Column rules
+
 | Column | AMBici | Bicing | Rule |
 |---|---|---|---|
-| `system` | [`fct_system_capture`](fct-system-capture.md) › `system` | [`fct_system_capture`](fct-system-capture.md) › `system` | **TR91** `latest_fleet_use` shall hold, for each system, one row per capture without a volume drop of the system's latest `local_date` with `is_complete` true in `fct_daily_fleet`, with that day's `estimated_fleet` ([d016 › `latest_fleet_use`](../designs/d016-station-stock-and-dimensions.md#latest_fleet_use)). |
+| `system` | [`fct_system_capture`](fct-system-capture.md) › `system` | [`fct_system_capture`](fct-system-capture.md) › `system` | TR91 |
 | `captured_at` | [`fct_system_capture`](fct-system-capture.md) › `captured_at`, `has_volume_drop` | [`fct_system_capture`](fct-system-capture.md) › `captured_at`, `has_volume_drop` | TR91 |
 | `local_date` | [`fct_daily_fleet`](fct-daily-fleet.md) › `local_date`, `is_complete` | [`fct_daily_fleet`](fct-daily-fleet.md) › `local_date`, `is_complete` | TR91 |
 | `estimated_fleet` | [`fct_daily_fleet`](fct-daily-fleet.md) › `estimated_fleet` | [`fct_daily_fleet`](fct-daily-fleet.md) › `estimated_fleet` | TR91 |

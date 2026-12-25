@@ -31,6 +31,12 @@
 
 ## Mapping
 
+### Table rules
+
+—
+
+### Column rules
+
 | Column | AMBici | Bicing | Rule |
 |---|---|---|---|
 | `system` | `ambici` | `bicing` | — |

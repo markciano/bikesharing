@@ -14,7 +14,7 @@
 - **Business process and questions:** Station, a conformed dimension of the [bus matrix](../data-model.md#bus-matrix), shared by every fact.
 - **Sources:** `station_information` of [AMBici](../sources/ambici.md#station_information) and of [Bicing](../sources/bicing.md#station_information); `station_status` of [AMBici](../sources/ambici.md#station_status) and of [Bicing](../sources/bicing.md#station_status), for a station whose attributes have not arrived; and [`plus_p_list`](plus-p-list.md).
 - **Table rules:**
-  - Transformation specs: [TR28, TR30](../data-model.md#dimensions).
+  - Transformation specs: TR28, TR30.
   - Runtime rules: [DQR15](../data-quality.md#dimensions).
 - **Size:** about 785 rows at the first load, one per station: 238 of AMBici and 547 of Bicing. At most about 2,100 versions a year, if each change of `station_information` seen in October 2026 (4 of AMBici and 68 of Bicing in 12.5 days) changed one of its five attributes in one station; corrected when the table is built.
 - **Load:** every run, incremental, the batches of `station_information` before those of `station_status` ([d016 › Reading `station_information`](../designs/d016-station-stock-and-dimensions.md#reading-station_information)); a version is added, completed or closed, and never deleted. Incremental key: the capture time of the bronze object, which becomes `valid_from`.
@@ -39,6 +39,13 @@
 | `code_version` | The version of the code that last wrote the row, a Git commit | string | no | — | — | — | — |
 
 ## Mapping
+
+### Table rules
+
+- **TR28** When any attribute of a station changes, `dim_station` shall add a new version of the station with its validity period, keeping the earlier one (SCD type 2) ([d005 › D5](../designs/d005-data-model.md#d5-conformed-dimensions)).
+- **TR30** If a station in the archive's stock is absent from real-time `station_information`, then `dim_station` shall hold one inferred member for its `station_id`, never completed afterwards ([d005 › D30](../designs/d005-data-model.md#d30-archive-stations-with-no-attributes)).
+
+### Column rules
 
 | Column | AMBici | Bicing | Rule |
 |---|---|---|---|
