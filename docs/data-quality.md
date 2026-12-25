@@ -80,7 +80,7 @@ These rules check what enters and leaves a run: the feeds it reads, the rows it 
 
 | ID | Dimension | Rule | Severity |
 |---|---|---|---|
-| DQR11 | Validity | The [feeds the model reads](data-model.md#model-as-a-whole) keep the same fields: none is added or dropped. | warn |
+| DQR11 | Validity | The [feeds the model reads](data-model.md#sources) keep the same fields: none is added or dropped. | warn |
 | DQR12 | Completeness | A capture lists at least 95% of its system's usual number of stations: the median of its captures in the previous 7 days. With fewer than 60 captures in those days, the rule is not evaluated and the run logs it. | warn |
 | DQR13 | Completeness | The rows a run adds to silver and gold match what it read from bronze: the same count or, in gold tables that aggregate, the same total. Quarantined rows count as accounted for. | error |
 | DQR14 | Validity | Each published file matches its JSON Schema before it is deployed. | error |
