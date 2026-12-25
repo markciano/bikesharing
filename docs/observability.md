@@ -13,7 +13,12 @@ For example, suppose the page's deployment fails. The pipeline writes the event 
 
 Outside Grafana, **heartbeat checks** warn the owner by email if capture, the pipeline or Grafana itself goes silent.
 
-The reasons for this design are in [d009](designs/d009-monitoring.md) and [d012](designs/d012-metrics-based-monitoring.md), and those for the format of the events in [ADR-0036](decisions/0036-log-convention-across-components.md).
+The reasons for this design are in these documents:
+
+- **The monitoring as a whole:** [d009](designs/d009-monitoring.md) and [d012](designs/d012-metrics-based-monitoring.md).
+- **The format of the events:** [ADR-0036](decisions/0036-log-convention-across-components.md).
+- **The use of recording rules:** [ADR-0053](decisions/0053-monitoring-reads-metrics-from-recording-rules.md).
+- **How often the rules run:** [ADR-0054](decisions/0054-monitoring-rules-bounded-by-window-and-cadence.md).
 
 ## What is monitored
 
@@ -82,7 +87,6 @@ Recording rules, dashboards and alerts are defined in Terraform, in [`monitoring
 
 ## How to read the catalog
 
-- **A recording rule** is one row of [Recording rules](#recording-rules): its ID (`REC` and a number), its summary and the series it computes from the events.
 - **A dashboard** is one row of [Dashboards](#dashboards): its ID (`DSH` and a number), its summary and what it shows.
 - **An alert** is one row of [Alerts](#alerts): its ID (`ALR` and a number, never reused), the kind of failure it signals, the catalog IDs it checks (`DQR` runtime rules and `DQM` quality indicators of [data-quality.md](data-quality.md)) and its urgency, `page` or `ticket`.
 - **An alert reads an event** when the event lists the alert's ID in the registry.
@@ -196,29 +200,67 @@ The table is generated from [`log-events.registry.json`](../contracts/log-events
 
 ## Recording rules
 
-A recording rule queries the events in Loki over its last interval and writes a series, which dashboards and alerts read instead of the logs ([ADR-0053](decisions/0053-monitoring-reads-metrics-from-recording-rules.md)). REC17 reads REC1's series instead, and sums it into the coarser series that rules over windows longer than 1 h read ([ADR-0054](decisions/0054-monitoring-rules-bounded-by-window-and-cadence.md)).
+A recording rule is a query that Grafana runs at regular intervals. It reads the latest events in Loki, summarizes them as numbers and stores the result as a metric in [Prometheus](#services-and-tools).
 
-| ID | Summary | Computes |
+```mermaid
+flowchart LR
+  loki[("Loki")] --> rec["Recording rule (REC)"]
+  rec --> series[("Prometheus series")]
+  series --> dsh["Dashboard panel (DSH)"]
+  series --> alr["Alert (ALR)"]
+
+  classDef data fill:#dbeafe,stroke:#1d4ed8,color:#1e3a8a
+  classDef grafana fill:#f3f4f6,stroke:#6b7280,color:#111827
+  class loki,series data
+  class rec,dsh,alr grafana
+```
+
+They exist because the Free tier limits how many logs can be queried each month. Without them, every dashboard and alert would read the same events again. With them, each rule reads an event about once, and everything else reads the metric.
+
+This has two effects on what the dashboards show:
+
+- **A metric has no past.** It starts when its rule is created, and if the rule fails for a while, that gap is not filled in later.
+- **Metrics are kept for 14 days.** Longer periods, such as a month's error budget, are queried with SQL over the logs in R2.
+
+### Capture rules
+
+These rules summarize capture's events every minute, except REC17.
+
+| ID | Name | What it measures |
 |---|---|---|
-| REC1 | Capture events | Capture's events per minute, by event, system, feed, error type, write attempts, unknown feeds and version |
-| REC2 | Provider latency | The provider's longest response time per minute, by system and feed, from the captures and failures of feeds and indexes |
-| REC3 | Response size | The largest response per minute, by system and feed, from the captured feeds and refreshed indexes |
-| REC4 | Pipeline events | The pipeline's events per 5 min, by event, outcome, rule, rule severity, status, system, change, table, task and version |
-| REC5 | Duration | The longest duration per 5 min, by event, dbt node and table, from the run, its dbt nodes and its maintenance tasks |
+| REC1 | Capture events | Number of events, by event, system, feed, error type, write attempts, unknown feeds and version |
+| REC2 | Provider latency | The provider's longest response time, by system and feed |
+| REC3 | Response size | The largest response, by system and feed |
+| REC17 | Capture events over 5 min | REC1's counts added up every 5 min, by event, system, feed and error type. Alerts that look at long periods read it, because it has fewer points |
+
+### Pipeline rules
+
+These rules summarize the pipeline's events every 5 min.
+
+| ID | Name | What it measures |
+|---|---|---|
+| REC4 | Pipeline events | Number of events, by event, outcome, rule, rule severity, status, system, change, table, task and version |
+| REC5 | Duration | The longest duration of the run, its dbt nodes and its maintenance tasks |
 | REC6 | Run peak memory | The run's peak memory |
-| REC7 | Retired: rows the run inserted, which REC18 gives by table | — |
-| REC8 | Retired: rows per dbt model, which the pipeline's events do not carry | — |
-| REC9 | Failing rows | The failing rows of each data quality rule per 5 min, by rule; a rule that could not be checked has none |
-| REC10 | Pending objects | The objects discovery left pending per 5 min, by system and feed |
-| REC11 | Compaction files removed | The files compaction removed per 5 min, by table |
-| REC12 | Compaction files added | The files compaction added per 5 min, by table |
-| REC13 | Vacuum files deleted | The files vacuum deleted per 5 min, by table |
-| REC14 | Retention partitions deleted | The partitions retention deleted per 5 min, by table |
-| REC15 | Retention rows deleted | The rows retention deleted per 5 min, by table |
-| REC16 | Page deployment peak memory | The page deployment's peak memory per 5 min |
-| REC17 | Capture events over 5 min | REC1's counts of capture's events summed per 5 min, 1 min behind, by event, system, feed and error type |
-| REC18 | Rows added | The rows the run added to each table that grows with each run, per 5 min, by table |
-| REC19 | Rows published | The rows of each published file per 5 min, by table |
+| REC9 | Failing rows | The rows that fail each data quality rule. A rule that could not be checked has none |
+| REC10 | Pending objects | The bronze objects left to process, by system and feed |
+| REC11 | Compaction files removed | The files compaction removed, by table |
+| REC12 | Compaction files added | The files compaction added, by table |
+| REC13 | Vacuum files deleted | The files vacuum deleted, by table |
+| REC14 | Retention partitions deleted | The partitions retention deleted, by table |
+| REC15 | Retention rows deleted | The rows retention deleted, by table |
+| REC16 | Page deployment peak memory | The page deployment's peak memory |
+| REC18 | Rows added | The rows the run added to each table that grows with each run |
+| REC19 | Rows published | The rows of each published file |
+
+### Retired rules
+
+An ID is never reused, so a retired rule keeps its row.
+
+| ID | Name | Reason |
+|---|---|---|
+| REC7 | Retired: rows the run inserted | REC18 gives them by table |
+| REC8 | Retired: rows per dbt model | The pipeline's events do not carry them |
 
 ## Dashboards
 
