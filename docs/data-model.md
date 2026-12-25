@@ -73,19 +73,40 @@ The lakehouse also has two control tables, `processed_objects` and `computed_day
 
 ## Business processes
 
-The data fits Kimball's inventory case. Stations are stores and available bikes are stock; each capture of a station's status is a periodic stock count, and trips are stock movements derived from two consecutive counts. Bike IDs rotate after each trip, so no process follows a single bike.
+A business process is an activity that the model measures, and each one has its own fact table in silver. The model treats the stations as an inventory, like the stock of a chain of shops: each station is a shop, its bikes are the stock, and each capture is a stock count.
 
-Movements can be derived from the stock, but they are a fact of their own because they add up differently. Stock is semi-additive: bikes counted in successive minutes are not summed over time. Movements are additive: the departures of each minute sum to the departures of the day. This pairing of a periodic snapshot and its movements is how Kimball models inventory.
+| Process | What it measures | One row per | Fact table |
+|---|---|---|---|
+| Station stock | The bikes and free docks at each station | Station and capture | `station_stock` |
+| Stock by vehicle type | The bikes of each type at each station | Station, capture and vehicle type | Not built yet |
+| Stock movements | The bikes that left or arrived between two consecutive counts | Station and pair of consecutive counts with a change | Not built yet |
 
-## Grain
+No process follows a single bike, because the ID of a bike changes after each trip. That is why trips are deduced from the counts.
 
-| Process | Grain | Sources |
+### Why there are three facts
+
+The three share most of their dimensions, but none of them replaces another:
+
+- **Stock and movements add up differently.** Ten bikes counted in two successive minutes are still ten bikes, so the stock cannot be added up over time (it is semi-additive). Departures can: those of each minute add up to those of the day (they are additive).
+- **The stock by type does not give the total.** The types a station publishes do not always add up to its number of bikes, so the model keeps both figures as published.
+
+### Why every capture is a row
+
+`station_stock` adds a row for every station in every capture, even if nothing has changed. A minute without rows therefore means that the capture is missing, not that the station stayed the same. The repeated values take little space, because the storage format compresses them.
+
+### Sources
+
+The model reads only these sources (**RDM2**):
+
+| Source | System | What the model takes from it |
 |---|---|---|
-| Station stock | One row per station and capture | `station_status`; before real-time capture, Bicing's status archive from December 2025 up to the first local day that real-time capture covers whole ([d005 › D3](designs/d005-data-model.md#d3-feeds-that-enter-the-model)) |
-| Stock by vehicle type | One row per station, capture and vehicle type | `vehicle_types_available` in `station_status` |
-| Stock movements | One row per station and pair of consecutive captures with a change | Station stock, real-time captures only |
+| `station_status` | Both | The counts of the three processes |
+| `station_information` | Both | The attributes of each station |
+| `vehicle_types` | Both | The types of vehicle. TODO(T060.3): read it |
+| `system_regions` | AMBici | The municipality of each station. TODO(T060.6): read it |
+| Status archive | Bicing | The station stock from December 2025 until the first full day of real-time capture. TODO(T060.4): load it |
 
-The stock is a periodic snapshot: every capture is a row, even when the station has not changed. Rows are only appended, a gap in capture shows as missing rows, and the archive's 5-minute snapshots fit the same grain. Repeated values compress well in columnar storage, so unchanged rows cost little space. The alternative, one row per station state with `valid_from` and `valid_to`, stores fewer rows but rewrites the open row on every change and cannot tell an unchanged state from a gap in capture ([d005 › D4](designs/d005-data-model.md#d4-business-processes-and-the-grain-of-the-stock)).
+The stock by vehicle type and the stock movements use real-time captures only.
 
 ## Dimensions
 
@@ -270,7 +291,6 @@ The rules on one dimension alone are in its worksheet: TR57 to TR61 in [dim-date
 
 ### Model as a whole
 
-- **RDM2** Of the operators' feeds and archives, the model shall read only those that enter it: `station_status`, `station_information` and `vehicle_types` of both systems, AMBici's `system_regions`, and Bicing's status archive ([d005 › D3](designs/d005-data-model.md#d3-feeds-that-enter-the-model)).
 - **RDM3** Each table of silver and gold shall have a worksheet that names the business process or conformed dimension of the bus matrix it belongs to, or the one it serves as reference data or as the review table ([d005 › D1](designs/d005-data-model.md#d1-one-model-over-one-bus-matrix), [D5](designs/d005-data-model.md#d5-conformed-dimensions), [D18](designs/d005-data-model.md#d18-ambicis-p-stations), [D28](designs/d005-data-model.md#d28-source-field-dictionary-and-detailed-design-per-table)).
 - **RDM4** Each gold table's worksheet shall name the guiding question the table answers and the business process it reads, the one that [Business processes](#business-processes) maps to that question ([d005 › D27](designs/d005-data-model.md#d27-gold-per-question), [D28](designs/d005-data-model.md#d28-source-field-dictionary-and-detailed-design-per-table)).
 - **RDM5** Each column of silver and gold shall have a row in its table's worksheet, with its description, type, nullability, accepted values, source field in AMBici and in Bicing, and transformation spec, citing the decision it applies, and, for a measure of a fact, its additivity ([d005 › D28](designs/d005-data-model.md#d28-source-field-dictionary-and-detailed-design-per-table), [d007 › #1](designs/d007-pipeline-design.md#22-decision-summary)).
