@@ -88,8 +88,8 @@ run "alr18_links_its_runbook_entry_and_the_stat_of_each_measure" {
     condition = alltrue([
       for r in grafana_rule_group.alr18.rule :
       r.annotations.runbook_url == lookup({
-        for h in regexall("(?m)^#### ((ALR[0-9]+)\\. .+)$", file("../docs/observability.md")) :
-        h[1] => "${var.github_base_url}/blob/main/docs/observability.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
+        for h in regexall("(?m)^### ((ALR[0-9]+)\\. .+)$", file("../docs/observability-runbooks.md")) :
+        h[1] => "${var.github_base_url}/blob/main/docs/observability-runbooks.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
       }, r.labels.alert_id, "no runbook") &&
       r.annotations.__dashboardUid__ == "dsh3-storage"
     ])
@@ -193,8 +193,8 @@ run "alr20_links_its_runbook_entry_and_dsh3s_operations_per_run_panel" {
     condition = alltrue([
       for r in grafana_rule_group.alr20.rule :
       r.annotations.runbook_url == lookup({
-        for h in regexall("(?m)^#### ((ALR[0-9]+)\\. .+)$", file("../docs/observability.md")) :
-        h[1] => "${var.github_base_url}/blob/main/docs/observability.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
+        for h in regexall("(?m)^### ((ALR[0-9]+)\\. .+)$", file("../docs/observability-runbooks.md")) :
+        h[1] => "${var.github_base_url}/blob/main/docs/observability-runbooks.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
       }, "ALR20", "no runbook") &&
       r.annotations.__dashboardUid__ == "dsh3-storage" &&
       r.annotations.__panelId__ == tostring(one([for p in jsondecode(grafana_dashboard.storage.config_json).panels : p.id if p.title == "Operations per run (ALR20)"]))

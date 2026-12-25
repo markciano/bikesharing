@@ -193,7 +193,7 @@ resource "grafana_rule_group" "alr10" {
     annotations = {
       summary          = "A provider's index lists a feed capture does not know"
       events_query     = "${local.recording_rules["REC1"].selector} | event=~\"${local.alert_event_regex["ALR10"]}\" | unknown_feeds!=\"\" | unknown_feeds!=\"[]\""
-      runbook_url      = "${local.runbook_base_url}#alr10-a-providers-index-lists-a-feed-capture-does-not-know"
+      runbook_url      = "${local.runbook_base_url}#alr10-unknown-feeds"
       __dashboardUid__ = jsondecode(grafana_dashboard.source.config_json).uid
       __panelId__      = tostring(local.dsh1_unknown_feeds.id)
     }

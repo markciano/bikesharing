@@ -4,6 +4,7 @@ paths:
   - "docs/data-model.md"
   - "docs/data-quality.md"
   - "docs/observability.md"
+  - "docs/observability-runbooks.md"
 ---
 
 # Rules for the documents that describe the system

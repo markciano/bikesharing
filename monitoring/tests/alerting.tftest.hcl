@@ -325,8 +325,8 @@ run "the_alerts_over_the_pipelines_series_link_their_runbook_entry" {
     condition = alltrue([
       for r in concat([one(grafana_rule_group.alr1.rule), one(grafana_rule_group.alr2.rule), one(grafana_rule_group.alr3.rule)], tolist(grafana_rule_group.alr7.rule), tolist(grafana_rule_group.alr21.rule)) :
       r.annotations.runbook_url == lookup({
-        for h in regexall("(?m)^#### ((ALR[0-9]+)\\. .+)$", file("../docs/observability.md")) :
-        h[1] => "${var.github_base_url}/blob/main/docs/observability.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
+        for h in regexall("(?m)^### ((ALR[0-9]+)\\. .+)$", file("../docs/observability-runbooks.md")) :
+        h[1] => "${var.github_base_url}/blob/main/docs/observability-runbooks.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
       }, r.labels.alert_id, "no runbook")
     ])
     error_message = "ALR1, ALR2, ALR3, ALR7 and ALR21 must link the anchor of their runbook entry in the catalog."
@@ -433,14 +433,15 @@ run "the_alerts_over_rec1_stay_normal_with_no_series_and_notify_a_failed_query" 
 run "the_alerts_over_rec1_link_their_runbook_entry" {
   command = plan
 
-  # Each runbook is a catalog heading `#### ALRn. <Summary>`; its anchor is the heading's
-  # text in lower case, with GitHub's rule: punctuation dropped, spaces as hyphens.
+  # Each runbook is a heading `### ALRn. <Name>` of docs/observability-runbooks.md; its
+  # anchor is the heading's text in lower case, with GitHub's rule: punctuation dropped,
+  # spaces as hyphens.
   assert {
     condition = alltrue([
       for r in [one(grafana_rule_group.alr10.rule), one(grafana_rule_group.alr11.rule), one(grafana_rule_group.alr15.rule)] :
       r.annotations.runbook_url == lookup({
-        for h in regexall("(?m)^#### ((ALR[0-9]+)\\. .+)$", file("../docs/observability.md")) :
-        h[1] => "${var.github_base_url}/blob/main/docs/observability.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
+        for h in regexall("(?m)^### ((ALR[0-9]+)\\. .+)$", file("../docs/observability-runbooks.md")) :
+        h[1] => "${var.github_base_url}/blob/main/docs/observability-runbooks.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
       }, r.labels.alert_id, "no runbook")
     ])
     error_message = "ALR10, ALR11 and ALR15 must link the anchor of their runbook entry in the catalog."

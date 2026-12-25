@@ -159,7 +159,7 @@ resource "grafana_rule_group" "alr3" {
     annotations = {
       summary          = "The page's deployment failed"
       events_query     = "${local.recording_rules["REC4"].selector} | event=~\"${local.alert_event_regex["ALR3"]}\""
-      runbook_url      = "${local.runbook_base_url}#alr3-the-pages-deployment-failed"
+      runbook_url      = "${local.runbook_base_url}#alr3-failed-page-deployments"
       __dashboardUid__ = jsondecode(grafana_dashboard.web.config_json).uid
       __panelId__      = tostring(local.dsh5_deployments.id)
     }
@@ -226,7 +226,7 @@ resource "grafana_rule_group" "alr4" {
       threshold        = "at least ${local.alr4_probes_to_confirm} probes"
       checks           = "DQM10"
       catalog_section  = "quality-indicators"
-      runbook_url      = "${local.runbook_base_url}#alr4-a-published-file-is-older-than-its-target"
+      runbook_url      = "${local.runbook_base_url}#alr4-stale-or-unreadable-published-files"
       __dashboardUid__ = jsondecode(grafana_dashboard.web.config_json).uid
       __panelId__      = tostring(local.dsh5_published_file.id)
     }

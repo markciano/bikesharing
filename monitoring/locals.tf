@@ -158,7 +158,7 @@ locals {
   # DSH4 and DSH3 over the 24 h up to 2026-12-24, at 4 runs an hour. Their window is 24 h, so
   # one long run such as the daily maintenance does not move them (d012 D5, ALR19 and ALR20).
   # The baseline is measured again after a change that adds models or tables, as their
-  # runbooks in docs/observability.md set, and these change with it.
+  # runbooks in docs/observability-runbooks.md set, and these change with it.
   regression_window_h = 24
 
   # Baseline: the runs' p90 of 90 s, with most runs between 50 s and 65 s since the night of
@@ -574,9 +574,9 @@ locals {
     ],
   ))
 
-  # The catalog that holds each alert's runbook; an alert's runbook_url adds its entry's
+  # The document that holds each alert's runbook; an alert's runbook_url adds its entry's
   # anchor (d012 D8, Each alert links to its runbook in the catalog).
-  runbook_base_url = "${var.github_base_url}/blob/main/docs/observability.md"
+  runbook_base_url = "${var.github_base_url}/blob/main/docs/observability-runbooks.md"
 
   # The REC, DSH and ALR IDs that start the titles of the artefacts, which the catalog
   # tests match against the catalog's rows (d012, Catalog checks). Kept in one place, so

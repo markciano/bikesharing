@@ -187,7 +187,7 @@ The catalog exists so that the owner can tell, from one place, what to do when a
 - **Which alerts:** every alert in force, kept ones included, each written by the slice that builds or keeps it (D1). A retired alert keeps its row and has no runbook. ALR12, sent by the heartbeat service's email with no annotation, has one too.
 - **Kept in step:** D3's check of artefact IDs also fails the PR when an alert in force has no runbook entry, or an entry has no alert in force.
 
-Rejected: one file per alert in `docs/runbooks/`, the usual layout of a runbook repository, which lets each runbook grow without lengthening the catalog but splits an alert between two documents and adds a file for D3's check to walk.
+Rejected: one file per alert in `docs/runbooks/`, the usual layout of a runbook repository, which lets each runbook grow without lengthening the catalog but splits an alert between two documents and adds a file for D3's check to walk. **→ T076**
 
 #### D9. Each alert is rebuilt in place and checked after its deployment
 
@@ -460,7 +460,7 @@ Catalog:
 - **R3** The catalog shall hold the sections of D2, in D2's order. (D2)
 - **R4** If a REC, DSH or ALR ID of the catalog starts no artefact's title in Terraform, or an artefact's ID has no catalog entry, then CI shall fail the PR, except for a retired alert's row, marked retired. (D3)
 - **R5** If the catalog's Events table differs from the table rendered from the event registry, then CI shall fail the PR. (D3)
-- **R6** Each alert in force shall have a runbook entry under the catalog's Alerts, headed `#### ALRn. <Summary>`, that says what the alert means, how to check it and what to do. (D8)
+- **R6** Each alert in force shall have a runbook entry under the catalog's Alerts, headed `#### ALRn. <Summary>`, that says what the alert means, how to check it and what to do. (D8) **→ T076**
 - **R7** Each alert's notification, except ALR12's email, shall link to its runbook entry through the `runbook_url` annotation. (D8)
 - **R8** If an alert in force has no runbook entry, or a runbook entry has no alert in force, then CI shall fail the PR. (D8)
 

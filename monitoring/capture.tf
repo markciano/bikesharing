@@ -124,7 +124,7 @@ module "error_budget_alert" {
   events_selector           = local.recording_rules["REC1"].selector
   stock_feed                = local.alr6_stock_feed
   capture_silent_s          = local.alr8_capture_silent_s
-  runbook_url               = "${local.runbook_base_url}#alr6-capture-burns-a-systems-monthly-error-budget-at-a-rate-that-would-exhaust-it"
+  runbook_url               = "${local.runbook_base_url}#alr6-error-budget-burn"
   dashboard_uid             = local.dashboard_uids.DSH2
   panel_id                  = local.dsh2_burn_rate_id
 }
@@ -505,7 +505,7 @@ resource "grafana_rule_group" "alr11" {
       checks           = "DQM11"
       catalog_section  = "quality-indicators"
       events_query     = "${local.recording_rules["REC1"].selector} | event=~\"${local.alert_event_regex["ALR11"]}\" | error_type!~\"${join("|", local.classified_error_types)}\""
-      runbook_url      = "${local.runbook_base_url}#alr11-a-pass-logged-a-cause-of-a-missed-minute-that-dqm11-does-not-classify"
+      runbook_url      = "${local.runbook_base_url}#alr11-new-causes-of-a-missed-minute"
       __dashboardUid__ = jsondecode(grafana_dashboard.capture.config_json).uid
       __panelId__      = tostring(local.dsh2_new_causes.id)
     }
@@ -570,7 +570,7 @@ resource "grafana_rule_group" "alr15" {
       checks           = "DQM11"
       catalog_section  = "quality-indicators"
       events_query     = "${local.recording_rules["REC1"].selector} | event=~\"${local.alert_event_regex["ALR15"]}\""
-      runbook_url      = "${local.runbook_base_url}#alr15-a-feeds-minutes-given-to-capture-over-the-last-7-days-exceed-the-7-day-share-of-dqm11s-target"
+      runbook_url      = "${local.runbook_base_url}#alr15-captures-minutes-over-7-days"
       __dashboardUid__ = jsondecode(grafana_dashboard.capture.config_json).uid
       __panelId__      = tostring(local.dsh2_given_minutes.id)
     }

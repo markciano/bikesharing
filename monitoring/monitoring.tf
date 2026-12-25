@@ -170,7 +170,7 @@ resource "grafana_rule_group" "alr8_capture" {
       summary          = "A component sends no events to Grafana"
       threshold        = "no event in ${(local.alr8_capture_silent_s + local.capture_rule_offset_s) / 60} min"
       events_query     = local.recording_rules["REC1"].selector
-      runbook_url      = "${local.runbook_base_url}#alr8-a-component-sends-no-events-to-grafana"
+      runbook_url      = "${local.runbook_base_url}#alr8-component-sends-no-events"
       __dashboardUid__ = jsondecode(grafana_dashboard.monitoring.config_json).uid
       __panelId__      = tostring(local.dsh6_events.id)
     }
@@ -232,7 +232,7 @@ resource "grafana_rule_group" "alr8_pipeline" {
       summary          = "A component sends no events to Grafana"
       threshold        = "no event in ${(local.alr8_pipeline_silent_s + local.pipeline_rule_offset_s) / 60} min"
       events_query     = local.recording_rules["REC4"].selector
-      runbook_url      = "${local.runbook_base_url}#alr8-a-component-sends-no-events-to-grafana"
+      runbook_url      = "${local.runbook_base_url}#alr8-component-sends-no-events"
       __dashboardUid__ = jsondecode(grafana_dashboard.monitoring.config_json).uid
       __panelId__      = tostring(local.dsh6_events.id)
     }
@@ -340,7 +340,7 @@ resource "grafana_rule_group" "alr13" {
         summary          = rule.value.summary
         value            = rule.value.value
         threshold        = rule.value.text
-        runbook_url      = "${local.runbook_base_url}#alr13-grafanas-use-nears-a-limit-of-its-free-tier"
+        runbook_url      = "${local.runbook_base_url}#alr13-free-tier-use"
         __dashboardUid__ = jsondecode(grafana_dashboard.monitoring.config_json).uid
         __panelId__      = tostring(local.dsh6_free_tier_stat.id)
       }
@@ -405,7 +405,7 @@ resource "grafana_rule_group" "alr22" {
       summary          = "Grafana's rule evaluations keep failing"
       value            = "{{ printf \"%.3f\" $values.A.Value }} failed evaluations per second"
       threshold        = "failing for ${local.alr22_failing_s / 60} min"
-      runbook_url      = "${local.runbook_base_url}#alr22-rule-evaluations-keep-failing"
+      runbook_url      = "${local.runbook_base_url}#alr22-rule-evaluations-fail"
       __dashboardUid__ = jsondecode(grafana_dashboard.monitoring.config_json).uid
       __panelId__      = tostring(local.dsh6_rule_failures.id)
     }

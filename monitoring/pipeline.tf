@@ -533,7 +533,7 @@ resource "grafana_rule_group" "alr1" {
       checks           = "{{ $labels.rule }}"
       catalog_section  = "runtime-rules"
       events_query     = "${local.recording_rules["REC4"].selector} | event=~\"${local.alert_event_regex["ALR1"]}\" | status=~\"${local.alr1_status_regex}\""
-      runbook_url      = "${local.runbook_base_url}#alr1-a-runtime-rule-failed-at-level-error-or-a-batch-failed"
+      runbook_url      = "${local.runbook_base_url}#alr1-failed-rules-and-batches"
       __dashboardUid__ = jsondecode(grafana_dashboard.pipeline.config_json).uid
       __panelId__      = tostring(local.dsh4_failing_rules.id)
     }
@@ -596,7 +596,7 @@ resource "grafana_rule_group" "alr2" {
       checks           = "{{ $labels.rule }}"
       catalog_section  = "runtime-rules"
       events_query     = "${local.recording_rules["REC4"].selector} | event=~\"${local.alert_event_regex["ALR2"]}\" | status=~\"|${join("|", local.alr2_rule_statuses)}\""
-      runbook_url      = "${local.runbook_base_url}#alr2-a-runtime-rule-failed-at-level-warn-or-a-feeds-schema-changed"
+      runbook_url      = "${local.runbook_base_url}#alr2-rules-failed-at-warn-and-schema-drift"
       __dashboardUid__ = jsondecode(grafana_dashboard.pipeline.config_json).uid
       __panelId__      = tostring(local.dsh4_failing_rules.id)
     }
@@ -659,7 +659,7 @@ resource "grafana_rule_group" "alr16" {
     annotations = {
       summary          = "Table {{ $labels.table }} has had no vacuum for ${local.alr16_window}"
       events_query     = "${local.recording_rules["REC4"].selector} | event=~\"${local.alert_event_regex["ALR16"]}\""
-      runbook_url      = "${local.runbook_base_url}#alr16-a-table-has-not-been-vacuumed-for-two-maintenance-days"
+      runbook_url      = "${local.runbook_base_url}#alr16-a-table-not-vacuumed-for-two-days"
       __dashboardUid__ = jsondecode(grafana_dashboard.pipeline.config_json).uid
       __panelId__      = tostring(local.dsh4_vacuum.id)
     }
@@ -723,7 +723,7 @@ resource "grafana_rule_group" "alr19" {
       value            = "p90 {{ printf \"%.0f\" $values.A.Value }} s"
       threshold        = "over ${local.alr19_duration_s} s"
       events_query     = "${local.recording_rules["REC5"].selector} | event=~\"${local.alert_event_regex["ALR19"]}\""
-      runbook_url      = "${local.runbook_base_url}#alr19-the-pipelines-runs-grow-slower"
+      runbook_url      = "${local.runbook_base_url}#alr19-runs-grow-slower"
       __dashboardUid__ = jsondecode(grafana_dashboard.pipeline.config_json).uid
       __panelId__      = tostring(local.dsh4_run_time.id)
     }
@@ -811,7 +811,7 @@ resource "grafana_rule_group" "alr7" {
         value            = rule.value.value
         threshold        = rule.value.text
         events_query     = "${local.recording_rules["REC5"].selector} | event=~\"${local.alert_event_regex["ALR7"]}\""
-        runbook_url      = "${local.runbook_base_url}#alr7-a-run-nears-its-time-or-memory-limit"
+        runbook_url      = "${local.runbook_base_url}#alr7-run-limits"
         __dashboardUid__ = jsondecode(grafana_dashboard.pipeline.config_json).uid
         __panelId__      = tostring(local.dsh4_run_time.id)
       }
@@ -894,7 +894,7 @@ resource "grafana_rule_group" "alr21" {
         value            = "{{ printf \"%.0f\" $values.A.Value }} MB"
         threshold        = "over ${local.alr21_memory_mb} MB"
         events_query     = "${local.recording_rules[rule.value.rule].selector} | event=~\"${join("|", sort(setintersection(local.alert_events["ALR21"], local.recording_rules[rule.value.rule].events)))}\""
-        runbook_url      = "${local.runbook_base_url}#alr21-a-runs-memory-nears-its-request"
+        runbook_url      = "${local.runbook_base_url}#alr21-memory-near-the-request"
         __dashboardUid__ = jsondecode(grafana_dashboard.pipeline.config_json).uid
         __panelId__      = tostring(local.dsh4_peak_memory.id)
       }

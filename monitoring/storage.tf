@@ -414,7 +414,7 @@ resource "grafana_rule_group" "alr18" {
         summary          = rule.value.summary
         value            = rule.value.value
         threshold        = "over ${rule.value.threshold}${rule.value.unit}"
-        runbook_url      = "${local.runbook_base_url}#alr18-r2s-use-over-the-last-30-days-exceeds-its-free-tier-for-a-month"
+        runbook_url      = "${local.runbook_base_url}#alr18-r2s-use-exceeds-its-free-tier"
         __dashboardUid__ = jsondecode(grafana_dashboard.storage.config_json).uid
         __panelId__      = tostring(rule.value.panel)
       }
@@ -493,7 +493,7 @@ resource "grafana_rule_group" "alr20" {
         value            = "{{ printf \"%.0f\" $values.C.Value }} per run"
         threshold        = "over ${rule.value} per run"
         events_query     = "${local.recording_rules["REC4"].selector} | event=~\"${local.alert_event_regex["ALR20"]}\""
-        runbook_url      = "${local.runbook_base_url}#alr20-the-pipelines-runs-read-more-from-r2"
+        runbook_url      = "${local.runbook_base_url}#alr20-runs-read-more"
         __dashboardUid__ = jsondecode(grafana_dashboard.storage.config_json).uid
         __panelId__      = tostring(local.dsh3_operations_per_run.id)
       }
