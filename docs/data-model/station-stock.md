@@ -14,7 +14,7 @@
 - **Business process and questions:** [Station stock](../data-model.md#business-processes); it feeds the gold tables that answer [Q1, Q2, Q3 and Q5](../designs/d002-requirements.md#guiding-questions).
 - **Sources:** `station_status` of [AMBici](../sources/ambici.md#station_status) and of [Bicing](../sources/bicing.md#station_status).
 - **Table rules:**
-  - Transformation specs: TR1, TR2, TR4, TR11, [TR51](../data-model.md#dimensions), [RDM1](../data-model.md#bus-matrix).
+  - Transformation specs: TR1, TR2, TR4, TR11, [TR51](../data-model.md#local-time), [RDM1](../data-model.md#bus-matrix).
   - Runtime rules: [DQR1, DQR2, DQR10](../data-quality.md#facts).
 - **Size:** about 1.13 million rows per day, from 238 AMBici and 547 Bicing stations captured every minute; about 412 million rows a year, of which silver keeps the current local month and the 12 before it ([ADR-0021](../decisions/0021-retention-per-layer.md)).
 - **Load:** every run, incremental, one batch of bronze objects at a time ([ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md)); a MERGE on the primary key adds only the rows the table does not hold. Incremental key: `captured_at`.
@@ -48,7 +48,7 @@
 ### Table rules
 
 - **TR1** When a capture is stored, `station_stock` shall add a row for every station the capture lists, whether or not the station changed ([d005 › D4](../designs/d005-data-model.md#d4-business-processes-and-the-grain-of-the-stock)).
-- **TR2** `station_stock` shall take Bicing's rows before the cutover from the status archive, from its December 2025 month on, and every other row from real-time capture; the cutover is the start of the first local day (`Europe/Madrid`) that begins after Bicing's first real-time `station_status` capture in bronze ([d005 › D3](../designs/d005-data-model.md#d3-feeds-that-enter-the-model)).
+- **TR2** `station_stock` shall take Bicing's rows before the cutover from the status archive, from its December 2025 month on, and every other row from real-time capture; the cutover is the start of the first local day (`Europe/Madrid`) that begins after Bicing's first real-time `station_status` capture in bronze ([d005 › D3](../designs/d005-data-model.md#d3-feeds-that-enter-the-model)). TODO(T060.4): load the archive. Until then, every row comes from real-time capture.
 - **TR4** If the archive holds more than one row for a station and snapshot, then `station_stock` shall keep the one with the latest `last_updated`, and on a tie the first in the archive ([d005 › D31](../designs/d005-data-model.md#d31-duplicate-rows-in-the-archive)).
 - **TR11** `station_stock` shall store no occupancy, only its two terms, `num_vehicles_available` and `num_docks_available` ([d005 › D17](../designs/d005-data-model.md#d17-occupancy)).
 
@@ -59,8 +59,8 @@
 | `system` | The bronze object's key | The bronze object's key | — |
 | `station_id` | [`station_status`](../sources/ambici.md#field-dictionary) › `data.stations[].station_id` | [`station_status`](../sources/bicing.md#field-dictionary) › `data.stations[].station_id` | — |
 | `captured_at` | The bronze object's key | The bronze object's key | — |
-| `local_date` | From `captured_at` | From `captured_at` | [TR51](../data-model.md#dimensions) |
-| `local_minute` | From `captured_at` | From `captured_at` | [TR51](../data-model.md#dimensions) |
+| `local_date` | From `captured_at` | From `captured_at` | [TR51](../data-model.md#local-time) |
+| `local_minute` | From `captured_at` | From `captured_at` | [TR51](../data-model.md#local-time) |
 | `station_key` | From [`dim_station`](dim-station.md) | From [`dim_station`](dim-station.md) | **TR55** Each row of `station_stock` shall store as `station_key` the key of the version of its station in force at its `captured_at` ([d016 › `dim_station`](../designs/d016-station-stock-and-dimensions.md#dim_station)). |
 | `num_vehicles_available` | [`station_status`](../sources/ambici.md#field-dictionary) › `data.stations[].num_bikes_available` | [`station_status`](../sources/bicing.md#field-dictionary) › `data.stations[].num_vehicles_available` | **TR5** `station_stock` shall name each measure taken from a GBFS field as GBFS 3.0 names it, with AMBici's `num_bikes_available` as `num_vehicles_available` ([d005 › D14](../designs/d005-data-model.md#d14-vocabulary-of-the-measures)). **TR10** `station_stock` shall keep `num_vehicles_available` and `num_docks_available` as each source publishes them, in service or not, except where TR9 stores null ([d005 › D16](../designs/d005-data-model.md#d16-vehicles-at-an-out-of-service-station)). **TR9** While a Bicing station is out of service, with `is_renting` and `is_returning` false, `station_stock` shall store null as its `num_vehicles_available` ([d005 › D16](../designs/d005-data-model.md#d16-vehicles-at-an-out-of-service-station)). |
 | `num_docks_available` | [`station_status`](../sources/ambici.md#field-dictionary) › `data.stations[].num_docks_available` | [`station_status`](../sources/bicing.md#field-dictionary) › `data.stations[].num_docks_available` | TR5, TR10 |

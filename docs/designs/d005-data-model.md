@@ -375,7 +375,7 @@ Rejected: UTC calendar keys, with gold aggregating by UTC hour and the visualiza
 
 ### 1.3 Requirements
 
-The requirements are the rules of the model's data contract, written once in [data-model.md › Data contract](../data-model.md#data-contract) ([D29](#d29-data-contract-of-the-model)). Each decision reaches these rules; a column rule moves to its table's worksheet with its ID.
+The requirements are the rules of the model's data contract, written once in [data-model.md › Transformation rules](../data-model.md#transformation-rules) ([D29](#d29-data-contract-of-the-model)). Each decision reaches these rules; a column rule moves to its table's worksheet with its ID.
 
 | Decision | Rules |
 |---|---|
@@ -417,7 +417,7 @@ The requirements are the rules of the model's data contract, written once in [da
 
 - The owner has accepted the ADRs that supersede [ADR-0005](../decisions/archive/0005-utc-for-all-stored-timestamps.md) and [ADR-0008](../decisions/archive/0008-common-model-on-gbfs-3-0.md).
 - Each Out of scope item names the task that covers it, none left as "assigned at the end of this design".
-- T060's issue names [data-model.md › Data contract](../data-model.md#data-contract) as the input of its slices.
+- T060's issue names [data-model.md › Transformation rules](../data-model.md#transformation-rules) as the input of its slices.
 
 ### 1.5 Out of scope
 
@@ -437,7 +437,7 @@ This task delivers documents only: the model, its contract and the templates T06
 | Deliverable | Where | What it holds | From |
 |---|---|---|---|
 | Dimensional model | [data-model.md](../data-model.md), from Business processes to Star schemas | Business processes, grain, conformed dimensions, bus matrix and star schemas | D1, D4, D5 |
-| Data contract | [data-model.md › Data contract](../data-model.md#data-contract) | One rule per behaviour, with flat RDM IDs, for each fact, the dimensions, data quality and drill-across, and the model as a whole; column rules marked `TODO(T060)` | D29, and the decisions each rule cites |
+| Data contract | [data-model.md › Transformation rules](../data-model.md#transformation-rules) | One rule per behaviour, with flat RDM IDs, for each fact, the dimensions, data quality and drill-across, and the model as a whole; column rules marked `TODO(T060)` | D29, and the decisions each rule cites |
 | Source field dictionaries | [ambici.md](../sources/ambici.md) and [bicing.md](../sources/bicing.md), Field dictionary of each feed | Every field the model reads: its meaning, its GBFS definition and its profiled values | D28 |
 | Worksheet template | [`.claude/rules/docs/data-model.md`](../../.claude/rules/docs/data-model.md) | The per-table worksheet T060 fills in `docs/data-model/` | D28 |
 | ADRs | [ADR-0040](../decisions/0040-model-vocabulary-from-gbfs-3-0.md), [ADR-0041](../decisions/0041-utc-timestamps-local-calendar-keys.md) | GBFS 3.0 as the measures' vocabulary; UTC storage plus local calendar keys | D14, D33 |
@@ -535,7 +535,7 @@ This task delivers documents only: the model, its contract and the templates T06
 
 ### 3.2 Known gaps at close
 
-- The column rules of [data-model.md › Data contract](../data-model.md#data-contract) are not yet in their tables' worksheets; each slice of T060 moves its tables' rules, marked `TODO(T060)` — T060
+- The column rules of [data-model.md › Transformation rules](../data-model.md#transformation-rules) are not yet in their tables' worksheets; each slice of T060 moves its tables' rules, marked `TODO(T060)` — T060
 
 ### 3.3 Decisions taken during implementation
 

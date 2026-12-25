@@ -84,5 +84,5 @@ Why not the others:
 
 ## More information
 
-- Quality catalog: [data-quality.md](../data-quality.md); transformation specs and documentation items: [data-model.md › Data contract](../data-model.md#data-contract).
+- Quality catalog: [data-quality.md](../data-quality.md); transformation specs and documentation items: [data-model.md › Transformation rules](../data-model.md#transformation-rules).
 - [d007 › D4](../designs/d007-pipeline-design.md#d4-data-quality-in-four-classes), [#1](../designs/d007-pipeline-design.md#22-decision-summary); a batch set aside and its return: [d007 › D7](../designs/d007-pipeline-design.md#d7-catch-up-in-bounded-batches).
