@@ -19,6 +19,7 @@ The reasons for this design are in these documents:
 - **The format of the events:** [ADR-0036](decisions/0036-log-convention-across-components.md).
 - **The use of recording rules:** [ADR-0053](decisions/0053-monitoring-reads-metrics-from-recording-rules.md).
 - **How often the rules run:** [ADR-0054](decisions/0054-monitoring-rules-bounded-by-window-and-cadence.md).
+- **The heartbeat checks:** [ADR-0031](decisions/0031-heartbeat-alerts-for-the-pipeline.md).
 
 ## What is monitored
 
@@ -84,24 +85,6 @@ Each component has its own dashboard and alerts. Only capture and the pipeline w
 | Monitoring | — | — | [DSH6](#dashboards) | [ALR8, ALR12, ALR13, ALR22](#alerts) | [Watchdog](#heartbeat-checks) |
 
 Recording rules, dashboards and alerts are defined in Terraform, in [`monitoring/`](../monitoring/), which holds their exact queries and thresholds.
-
-## Worked example
-
-The pipeline checks the runtime rule DQR12 on a capture of Bicing and finds that it lists fewer stations than 95% of the 7-day median. The run follows this path:
-
-1. The run writes the event `rule_checked` with `rule` `DQR12`, `rule_severity` `warn` and `status` `warn`, at level `warn`. It goes to R2 and, as a copy, to Grafana.
-2. REC4 counts it in its series, labelled with its `rule` and `status`. The registry entry of `rule_checked` (component `pipeline`) lists `ALR1` and `ALR2` in `alerts`; ALR2 selects its `status` `warn`, so ALR2 reads it. ALR2 is a ticket: a rule of severity warn blocks nothing.
-3. Grafana raises ALR2 with the rule's ID, `DQR12`, taken from the series, groups it by alert and system, and sends it to IRM as a ticket.
-4. IRM notifies the owner on the phone once, and the ticket stays in the list of alerts of the Grafana mobile app until the owner closes it. It reads:
-
-```text
-[FIRING] [ALR2] A runtime rule failed at level warn, or a feed's schema changed · DQR12
-  pipeline · system: bicing · version: 3f2a9c1
-  since 11:00 CET
-  → rule in the catalog   → this alert   → events in Grafana
-```
-
-The first link opens `DQR12` in [data-quality.md](data-quality.md#runtime-rules), the second this alert's row in [Alerts](#alerts), the third the events that raised it in Grafana.
 
 ## Events
 
@@ -524,35 +507,63 @@ One entry per alert in force: what it means, how to check it and what to do. Its
 - **Check:** DSH2 › Burn rate shows which system and level and since when; DSH2 › Captured and missed minutes shows which feeds fail. The notification's events link opens the system's `feed_captured` and `feed_failed` events, whose `error_type` and `error` hold the cause. DSH1 › Provider's minutes (DQM11) shows whether the provider fails; ALR11 and ALR15 report the minutes that are capture's own. The budget left in the month is queried with SQL over R2.
 - **Do:** a provider's outage needs nothing in capture: note it, since its minutes still spend DQM7's budget, and wait for it to end. A fault of capture, such as failed writes to R2 or passes cut short, goes to a task that fixes it. The alert clears once either window of its level drops below the level's burn rate.
 
-## Checks
-
-### Heartbeat checks
-
-Each check is a dead man's switch of Healthchecks.io ([ADR-0031](decisions/0031-heartbeat-alerts-for-the-pipeline.md)): the component, or Grafana, signals it, and the service emails the owner at any hour when no signal arrives within the period plus the grace. Their period and grace are set in Healthchecks.io's console, outside Terraform; a change of the pipeline's cadence also changes its check there.
-
-| Check | Signalled by | Period | Grace | Reports |
-|---|---|---|---|---|
-| Capture | Capture's pass whose scheduled minute is a multiple of 5, when it stored all three dynamic feeds | 10 min | 10 min | A capture that stores nothing, in about 20 min (R43) |
-| Pipeline | The run: `/start` when it starts, then success or `/fail` as its last action | 15 min | 15 min | A run that never starts, ends in failure or is killed |
-| Watchdog | ALR12, which always fires and signals every 5 min | 5 min | 10 min | A Grafana that no longer evaluates rules or sends notifications (R20) |
-
 ## Notifications
 
-Every notification uses one message template, managed by Terraform, that reads only the alert's labels and annotations, never an event's body, so it carries no credentials and no visitor data:
+One person runs the project and is not watching the dashboards all day. So the alerts go to the owner's phone, through the mobile app of [Grafana IRM](#services-and-tools). IRM repeats a page until the owner acknowledges it, which an email cannot do.
+
+### Notification layout
+
+All the alerts use the same message, written for this project. This one is ALR15:
 
 ```text
 [FIRING] [ALR15] A feed's minutes given to capture over 7d are above the target's share · checks: DQM11
   capture · system: bicing · feed: station_status
   9 minutes in 7d · threshold: over 7 minutes · since 11:12 CET
-  → rule in the catalog   → this alert   → events in Grafana
+  → rule: https://github.com/…/docs/data-quality.md#quality-indicators
+  → this alert: https://github.com/…/docs/observability.md#alr15-…
+  → events: https://….grafana.net/explore?…
 ```
 
-- **First line:** the state, the alert's ID and summary, and the catalog IDs it checks, when it checks any.
-- **Second line:** where it happens: the component, system, feed and version, those the alert carries.
-- **Third line:** the value that raised the alert and its threshold, when it has one, and since when, in Madrid's local time with its zone (`CET` or `CEST`); stored times stay in UTC.
-- **Links:** the section of [data-quality.md](data-quality.md) that holds the checked item (Runtime rules for a `DQR`, Quality indicators for a `DQM`), the alert's entry in [Runbooks](#runbooks), or its row in [Alerts](#alerts) when it has none, and Grafana's Explore on the events that raised it, filtered by their labels and time.
+- **First line:** what happened. It has the alert's ID and, if it watches a data check, the check's ID.
+- **Second line:** where. It has the component and, if they apply, the system, the feed and the version.
+- **Third line:** how much and since when. The time is Madrid's local time.
+- **Links:** the data check, the alert's runbook and the events that raised it.
 
-The rule's text is not copied into the notification: the summary names the kind of failure and the item is one link away.
+The message only contains data about the alert, never the content of an event. This way, it cannot reveal a credential or a visitor's data.
+
+### Example from start to end
+
+Suppose the pipeline processes a capture of Bicing with far fewer stations than usual:
+
+1. **Event.** The rule DQR12 fails, and the run writes the event `rule_checked` at level `warn`.
+2. **Recording rule.** REC4 (Pipeline events) counts it, with the rule's ID and its status.
+3. **Alert.** ALR2 reads that count and fires. It is a ticket, because the data is published anyway.
+4. **Notification.** The owner's phone receives it once:
+
+   ```text
+   [FIRING] [ALR2] A runtime rule failed at level warn, or a feed's schema changed · checks: DQR12
+     pipeline · version: 3f2a9c1…
+     since 11:00 CET
+     → rule: …
+     → this alert: …
+     → events: …
+   ```
+
+5. **Action.** The owner follows the links to read what DQR12 checks, what to do and which events raised the alert.
+
+## Heartbeat checks
+
+A heartbeat check watches for silence. The component sends a signal each time it works, and [Healthchecks.io](#services-and-tools), a service outside Grafana, emails the owner when the signal stops arriving. This pattern is known as a dead man's switch.
+
+It covers what an alert cannot see: a component that has stopped writes no events, and a stopped Grafana sends no alerts.
+
+| Check | Who sends the signal | Expected every | Extra wait | What an email means |
+|---|---|---|---|---|
+| Capture | Capture, every 5 min, if it stored the three feeds that change every minute | 10 min | 10 min | Capture has stored nothing for about 20 min |
+| Pipeline | Each run, when it starts and when it ends | 15 min | 15 min | A run did not start, failed or was cut off |
+| Watchdog | Grafana, through ALR12, an alert that always fires | 5 min | 10 min | Grafana no longer evaluates rules or sends notifications |
+
+These times are set in the Healthchecks.io console, not in Terraform. If the pipeline runs at a different frequency, its check must be changed there too.
 
 ## Query costs
 
