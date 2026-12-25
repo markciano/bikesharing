@@ -355,20 +355,54 @@ An ID is never reused, so a retired alert keeps its row.
 | ALR9 | Retired: an actionable event that no other alert reads reached Grafana |
 | ALR14 | Retired: an event the registry does not hold reached Grafana |
 
-### How often alerts are evaluated
-
-An alert's window bounds what it reads and how often it is evaluated, since each evaluation reads its whole window again ([ADR-0054](decisions/0054-monitoring-rules-bounded-by-window-and-cadence.md)): an alert whose windows are 1 h or shorter may read a per-minute series, such as REC1's, and be evaluated every minute; a longer window reads a series with a step of 5 min or more, such as REC17's, and the alert is evaluated no more often than that step; an alert whose shortest window exceeds 1 h is evaluated at most every hour. Beyond that, an alert is evaluated no more often than it can be acted on: a page within 30 min, a ticket within hours, and a ticket on a 7-day target within a day. So ALR6's pages are evaluated every 30 min, and so is ALR8's pipeline rule, a ticket whose silence threshold is 30 min; ALR6's ticket and ALR16 every 6 h, ALR15 once a day, and ALR19 and ALR20 every hour. A rule that reads another rule's series reads it 1 min behind where its window must hold the latest sample, as REC17 and ALR6 do, since a sample just written may not be queryable yet. Such an alert fires later than its events by up to the step plus its evaluation interval and that minute, which its runbook states.
-
 ### Error budget alerts
 
-ALR6 follows the multiwindow, multi-burn-rate alert of the SRE Workbook, over REC17's counts of capture's events. For each system and window:
+No system captures every minute, so each one has a target: the share of the month's minutes that must be captured ([DQM7](data-quality.md#capture)). The **error budget** is what the target allows to miss. In a 30-day month:
 
-- **Error rate:** one minus the minutes with a `feed_captured` of the feed that holds the station stock over the minutes DQM7 counts in the window in which capture's events reach Grafana. Grafana counts those passes as the largest count, among capture's dynamic feeds, of `feed_captured` and `feed_failed` events in the window: every pass writes one of the two for each dynamic feed and sends all its events in one request.
-- **Minutes with no pass in Grafana:** a pass the cron never ran, a pass that wrote no event or a gap in Grafana's ingest counts in no window, since Grafana cannot tell them apart. Capture's heartbeat reports a capture that stores nothing, and DQM7's monthly value over R2 counts every minute.
-- **Burn rate:** the error rate over the system's budget, one minus its DQM7 target. A burn rate of 1 spends the month's budget in exactly a month.
-- **Levels:** two pages, at fast burns that would spend the month's budget in days, and a ticket, at a slow burn that would spend it within the month. Each level has a long and a short window and fires when both exceed its burn rate: the long window shows the burn is serious and the short one that it is still going on. Their burn rates and windows are set in Terraform, and DSH2 › Burn rate draws them.
+| System | Target | Error budget |
+|---|---|---|
+| AMBici | 99.5% | 216 min |
+| Bicing | 97% | 1,296 min |
 
-ALR6 is evaluated only while capture's events reach Grafana. A capture silent altogether raises ALR8 instead, so a broken send never pages the owner for data that R2 holds. ALR15 counts a feed's minutes given to capture the same way, over 7 days. The budget left in the month is queried with SQL over R2 ([ADR-0036](decisions/0036-log-convention-across-components.md)).
+ALR6 does not warn about each missed minute. It warns when the budget is being spent too fast, a method from Google's Site Reliability Engineering (SRE).
+
+The speed is called the **burn rate**. At a burn rate of 1, the budget lasts exactly one month. The higher it is, the sooner the budget runs out:
+
+- **Fast burn, a page:** the budget would be gone in days. There are two levels.
+- **Slow burn, a ticket:** the budget would be gone before the month ends.
+
+Each level measures the burn rate over a long period and a short one, and fires only if both are too high. The long one shows that the problem is serious, and the short one that it is still happening. DSH2 (Capture) draws the burn rate and its limits.
+
+#### What the calculation counts
+
+- **A captured minute** has a `feed_captured` event for `station_status`, the feed with the station counts.
+- **A minute with no events in Grafana does not count,** because Grafana cannot tell whether capture stopped or only its copy of the events did. ALR8 and the heartbeat check cover that case.
+- **The month's exact figure** is calculated with SQL over the logs in R2, which hold every minute.
+
+ALR15 counts the minutes missed by capture in the same way, over 7 days.
+
+### How often alerts are evaluated
+
+Each time Grafana evaluates an alert, it reads all the data of the period the alert looks at. An alert that looks at 7 days every minute would read the same week over and over, and would use up the Free tier's allowance for querying metrics.
+
+So the frequency depends on how long that period is and how soon the owner would act:
+
+| Evaluated | Alerts |
+|---|---|
+| Once a day | ALR15 |
+| Every 6 h | ALR6 (its ticket) and ALR16 |
+| Every hour | ALR17, ALR18, ALR19 and ALR20 |
+| Every 30 min | ALR6 (its pages) and ALR8 (for the pipeline) |
+| Every minute | All the others |
+
+An alert can therefore fire some time after the problem starts. When that delay is long, its runbook gives it.
+
+#### Rules for a new alert
+
+- **It looks at 1 h or less:** it can read metrics with one point per minute, such as REC1, and be evaluated every minute.
+- **It looks at more than 1 h:** it reads metrics with a point every 5 min or more, such as REC17, and is evaluated no more often than that.
+- **Its shortest period is over 1 h:** it is evaluated every hour at most.
+- **It reads a metric that was just written:** it reads it 1 min behind, because the last point may not be available yet.
 
 ### Runbooks
 
