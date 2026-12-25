@@ -1,6 +1,7 @@
-# Tests that the observability catalog, docs/observability.md, stays in step with the
-# configuration: every artefact has an entry, every entry an artefact, every alert in
-# force a runbook and every runbook an alert in force, and its events table is the one
+# Tests that the observability catalog, docs/observability.md, and its runbooks,
+# docs/observability-runbooks.md, stay in step with the configuration: every artefact has
+# an entry, every entry an artefact, every alert in force a runbook and every runbook an
+# alert in force, and the events table is the one
 # rendered from the event registry (d012 D3 and D8). The artefacts' IDs are the artefact_ids local, taken from the titles in
 # the plan. A test file holds no locals, so each assert repeats the catalog's IDs it
 # compares. Nothing reaches Grafana Cloud; terraform.tfvars and mocks/grafana/ hold the
@@ -57,21 +58,21 @@ run "every_alert_in_force_has_a_runbook" {
   assert {
     condition = length(setsubtract(
       toset([for id in local.artefact_ids : id if startswith(id, "ALR")]),
-      toset(flatten(regexall("(?m)^#### (ALR[0-9]+)\\. ", file("../docs/observability.md")))),
+      toset(flatten(regexall("(?m)^### (ALR[0-9]+)\\. ", file("../docs/observability-runbooks.md")))),
     )) == 0
     error_message = "Alerts in force with no runbook: ${join(", ", sort(setsubtract(
       toset([for id in local.artefact_ids : id if startswith(id, "ALR")]),
-      toset(flatten(regexall("(?m)^#### (ALR[0-9]+)\\. ", file("../docs/observability.md")))),
+      toset(flatten(regexall("(?m)^### (ALR[0-9]+)\\. ", file("../docs/observability-runbooks.md")))),
     )))}"
   }
 
   assert {
     condition = length(setsubtract(
-      toset(flatten(regexall("(?m)^#### (ALR[0-9]+)\\. ", file("../docs/observability.md")))),
+      toset(flatten(regexall("(?m)^### (ALR[0-9]+)\\. ", file("../docs/observability-runbooks.md")))),
       toset([for id in local.artefact_ids : id if startswith(id, "ALR")]),
     )) == 0
     error_message = "Runbooks with no alert in force: ${join(", ", sort(setsubtract(
-      toset(flatten(regexall("(?m)^#### (ALR[0-9]+)\\. ", file("../docs/observability.md")))),
+      toset(flatten(regexall("(?m)^### (ALR[0-9]+)\\. ", file("../docs/observability-runbooks.md")))),
       toset([for id in local.artefact_ids : id if startswith(id, "ALR")]),
     )))}"
   }

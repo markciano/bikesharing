@@ -76,8 +76,8 @@ run "alr8_on_the_pipeline_links_its_runbook_entry_and_the_pipelines_events" {
   assert {
     condition = (
       one(grafana_rule_group.alr8_pipeline.rule).annotations.runbook_url == lookup({
-        for h in regexall("(?m)^#### ((ALR[0-9]+)\\. .+)$", file("../docs/observability.md")) :
-        h[1] => "${var.github_base_url}/blob/main/docs/observability.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
+        for h in regexall("(?m)^### ((ALR[0-9]+)\\. .+)$", file("../docs/observability-runbooks.md")) :
+        h[1] => "${var.github_base_url}/blob/main/docs/observability-runbooks.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
       }, "ALR8", "no runbook") &&
       one(grafana_rule_group.alr8_pipeline.rule).annotations.events_query == local.recording_rules["REC4"].selector
     )
@@ -149,8 +149,8 @@ run "alr8_on_capture_links_its_runbook_entry_and_captures_events" {
   assert {
     condition = (
       one(grafana_rule_group.alr8_capture.rule).annotations.runbook_url == lookup({
-        for h in regexall("(?m)^#### ((ALR[0-9]+)\\. .+)$", file("../docs/observability.md")) :
-        h[1] => "${var.github_base_url}/blob/main/docs/observability.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
+        for h in regexall("(?m)^### ((ALR[0-9]+)\\. .+)$", file("../docs/observability-runbooks.md")) :
+        h[1] => "${var.github_base_url}/blob/main/docs/observability-runbooks.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
       }, "ALR8", "no runbook") &&
       one(grafana_rule_group.alr8_capture.rule).annotations.events_query == local.recording_rules["REC1"].selector
     )
@@ -243,8 +243,8 @@ run "alr13_links_its_runbook_entry_and_its_stat_of_dsh6" {
     condition = alltrue([
       for r in grafana_rule_group.alr13.rule :
       r.annotations.runbook_url == lookup({
-        for h in regexall("(?m)^#### ((ALR[0-9]+)\\. .+)$", file("../docs/observability.md")) :
-        h[1] => "${var.github_base_url}/blob/main/docs/observability.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
+        for h in regexall("(?m)^### ((ALR[0-9]+)\\. .+)$", file("../docs/observability-runbooks.md")) :
+        h[1] => "${var.github_base_url}/blob/main/docs/observability-runbooks.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
       }, "ALR13", "no runbook") &&
       r.annotations.__dashboardUid__ == "dsh6-monitoring" &&
       r.annotations.__panelId__ == tostring(one([for p in jsondecode(grafana_dashboard.monitoring.config_json).panels : p.id if p.title == "The month's use of the Free tier (ALR13)"]))
@@ -360,8 +360,8 @@ run "alr22_links_its_runbook_entry_and_its_panel_of_dsh6" {
   assert {
     condition = (
       one(grafana_rule_group.alr22.rule).annotations.runbook_url == lookup({
-        for h in regexall("(?m)^#### ((ALR[0-9]+)\\. .+)$", file("../docs/observability.md")) :
-        h[1] => "${var.github_base_url}/blob/main/docs/observability.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
+        for h in regexall("(?m)^### ((ALR[0-9]+)\\. .+)$", file("../docs/observability-runbooks.md")) :
+        h[1] => "${var.github_base_url}/blob/main/docs/observability-runbooks.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
       }, "ALR22", "no runbook") &&
       one(grafana_rule_group.alr22.rule).annotations.__dashboardUid__ == "dsh6-monitoring" &&
       one(grafana_rule_group.alr22.rule).annotations.__panelId__ == tostring(one([for p in jsondecode(grafana_dashboard.monitoring.config_json).panels : p.id if p.title == "Rule evaluation failures (ALR22)"]))

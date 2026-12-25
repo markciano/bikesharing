@@ -179,8 +179,8 @@ run "alr17_links_its_runbook_entry_and_the_panel_of_each_measure" {
     condition = alltrue([
       for r in grafana_rule_group.alr17.rule :
       r.annotations.runbook_url == lookup({
-        for h in regexall("(?m)^#### ((ALR[0-9]+)\\. .+)$", file("../docs/observability.md")) :
-        h[1] => "${var.github_base_url}/blob/main/docs/observability.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
+        for h in regexall("(?m)^### ((ALR[0-9]+)\\. .+)$", file("../docs/observability-runbooks.md")) :
+        h[1] => "${var.github_base_url}/blob/main/docs/observability-runbooks.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
       }, r.labels.alert_id, "no runbook") &&
       r.annotations.__dashboardUid__ == "dsh2-capture"
     ])
@@ -231,8 +231,8 @@ run "alr6_links_its_runbook_entry_its_panel_and_the_events_it_counts" {
       for system, m in module.error_budget_alert : [
         for name, a in m.annotations :
         a.runbook_url == lookup({
-          for h in regexall("(?m)^#### ((ALR[0-9]+)\\. .+)$", file("../docs/observability.md")) :
-          h[1] => "${var.github_base_url}/blob/main/docs/observability.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
+          for h in regexall("(?m)^### ((ALR[0-9]+)\\. .+)$", file("../docs/observability-runbooks.md")) :
+          h[1] => "${var.github_base_url}/blob/main/docs/observability-runbooks.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
         }, "ALR6", "no runbook") &&
         a.__dashboardUid__ == "dsh2-capture" &&
         a.__panelId__ == tostring(one([for p in jsondecode(grafana_dashboard.capture.config_json).panels : p.id if p.title == "Burn rate (ALR6)"]))

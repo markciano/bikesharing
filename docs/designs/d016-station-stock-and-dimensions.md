@@ -162,7 +162,7 @@ The pipeline has run in production since November 2026, and this task builds on 
 
 - **The stored counts,** which go back to October 2026, keep every value as written, as [d008 › D1](d008-pipeline-platform-and-walking-skeleton.md#d1-first-version-of-the-station-stock) sets, and are linked to the new dimensions like any new count. Without that link, a question such as a station's capacity in October would have no answer.
 - **The published file** keeps its fields with their name and meaning, and only gains new ones. The stations of D1 that the latest capture does not list go in a list of their own, `stations_absent_from_latest_capture`, with their attributes and the time they were last seen, next to `stations`, which holds the rest.
-- **The alerts** all stay in force. Each run does more work, so ALR19 (slower runs) and ALR20 (more operations on R2) may fire after the deployment; their [runbooks](../observability.md#runbooks) already provide for a new baseline.
+- **The alerts** all stay in force. Each run does more work, so ALR19 (slower runs) and ALR20 (more operations on R2) may fire after the deployment; their [runbooks](../observability-runbooks.md) already provide for a new baseline.
 
 Rejected: the absent stations in the same list as the rest, with unknown values allowed, since the file would no longer guarantee fields that always have a value today, such as `is_renting`, and the page would have to tell an absent station from one out of service.
 
@@ -3543,7 +3543,7 @@ The two checks of [Done when](#14-done-when) on production data:
 The measure and adjustment of [Deployment](#deployment)'s sizing, **#6**, on a branch created from `main`:
 
 - `pipeline/modal_app.py`, `pipeline/modal_image.py` (modified): the memory request at the peak plus 50%, rounded up to 256 MiB, and the CPU request at the run's usual use, 1 core; the limit stays at 8192 MiB.
-- `monitoring/locals.tf` (modified): ALR21's threshold at 80% of the new request; ALR20's thresholds at twice the new baseline and ALR19's at 1.2 times it, as their [runbooks](../observability.md#alr19-the-pipelines-runs-grow-slower) state.
+- `monitoring/locals.tf` (modified): ALR21's threshold at 80% of the new request; ALR20's thresholds at twice the new baseline and ALR19's at 1.2 times it, as their [runbooks](../observability-runbooks.md#alr19-runs-grow-slower) state.
 - `docs/observability.md` (modified): the thresholds of the three alerts, and the baselines of ALR19 and ALR20 with their dates.
 - `monitoring/tests/alerting_pipeline.tftest.hcl`, `alerting_storage.tftest.hcl`, `dsh4_pipeline.tftest.hcl` (modified).
 - `pipeline/tests/unit/shell/test_run_settings.py` (modified): the new CPU and memory requests.

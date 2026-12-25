@@ -222,8 +222,8 @@ run "alr16_links_its_runbook_entry_and_dsh4s_vacuum_panel" {
   assert {
     condition = (
       one(grafana_rule_group.alr16.rule).annotations.runbook_url == lookup({
-        for h in regexall("(?m)^#### ((ALR[0-9]+)\\. .+)$", file("../docs/observability.md")) :
-        h[1] => "${var.github_base_url}/blob/main/docs/observability.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
+        for h in regexall("(?m)^### ((ALR[0-9]+)\\. .+)$", file("../docs/observability-runbooks.md")) :
+        h[1] => "${var.github_base_url}/blob/main/docs/observability-runbooks.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
       }, "ALR16", "no runbook") &&
       one(grafana_rule_group.alr16.rule).annotations.__dashboardUid__ == jsondecode(grafana_dashboard.pipeline.config_json).uid &&
       one(grafana_rule_group.alr16.rule).annotations.__panelId__ == tostring(one([for p in jsondecode(grafana_dashboard.pipeline.config_json).panels : p.id if p.title == "Vacuum (ALR16)"]))
@@ -284,8 +284,8 @@ run "alr19_links_its_runbook_entry_and_dsh4s_run_time_panel" {
   assert {
     condition = (
       one(grafana_rule_group.alr19.rule).annotations.runbook_url == lookup({
-        for h in regexall("(?m)^#### ((ALR[0-9]+)\\. .+)$", file("../docs/observability.md")) :
-        h[1] => "${var.github_base_url}/blob/main/docs/observability.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
+        for h in regexall("(?m)^### ((ALR[0-9]+)\\. .+)$", file("../docs/observability-runbooks.md")) :
+        h[1] => "${var.github_base_url}/blob/main/docs/observability-runbooks.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
       }, "ALR19", "no runbook") &&
       one(grafana_rule_group.alr19.rule).annotations.__dashboardUid__ == jsondecode(grafana_dashboard.pipeline.config_json).uid &&
       one(grafana_rule_group.alr19.rule).annotations.__panelId__ == tostring(one([for p in jsondecode(grafana_dashboard.pipeline.config_json).panels : p.id if p.title == "Run time (ALR7, ALR19)"]))

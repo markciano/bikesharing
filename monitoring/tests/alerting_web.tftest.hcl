@@ -176,8 +176,8 @@ run "alr4_lives_in_webs_folder_and_links_its_runbook_entry" {
 
   assert {
     condition = one(grafana_rule_group.alr4.rule).annotations.runbook_url == lookup({
-      for h in regexall("(?m)^#### ((ALR[0-9]+)\\. .+)$", file("../docs/observability.md")) :
-      h[1] => "${var.github_base_url}/blob/main/docs/observability.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
+      for h in regexall("(?m)^### ((ALR[0-9]+)\\. .+)$", file("../docs/observability-runbooks.md")) :
+      h[1] => "${var.github_base_url}/blob/main/docs/observability-runbooks.md#${replace(replace(lower(h[0]), "/[^a-z0-9 _-]/", ""), " ", "-")}"
     }, "ALR4", "no runbook")
     error_message = "ALR4 must link the anchor of its runbook entry in the catalog."
   }

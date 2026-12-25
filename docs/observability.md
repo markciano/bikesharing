@@ -9,7 +9,7 @@ The monitoring lives in [Grafana Cloud](#services-and-tools) and has four kinds 
 - **Dashboards (`DSH`):** the screens that show how each component is doing.
 - **Alerts (`ALR`):** the conditions that notify the owner when something goes wrong.
 
-For example, suppose the page's deployment fails. The pipeline writes the event `page_deploy_failed`, and REC4 (Pipeline events) counts it. DSH5 (Web) shows the failure, and ALR3 notifies the owner on the phone.
+For example, suppose the page's deployment fails. The pipeline writes the event `page_deploy_failed`, and REC4 (Pipeline events) counts it. DSH5 (Web) shows the failure, and ALR3 (Failed page deployments) notifies the owner on the phone.
 
 Outside Grafana, **heartbeat checks** warn the owner by email if capture, the pipeline or Grafana itself goes silent.
 
@@ -69,7 +69,7 @@ Not everything starts with an event:
 
 - **Synthetic check:** Grafana opens the page's published files from several places, to confirm that they can be read and are recent.
 - **Cloudflare's metrics:** the use of R2 and of the capture Worker, read directly from Cloudflare.
-- **Heartbeat checks:** an external service expects a regular signal and sends an email when it stops. ALR12, the watchdog, sends the signal for Grafana itself.
+- **Heartbeat checks:** an external service expects a regular signal and sends an email when it stops. ALR12 (Watchdog) sends the signal for Grafana itself.
 
 ### What watches each component
 
@@ -276,7 +276,7 @@ The colour of each component in both dashboards comes from its alerts:
 - **Green:** no alert is firing.
 - **Orange:** a [ticket](#alerts) is firing.
 - **Red:** a [page](#alerts) is firing.
-- **Grey:** the status is unknown, because Grafana's own watchdog (ALR12) has no data.
+- **Grey:** the status is unknown, because ALR12 (Watchdog) has no data.
 
 DSH8 always shows the last 24 h. It only reads metrics, so its visits do not use up the allowance for querying logs. Its link can be paused or revoked without deleting the dashboard.
 
@@ -286,7 +286,7 @@ The playlist `Components` shows DSH1 to DSH6 in turn, 20 s each, to present the 
 
 An alert is a condition that Grafana checks at regular intervals, such as "a run failed" or "the published data is too old". When the condition is met, the alert fires, and [Grafana IRM](#services-and-tools) notifies the owner on the phone. When it is no longer met, the alert clears by itself.
 
-Each alert has a runbook, which says what it means, how to check it and what to do. The notification links to it.
+Each alert has a [runbook](observability-runbooks.md): a guide that says what has happened, where to look for the cause and what to do. The notification links to it.
 
 ### Urgency
 
@@ -301,27 +301,27 @@ The urgency depends on what happens if the owner does not act:
 
 Some alerts watch a check of the [data quality catalog](data-quality.md): a runtime rule (`DQR`) or a quality indicator (`DQM`). The column **Data check** says which one. ALR1 and ALR2 cover all the runtime rules, and their notification names the one that failed.
 
-| ID | Component | What it warns about | Data check | Urgency |
-|---|---|---|---|---|
-| ALR10 | Source | A provider's index lists a feed capture does not know | — | ticket |
-| ALR6 | Capture | Capture burns a system's monthly error budget at a rate that would exhaust it | DQM7 | page if fast, ticket if slow |
-| ALR11 | Capture | A pass logged a cause of a missed minute that DQM11 does not classify | DQM11 | ticket |
-| ALR15 | Capture | A feed's minutes given to capture over the last 7 days exceed the 7-day share of DQM11's target | DQM11 | ticket |
-| ALR17 | Capture | Capture nears its Workers limits | — | ticket |
-| ALR18 | Storage | R2's use over the last 30 days exceeds its free tier for a month | — | ticket |
-| ALR20 | Storage | The pipeline's runs read more from R2 | — | ticket |
-| ALR1 | Pipeline | A runtime rule failed at level error, or a batch failed | Any `DQR` | ticket |
-| ALR2 | Pipeline | A runtime rule failed at level warn, or a feed's schema changed | Any `DQR` | ticket |
-| ALR7 | Pipeline | A run nears its time or memory limit | — | ticket |
-| ALR16 | Pipeline | A table has not been vacuumed for two maintenance days | — | page |
-| ALR19 | Pipeline | The pipeline's runs grow slower | — | ticket |
-| ALR21 | Pipeline | A run's memory nears its request | — | ticket |
-| ALR3 | Web | The page's deployment failed | — | ticket |
-| ALR4 | Web | A published file is older than its target | DQM10 | page |
-| ALR8 | Monitoring | A component sends no events to Grafana | — | ticket |
-| ALR12 | Monitoring | Grafana stopped signalling the heartbeat service (watchdog) | — | page, by email |
-| ALR13 | Monitoring | Grafana's use nears a limit of its Free tier | — | ticket |
-| ALR22 | Monitoring | Grafana's rule evaluations keep failing | — | ticket |
+| ID | Name | Component | What it warns about | Data check | Urgency |
+|---|---|---|---|---|---|
+| ALR10 | Unknown feeds | Source | A provider's index lists a feed capture does not know | — | ticket |
+| ALR6 | Error budget burn | Capture | Capture burns a system's monthly error budget at a rate that would exhaust it | DQM7 | page if fast, ticket if slow |
+| ALR11 | New causes of a missed minute | Capture | A pass logged a cause of a missed minute that DQM11 does not classify | DQM11 | ticket |
+| ALR15 | Capture's minutes over 7 days | Capture | Capture missed more minutes of a feed through its own fault than 7 days of DQM11's target allow | DQM11 | ticket |
+| ALR17 | Capture nears its Workers limits | Capture | The Worker's CPU time or requests per pass come close to what Cloudflare's Free plan allows | — | ticket |
+| ALR18 | R2's use exceeds its free tier | Storage | R2's use over the last 30 days is more than its free tier gives for a month | — | ticket |
+| ALR20 | Runs read more | Storage | The pipeline's runs read or write many more objects in R2 than usual | — | ticket |
+| ALR1 | Failed rules and batches | Pipeline | A runtime rule failed at level error, or a batch failed | Any `DQR` | ticket |
+| ALR2 | Rules failed at warn and schema drift | Pipeline | A runtime rule failed at level warn, or a feed's schema changed | Any `DQR` | ticket |
+| ALR7 | Run limits | Pipeline | A run nears its time or memory limit | — | ticket |
+| ALR16 | A table not vacuumed for two days | Pipeline | The files a table no longer uses have not been deleted for two maintenance days | — | page |
+| ALR19 | Runs grow slower | Pipeline | The pipeline's runs take longer than usual | — | ticket |
+| ALR21 | Memory near the request | Pipeline | A run nears the memory it requests from Modal | — | ticket |
+| ALR3 | Failed page deployments | Web | The page's deployment failed | — | ticket |
+| ALR4 | Stale or unreadable published files | Web | A published file is older than its target, or cannot be read | DQM10 | page |
+| ALR8 | Component sends no events | Monitoring | No events from capture or from the pipeline reach Grafana | — | ticket |
+| ALR12 | Watchdog | Monitoring | Grafana stopped signalling the heartbeat service | — | page, by email |
+| ALR13 | Free tier use | Monitoring | Grafana's use nears a limit of its Free tier | — | ticket |
+| ALR22 | Rule evaluations fail | Monitoring | Grafana cannot evaluate some of its rules | — | ticket |
 
 Two kinds of problem are reported by other services:
 
@@ -347,7 +347,7 @@ No system captures every minute, so each one has a target: the share of the mont
 | AMBici | 99.5% | 216 min |
 | Bicing | 97% | 1,296 min |
 
-ALR6 does not warn about each missed minute. It warns when the budget is being spent too fast, a method from Google's Site Reliability Engineering (SRE).
+ALR6 (Error budget burn) does not warn about each missed minute. It warns when the budget is being spent too fast, a method from Google's Site Reliability Engineering (SRE).
 
 The speed is called the **burn rate**. At a burn rate of 1, the budget lasts exactly one month. The higher it is, the sooner the budget runs out:
 
@@ -359,10 +359,10 @@ Each level measures the burn rate over a long period and a short one, and fires 
 #### What the calculation counts
 
 - **A captured minute** has a `feed_captured` event for `station_status`, the feed with the station counts.
-- **A minute with no events in Grafana does not count,** because Grafana cannot tell whether capture stopped or only its copy of the events did. ALR8 and the heartbeat check cover that case.
+- **A minute with no events in Grafana does not count,** because Grafana cannot tell whether capture stopped or only its copy of the events did. ALR8 (Component sends no events) and the heartbeat check cover that case.
 - **The month's exact figure** is calculated with SQL over the logs in R2, which hold every minute.
 
-ALR15 counts the minutes missed by capture in the same way, over 7 days.
+ALR15 (Capture's minutes over 7 days) counts the minutes missed by capture in the same way.
 
 ### How often alerts are evaluated
 
@@ -387,140 +387,20 @@ An alert can therefore fire some time after the problem starts. When that delay 
 - **Its shortest period is over 1 h:** it is evaluated every hour at most.
 - **It reads a metric that was just written:** it reads it 1 min behind, because the last point may not be available yet.
 
-### Runbooks
-
-One entry per alert in force: what it means, how to check it and what to do. Its notification links to it.
-
-#### ALR1. A runtime rule failed at level error, or a batch failed
-
-- **Means:** REC4 counted a `rule_checked` with `status` `fail` (a rule of severity error found failing rows) or `error` (a rule could not be checked), a `batch_failed`, a `fixed_table_failed`, a `file_invalid` or a `gold_day_failed` with `status` `given_up` (a closed day of a daily table of gold failed on the last attempt of the day; the earlier attempts, `retrying`, do not count). The alert groups by event, so each kind notifies on its own, and its summary names the event. A failed batch of a fact feed (`station_status`) halts the pipeline at it, so no later data reaches silver until it is fixed; one of a dimension feed (`station_information`) skips that feed for the run, and the counts go on. A failed fixed table ends the run before its batches, and the next run tries it again. An invalid published file is not deployed, so the page keeps the last valid one. A daily update given up leaves that table without the day, and without any later one, for that system until an attempt on a later day succeeds; the batches and the page are not affected.
-- **Check:** DSH4 › Failing rules and batches shows the rule or event and since when; DSH4 › Failing rows per rule shows each rule's failing rows. The notification's events link opens the events, whose `failures`, `reason`, `violations` or `error` hold the cause.
-- **Do:** read the rule in [data-quality.md](data-quality.md#runtime-rules) and the cause. Bad data from a provider goes to a task that handles it; a fault of the pipeline's code or a rule that cannot run goes to a task that fixes it. The alert clears once a window of REC4 holds none.
-
-#### ALR2. A runtime rule failed at level warn, or a feed's schema changed
-
-- **Means:** REC4 counted a `rule_checked` with `status` `warn`, a rule of severity warn that found failing rows, or a `schema_drift_field`, a field added to or dropped from a system's feed. Neither blocks the run.
-- **Check:** DSH4 › Failing rules and batches shows the rule and since when; DSH1 shows the schema drift by system. The notification's events link opens the events, whose `failures` or `field` and `change` hold the detail.
-- **Do:** read the rule in [data-quality.md](data-quality.md#runtime-rules). If the data is wrong at the source, note it; if the rule or the model needs to change, such as for a field the provider added, open a task. The alert clears once a window of REC4 holds none.
-
-#### ALR3. The page's deployment failed
-
-- **Means:** REC4 counted a `page_deploy_failed`: a run wrote the page's files but their deployment to Cloudflare failed, and the run failed with it. The page keeps serving the files deployed last, so its data ages until a later run deploys; ALR4 pages once the published files are older than their target.
-- **Check:** DSH5 › Deployments shows the failed deployments and whether later ones succeed; the notification's events link opens the events, whose `exit_code` and `output` hold the cause; DSH4 › Runs by outcome shows whether the runs after it fail too.
-- **Do:** a failure that the next run clears needs nothing. A failure that repeats, such as a rejected Cloudflare token or a change in the deployment tool, goes to a task that fixes it. The alert clears once a window of REC4 holds none.
-
-#### ALR4. A published file is older than its target
-
-- **Means:** at least two of the synthetic check's three probes failed a file the page serves in their latest result: they could not read it, or its `data_instant` is older than [DQM10](data-quality.md#quality-indicators)'s target, a run's cadence plus its time budget. The page's visitors see data older than it promises. A single failing probe points to its own network, so it does not raise the alert.
-- **Check:** DSH5 › Published file read and fresh shows which file and probes fail and since when; DSH5 › Deployments shows whether the page's deployments fail (ALR3), and DSH4 › Runs by outcome whether the runs fail or stopped. The check's result in Grafana's Synthetic Monitoring tells a file it cannot read from one that is stale.
-- **Do:** if the runs or the deployments fail, follow their alert's runbook (ALR1, ALR3, ALR7 or ALR8); the file freshens with the next run that deploys. If the runs succeed but the file stays old or unreadable, check the page in a browser and Cloudflare's dashboard, and open a task to fix the publication. The alert clears once no more than one probe fails each file.
-
-#### ALR7. A run nears its time or memory limit
-
-- **Means:** REC5 shows a run whose `duration_s` passed 80% of the pipeline's timeout, or REC6 one whose `peak_memory_mb` passed 80% of the container's memory. At the limit, Modal ends the run and the data waits for the next one.
-- **Check:** DSH4 › Run time shows the run and the 24 h p90, and DSH4 › Peak memory its memory, with the thresholds as lines; a long run after a stop of some hours is a catch-up, which the discovery backlog shows. The notification's events link opens the `run_finished` events.
-- **Do:** a catch-up needs nothing. A run that keeps growing goes to a task that finds the cause, such as more data to read or a slower query, and fixes it or raises the limit in `run_settings.json`, which moves the thresholds with it.
-
-#### ALR8. A component sends no events to Grafana
-
-- **Means:** no event of the component has reached Grafana within its silence threshold: for capture, REC1 has written no series for 5 min, which it reads 240 s behind; for the pipeline, REC4 has written none for two cadences of its runs, which it reads one run's timeout and a minute behind, so one late or missed run does not raise it. The pipeline's rule is evaluated every 30 min, so it fires up to 30 min after the silence reaches its threshold. The notification states the threshold with REC4's lag added, the shortest time with no event that raises it; the silence when it arrives can be up to 30 min longer. The copy to Grafana is best-effort, so the component may still be working: capture stores its data in R2 whether or not its events reach Grafana. A recording rule that stops writing raises it too, while the component's events still reach Loki. While capture is silent, ALR6 is not evaluated, so this alert stands for it.
-- **Check:** the notification's `component` label names the silent component, and its events link opens the component's last events in Explore, which shows whether they reach Loki. For capture, the [Capture heartbeat check](#heartbeat-checks) tells a capture that stores nothing from one whose events do not reach Grafana, and capture's logs in R2 hold every event, Grafana's copy or not. For the pipeline, Modal's console shows whether its runs ran and how they ended.
-- **Do:** if the component is down (for capture, the heartbeat check also reports; for the pipeline, Modal shows no runs or runs that fail before they send their events), find the cause in its logs and open a task to fix it. If the events reach Loki, the recording rule (REC1 or REC4) is failing: read its state and error in Grafana's alert rules and open a task to fix it. Otherwise the send over OTLP is broken: find in the component's logs why it fails, such as a rejected credential, and open a task to fix it. The alert clears with the rule's first series.
-
-#### ALR12. Grafana stopped signalling the heartbeat service
-
-- **Means:** the [Watchdog check](#heartbeat-checks) received no signal from ALR12 within its period and grace. ALR12 always fires, so its signal stops only when Grafana no longer evaluates rules or sends notifications; while it is stopped, no other alert reaches the owner. The notice comes by email from the heartbeat service, never from Grafana.
-- **Check:** Grafana Cloud's status page and the stack's alert rules: whether the rules are evaluated and ALR12 is firing; the watchdog's contact point and notification policy, whether a change removed them; DSH6 › Rule evaluation failures, if Grafana is up.
-- **Do:** an incident of Grafana Cloud needs nothing but to wait for it to end, while checking DSH1 to DSH5 by hand. A rule, contact point or policy that changed goes back with `bash monitoring/scripts/deploy.sh`. The check clears with the next signal.
-
-#### ALR13. Grafana's use nears a limit of its Free tier
-
-- **Means:** a measure of the Free tier passed 80% of its limit for the month: the logs written (50 GB), the synthetic check executions (100k), the logs queried (100 times the logs written), the metrics queried (20 billion MQU per 1,000 billable series) or the active series (10k). The Free tier bills nothing, so a spent limit stops the service it measures, such as logs or series no longer stored. The logs queried and the logs written grow together through the month, so a month that started with heavier queries stays high until the writes catch up.
-- **Check:** DSH6 › The month's use of the Free tier shows which measure and how far; DSH6 › The Free tier's use over time shows since when and its pace. Grafana Cloud's Cost Management and Billing shows each product's use; the Loki Query Fair Usage dashboard, in the GrafanaCloud folder, shows the logs queried per query type and rule.
-- **Do:** find what spends the measure: for the logs queried, the recording rules (REC) or an Explore query over days; for the metrics queried, a dashboard with wide ranges or many views, such as DSH8's shared link, which can be paused; for the active series, a label with many values in a recording rule. Fix it, or open a task that does. A measure that only grows with the project goes to a task that reviews the Free tier. The alert clears once the share drops below 80%, or at the next month.
-
-#### ALR10. A provider's index lists a feed capture does not know
-
-- **Means:** a system's feed index, refreshed by capture, lists a feed that capture does not fetch: the provider added a feed, or renamed one that capture fetches. Capture keeps fetching the feeds it knows, so no data is lost yet.
-- **Check:** DSH1 › Unknown feeds shows the system and the feeds; the notification's events link opens the `index_refreshed` events that list them.
-- **Do:** read the provider's index and the feed. If it replaces a feed that capture fetches, or holds data the project needs, open a task to add it to capture. Otherwise, silence the alert for that system while a task records the feed as one capture leaves out.
-
-#### ALR11. A pass logged a cause of a missed minute that DQM11 does not classify
-
-- **Means:** a feed or the index failed with an `error_type` that [DQM11](data-quality.md#quality-indicators) gives no cause, or with none. DQM11 gives such a minute to capture, so it counts against capture's target until the cause is classified.
-- **Check:** DSH2 › New causes of a missed minute shows the system, feed and error type; the notification's events link opens the failures, whose `error` holds the cause.
-- **Do:** read the `error`. A fault of capture's code goes to a task that fixes it; a cause on the provider's side goes to a task that adds its error type to DQM11's causes and to the alert's classified types.
-
-#### ALR15. A feed's minutes given to capture over the last 7 days exceed the 7-day share of DQM11's target
-
-- **Means:** a dynamic feed has more minutes missed by capture's own fault over the last 7 days than its share of [DQM11](data-quality.md#quality-indicators)'s monthly target: failures with an error type DQM11 does not give to the provider, and passes that logged no event for the feed. It fires up to about 24 h 12 min after the minute that raises it: REC1 counts a minute up to about 6 min after it starts, REC17 sums it within 6 min, and the alert is evaluated once a day, as [Alerts](#alerts) sets.
-- **Check:** DSH2 › Capture's minutes over 7 days shows which feed and since when; DSH2 › Captured and missed minutes shows the failures, and the notification's events link opens them with their `error_type`. The month's value is queried with SQL over R2, as [Error budget alerts](#error-budget-alerts) says.
-- **Do:** find the cause, a failed write to R2, a new error type (which also raises ALR11) or passes cut short, and open a task to fix it. The alert clears as the bad minutes leave the 7-day window.
-
-#### ALR16. A table has not been vacuumed for two maintenance days
-
-- **Means:** REC4 holds, for a table, a `table_vacuumed` or a `maintenance_failed` of `task` vacuum over the last 7 days, but no `table_vacuumed` over the last 50 h: two maintenance days passed without a vacuum, because the vacuum failed or the daily maintenance did not run, such as a run that reached its timeout before it. From the third day, the files removed in that gap stay in R2 unreferenced ([d010 › Vacuum and tombstone retention](designs/d010-delta-maintenance-and-access.md#vacuum-and-tombstone-retention)), so it pages while a day is left to act. One day without a vacuum does not raise it. It fires up to about 6 h 16 min after the 50 h pass: REC4 counts an event up to 16 min after it, and the alert is evaluated every 6 h, as [Alerts](#alerts) sets. The notification's `summary` names the table.
-- **Check:** DSH4 › Vacuum shows the table's vacuums and since when; DSH4's maintenance panels show whether its vacuum fails, and DSH4 › Runs by outcome whether the runs end before their maintenance. The notification's events link opens the `table_vacuumed` and `maintenance_failed` events, whose `error_type` and `error` hold the cause; Modal's console shows whether the maintenance ran.
-- **Do:** fix the cause before the third day: a fault of the pipeline's code or a run that keeps reaching its timeout goes to a task that fixes it now. A table that was retired raises it until it leaves the 7-day window: silence it for that table. The alert clears with the table's next `table_vacuumed`.
-
-#### ALR17. Capture nears its Workers limits
-
-- **Means:** over the last 24 h, read from Cloudflare's GraphQL Analytics API, capture's Worker had an invocation cut off for exceeding its CPU time (status `exceededCpu`), or its CPU time's p50 passed 8 ms, or its mean subrequests per invocation passed 40: 80% of the Free plan's 10 ms of CPU time and 50 subrequests per invocation. A cut-off invocation is a pass lost, whose minute ALR6 counts; the other two warn before passes are cut off. Cloudflare tolerates infrequent overruns of the CPU limit and cuts an invocation off only when they are consistent, and passes with a static feed sit above 10 ms by design, so p90 and p99 above it are expected. The notification's `summary` names which measure passed.
-- **Check:** DSH2 › CPU time, Subrequests and Cut-off invocations show each measure by hour, with the thresholds as lines, and since when it rose; capture's deployment annotations show whether a release preceded it. Cloudflare's dashboard shows the Worker's CPU time and errors by invocation.
-- **Do:** a rise that follows a capture release goes to a task that finds the slower code or the added subrequests and fixes it. A rise with no release, such as a shift of CPU time on Cloudflare's side or a provider's larger feeds, goes to a task that measures it again and reduces the work per pass, or moves capture to a plan with higher limits. The alert clears once the last 24 h hold no cut-off invocation and both measures fall back below their thresholds.
-
-#### ALR18. R2's use over the last 30 days exceeds its free tier for a month
-
-- **Means:** over the last 30 days, read from Cloudflare's GraphQL Analytics API and summed over the account's buckets, R2's mean storage passed 10 GB-month, its Class A operations 1,000,000 or its Class B operations 10,000,000: the free tier R2 gives an account each month. At this pace the month's use is billed above the free tier. R2's free operations, such as `DeleteObject`, count in neither class; an action type that R2's pricing does not list counts as Class A, so the alert never reads short. The notification's `summary` names which measure passed.
-- **Check:** DSH3's three stats over 30 days show each measure against its free tier; DSH3 › Operations by action type and Stored data show which bucket and action grew and since when, and DSH3 › Operations per run whether the pipeline's runs read more. Cloudflare's dashboard shows R2's use and the month's bill.
-- **Do:** a rise that follows a release of capture or the pipeline goes to a task that finds the added operations or data and reduces them. A steady growth of stored data goes to a task that reviews retention or compaction. If the use is expected to stay, record its cost in a task. The alert clears once the last 30 days fall back below the free tier.
-
-#### ALR19. The pipeline's runs grow slower
-
-- **Means:** over the last 24 h, the p90 of the runs' `duration_s` in REC5 passed 108 s, 1.2 times its baseline: a run grew slower, long before it nears the timeout that ALR7 watches. The baseline, a p90 of 90 s with most runs between 50 s and 65 s since the night of 2026-12-23, was read over the 24 h up to 2026-12-24, at 4 runs an hour. That p90 holds some hours of slower runs with no more work, so twice it would only report runs about three times slower. Over 24 h, one long run, such as the daily maintenance, does not move the p90, but a catch-up after a stop of some hours can. It fires up to about 1 h 16 min after the run that raises it: REC5 writes a run up to 16 min after it, and the alert is evaluated every hour, as [Alerts](#alerts) sets.
-- **Check:** DSH4 › Run time shows each run and the 24 h p90 with the threshold as a line, and since when it rose; the pipeline's deployment annotations show whether a release preceded it, the discovery backlog whether it is a catch-up, and the dbt models' time which model grew. The notification's events link opens the `run_finished` events.
-- **Do:** a catch-up needs nothing; the alert clears as it leaves the window. A rise after a release that adds models or tables, as the project grows, is a new baseline: re-baseline. Any other rise goes to a task that finds the cause, such as a slower query or more data read, and fixes it. The alert clears once the 24 h p90 falls back below its threshold.
-- **Re-baseline:** after the change's deployment, let some days of runs pass; read the runs' p50 and p90 of their time in Modal's console, or on DSH4 › Run time, over those days; set `alr19_duration_s` in `monitoring/locals.tf` to 1.2 times the p90, with the new baseline and its dates in its comment, and apply it with `bash monitoring/scripts/deploy.sh`.
-
-#### ALR20. The pipeline's runs read more from R2
-
-- **Means:** over the last 24 h, the operations on `bikesharing-lakehouse` read from Cloudflare's GraphQL Analytics API, divided by REC4's `run_finished` count, passed 160 Class A or 1,540 Class B operations per run, twice their baseline: a run reads or writes more objects, such as the growth of GetObject that [d010](designs/d010-delta-maintenance-and-access.md) fixed, long before it nears R2's free tier that ALR18 watches. The baseline, about 80 Class A and 770 Class B operations per run at 4 runs an hour, was read over the 24 h up to 2026-12-24. R2's operation metrics are sampled, so only totals over a day compare. The classes are counted as ALR18 counts them. It fires up to about 1 h 16 min after the runs that raise it, plus the delay with which Cloudflare's analytics show R2's operations, which Cloudflare does not document: REC4 counts a run up to 16 min after it, and the alert is evaluated every hour, as [Alerts](#alerts) sets. The two reads lag by different times, so the latest hour can hold runs without their operations, or the reverse; near a threshold, this moves the 24 h mean by a fraction of an hour's operations and can delay or raise a ticket by an evaluation. The notification's `summary` names the class.
-- **Check:** DSH3 › Operations per run shows each hour's operations per run and the 24 h mean, and since when it rose; DSH3 › Operations by action type shows which action grew on the lakehouse; the pipeline's deployment annotations show whether a release preceded it, and DSH4's maintenance panels whether compaction or vacuum stopped.
-- **Do:** a rise after a release that adds models or tables, as the project grows, is a new baseline: re-baseline. Any other rise goes to a task that finds the added operations, such as a table that is no longer compacted or a query that reads more files, and fixes it. The alert clears once the 24 h mean falls back below its threshold.
-- **Re-baseline:** after the change's deployment, let some days of runs pass; read the lakehouse's Class A and Class B operations an hour in Cloudflare's dashboard, or on DSH3 › Operations per run, over those days, and the runs an hour in Modal's console; set each class in `alr20_operations_per_run` in `monitoring/locals.tf` to twice its operations per run, with the new baseline and its dates in its comment, and apply it with `bash monitoring/scripts/deploy.sh`.
-
-#### ALR21. A run's memory nears its request
-
-- **Means:** REC6 shows a run whose `peak_memory_mb`, or REC16 a page deployment whose `deploy_peak_memory_mb`, passed 2,792 MB, 80% of the run's memory request of 3328 MiB. Each peak is compared on its own, since the two do not add up to the container's memory. Above the request, Modal bills the extra memory and grants it only when the worker has memory free, so the run may run short before it reaches the hard limit that ALR7 watches. One-off runs set DuckDB's limit from the same request, so they raise it too.
-- **Check:** DSH4 › Peak memory shows the run's and the page deployment's peaks with the thresholds as lines, and whether the peaks keep growing or one run stands out, such as a catch-up after a stop. The notification's `summary` names which peak passed, and its events link opens that peak's events, `run_finished` or `page_deployed`.
-- **Do:** a single catch-up needs nothing. Peaks that keep growing go to a task that finds the cause, such as more data per run, and fixes it or raises the request in `pipeline/modal_image.py` and this alert's threshold with it.
-
-#### ALR22. Rule evaluations keep failing
-
-- **Means:** Grafana Cloud counted failed evaluations of the stack's rules, alert or recording, for 30 min, two of the pipeline's cadences, so a single failed evaluation does not raise it. A recording rule that fails writes no series for the intervals it misses, and they are not filled in later: its alerts read no series and stay Normal, and its panels show a gap. An alert rule that fails also notifies as DatasourceError with its own urgency. The metric counts per stack, so the notification does not name the rule.
-- **Check:** DSH6 › Rule evaluation failures shows since when and how many per second. Grafana's list of alert rules shows each rule's health: the failing one shows Error, and its details the query's error, such as a parse error, a timeout or a query limit of Loki.
-- **Do:** a rule that a recent deployment broke goes to a task that fixes it and deploys the fix with `bash monitoring/scripts/deploy.sh`; a query that hits a limit of Loki or Grafana Cloud, or a change on their side, goes to a task that fixes the query. A failing REC1 or REC4 also raises ALR8, whose runbook applies. The alert clears once the failures stop.
-
-#### ALR6. Capture burns a system's monthly error budget at a rate that would exhaust it
-
-- **Means:** a system's capture misses the minutes DQM7 counts faster than its target allows, by [Error budget alerts](#error-budget-alerts): its passes that reached Grafana logged no `feed_captured` for the feed that holds the station stock, because the provider failed or capture did. A page is a fast burn, which spends the month's budget in days if it goes on; the ticket is a slow one, which spends it before the month ends. The notification's `value` and `threshold` give the error rate and the level's limit. A page fires up to about 43 min after the minutes that raise it, and the ticket up to about 6 h 13 min: REC1 counts a minute up to about 6 min after it starts, REC17 sums it within 6 min, and ALR6 reads REC17 1 min behind, its pages every 30 min and its ticket every 6 h, as [Alerts](#alerts) sets. A capture that sends no events raises ALR8 instead.
-- **Check:** DSH2 › Burn rate shows which system and level and since when; DSH2 › Captured and missed minutes shows which feeds fail. The notification's events link opens the system's `feed_captured` and `feed_failed` events, whose `error_type` and `error` hold the cause. DSH1 › Provider's minutes (DQM11) shows whether the provider fails; ALR11 and ALR15 report the minutes that are capture's own. The budget left in the month is queried with SQL over R2.
-- **Do:** a provider's outage needs nothing in capture: note it, since its minutes still spend DQM7's budget, and wait for it to end. A fault of capture, such as failed writes to R2 or passes cut short, goes to a task that fixes it. The alert clears once either window of its level drops below the level's burn rate.
-
 ## Notifications
 
 One person runs the project and is not watching the dashboards all day. So the alerts go to the owner's phone, through the mobile app of [Grafana IRM](#services-and-tools). IRM repeats a page until the owner acknowledges it, which an email cannot do.
 
 ### Notification layout
 
-All the alerts use the same message, written for this project. This one is ALR15:
+All the alerts use the same message, written for this project. This one is from ALR15 (Capture's minutes over 7 days):
 
 ```text
 [FIRING] [ALR15] A feed's minutes given to capture over 7d are above the target's share · checks: DQM11
   capture · system: bicing · feed: station_status
   9 minutes in 7d · threshold: over 7 minutes · since 11:12 CET
   → rule: https://github.com/…/docs/data-quality.md#quality-indicators
-  → this alert: https://github.com/…/docs/observability.md#alr15-…
+  → this alert: https://github.com/…/docs/observability-runbooks.md#alr15-…
   → events: https://….grafana.net/explore?…
 ```
 
@@ -537,7 +417,7 @@ Suppose the pipeline processes a capture of Bicing with far fewer stations than 
 
 1. **Event.** The rule DQR12 fails, and the run writes the event `rule_checked` at level `warn`.
 2. **Recording rule.** REC4 (Pipeline events) counts it, with the rule's ID and its status.
-3. **Alert.** ALR2 reads that count and fires. It is a ticket, because the data is published anyway.
+3. **Alert.** ALR2 (Rules failed at warn and schema drift) reads that count and fires. It is a ticket, because the data is published anyway.
 4. **Notification.** The owner's phone receives it once:
 
    ```text
@@ -569,7 +449,7 @@ These times are set in the Healthchecks.io console, not in Terraform. If the pip
 
 Every time a rule or a dashboard reads metrics, it uses part of what Grafana Cloud measures as consumption. This section shows how much each rule spends, so that the project stays within its limits and a new rule can be compared with the others.
 
-Grafana measures this use in **metrics query units (MQU)**: 10 for each data point read. The paid plan includes 20 billion a month for every 1,000 billable series. Grafana publishes no figure for the [Free tier](sources/grafana-cloud.md#free-tier), so the project uses that one as its reference, and ALR13 warns when the use reaches 80% of it.
+Grafana measures this use in **metrics query units (MQU)**: 10 for each data point read. The paid plan includes 20 billion a month for every 1,000 billable series. Grafana publishes no figure for the [Free tier](sources/grafana-cloud.md#free-tier), so the project uses that one as its reference, and ALR13 (Free tier use) warns when the use reaches 80% of it.
 
 All the rules together spend about 78 million a month, by the calculation below.
 
