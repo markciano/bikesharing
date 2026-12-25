@@ -366,7 +366,7 @@ ALR15 counts the minutes missed by capture in the same way, over 7 days.
 
 ### How often alerts are evaluated
 
-Each time Grafana evaluates an alert, it reads all the data of the period the alert looks at. An alert that looks at 7 days every minute would read the same week over and over, and would use up the Free tier's allowance for querying metrics.
+Each time Grafana evaluates an alert, it reads all the data of the period the alert looks at. An alert that looks at 7 days every minute would read the same week over and over, and its [cost](#query-costs) would soar.
 
 So the frequency depends on how long that period is and how soon the owner would act:
 
@@ -567,25 +567,26 @@ These times are set in the Healthchecks.io console, not in Terraform. If the pip
 
 ## Query costs
 
-What the monitoring's rules spend of Grafana Cloud's metrics query allowance each month, so that a new rule or an audit starts from these figures. The allowance is in [Grafana Cloud › Free tier](sources/grafana-cloud.md#free-tier), and how an alert's window bounds its cadence in [Alerts](#alerts).
+Every time a rule or a dashboard reads metrics, it uses part of what Grafana Cloud measures as consumption. This section shows how much each rule spends, so that the project stays within its limits and a new rule can be compared with the others.
 
-### Cost model
+Grafana measures this use in **metrics query units (MQU)**: 10 for each data point read. The paid plan includes 20 billion a month for every 1,000 billable series. Grafana publishes no figure for the [Free tier](sources/grafana-cloud.md#free-tier), so the project uses that one as its reference, and ALR13 warns when the use reaches 80% of it.
 
-Grafana meters every query that reads metrics in metrics query units (MQU), 10 per sample read, and each evaluation of a rule reads its whole window again. A rule's cost a month is:
+All the rules together spend about 78 million a month, by the calculation below.
+
+### How the cost is calculated
+
+A rule reads its whole period again each time it is evaluated. So its cost depends on three things: how many series it reads, how long its period is and how often it runs.
 
 ```text
 MQU a month = series read × MQU per series a month
-MQU per series a month = 10 × samples per series in its windows × evaluations a month
+MQU per series a month = 10 × data points per series in its period × evaluations a month
 ```
 
-- **Series read:** the series its selectors match, counted by metric and event over the last 7 days.
-- **MQU per series a month:** derived from the rule's windows, the step of the series it reads and its cadence, as Terraform sets them: 43,200 evaluations a month at 1 min, 8,640 at 5 min, 1,440 at 30 min, 720 at 1 h, 120 at 6 h, 30 a day. A rule with several queries or windows adds them up.
-
-The figures are an upper bound: a series counts as if it had a sample at every step, while the series of rare events have few. A `~` marks a count taken from the events the rule most likely selects.
+The result is a maximum. It assumes that every series has a data point at every step, and those of rare events have few.
 
 ### Cost per rule
 
-Series counted on 2026-12-07, in millions of MQU, most costly first. ALR6, ALR8's pipeline rule, ALR15 and ALR16 are at the cadences of [Alerts](#alerts); the others are unchanged.
+The series were counted on 2026-12-07. The costs are in millions of MQU, from highest to lowest. A `~` marks an estimated count.
 
 | Rule | Reads | Series read | MQU per series a month | MQU a month |
 |---|---|---|---|---|
@@ -609,45 +610,58 @@ Series counted on 2026-12-07, in millions of MQU, most costly first. ALR6, ALR8'
 | ALR22 | Grafana's rule evaluation failures | 1 | 0.4 | 0.4 |
 | **Total** | | | | **≈ 78** |
 
-ALR17 and ALR18 read Cloudflare's API through Infinity, not metrics. ALR12 reads no series, and ALR13 reads `grafanacloud-usage`, whose cost in MQU is not documented. Dashboards also spend MQU each time a panel loads, which this table does not count.
+These costs are not in the table:
 
-### Model against measured use
+- **ALR17 and ALR18** read Cloudflare's API, not metrics.
+- **ALR12** reads no data.
+- **ALR13** reads Grafana's own usage data, whose cost is not documented.
+- **Dashboards** spend MQU each time they are opened.
 
-| Date | Rules deployed | Model, MQU a month | Measured, MQU a month |
+### Calculated and real use
+
+The calculation was compared with the use Grafana measured on three dates. The rules spent less than calculated each time.
+
+| Date | Rules in place | Calculated, a month | Measured, a month |
 |---|---|---|---|
-| 2026-12-07 | All but REC17, ALR6, ALR15, ALR16, ALR19 and ALR20 | ≈ 90 M | ≈ 29 M, from the rise over 1 h |
-| 2026-12-08 | All, REC17's windows still filling | ≈ 456 M | ≈ 190 M over the UTC day, of which ≈ 150 M the rules and one hour of dashboard views the rest |
-| 2026-12-10 | All, at the cadences of [Alerts](#alerts); ALR15's window 2.5 of 7 days full | ≈ 78 M | ≈ 222 M over the UTC day, of which ≈ 43 M the rules and five hours of dashboard views the rest; ALR15's full window adds at most 6 M |
+| 2026-12-07 | Before REC17, ALR6, ALR15, ALR16, ALR19 and ALR20 | 90 M | 29 M, measured over 1 h |
+| 2026-12-08 | All, evaluated more often than now | 456 M | 190 M, of which 150 M from the rules |
+| 2026-12-10 | All, as they are now | 78 M | 222 M, of which 43 M from the rules |
+
+On the last two dates, the rest came from having the dashboards open, for one hour and for five. On 2026-12-10, ALR15 did not have its 7 days of data yet. With them, it adds at most 6 M.
 
 ### Measuring it again
 
-1. Series read, on the stack's Prometheus, as an instant query; each rule's series are those of the events it selects:
+1. Count the series each rule reads, with an instant query on the stack's Prometheus. The series of a rule are those of the events it selects:
 
    ```text
    count by (name, event) (count_over_time(label_replace({__name__=~"capture:.*|pipeline:.*"}, "name", "$1", "__name__", "(.+)")[7d:5m]))
    ```
 
-2. Measured use, on `grafanacloud-usage`, over one full UTC day, times 30 for a month:
+2. Measure the real use of one full UTC day, on the data source `grafanacloud-usage`, and multiply it by 30:
 
    ```text
    delta(grafanacloud_instance_metrics_query_unadjusted_usage[24h])
    ```
 
-## Level and field names
+## Changes in older logs
 
-Every component writes `warn` for a failure that does not affect the data and `system` for the bike sharing system, as the pipeline does ([d009 › Warning level and Field mapping](designs/d009-monitoring.md#warning-level)). Capture's code and bronze keys keep `source`.
+The logs in R2 are never rewritten. When an event changes, those stored before the change keep the old names, so a query that covers both periods must accept both.
 
-Logs are append-only, so capture's logs in R2 written before the change keep `warning` and `source`. Capture writes `warn` and `system` from its Worker version `2f68178a-be4f-4bfc-99d7-a29ce8f9d544`, deployed on 2026-11-23. A query over both periods accepts `warn` or `warning` and `system` or `source`.
+| Component | Since | Events | Now | Before |
+|---|---|---|---|---|
+| Capture | 2026-11-23 | All | Level `warn`, field `system` | Level `warning`, field `source` |
+| Capture | 2026-12-01 | `feed_captured`, `feed_failed`, `index_refreshed`, `index_rejected` | `write_attempts` | `attempts` |
+| Pipeline | 2026-11-23 | `rule_checked` | `rule_severity` | `severity` |
+| Pipeline | 2026-12-11 | `rule_checked` | `error` added; `failures` is null if the rule could not be checked | No `error`; `failures` was 0 |
+| Pipeline | 2026-12-11 | `node_finished` | `error` added | `rows`, always null, and `num_failures`, the failing rows of a test |
+| Pipeline | 2026-12-11 | `file_built` | `table` and `rows` | `stations`, with the number of rows |
 
-Capture writes `write_attempts`, the writes of an object to R2, in `feed_captured`, `feed_failed`, `index_refreshed` and `index_rejected`, from its Worker version `af31c3c4-82ba-4686-bf78-d8c091639b5f`, deployed on 2026-12-01. Its logs written before the change keep the name `attempts`, and a query over both periods accepts `write_attempts` or `attempts`.
+The exact version that brought each change:
 
-The pipeline's `rule_checked` writes the rule's configured severity as `rule_severity`, since Loki reads an attribute named `severity` as the log level ([d009 › DI10](designs/d009-monitoring.md#43-decisions-taken-during-implementation)). The pipeline writes `rule_severity` from version `8b20ef7ca29e0cebdacf07fcb59b0fa598c01874`, deployed on 2026-11-23. Its logs written before that keep `severity`, and a query over both periods accepts `rule_severity` or `severity`.
-
-The pipeline's `node_finished` writes `node`, `status`, `duration_s` and `error`, dbt's message when its `status` is `error`; the failing rows of a rule are in its `rule_checked` ([s021 › D4](spikes/s021-dbt-model-rows.md#d4-node_finished-records-a-nodes-run-and-rule_checked-its-failing-rows)), as `failures`, null when its `status` is `error`, with the cause in `error`. `file_built` writes the published file's `table` and `rows`. The pipeline writes these fields from version `f88bc3b31120b34551de2e9a4578453d870ac094`, deployed on 2026-12-11. Logs written before the change differ:
-
-- `node_finished` has no `error`, and carries `rows`, always null, and `num_failures`, the failing rows of a test, null for a model.
-- `rule_checked` has no `error`, and its `failures` is 0 when its `status` is `error`.
-- `file_built` writes the file's rows as `stations`, and no `table`.
+- **Capture, 2026-11-23:** `2f68178a-be4f-4bfc-99d7-a29ce8f9d544`
+- **Capture, 2026-12-01:** `af31c3c4-82ba-4686-bf78-d8c091639b5f`
+- **Pipeline, 2026-11-23:** `8b20ef7ca29e0cebdacf07fcb59b0fa598c01874`
+- **Pipeline, 2026-12-11:** `f88bc3b31120b34551de2e9a4578453d870ac094`
 
 ## Services and tools
 
