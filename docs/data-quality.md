@@ -9,7 +9,7 @@ For example, suppose Bicing publishes a capture with far fewer stations than usu
 
 Each check has an ID, which its test or alert cites and which is never reused. Its **dimension** is the aspect of quality it protects, as DAMA-DMBOK names them: accuracy, completeness, consistency, timeliness, validity or uniqueness.
 
-This catalog does not explain how tables and values are built: that is in the [data contract](data-model.md#data-contract) of the data model. The reasons for this way of checking quality are in [ADR-0042](decisions/0042-data-quality-classes-and-severity.md).
+This catalog does not explain how tables and values are built: that is in the [transformation rules](data-model.md#transformation-rules) of the data model. The reasons for this way of checking quality are in [ADR-0042](decisions/0042-data-quality-classes-and-severity.md).
 
 ## Runtime rules
 
@@ -108,7 +108,7 @@ These indicators measure the quality of what each provider publishes. The projec
 | ID | Dimension | What it measures | Target |
 |---|---|---|---|
 | DQM8 | Timeliness | How old the provider's data is when it is captured | AMBici: 65 s or less in every capture. Bicing: cannot be measured |
-| DQM5 | Timeliness | Bicing stations with a frozen count: the station last reported more than 1 h before the capture ([TR69](data-model.md#drill-across-service-and-timeliness)) | 15 stations or fewer in any capture |
+| DQM5 | Timeliness | Bicing stations with a frozen count: the station last reported more than 1 h before the capture ([TR69](data-model.md#service-and-frozen-counts)) | 15 stations or fewer in any capture |
 | DQM9 | Consistency | Share of station records with more vehicles and docks than the station's `capacity` | Per month, AMBici: 3% or less. Bicing: 4% or less |
 | DQM4 | Consistency | Share of station records whose vehicles by type do not add up to the station's total | Per month: 3% or less. TODO(T060.3): build it with the stock by vehicle type, and review its target |
 

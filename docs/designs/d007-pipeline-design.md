@@ -62,7 +62,7 @@ Rejected: on-demand runs, since the station status (d002's Q1) must stay current
 
 #### D4. Data quality in four classes
 
-The data quality catalog sorts every rule of [data-model.md › Data contract](../data-model.md#data-contract), every indicator and every new check into four classes, following the dimensions of DAMA-DMBOK and ISO/IEC 25012. The runtime rules and the quality indicators form the catalog, in a document of their own apart from the model, as the Open Data Contract Standard keeps quality apart from the schema; the Plan fixes its file and format. A class sets how the item is verified:
+The data quality catalog sorts every rule of [data-model.md › Transformation rules](../data-model.md#transformation-rules), every indicator and every new check into four classes, following the dimensions of DAMA-DMBOK and ISO/IEC 25012. The runtime rules and the quality indicators form the catalog, in a document of their own apart from the model, as the Open Data Contract Standard keeps quality apart from the schema; the Plan fixes its file and format. A class sets how the item is verified:
 
 | Class | What it is | Verified by | Items of the Data contract |
 |---|---|---|---|
@@ -196,7 +196,7 @@ Rejected: one STRIDE pass over the whole pipeline here, since storage and runtim
 | T060.8 | The station stock completed on T060.1's skeleton: its full columns and worksheet, with the conformed dimensions Date, Time of day and System, and Station from its source attributes and the +P list | [d002 › Q1](d002-requirements.md#guiding-questions) without the split by type, Q2, Q3 **→ [d016 › #1](d016-station-stock-and-dimensions.md#22-decision-summary)**, Q5, Q8 **→ [d016 › #5](d016-station-stock-and-dimensions.md#22-decision-summary)**; R7 for DQM5, DQM7, DQM8 and DQM9, with their targets in T060.2's alerts **→ [d016 › D9](d016-station-stock-and-dimensions.md#d9-indicators-that-alert-the-owner)**; R8 | T060.1, T060.2 | One acceptance query per question passes on real data (D2); the targets of DQM5, DQM7, DQM8 and DQM9 are reviewed against weeks of production indicators (D4) |
 | T060.9 | A spike on the observability tool: where the log events of [ADR-0036](../decisions/0036-log-convention-across-components.md) from capture, the pipeline and the page are queried together, and how the owner learns of a failed runtime rule and of an indicator off its target (D4), within the budget shares of [ADR-0026](../decisions/0026-budget-shares-per-component.md) | The tool T060.2 builds on | — | Its report decides the tool, with the evidence its checks need |
 
-Each column rule of [data-model.md › Data contract](../data-model.md#data-contract) carries the `TODO` marker of the child that builds its table, which moves it to that table's worksheet.
+Each column rule of [data-model.md › Transformation rules](../data-model.md#transformation-rules) carries the `TODO` marker of the child that builds its table, which moves it to that table's worksheet.
 
 ## 2. Plan — how
 
@@ -207,7 +207,7 @@ This parent delivers documents only: the quality catalog, four ADRs for its cros
 #### Deliverables
 
 - [data-quality.md](../data-quality.md): the quality catalog, its runtime rules (DQR) and quality indicators (DQM), with their severity, targets and where each is built (D4, #1, #9, #11).
-- [data-model.md › Data contract](../data-model.md#data-contract): the transformation specs (TR) and documentation items (RDM) that stay with the model (#1).
+- [data-model.md › Transformation rules](../data-model.md#transformation-rules): the transformation specs (TR) and documentation items (RDM) that stay with the model (#1).
 - [ADR-0042](../decisions/0042-data-quality-classes-and-severity.md), [ADR-0043](../decisions/0043-lineage-at-four-levels.md), [ADR-0044](../decisions/0044-deployments-tagged-with-their-commit.md), [ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md): D4, D5, D6 and D7 as cross-cutting decisions (#2, #8, #9, #10).
 - [architecture.md](../architecture.md): freshness in §1.1 and §10.1, the pipeline run in §6.2, data quality, lineage and deployments in §8, and the risks that wait on measured runs in §11 (#12).
 - `.claude/rules/docs/data-model.md`: a column rule keeps its TR ID when it moves to its worksheet (#1).
@@ -219,7 +219,7 @@ This parent delivers documents only: the quality catalog, four ADRs for its cros
 
 - **Runtime rules** (`DQR1`, `DQR2`…): in the catalog, each with its dimension and severity.
 - **Quality indicators** (`DQM1`, `DQM2`…), quality measures in ISO/IEC 25024: in the catalog, each with its dimension, its target, where it is built (a gold table, or observability for what lies outside the model) and why it is kept: the action it prompts or the provider's quality it measures (D4).
-- **Transformation specs** (`TR1`, `TR2`…), the transformation rules of a source-to-target mapping: in [data-model.md › Data contract](../data-model.md#data-contract). A spec on one column moves to its table's worksheet with its ID.
+- **Transformation specs** (`TR1`, `TR2`…), the transformation rules of a source-to-target mapping: in [data-model.md › Transformation rules](../data-model.md#transformation-rules). A spec on one column moves to its table's worksheet with its ID.
 - **Documentation items** (`RDM1`, `RDM2`…): in the Data contract.
 - **Column schema:** a column's type, nullability and accepted values, cells of its worksheet row with no ID, checked in every run; the catalog holds only what no schema states, and a row that fails its schema is quarantined (D4). Until its table's worksheet exists, a rule that becomes schema stays a transformation spec with its pending marker, and the child that creates the worksheet turns it into the column's cells.
 
@@ -303,7 +303,7 @@ docs/
 
 ### 3.2 Known gaps at close
 
-- The column rules of [data-model.md › Data contract](../data-model.md#data-contract) are not yet in their worksheets; each carries the `TODO` marker of the child that builds its table — T060.8, T060.3, T060.4, T060.6
+- The column rules of [data-model.md › Transformation rules](../data-model.md#transformation-rules) are not yet in their worksheets; each carries the `TODO` marker of the child that builds its table — T060.8, T060.3, T060.4, T060.6
 
 ### 3.3 Decisions taken during implementation
 

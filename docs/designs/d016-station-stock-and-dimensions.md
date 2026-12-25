@@ -36,7 +36,7 @@ A Bicing count is frozen when its station's `last_reported` is more than 1 h old
 
 - **The mark says that the station has not reported since that time,** not that its number is wrong: the evidence is indirect, since counts whose `last_reported` is 1 h old or more change in 0.4% of cases, against 16.1% under 10 min ([last_reported_by_age.csv](../../spikes/d005-data-model/last-reported/last_reported_by_age.csv)).
 - **The count is kept as published.** When the station reports again, its next counts are not frozen, and the earlier ones stay so.
-- **AMBici has no frozen counts,** since its `last_reported` is the feed time ([data-model › TR54](../data-model.md#drill-across-service-and-timeliness)).
+- **AMBici has no frozen counts,** since its `last_reported` is the feed time ([data-model › TR54](../data-model.md#service-and-frozen-counts)).
 
 The threshold is DQM5's and that of the mark in the published file ([d007 › R8](d007-pipeline-design.md#13-requirements)).
 
@@ -48,7 +48,7 @@ Rejected: 24 h, with almost no false positives, since a count up to a day old wo
 
 A station is empty in a count with no vehicles available, and full in one with no docks available. An episode is a run of consecutive counts of a station in that state, and it measures only what was observed: it ends at the first count that shows a vehicle, or a free dock, and is cut where the counts stop telling the station's state. It answers Q3, except the occupancy by hour (Out of scope, **#1**). Three things cut it:
 
-- **Lack of service:** an empty episode needs `is_renting` true and a full one `is_returning` true, since a closed station has not run out of vehicles or docks, and its closed time is already measured as service ([data-model › TR52](../data-model.md#drill-across-service-and-timeliness)). The flags are read apart because Bicing can suspend rentals and still accept returns ([Bicing › `station_status`](../sources/bicing.md#station_status)).
+- **Lack of service:** an empty episode needs `is_renting` true and a full one `is_returning` true, since a closed station has not run out of vehicles or docks, and its closed time is already measured as service ([data-model › TR52](../data-model.md#service-and-frozen-counts)). The flags are read apart because Bicing can suspend rentals and still accept returns ([Bicing › `station_status`](../sources/bicing.md#station_status)).
 - **A gap of more than 10 min** between two consecutive counts of the station, whether the whole capture is missing or only the station. A shorter one is bridged, since Bicing misses about 2% of the minutes ([d004 › Known gaps at close](d004-bronze-data-capture.md#42-known-gaps-at-close)) and each would split an episode. The threshold is twice the 5-minute interval of Bicing's archive, as [s004 › 5b](../spikes/s004-bicing-historical-data.md) takes its gaps, so one rule serves both real-time capture and the archive.
 - **A frozen count** (D2), whose number is published but no longer known to hold.
 
@@ -245,7 +245,7 @@ A false value from the provider, such as a wrong position, is a matter of data q
 
 - Use by neighbourhood or post code — T060.3, which measures it with movements ([d002 › Q4, Q7](d002-requirements.md#guiding-questions)). The share of the fleet in use holds only for a whole system: a bike that leaves a zone may be parked in another, not in use.
   - TODO(T060.3): decide which measures of Q4, Q6 and Q7 are also given relative to size, so that zones and stations of different size compare: per dock, as Q4's trips per dock already are, or per vehicle usually at the zone's stations (departures over the mean stock, the inventory turnover).
-- TODO(T060.3): answer the part of [d002 › Q3](d002-requirements.md#guiding-questions) that the episodes of D3 leave out, the occupancy of each station by hour over 12 months, with the formula of [data-model › TR12](../data-model.md#station_stock). It can be built later with no loss of history, from `station_stock` or from bronze. **#1**
+- TODO(T060.3): answer the part of [d002 › Q3](d002-requirements.md#guiding-questions) that the episodes of D3 leave out, the occupancy of each station by hour over 12 months, with the formula of [data-model › TR12](../data-model.md#occupancy). It can be built later with no loss of history, from `station_stock` or from bronze. **#1**
 - TODO(T060.5): when a batch set aside returns with captures of a day already computed, compute `fct_daily_fleet` and `fct_episode` again from that day to the last closed one, since an episode may go on in the days after ([When gold is updated](#when-gold-is-updated)). Delete first the episodes that the new captures make start earlier: `started_at` is part of the key, so the MERGE inserts the new row and leaves the old one, and the two overlap.
 - TODO(T060.4): compute the same two tables again after loading Bicing's archive, whose days come before those already computed, with the recomputation of T060.5 if it exists by then, and with the same deletion of the episodes that now start earlier.
 - TODO(T060.4): give a version to the archive's counts of a station that is still in service, which come up to ten months before its first version; 290 stations changed `capacity` in that time ([Bicing › History](../sources/bicing.md#history)), so decide whether that version starts at the first count, as the link does ([Counts already stored](#counts-already-stored)), or an inferred one precedes it.
@@ -834,7 +834,7 @@ Its integration test runs it on local Delta tables written by the test, as `load
 Each table of the [Table map](#table-map) but `computed_days`, a control table, gets its worksheet in `docs/data-model/`, as [d005 › D28](d005-data-model.md#d28-source-field-dictionary-and-detailed-design-per-table) sets. The worksheets are written in this Plan, since they state rules, and the code is built and verified against them. A size that cannot be measured yet is given as an estimate, and an example that cannot be real yet as `—`; both are corrected from production once the table's first load is done.
 
 - **The rules on one column** move to the worksheet of their table with their ID ([Carried-over inputs](#carried-over-inputs)), and the links that cite them are corrected. The rules of the new columns take new IDs, from TR55 on.
-- **The values the model defines** stay listed in one place, [TR50](../data-model.md#dimensions), since they are the ones the page translates. TR50 becomes a table with the table, column and meaning of each value, and gains these:
+- **The values the model defines** stay listed in one place, [TR50](../data-model.md#values-the-model-defines), since they are the ones the page translates. TR50 becomes a table with the table, column and meaning of each value, and gains these:
 
 | Value | Table | Column | Meaning |
 |---|---|---|---|
@@ -850,7 +850,7 @@ The catalogs are corrected to what this design decides:
 | [data-quality › Reference data](../data-quality.md#reference-data) | New section, with DQR21 to DQR23, the data tests of [`plus_p_list`](#plus_p_list) |
 | [data-quality › Facts](../data-quality.md#facts), [Runs and published files](../data-quality.md#runs-and-published-files) | Gain the grain of each gold table: DQR16 to DQR18 for the facts, DQR20 for `latest_station_count` |
 | [data-quality › DQM5, DQM7, DQM8, DQM9](../data-quality.md#quality-indicators) | Built in names `fct_system_capture` and the query that gives the value, `pipeline/dbt/analyses/q2_feed_quality.sql`; DQM4 is left to T060.3. DQM5 takes the frozen count from TR69 |
-| [data-model › Drill-across, service and timeliness](../data-model.md#drill-across-service-and-timeliness) | Gains TR69, the frozen count (D2), shared by `fct_system_capture`, `latest_station_count` and `fct_episode` |
+| [data-model › Service and frozen counts](../data-model.md#service-and-frozen-counts) | Gains TR69, the frozen count (D2), shared by `fct_system_capture`, `latest_station_count` and `fct_episode` |
 | [data-model › Business processes](../data-model.md#business-processes) | Q5 uses complete days (D4) |
 
 #### Carried-over inputs
@@ -859,10 +859,10 @@ Rules of the data model that move to the worksheet of the table they describe, k
 
 | Worksheet | Rules | Origin |
 |---|---|---|
-| `station_stock` | TR3, TR5, TR6, TR7, TR8, TR9, TR10 | [data-model › `station_stock`](../data-model.md#station_stock) |
-| `station_stock` | TR53 | [data-model › Drill-across, service and timeliness](../data-model.md#drill-across-service-and-timeliness) |
-| `dim_station` | TR31, TR32, TR44 | [data-model › Dimensions](../data-model.md#dimensions); TR31 keeps only `Unknown` and null for the attributes this task builds, its municipality goes to TR56, marked for T060.6, and its +P is TR44's |
-| `plus_p_list` | TR46 | [data-model › Dimensions](../data-model.md#dimensions) |
+| `station_stock` | TR3, TR5, TR6, TR7, TR8, TR9, TR10 | [data-model › Transformation rules](../data-model.md#transformation-rules) |
+| `station_stock` | TR53 | [data-model › Service and frozen counts](../data-model.md#service-and-frozen-counts) |
+| `dim_station` | TR31, TR32, TR44 | [data-model › Transformation rules](../data-model.md#transformation-rules); TR31 keeps only `Unknown` and null for the attributes this task builds, its municipality goes to TR56, marked for T060.6, and its +P is TR44's |
+| `plus_p_list` | TR46 | [data-model › Transformation rules](../data-model.md#transformation-rules) |
 
 ### 2.2 Decision summary
 

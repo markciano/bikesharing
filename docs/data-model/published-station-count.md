@@ -62,4 +62,4 @@
 | `longitude` | [`dim_station`](dim-station.md) › `longitude` | [`dim_station`](dim-station.md) › `longitude` | TR90 |
 | `capacity` | [`dim_station`](dim-station.md) › `capacity` | [`dim_station`](dim-station.md) › `capacity` | TR90 |
 | `has_plus_p` | [`dim_station`](dim-station.md) › `has_plus_p` | [`dim_station`](dim-station.md) › `has_plus_p` | TR90 |
-| `is_frozen` | Computed from `last_reported` and `captured_at` | Computed from `last_reported` and `captured_at` | [TR69](../data-model.md#drill-across-service-and-timeliness) |
+| `is_frozen` | Computed from `last_reported` and `captured_at` | Computed from `last_reported` and `captured_at` | [TR69](../data-model.md#service-and-frozen-counts) |
