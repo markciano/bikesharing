@@ -35,6 +35,12 @@
 
 ## Mapping
 
+### Table rules
+
+—
+
+### Column rules
+
 | Column | AMBici | Bicing | Rule |
 |---|---|---|---|
 | `system` | [`fct_system_capture`](fct-system-capture.md) › `system` | [`fct_system_capture`](fct-system-capture.md) › `system` | — |

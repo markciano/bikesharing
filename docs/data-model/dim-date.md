@@ -14,7 +14,7 @@
 - **Business process and questions:** Date, a conformed dimension of the [bus matrix](../data-model.md#bus-matrix), shared by every fact.
 - **Sources:** — (generated from the calendar).
 - **Table rules:**
-  - Transformation specs: [TR57](../data-model.md#dimensions).
+  - Transformation specs: TR57.
   - Runtime rules: [DQR8](../data-quality.md#dimensions).
 - **Size:** 3,683 rows, from 2025-12-01 to 2035-12-31; no growth.
 - **Load:** once, full; no incremental key.
@@ -36,6 +36,12 @@
 | `code_version` | The version of the code that wrote the row, a Git commit | string | no | — | — | — | — |
 
 ## Mapping
+
+### Table rules
+
+- **TR57** `dim_date` shall hold every day from 2025-12-01, the first day of Bicing's status archive that `station_stock` takes (TR2), to 2035-12-31 ([d016 › `dim_date`, `dim_time_of_day` and `dim_system`](../designs/d016-station-stock-and-dimensions.md#dim_date-dim_time_of_day-and-dim_system)).
+
+### Column rules
 
 | Column | AMBici | Bicing | Rule |
 |---|---|---|---|

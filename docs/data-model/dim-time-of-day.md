@@ -32,6 +32,12 @@
 
 ## Mapping
 
+### Table rules
+
+—
+
+### Column rules
+
 | Column | AMBici | Bicing | Rule |
 |---|---|---|---|
 | `local_minute` | — | — | — |

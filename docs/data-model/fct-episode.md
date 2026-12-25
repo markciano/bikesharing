@@ -41,6 +41,12 @@
 
 ## Mapping
 
+### Table rules
+
+—
+
+### Column rules
+
 | Column | AMBici | Bicing | Rule |
 |---|---|---|---|
 | `system` | [`station_stock`](station-stock.md) › `system` | [`station_stock`](station-stock.md) › `system` | — |
