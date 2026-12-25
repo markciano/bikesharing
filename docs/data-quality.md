@@ -17,7 +17,7 @@ The pipeline checks the data before making it visible, a pattern known as Write-
 
 ### Schema checks
 
-Every column of silver and gold has a type, says whether it can be null and, in some cases, lists its accepted values. The [worksheet](data-model.md#star-schemas) of each table defines them, so they have no ID and are not repeated here.
+Every column of silver and gold has a type, says whether it can be null and, in some cases, lists its accepted values. The [worksheet](data-model.md#tables) of each table defines them, so they have no ID and are not repeated here.
 
 A row that fails is set apart in a quarantine table, with the check it failed and the bronze object it came from. The rest of its batch is published. When a new version of the code is deployed, the objects with quarantined rows are processed again, and only the missing rows are added.
 

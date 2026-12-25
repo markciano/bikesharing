@@ -1,32 +1,79 @@
 # Data model
 
-The dimensional model of silver and gold, which answers the guiding questions of [d002](designs/d002-requirements.md#guiding-questions) for AMBici and Bicing. It is designed whole and built one business process at a time, following Kimball's bus architecture ([d005 › D1](designs/d005-data-model.md#d1-one-model-over-one-bus-matrix), [d007 › D1](designs/d007-pipeline-design.md#d1-build-by-vertical-slice)).
+This document describes how the project organizes its data on AMBici and Bicing, the two public bike sharing systems of the Barcelona area: which tables exist, what a row of each one means and how they relate. The model gives both systems the same structure, so that one query can compare them.
 
-## Method
+The tables follow the medallion architecture, which refines the data in three layers:
 
-The model follows Kimball's four steps of dimensional design, each derived from the one before:
+- **Bronze:** the raw data, exactly as each source publishes it. It is stored as files, with no tables, so it has no model of its own.
+- **Silver:** the clean data, in one model shared by both systems.
+- **Gold:** the tables that answer the project's questions, calculated from silver. The public page is built from this layer.
 
-1. **Business process:** the event in the world that is measured.
-2. **Grain:** what exactly one row of a fact represents.
-3. **Dimensions:** what describes a row at that grain: when, where, what.
-4. **Facts:** the measures of the row.
+Silver and gold use dimensional modelling, Kimball's method. **Facts** hold what is measured, such as the bikes at a station, and **dimensions** describe it: when, where and in which system. The **grain** of a table is what one of its rows represents.
+
+This document gives the overall view. Three others hold the detail:
+
+- **Each table:** its worksheet, linked from [Tables](#tables), lists its columns, their sources and the rules that build them.
+- **Data checks:** the [data quality catalog](data-quality.md).
+- **Storage and maintenance:** the [lakehouse catalog](lakehouse.md).
+
+The reasons for this design are in [d005](designs/d005-data-model.md), and those for the layers in [ADR-0018](decisions/0018-medallion-architecture.md).
+
+## Questions
+
+The model is built to answer the project's [eight questions](designs/d002-requirements.md#guiding-questions). Each one needs a different calculation, and that decides which tables exist.
+
+| Question | How the model answers it | Answered from |
+|---|---|---|
+| Q1. How many bikes and free docks does each station have now, by type? | The latest count of each station | `latest_station_count`; the stock by vehicle type for the split |
+| Q2. Do the feeds arrive on time and complete? | The minutes with a capture, the age of its data, and the counts that are inconsistent or frozen | `fct_system_capture` |
+| Q3. When is a station full or empty, and for how long? | Consecutive counts with no bikes, or with no free docks, form an episode | `fct_episode` |
+| Q4. How many trips are there per day? | Each drop in a station's bikes between two counts is a departure. The total is a minimum, since a departure and an arrival between two counts cancel out | Stock movements |
+| Q5. What share of the fleet is in use? | The day's estimated fleet minus the vehicles at stations. The estimate is the most vehicles seen at stations in one capture of that day | `fct_system_capture`, `fct_daily_fleet` |
+| Q6. Which stations are used most and least? | The departures and arrivals of each station per day | Stock movements |
+| Q7. Which stations lose or gain bikes at each time of day? | Arrivals minus departures per time band | Stock movements |
+| Q8. How does the station network change? | The history of each station's name, capacity and location | `dim_station` |
+
+TODO(T060.3): build the stock by vehicle type and the stock movements. Until then, Q4, Q6 and Q7 have no answer, and Q1 has no split by type.
+
+## Tables
+
+These are the tables of the model. The name of each one links to its worksheet.
+
+### Silver
+
+Silver holds one central fact, `station_stock`, and the dimensions that describe it. Every table of gold is calculated from them.
+
+| Table | Type | What it holds | One row per |
+|---|---|---|---|
+| [`station_stock`](data-model/station-stock.md) | Fact | The bikes and docks counted at every station | Station and capture |
+| [`dim_station`](data-model/dim-station.md) | Dimension | The stations, with the history of their attributes | Station and version |
+| [`dim_system`](data-model/dim-system.md) | Dimension | The two systems, AMBici and Bicing | System |
+| [`dim_date`](data-model/dim-date.md) | Dimension | The calendar days, in Barcelona's local time | Day |
+| [`dim_time_of_day`](data-model/dim-time-of-day.md) | Dimension | The minutes of a day, in Barcelona's local time | Minute |
+| [`plus_p_list`](data-model/plus-p-list.md) | Reference data | The AMBici stations where a bike can be left beside the docks when they are full | Station |
+
+TODO(T060.3): add the stock by vehicle type, the stock movements and the vehicle type dimension. They are designed but not built, so they have no table name or worksheet yet.
+
+### Gold
+
+Each table of gold is prepared for one or two questions, so that answering them does not mean reading every count again.
+
+| Table | Type | What it holds | One row per | Question |
+|---|---|---|---|---|
+| [`latest_station_count`](data-model/latest-station-count.md) | Current state | The last count of each station | Station | Q1 |
+| [`published_station_count`](data-model/published-station-count.md) | Current state (view) | The last count with the station's name, position and capacity, as the public page reads it | Station | Q1 |
+| [`fct_system_capture`](data-model/fct-system-capture.md) | Fact | The totals of all the stations of a system in a capture | System and capture | Q2, Q5 |
+| [`fct_episode`](data-model/fct-episode.md) | Fact | The periods in which a station was empty or full | Station, episode type and start | Q3 |
+| [`fct_daily_fleet`](data-model/fct-daily-fleet.md) | Fact | The estimated fleet of each day and its moment of most use | System and day | Q5 |
+| [`latest_fleet_use`](data-model/latest-fleet-use.md) | Fact (view) | The share of the fleet in use during the latest complete day | System and capture | Q5 |
+
+### Other tables
+
+The lakehouse also has two control tables, `processed_objects` and `computed_days`, where the pipeline records what it has already processed. They hold no data about the bikes, so they are not part of the model: the [lakehouse catalog](lakehouse.md#tables) describes them.
 
 ## Business processes
 
 The data fits Kimball's inventory case. Stations are stores and available bikes are stock; each capture of a station's status is a periodic stock count, and trips are stock movements derived from two consecutive counts. Bike IDs rotate after each trip, so no process follows a single bike.
-
-Each question is answered by these processes:
-
-| Question | What it needs | Process |
-|---|---|---|
-| Q1 Bikes and free docks per station, now, by type | The latest count of each station | Station stock; stock by vehicle type for the split |
-| Q2 Feeds on time and complete | The minutes with a capture and the age of its data; records that break invariants; frozen stations | Station stock |
-| Q3 When a station is full or empty, and for how long | Occupancy in each count; runs of consecutive counts with no bikes or no docks | Station stock |
-| Q4 Trips per day | Each drop in bikes between two consecutive counts is a departure, a lower bound on trips | Stock movements |
-| Q5 Share of the fleet in use | The estimated fleet of each complete local day, its most vehicles at stations in one capture; the vehicles in use at each capture, that fleet minus the vehicles at stations | Station stock |
-| Q6 Stations used most and least | Changes per station and day | Stock movements |
-| Q7 Sources and sinks by time band | Arrivals minus departures per time band | Stock movements |
-| Q8 Changes to the station network | A station's name, capacity and location over time | None: the history of `dim_station` |
 
 Movements can be derived from the stock, but they are a fact of their own because they add up differently. Stock is semi-additive: bikes counted in successive minutes are not summed over time. Movements are additive: the departures of each minute sum to the departures of the day. This pairing of a periodic snapshot and its movements is how Kimball models inventory.
 
@@ -138,29 +185,9 @@ erDiagram
     class dim_station station
 ```
 
-Columns of each table are fixed by the slice that builds it ([d007 › D1](designs/d007-pipeline-design.md#d1-build-by-vertical-slice)). The diagrams name each entity by its table in the lakehouse; an entity in capitals has no table yet, and the slice that builds it names it. Each table's worksheet:
-
-| Table | Worksheet |
-|---|---|
-| `dim_date` | [dim-date.md](data-model/dim-date.md) |
-| `dim_time_of_day` | [dim-time-of-day.md](data-model/dim-time-of-day.md) |
-| `dim_system` | [dim-system.md](data-model/dim-system.md) |
-| `dim_station`, fed by the seed `plus_p_list` | [dim-station.md](data-model/dim-station.md), [plus-p-list.md](data-model/plus-p-list.md) |
-| `station_stock` | [station-stock.md](data-model/station-stock.md) |
-| `VEHICLE_TYPE`, `STOCK_BY_VEHICLE_TYPE`, `STOCK_MOVEMENTS` | Named and written by T060.3 |
-
-### Gold tables
+The diagrams name each entity by its table in the lakehouse; an entity in capitals has no table yet, and the slice that builds it names it.
 
 Gold tables are computed from a business process and answer a question; they share its dimensions, so they have no row of their own in the bus matrix and no star of their own.
-
-| Table | Question | Process | Worksheet |
-|---|---|---|---|
-| `latest_station_count` | Q1 | Station stock | [latest-station-count.md](data-model/latest-station-count.md) |
-| `published_station_count` | Q1 | Station stock | [published-station-count.md](data-model/published-station-count.md) |
-| `fct_system_capture` | Q2, Q5 | Station stock | [fct-system-capture.md](data-model/fct-system-capture.md) |
-| `fct_daily_fleet` | Q5 | Station stock | [fct-daily-fleet.md](data-model/fct-daily-fleet.md) |
-| `latest_fleet_use` | Q5 | Station stock | [latest-fleet-use.md](data-model/latest-fleet-use.md) |
-| `fct_episode` | Q3 | Station stock | [fct-episode.md](data-model/fct-episode.md) |
 
 ## Data contract
 
