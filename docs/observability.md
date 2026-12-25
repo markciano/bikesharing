@@ -87,7 +87,6 @@ Recording rules, dashboards and alerts are defined in Terraform, in [`monitoring
 
 ## How to read the catalog
 
-- **A dashboard** is one row of [Dashboards](#dashboards): its ID (`DSH` and a number), its summary and what it shows.
 - **An alert** is one row of [Alerts](#alerts): its ID (`ALR` and a number, never reused), the kind of failure it signals, the catalog IDs it checks (`DQR` runtime rules and `DQM` quality indicators of [data-quality.md](data-quality.md)) and its urgency, `page` or `ticket`.
 - **An alert reads an event** when the event lists the alert's ID in the registry.
 
@@ -264,22 +263,46 @@ An ID is never reused, so a retired rule keeps its row.
 
 ## Dashboards
 
-A dashboard reads the series of the recording rules, and Cloudflare's own metrics of R2 and Workers through the Infinity data source; it opens on the last 24 h, and lays its panels out in one row per signal, Service before Data. DSH7, the entry point, also reads the alerts' states, and shows one card per component instead; DSH8, the public showcase, shows those states as dots above its panels.
+A dashboard is a screen in Grafana with charts about one subject. The project has one for each component, so a problem can be followed in the place where it happens. Two more give an overall view.
 
-| ID | Summary | Shows |
+The charts take their data from three places:
+
+- **The recording rules,** for what capture and the pipeline do.
+- **Cloudflare,** for the use of R2 and of the capture Worker. Grafana reads it directly from Cloudflare's API.
+- **Grafana itself,** for the synthetic check of the published files and its own use of the Free tier.
+
+### One dashboard per component
+
+They all follow the same layout. They open on the last 24 h, with one row per topic: first how the service is working, then its data.
+
+| ID | Name | What it shows |
 |---|---|---|
-| DSH1 | Source | The provider as capture sees it: the minutes DQM11 gives to the provider per feed, with their total over the time range; blocked requests, response time, the feed index's rejections and unknown feeds (ALR10); and the schema drift the pipeline finds |
-| DSH2 | Capture | Capture's passes, limits and completeness: its passes as its heartbeat pings show them, and the causes of a missed minute DQM11 does not classify (ALR11); its Workers limits per hour, read from Cloudflare's GraphQL Analytics API: CPU time's p50 and p99 (ALR17), the mean subrequests per invocation and the invocations cut off for CPU; its captured and missed minutes per feed, each system's error budget burn rate (ALR6), the minutes given to capture over 7 days per feed (ALR15), and the size of the provider's responses |
-| DSH3 | Storage | R2's use per bucket, per hour, read from Cloudflare's GraphQL Analytics API: the storage and the Class A and Class B operations over the last 30 days; the lakehouse's operations per pipeline run, each hour's and their moving 24 h mean (ALR20); the operations by action type and by response status, the stored data, the object count and the bytes retrieved per bucket; and capture's writes to R2 that needed a retry, per feed |
-| DSH4 | Pipeline | The pipeline's runs, maintenance and data: runs by outcome, each run's time with its 24 h p90 (ALR7, ALR19) and peak memory, the run's and the page deployment's (ALR7, ALR21), the dbt models' and tests' time, the discovery backlog per system and feed and the drained stage; the files compaction removes and adds, the vacuums and their deleted files (ALR16), the partitions and rows retention deletes, each maintenance task's time and failures; the failing data quality rules and batches (ALR1, ALR2) beside the failing rows per rule, then the rows each run adds to each table and the rows of each published file |
-| DSH5 | Web | The page's deployment and its published files: the page's deployments by hour, those that succeeded and those that failed (ALR3); the synthetic check's response time per file and probe; and whether each probe read each published file with data within its target (ALR4) |
-| DSH6 | Monitoring | The copy to Grafana and the Free tier's use: the events of capture and the pipeline that reach Grafana, by hour (ALR8); the month's use of each Free tier limit, as a share of it, and its course over time with ALR13's threshold: logs ingested, logs queried, metrics queried, active series and check executions (ALR13); and the stack's failed rule evaluations (ALR22) |
-| DSH7 | Home | Each component's status and key figure, one card each, in the order of DSH1 to DSH6, linking to its dashboard: the status is green when none of the alerts of the component's folder fires, orange when a ticket does and red when a page does, read from `GRAFANA_ALERTS`, and grey when ALR12's series is missing, since the states are then unknown; the key figure is the provider's minutes, the worst system's clean minutes, the share of R2's free tier used over the last 30 days, the runs that succeeded, the published file checks that passed and the month's highest share of a Free tier limit, grey when it has no data |
-| DSH8 | Showcase | How the project runs, for the portfolio's visitors, titled `Barcelona bike sharing [live]` and shared read-only with anyone who has its link, with no Grafana account: each component's status as a dot in DSH7's colours; DSH7's key figures but Storage's; the captured and missed minutes, the runs by outcome, the run time with its 24 h p90, and whether each published file was read and fresh. Each panel is its panel of origin with no link and over every system; it reads series only, so a view queries no logs and no Cloudflare API, over the last 24 h, fixed. The link is paused or revoked from its share, which keeps the dashboard |
+| DSH1 | Source | Whether the providers' feeds respond, how fast, and whether their content has changed |
+| DSH2 | Capture | Whether every minute is captured, and how close the Worker is to its limits |
+| DSH3 | Storage | How much of R2 is used, compared with its free tier, and which operations use it |
+| DSH4 | Pipeline | Whether the runs succeed, how long they take, and what they add, clean up or reject |
+| DSH5 | Web | Whether the page is deployed, and whether its files can be read and are recent |
+| DSH6 | Monitoring | Whether the events reach Grafana, and how much of its Free tier is used |
 
-DQM11 gives a minute with no capture of a feed to the provider when the pass logs an HTTP error status or a timeout from the provider, and to capture otherwise. Grafana keeps 14 days of events, so the month's value is queried with SQL over R2.
+DSH1 (Source) and DSH2 (Capture) share out the missed minutes between them. A minute counts as the provider's if the provider returned an error or did not answer in time, and as capture's otherwise ([DQM11](data-quality.md#capture)).
 
-The playlist `Components` shows DSH1 to DSH6 in turn, one every 20 s, to present the project from a Grafana session; each dashboard shows from its top, in kiosk mode if chosen when it starts.
+### Overall view
+
+| ID | Name | What it shows |
+|---|---|---|
+| DSH7 | Home | The entry point: one card per component, with its status and its key figure, linked to its dashboard |
+| DSH8 | Showcase | A public version for the portfolio's visitors, which anyone with the link can open without a Grafana account |
+
+The colour of each component in both dashboards comes from its alerts:
+
+- **Green:** no alert is firing.
+- **Orange:** a [ticket](#alerts) is firing.
+- **Red:** a [page](#alerts) is firing.
+- **Grey:** the status is unknown, because Grafana's own watchdog (ALR12) has no data.
+
+DSH8 always shows the last 24 h. It only reads metrics, so its visits do not use up the allowance for querying logs. Its link can be paused or revoked without deleting the dashboard.
+
+The playlist `Components` shows DSH1 to DSH6 in turn, 20 s each, to present the project.
 
 ## Alerts
 
