@@ -85,12 +85,7 @@ Each component has its own dashboard and alerts. Only capture and the pipeline w
 
 Recording rules, dashboards and alerts are defined in Terraform, in [`monitoring/`](../monitoring/), which holds their exact queries and thresholds.
 
-## How to read the catalog
-
-- **An alert** is one row of [Alerts](#alerts): its ID (`ALR` and a number, never reused), the kind of failure it signals, the catalog IDs it checks (`DQR` runtime rules and `DQM` quality indicators of [data-quality.md](data-quality.md)) and its urgency, `page` or `ticket`.
-- **An alert reads an event** when the event lists the alert's ID in the registry.
-
-### Worked example
+## Worked example
 
 The pipeline checks the runtime rule DQR12 on a capture of Bicing and finds that it lists fewer stations than 95% of the 7-day median. The run follows this path:
 
@@ -306,34 +301,61 @@ The playlist `Components` shows DSH1 to DSH6 in turn, 20 s each, to present the 
 
 ## Alerts
 
-One row per alert. The urgency follows [d009 › D11](designs/d009-monitoring.md#d11-pages-for-what-waiting-makes-worse-tickets-for-the-rest): a page when waiting makes the harm worse, a ticket when the action can wait for days. A page notifies the owner on the phone from 08:00 to 23:00, Madrid time, every 5 min, up to 6 times, until acknowledged; a ticket notifies once, at any hour, without overriding the phone's Do Not Disturb. An alert that covers a class of items takes the failing item's ID from the event.
+An alert is a condition that Grafana checks at regular intervals, such as "a run failed" or "the published data is too old". When the condition is met, the alert fires, and [Grafana IRM](#services-and-tools) notifies the owner on the phone. When it is no longer met, the alert clears by itself.
 
-| ID | Summary | Checks | Urgency |
-|---|---|---|---|
-| ALR1 | A runtime rule failed at level error, or a batch failed | `DQR`, the failing rule | ticket |
-| ALR2 | A runtime rule failed at level warn, or a feed's schema changed | `DQR`, the failing rule | ticket |
-| ALR3 | The page's deployment failed | — | ticket |
-| ALR4 | A published file is older than its target | DQM10 | page |
-| ALR5 | Retired: a feed has had no clean capture for too many minutes in a row | — | — |
-| ALR6 | Capture burns a system's monthly error budget at a rate that would exhaust it | DQM7 | page at a fast burn, ticket at a slow one |
-| ALR7 | A run nears its time or memory limit | — | ticket |
-| ALR8 | A component sends no events to Grafana | — | ticket |
-| ALR9 | Retired: an actionable event that no other alert reads reached Grafana | — | — |
-| ALR10 | A provider's index lists a feed capture does not know | — | ticket |
-| ALR11 | A pass logged a cause of a missed minute that DQM11 does not classify | DQM11 | ticket |
-| ALR12 | Grafana stopped signalling the heartbeat service (watchdog) | — | page, by email from the heartbeat service |
-| ALR13 | Grafana's use nears a limit of its Free tier | — | ticket |
-| ALR14 | Retired: an event the registry does not hold reached Grafana | — | — |
-| ALR15 | A feed's minutes given to capture over the last 7 days exceed the 7-day share of DQM11's target | DQM11 | ticket |
-| ALR16 | A table has not been vacuumed for two maintenance days | — | page |
-| ALR17 | Capture nears its Workers limits | — | ticket |
-| ALR18 | R2's use over the last 30 days exceeds its free tier for a month | — | ticket |
-| ALR19 | The pipeline's runs grow slower | — | ticket |
-| ALR20 | The pipeline's runs read more from R2 | — | ticket |
-| ALR21 | A run's memory nears its request | — | ticket |
-| ALR22 | Grafana's rule evaluations keep failing | — | ticket |
+Each alert has a runbook, which says what it means, how to check it and what to do. The notification links to it.
 
-ALR12 never goes through Grafana's notifications or IRM, since every other alert is silent when Grafana is. The limits and costs of Cloudflare and Modal are watched by each provider's own usage and budget notifications.
+### Urgency
+
+The urgency depends on what happens if the owner does not act:
+
+| Urgency | When it is used | How it notifies |
+|---|---|---|
+| **page** | Waiting makes the problem worse | Every 5 min, up to 6 times, until the owner acknowledges it. Only from 08:00 to 23:00, Madrid time |
+| **ticket** | The problem can wait for days | Once, at any hour, respecting the phone's Do Not Disturb |
+
+### Alert catalog
+
+Some alerts watch a check of the [data quality catalog](data-quality.md): a runtime rule (`DQR`) or a quality indicator (`DQM`). The column **Data check** says which one. ALR1 and ALR2 cover all the runtime rules, and their notification names the one that failed.
+
+| ID | Component | What it warns about | Data check | Urgency |
+|---|---|---|---|---|
+| ALR10 | Source | A provider's index lists a feed capture does not know | — | ticket |
+| ALR6 | Capture | Capture burns a system's monthly error budget at a rate that would exhaust it | DQM7 | page if fast, ticket if slow |
+| ALR11 | Capture | A pass logged a cause of a missed minute that DQM11 does not classify | DQM11 | ticket |
+| ALR15 | Capture | A feed's minutes given to capture over the last 7 days exceed the 7-day share of DQM11's target | DQM11 | ticket |
+| ALR17 | Capture | Capture nears its Workers limits | — | ticket |
+| ALR18 | Storage | R2's use over the last 30 days exceeds its free tier for a month | — | ticket |
+| ALR20 | Storage | The pipeline's runs read more from R2 | — | ticket |
+| ALR1 | Pipeline | A runtime rule failed at level error, or a batch failed | Any `DQR` | ticket |
+| ALR2 | Pipeline | A runtime rule failed at level warn, or a feed's schema changed | Any `DQR` | ticket |
+| ALR7 | Pipeline | A run nears its time or memory limit | — | ticket |
+| ALR16 | Pipeline | A table has not been vacuumed for two maintenance days | — | page |
+| ALR19 | Pipeline | The pipeline's runs grow slower | — | ticket |
+| ALR21 | Pipeline | A run's memory nears its request | — | ticket |
+| ALR3 | Web | The page's deployment failed | — | ticket |
+| ALR4 | Web | A published file is older than its target | DQM10 | page |
+| ALR8 | Monitoring | A component sends no events to Grafana | — | ticket |
+| ALR12 | Monitoring | Grafana stopped signalling the heartbeat service (watchdog) | — | page, by email |
+| ALR13 | Monitoring | Grafana's use nears a limit of its Free tier | — | ticket |
+| ALR22 | Monitoring | Grafana's rule evaluations keep failing | — | ticket |
+
+Two kinds of problem are reported by other services:
+
+- **Grafana itself failing (ALR12):** its email comes from the [heartbeat service](#heartbeat-checks), since a stopped Grafana cannot notify anyone.
+- **The cost of Cloudflare and Modal:** each provider sends its own usage and budget notices.
+
+#### Retired alerts
+
+An ID is never reused, so a retired alert keeps its row.
+
+| ID | What it warned about |
+|---|---|
+| ALR5 | Retired: a feed has had no clean capture for too many minutes in a row |
+| ALR9 | Retired: an actionable event that no other alert reads reached Grafana |
+| ALR14 | Retired: an event the registry does not hold reached Grafana |
+
+### How often alerts are evaluated
 
 An alert's window bounds what it reads and how often it is evaluated, since each evaluation reads its whole window again ([ADR-0054](decisions/0054-monitoring-rules-bounded-by-window-and-cadence.md)): an alert whose windows are 1 h or shorter may read a per-minute series, such as REC1's, and be evaluated every minute; a longer window reads a series with a step of 5 min or more, such as REC17's, and the alert is evaluated no more often than that step; an alert whose shortest window exceeds 1 h is evaluated at most every hour. Beyond that, an alert is evaluated no more often than it can be acted on: a page within 30 min, a ticket within hours, and a ticket on a 7-day target within a day. So ALR6's pages are evaluated every 30 min, and so is ALR8's pipeline rule, a ticket whose silence threshold is 30 min; ALR6's ticket and ALR16 every 6 h, ALR15 once a day, and ALR19 and ALR20 every hour. A rule that reads another rule's series reads it 1 min behind where its window must hold the latest sample, as REC17 and ALR6 do, since a sample just written may not be queryable yet. Such an alert fires later than its events by up to the step plus its evaluation interval and that minute, which its runbook states.
 
