@@ -110,25 +110,30 @@ The stock by vehicle type and the stock movements use real-time captures only.
 
 ## Dimensions
 
-A dimension answers what describes a fact row: when, where, whose and what. Asking those questions of the station stock's grain, one row per station and capture, gives:
+Dimensions hold the attributes that filter and group the facts. They are conformed: every fact that needs a dimension uses the same table, so the results of two facts can be compared.
 
-| Question to the row | Answer | Dimension |
+| Dimension | Attributes | History |
 |---|---|---|
-| When? | The instant of the capture | Date and time of day, apart, since questions group by day (Q4, Q6) and by hour or time band (Q3, Q7). The exact UTC instant stays in the fact |
-| Where? | The station | Station: name, capacity, location, post code, municipality |
-| Whose? | AMBici or Bicing | System, since every question compares the two |
-| In what state? | `is_installed`, `is_renting`, `is_returning` | None: flags of the row itself, kept in the fact |
+| Date (`dim_date`) | Weekday, weekend, holiday and length of the day | None: they never change |
+| Time of day (`dim_time_of_day`) | Hour and minute | None: they never change |
+| System (`dim_system`) | Name of the system | None: it never changes |
+| Station (`dim_station`) | Name, position, capacity and whether it has +P parking. TODO(T060.6): add post code, municipality, district and neighbourhood | Every version is kept |
+| Vehicle type | Name, form factor and propulsion. TODO(T060.3): build it | Not decided yet |
 
-Stock by vehicle type adds *what*: the vehicle type. Stock movements share the stock's dimensions.
+These choices shape them:
 
-Four choices follow from the questions:
+- **Date and time of day are separate,** because some questions group by day and others by hour. Both are in Barcelona's local time, and the exact UTC instant stays in the fact.
+- **System is a dimension of its own,** not an attribute of the station. Every question compares the two systems, and whether a capture is late or incomplete depends on the system, not on a station.
+- **Station keeps its history** (a slowly changing dimension of type 2). Each change adds a version with its validity period, so a count is always read with the station as it was at that moment.
+- **The geography of a station is part of its row.** Post code, municipality, district and neighbourhood have no tables of their own, so a query needs no extra joins.
+- **Vehicle types are compared by propulsion,** mechanical or electric, because each system has its own type IDs.
+- **The state of a station is not a dimension.** Whether it is installed, rents or accepts returns can change in any capture, so those flags stay in the fact.
 
-- **System is a dimension of its own,** not an attribute of the station: every question compares the two, and a capture's completeness and lateness (Q2) belong to the system's response, not to a station. It is conformed: every fact shares it.
-- **Station keeps its history** as a slowly changing dimension of type 2: a change in any of its attributes adds a new version with its validity period, so each count reads the station as it was at its capture. Q8 asks for the history of its name, capacity and location.
-- **Post code and municipality are flattened into the station,** the usual dimensional form for a small hierarchy, rather than tables of their own linked to it (a snowflake).
-- **Vehicle types compare by propulsion.** Type IDs are local to each system, while propulsion, mechanical or electric, is shared by both.
+## Relationships
 
 ### Bus matrix
+
+The bus matrix shows which dimensions each process uses. Two processes can be combined in one query through the dimensions they share, which Kimball calls drill-across.
 
 | Process | Date | Time of day | System | Station | Vehicle type |
 |---|---|---|---|---|---|
@@ -136,9 +141,13 @@ Four choices follow from the questions:
 | Stock by vehicle type | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Stock movements | ✓ | ✓ | ✓ | ✓ | |
 
+For example, station stock and stock movements share `dim_date`, `dim_time_of_day`, `dim_system` and `dim_station`, so a query can set the departures of a station beside the time it was out of service. That is why neither fact has a column added to mark a lack of service or a frozen count (**RDM1**).
+
 ### Star schemas
 
-One star per process; the bus matrix above shows the dimensions they share. Facts are white, and each dimension keeps its colour in every star.
+Each process has a star: its fact in the centre, linked to its dimensions. The fact is white, and each dimension keeps its colour in every star. Each box gives the name of the process or dimension and, if it is built, its table.
+
+The tables of gold have no star of their own, because they are calculated from the station stock and use its dimensions.
 
 #### Station stock
 
@@ -149,6 +158,11 @@ erDiagram
     dim_time_of_day ||--o{ station_stock : "minute of"
     dim_system ||--o{ station_stock : "operated by"
     dim_station ||--o{ station_stock : "counted at"
+    station_stock["Station stock (station_stock)"]
+    dim_date["Date (dim_date)"]
+    dim_time_of_day["Time of day (dim_time_of_day)"]
+    dim_system["System (dim_system)"]
+    dim_station["Station (dim_station)"]
     classDef fact fill:#ffffff,stroke:#424242,color:#000
     classDef date fill:#bbdefb,stroke:#1565c0,color:#000
     classDef time fill:#c8e6c9,stroke:#2e7d32,color:#000
@@ -171,6 +185,12 @@ erDiagram
     dim_system ||--o{ STOCK_BY_VEHICLE_TYPE : "operated by"
     dim_station ||--o{ STOCK_BY_VEHICLE_TYPE : "counted at"
     VEHICLE_TYPE ||--o{ STOCK_BY_VEHICLE_TYPE : "of type"
+    STOCK_BY_VEHICLE_TYPE["Stock by vehicle type"]
+    dim_date["Date (dim_date)"]
+    dim_time_of_day["Time of day (dim_time_of_day)"]
+    dim_system["System (dim_system)"]
+    dim_station["Station (dim_station)"]
+    VEHICLE_TYPE["Vehicle type"]
     classDef fact fill:#ffffff,stroke:#424242,color:#000
     classDef date fill:#bbdefb,stroke:#1565c0,color:#000
     classDef time fill:#c8e6c9,stroke:#2e7d32,color:#000
@@ -194,6 +214,11 @@ erDiagram
     dim_time_of_day ||--o{ STOCK_MOVEMENTS : "minute of"
     dim_system ||--o{ STOCK_MOVEMENTS : "operated by"
     dim_station ||--o{ STOCK_MOVEMENTS : "moved at"
+    STOCK_MOVEMENTS["Stock movements"]
+    dim_date["Date (dim_date)"]
+    dim_time_of_day["Time of day (dim_time_of_day)"]
+    dim_system["System (dim_system)"]
+    dim_station["Station (dim_station)"]
     classDef fact fill:#ffffff,stroke:#424242,color:#000
     classDef date fill:#bbdefb,stroke:#1565c0,color:#000
     classDef time fill:#c8e6c9,stroke:#2e7d32,color:#000
@@ -205,10 +230,6 @@ erDiagram
     class dim_system system
     class dim_station station
 ```
-
-The diagrams name each entity by its table in the lakehouse; an entity in capitals has no table yet, and the slice that builds it names it.
-
-Gold tables are computed from a business process and answer a question; they share its dimensions, so they have no row of their own in the bus matrix and no star of their own.
 
 ## Data contract
 
@@ -284,7 +305,6 @@ The rules on one dimension alone are in its worksheet: TR57 to TR61 in [dim-date
 
 ### Drill-across, service and timeliness
 
-- **RDM1** `station_stock` and the stock movements shall share `dim_date`, `dim_time_of_day`, `dim_system` and `dim_station`, so that a query combines them by drill-across, with no column added to either for lack of service or frozen counts ([d005 › D25](designs/d005-data-model.md#d25-lack-of-service-and-frozen-counts)).
 - **TR52** The model shall measure a station's service from `station_stock`, as the share of its counts with `is_renting` true and the share with `is_returning` true ([d005 › D25](designs/d005-data-model.md#d25-lack-of-service-and-frozen-counts)).
 - **TR54** The model shall take no AMBici count as frozen, since AMBici's `last_reported` is the feed time ([d005 › D19](designs/d005-data-model.md#d19-last-reported-time-in-the-stock), [D25](designs/d005-data-model.md#d25-lack-of-service-and-frozen-counts)).
 - **TR69** The model shall take a Bicing count as frozen when its `last_reported` is more than 1 h older than its `captured_at`, judging each count on its own ([d016 › D2](designs/d016-station-stock-and-dimensions.md#d2-frozen-count)).

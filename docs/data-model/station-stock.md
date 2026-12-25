@@ -14,7 +14,7 @@
 - **Business process and questions:** [Station stock](../data-model.md#business-processes); it feeds the gold tables that answer [Q1, Q2, Q3 and Q5](../designs/d002-requirements.md#guiding-questions).
 - **Sources:** `station_status` of [AMBici](../sources/ambici.md#station_status) and of [Bicing](../sources/bicing.md#station_status).
 - **Table rules:**
-  - Transformation specs: TR1, TR2, TR4, TR11, [TR51](../data-model.md#dimensions), [RDM1](../data-model.md#drill-across-service-and-timeliness).
+  - Transformation specs: TR1, TR2, TR4, TR11, [TR51](../data-model.md#dimensions), [RDM1](../data-model.md#bus-matrix).
   - Runtime rules: [DQR1, DQR2, DQR10](../data-quality.md#facts).
 - **Size:** about 1.13 million rows per day, from 238 AMBici and 547 Bicing stations captured every minute; about 412 million rows a year, of which silver keeps the current local month and the 12 before it ([ADR-0021](../decisions/0021-retention-per-layer.md)).
 - **Load:** every run, incremental, one batch of bronze objects at a time ([ADR-0045](../decisions/0045-catch-up-in-bounded-batches.md)); a MERGE on the primary key adds only the rows the table does not hold. Incremental key: `captured_at`.
