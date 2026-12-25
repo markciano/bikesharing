@@ -1,15 +1,42 @@
 # Observability
 
-The catalog of the project's monitoring: the log events each component writes, the recording rules, dashboards and alerts built on them, and the heartbeat checks that watch each component from outside Grafana.
-It exists so that the owner can tell, from one place, what monitors each component, what each artefact means and what to do when an alert fires.
+This document describes how the project is monitored: what is watched, how a problem is detected and how the owner finds out. One person runs the project, so the system has to report its own problems.
 
-## At a glance
+The monitoring lives in [Grafana Cloud](#services-and-tools) and has four kinds of piece. Each one is built on the one before:
 
-A component writes log events, which reach Grafana's Loki. A recording rule counts them into a series, and the dashboards and alerts read that series. A firing alert notifies the owner through IRM, except the watchdog, which signals a heartbeat check.
+- **Events:** the log lines that capture and the pipeline write about their own work.
+- **Recording rules (`REC`):** queries that turn those events into metrics.
+- **Dashboards (`DSH`):** the screens that show how each component is doing.
+- **Alerts (`ALR`):** the conditions that notify the owner when something goes wrong.
+
+For example, suppose the page's deployment fails. The pipeline writes the event `page_deploy_failed`, and REC4 (Pipeline events) counts it. DSH5 (Web) shows the failure, and ALR3 notifies the owner on the phone.
+
+Outside Grafana, **heartbeat checks** warn the owner by email if capture, the pipeline or Grafana itself goes silent.
+
+The reasons for this design are in [d009](designs/d009-monitoring.md) and [d012](designs/d012-metrics-based-monitoring.md).
+
+## What is monitored
+
+The project has several components, and each one can fail in its own way:
+
+| Component | What it is | What can go wrong |
+|---|---|---|
+| Source | The feeds that AMBici and Bicing publish | A feed fails or changes its fields |
+| Capture | The [Cloudflare](#services-and-tools) Worker that stores the feeds every minute | It misses minutes or nears the limits of its plan |
+| Storage | Cloudflare R2, which holds the raw data and the lakehouse | Its use exceeds the free tier |
+| Pipeline | The runs on [Modal](#services-and-tools) that build the tables and the published files | A run fails, slows down or finds incorrect data |
+| Web | The public page and the files it serves | A deployment fails or the data gets old |
+| Monitoring | Grafana Cloud | It stops receiving events or evaluating rules |
+
+## From event to notification
+
+Most problems are detected in the same way. A component writes an event, a recording rule turns it into a metric, and an alert reads that metric and notifies the owner.
 
 ```mermaid
 flowchart LR
-  event["Log event"] --> loki[("Loki")]
+  capture["Capture"] --> event["Log event"]
+  pipeline["Pipeline"] --> event
+  event --> loki[("Loki")]
   loki --> rec["Recording rule (REC)"]
   rec --> series[("Prometheus series")]
   probe["Synthetic check"] --> series
@@ -17,10 +44,32 @@ flowchart LR
   series --> alr["Alert (ALR)"]
   alr --> irm["Notification (IRM)"]
   alr -- "ALR12, watchdog" --> hc["Heartbeat check"]
-  component["Capture, pipeline"] -- "signal" --> hc
+  capture -- "signal" --> hc
+  pipeline -- "signal" --> hc
+
+  classDef watched fill:#dcfce7,stroke:#15803d,color:#14532d
+  classDef data fill:#dbeafe,stroke:#1d4ed8,color:#1e3a8a
+  classDef grafana fill:#f3f4f6,stroke:#6b7280,color:#111827
+  classDef notice fill:#f3e8ff,stroke:#7e22ce,color:#581c87
+  class capture,pipeline watched
+  class event,loki,series data
+  class rec,probe,dsh,alr grafana
+  class irm,hc notice
 ```
 
-| Component | Events | Recording rules | Dashboards | Alerts | Checks |
+Green is what is watched, blue is data, grey is what Grafana does with it, and purple is what warns the owner.
+
+Not everything starts with an event:
+
+- **Synthetic check:** Grafana opens the page's published files from several places, to confirm that they can be read and are recent.
+- **Cloudflare's metrics:** the use of R2 and of the capture Worker, read directly from Cloudflare.
+- **Heartbeat checks:** an external service expects a regular signal and sends an email when it stops. ALR12, the watchdog, sends the signal for Grafana itself.
+
+### What watches each component
+
+Each component has its own dashboard and alerts. Only capture and the pipeline write events, so only they have recording rules.
+
+| Component | Events | Recording rules | Dashboards | Alerts | Heartbeat checks |
 |---|---|---|---|---|---|
 | Source | — | — | [DSH1](#dashboards) | [ALR10](#alerts) | — |
 | Capture | [capture](#events) | [REC1, REC2, REC3, REC17](#recording-rules) | [DSH2](#dashboards) | [ALR6, ALR11, ALR15, ALR17](#alerts) | [Capture](#heartbeat-checks) |
@@ -454,3 +503,17 @@ ALR17 and ALR18 read Cloudflare's API through Infinity, not metrics. ALR12 reads
    ```text
    delta(grafanacloud_instance_metrics_query_unadjusted_usage[24h])
    ```
+
+## Services and tools
+
+The external services and tools this document names, and what the project uses them for.
+
+| Name | What it is | Used here for |
+|---|---|---|
+| [Grafana Cloud](https://grafana.com/products/cloud/) | A hosted monitoring platform | Metrics, logs, dashboards and alerts |
+| [Loki](https://grafana.com/oss/loki/) | Grafana's log database | Storing the events |
+| [Prometheus](https://prometheus.io/) | A metrics database and its query language | Storing the metrics that the recording rules write |
+| [Grafana IRM](https://grafana.com/products/cloud/irm/) | Grafana's incident response service | Sending the alerts to the owner's phone |
+| [Healthchecks.io](https://healthchecks.io/) | A service that warns when an expected signal does not arrive | The heartbeat checks |
+| [Cloudflare](https://www.cloudflare.com/) | A cloud platform | Running capture (Workers), storing the data (R2) and serving the page |
+| [Modal](https://modal.com/) | A platform that runs code on demand | Running the pipeline |
