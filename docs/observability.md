@@ -13,7 +13,7 @@ For example, suppose the page's deployment fails. The pipeline writes the event 
 
 Outside Grafana, **heartbeat checks** warn the owner by email if capture, the pipeline or Grafana itself goes silent.
 
-The reasons for this design are in [d009](designs/d009-monitoring.md) and [d012](designs/d012-metrics-based-monitoring.md).
+The reasons for this design are in [d009](designs/d009-monitoring.md) and [d012](designs/d012-metrics-based-monitoring.md), and those for the format of the events in [ADR-0036](decisions/0036-log-convention-across-components.md).
 
 ## What is monitored
 
@@ -78,14 +78,10 @@ Each component has its own dashboard and alerts. Only capture and the pipeline w
 | Web | — | — | [DSH5](#dashboards) | [ALR3, ALR4](#alerts) | — |
 | Monitoring | — | — | [DSH6](#dashboards) | [ALR8, ALR12, ALR13, ALR22](#alerts) | [Watchdog](#heartbeat-checks) |
 
-## Sources
-
-- **Events:** [`contracts/log-events.registry.json`](../contracts/log-events.registry.json) is the registry and the single source of the events, and [`contracts/log-events.schema.json`](../contracts/log-events.schema.json) fixes the shape of its entries. The table in [Events](#events) is rendered from the registry by `bash monitoring/scripts/render-events.sh` and never edited by hand.
-- **Artefacts:** the recording rules, dashboards and alerts are defined in Terraform in [`monitoring/`](../monitoring/), which holds the values of their definitions: expressions, thresholds, windows and panel layouts. This catalog says what each artefact is and never copies those values.
+Recording rules, dashboards and alerts are defined in Terraform, in [`monitoring/`](../monitoring/), which holds their exact queries and thresholds.
 
 ## How to read the catalog
 
-- **An event** is one row of [Events](#events): its `component`, its `levels` (one, or several for an event whose level follows its outcome), its own `fields` (the common fields are not repeated), whether it needs action, the alerts that read it by ID and a one-sentence description.
 - **A recording rule** is one row of [Recording rules](#recording-rules): its ID (`REC` and a number), its summary and the series it computes from the events.
 - **A dashboard** is one row of [Dashboards](#dashboards): its ID (`DSH` and a number), its summary and what it shows.
 - **An alert** is one row of [Alerts](#alerts): its ID (`ALR` and a number, never reused), the kind of failure it signals, the catalog IDs it checks (`DQR` runtime rules and `DQM` quality indicators of [data-quality.md](data-quality.md)) and its urgency, `page` or `ticket`.
@@ -111,7 +107,47 @@ The first link opens `DQR12` in [data-quality.md](data-quality.md#runtime-rules)
 
 ## Events
 
-Every event of every component, as the registry holds it.
+An event is a log line that a component writes when something happens in its work, such as a feed stored or a run finished. The project defines its own events, and only capture and the pipeline write them.
+
+Each event goes to two places:
+
+- **R2** keeps the complete record.
+- **Grafana** receives a copy, stored in [Loki](#services-and-tools) for 14 days. The dashboards and alerts work from this copy. If sending it fails, the component carries on with its work.
+
+### Common fields
+
+Every event starts with the same fields, in this order, so that the events of both components can be read in the same way.
+
+| Field | Content |
+|---|---|
+| `ts` | The event's time, in UTC |
+| `level` | `info`, `warn` or `error` |
+| `component` | The part of the system that wrote it: `capture` or `pipeline` |
+| `version` | The identifier of the component's deployed code |
+| `run_id` | The pass or run that wrote it |
+| `event` | The event's name, a noun and a past participle in snake_case |
+
+The level says how serious the event is:
+
+- **info:** the work went as expected.
+- **warn:** something went wrong or looks unusual, but the data is still stored or published.
+- **error:** something failed, and data may be missing or late.
+
+### Events that need action
+
+Some events report a problem that does not go away by itself, such as a batch that fails or a field that a provider removes. The registry marks them as `needs_action`, and each one has at least one alert.
+
+Needing action does not mean urgent. The alerts that read these events are tickets, which can wait for days.
+
+The other failures need no action, because waiting solves them or another signal reports them:
+
+- **`fetch_retried`:** the request is tried again. If it fails again, capture writes `feed_failed`.
+- **`heartbeat_failed`:** the heartbeat service notices the missing signal by itself.
+- **`log_upload_failed`:** the events are still in Grafana. If R2 keeps failing, the batches fail too.
+
+### Event catalog
+
+The table lists every event with its own fields, without the common ones. An event with several levels takes the one that matches its outcome.
 
 <!-- events:start -->
 
@@ -156,46 +192,7 @@ Every event of every component, as the registry holds it.
 
 <!-- events:end -->
 
-### Common fields
-
-Every event of every component carries these fields first, in this order ([ADR-0036](decisions/0036-log-convention-across-components.md)). The events add their own fields, listed in the registry.
-
-| Field | Content |
-|---|---|
-| `ts` | The event's time, in UTC |
-| `level` | `info`, `warn` or `error` |
-| `component` | The part of the system that wrote it: `capture` or `pipeline` |
-| `version` | The identifier of the component's deployed code |
-| `run_id` | The pass or run that wrote it |
-| `event` | The event's name, a noun and a past participle in snake_case |
-
-### Actionable events
-
-An event needs an action from the owner when one occurrence of it calls for that action and no other signal reports it. The registry marks it `needs_action`, and its schema requires an actionable event to list at least one alert.
-
-An event is not actionable when waiting changes nothing or another signal already reports it:
-
-- a retry that succeeds, such as `fetch_retried`, needs no action, and one that fails is a `feed_failed`;
-- `heartbeat_failed` is reported by the missing signal of the heartbeat service;
-- `log_upload_failed` leaves its events in Grafana, and a lasting R2 failure fails the batches too.
-
-A design that adds or changes an event classifies it when it designs its logs, and the registry's test keeps an unclassified event from passing CI.
-
-### Level and field names
-
-Every component writes `warn` for a failure that does not affect the data and `system` for the bike sharing system, as the pipeline does ([d009 › Warning level and Field mapping](designs/d009-monitoring.md#warning-level)). Capture's code and bronze keys keep `source`.
-
-Logs are append-only, so capture's logs in R2 written before the change keep `warning` and `source`. Capture writes `warn` and `system` from its Worker version `2f68178a-be4f-4bfc-99d7-a29ce8f9d544`, deployed on 2026-11-23. A query over both periods accepts `warn` or `warning` and `system` or `source`.
-
-Capture writes `write_attempts`, the writes of an object to R2, in `feed_captured`, `feed_failed`, `index_refreshed` and `index_rejected`, from its Worker version `af31c3c4-82ba-4686-bf78-d8c091639b5f`, deployed on 2026-12-01. Its logs written before the change keep the name `attempts`, and a query over both periods accepts `write_attempts` or `attempts`.
-
-The pipeline's `rule_checked` writes the rule's configured severity as `rule_severity`, since Loki reads an attribute named `severity` as the log level ([d009 › DI10](designs/d009-monitoring.md#43-decisions-taken-during-implementation)). The pipeline writes `rule_severity` from version `8b20ef7ca29e0cebdacf07fcb59b0fa598c01874`, deployed on 2026-11-23. Its logs written before that keep `severity`, and a query over both periods accepts `rule_severity` or `severity`.
-
-The pipeline's `node_finished` writes `node`, `status`, `duration_s` and `error`, dbt's message when its `status` is `error`; the failing rows of a rule are in its `rule_checked` ([s021 › D4](spikes/s021-dbt-model-rows.md#d4-node_finished-records-a-nodes-run-and-rule_checked-its-failing-rows)), as `failures`, null when its `status` is `error`, with the cause in `error`. `file_built` writes the published file's `table` and `rows`. The pipeline writes these fields from version `f88bc3b31120b34551de2e9a4578453d870ac094`, deployed on 2026-12-11. Logs written before the change differ:
-
-- `node_finished` has no `error`, and carries `rows`, always null, and `num_failures`, the failing rows of a test, null for a model.
-- `rule_checked` has no `error`, and its `failures` is 0 when its `status` is `error`.
-- `file_built` writes the file's rows as `stations`, and no `table`.
+The table is generated from [`log-events.registry.json`](../contracts/log-events.registry.json), the single source of the events, and is never edited by hand. To update it, change the registry and run `bash monitoring/scripts/render-events.sh`.
 
 ## Recording rules
 
@@ -503,6 +500,22 @@ ALR17 and ALR18 read Cloudflare's API through Infinity, not metrics. ALR12 reads
    ```text
    delta(grafanacloud_instance_metrics_query_unadjusted_usage[24h])
    ```
+
+## Level and field names
+
+Every component writes `warn` for a failure that does not affect the data and `system` for the bike sharing system, as the pipeline does ([d009 › Warning level and Field mapping](designs/d009-monitoring.md#warning-level)). Capture's code and bronze keys keep `source`.
+
+Logs are append-only, so capture's logs in R2 written before the change keep `warning` and `source`. Capture writes `warn` and `system` from its Worker version `2f68178a-be4f-4bfc-99d7-a29ce8f9d544`, deployed on 2026-11-23. A query over both periods accepts `warn` or `warning` and `system` or `source`.
+
+Capture writes `write_attempts`, the writes of an object to R2, in `feed_captured`, `feed_failed`, `index_refreshed` and `index_rejected`, from its Worker version `af31c3c4-82ba-4686-bf78-d8c091639b5f`, deployed on 2026-12-01. Its logs written before the change keep the name `attempts`, and a query over both periods accepts `write_attempts` or `attempts`.
+
+The pipeline's `rule_checked` writes the rule's configured severity as `rule_severity`, since Loki reads an attribute named `severity` as the log level ([d009 › DI10](designs/d009-monitoring.md#43-decisions-taken-during-implementation)). The pipeline writes `rule_severity` from version `8b20ef7ca29e0cebdacf07fcb59b0fa598c01874`, deployed on 2026-11-23. Its logs written before that keep `severity`, and a query over both periods accepts `rule_severity` or `severity`.
+
+The pipeline's `node_finished` writes `node`, `status`, `duration_s` and `error`, dbt's message when its `status` is `error`; the failing rows of a rule are in its `rule_checked` ([s021 › D4](spikes/s021-dbt-model-rows.md#d4-node_finished-records-a-nodes-run-and-rule_checked-its-failing-rows)), as `failures`, null when its `status` is `error`, with the cause in `error`. `file_built` writes the published file's `table` and `rows`. The pipeline writes these fields from version `f88bc3b31120b34551de2e9a4578453d870ac094`, deployed on 2026-12-11. Logs written before the change differ:
+
+- `node_finished` has no `error`, and carries `rows`, always null, and `num_failures`, the failing rows of a test, null for a model.
+- `rule_checked` has no `error`, and its `failures` is 0 when its `status` is `error`.
+- `file_built` writes the file's rows as `stations`, and no `table`.
 
 ## Services and tools
 
