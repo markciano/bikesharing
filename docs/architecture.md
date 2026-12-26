@@ -428,65 +428,77 @@ TODO(T073): link the full catalog of threats. Until then, each design lists its 
 
 ## 9. Architecture decisions
 
-Decisions in force are the ADRs in [decisions/](decisions/); retired ones are in `decisions/archive/`. Open decisions are tasks in [GitHub Issues](https://github.com/markciano/bikesharing/issues), with `blocked-by` showing their order.
+Each important decision has its own short document, called an ADR (architecture decision record). It explains the problem, the options that were compared and the reason for the choice. The ADRs in force are in [decisions/](decisions/), and the ones that no longer apply are in `decisions/archive/`.
 
 ## 10. Quality requirements
 
-Quality scenarios that make the goals in §1.2 measurable, grouped by goal in its priority order, then the cost constraint of §2. The data quality rules and indicators, with their targets, are in the [quality catalog](data-quality.md).
+The quality goals of §1.2 are only useful if they can be checked. Each scenario below describes a situation and what the platform must do in it. They follow the order of the goals, and end with the cost limit of §2. The requirements are defined in [d002 › Requirements](designs/d002-requirements.md#requirements).
+
+The checks on the data itself are in the [quality catalog](data-quality.md).
 
 ### 10.1 Currentness
 
-| ID | Stimulus | Response | Source |
+The visitor must see recent data, or know how old it is.
+
+| ID | Situation | What the platform must do | Requirement |
 |---|---|---|---|
-| QS1 | Normal operation | Station status (Q1) is shown no more than one pipeline cadence plus one run after capture: a 15-minute cadence, lowered to no less than 10 min when measured runs fit Modal's monthly credit | [d002 › R3](designs/d002-requirements.md#requirements); [d007 › D3](designs/d007-pipeline-design.md#d3-continuous-mode-with-a-15-minute-cadence) |
-| QS2 | A feed stops updating | The visualization shows the age of the latest data instead of presenting it as current | [d002 › R7](designs/d002-requirements.md#requirements) |
+| QS1 | Normal operation | Show the status of a station at most 15 minutes, plus the time of one run, after it was captured | R3 |
+| QS2 | A feed stops updating | Show the age of the latest data on the web page, instead of presenting it as current | R7 |
 
 ### 10.2 Recoverability
 
-| ID | Stimulus | Response | Source |
+A stop or a mistake must not lose data.
+
+| ID | Situation | What the platform must do | Requirement |
 |---|---|---|---|
-| QS6 | Processing resumes after a stop | All data captured since the last run is processed, at each question's grain | [d002 › R11](designs/d002-requirements.md#requirements) |
-| QS7 | Silver or gold must be rebuilt | They are rebuilt from bronze | [d002 › R13](designs/d002-requirements.md#requirements) |
+| QS6 | The pipeline starts again after a stop | Process everything captured since the last run, with no loss of detail | R11 |
+| QS7 | The silver or gold tables must be rebuilt | Rebuild them from bronze | R13 |
 
 ### 10.3 Confidentiality and integrity
 
-| ID | Quality | Stimulus | Response | Source |
+These scenarios check the protections against the threats of [§8.5](#85-security), among others.
+
+| ID | Quality | Situation | What the platform must do | Requirement |
 |---|---|---|---|---|
-| QS9 | Confidentiality | A component's token leaks | It reaches only that component's buckets and access | [d002 › R15](designs/d002-requirements.md#requirements) |
-| QS10 | Integrity | A locked bronze object is deleted or overwritten | The store refuses it | [d002 › R16](designs/d002-requirements.md#requirements) |
-| QS11 | Integrity | The pipeline writes to bronze | The store refuses it | [d002 › R17](designs/d002-requirements.md#requirements) |
-| QS12 | Confidentiality | Data is requested without credentials | It is denied, except what the visualization publishes | [d002 › R18](designs/d002-requirements.md#requirements) |
-| QS13 | Integrity | Captured data holds text that looks like SQL | It is handled as a value and never executed | [d002 › R19](designs/d002-requirements.md#requirements) |
-| QS14 | Integrity | The pipeline starts a run | It uses only pinned code installed ahead of the run, with no downloads | [d002 › R20](designs/d002-requirements.md#requirements) |
-| QS15 | Integrity | A history archive exceeds the size limit or holds a path outside its folder | It is rejected, the gap is recorded and the other months keep loading | [d002 › R21](designs/d002-requirements.md#requirements) |
-| QS16 | Confidentiality | A pipeline run writes logs and engine files | They hold no storage credentials | [d002 › R22](designs/d002-requirements.md#requirements) |
+| QS9 | Confidentiality | The credential of a component leaks | Limit it to the data and access of that component | R15 |
+| QS10 | Integrity | Someone tries to delete or overwrite a protected file in bronze | Refuse it | R16 |
+| QS11 | Integrity | The pipeline tries to write to bronze | Refuse it | R17 |
+| QS12 | Confidentiality | Someone asks for data without a credential | Refuse it, except for what the web page publishes | R18 |
+| QS13 | Integrity | The captured data holds text that looks like SQL | Treat it as text and never run it | R19 |
+| QS14 | Integrity | A pipeline run starts | Use only code of a fixed version, installed beforehand, and download nothing | R20 |
+| QS15 | Integrity | A history archive is too large, or tries to write outside its folder | Reject it, record the gap and keep loading the other months | R21 |
+| QS16 | Confidentiality | The pipeline writes logs and temporary files | Leave no storage credential in them | R22 |
 
 ### 10.4 Completeness
 
-| ID | Stimulus | Response | Source |
+Every gap in the data must be known, and so must its cause. The reasons for the 99.5% target are in [d004 › D6](designs/d004-bronze-data-capture.md#d6-capture-completeness-target).
+
+| ID | Situation | What the platform must do | Requirement |
 |---|---|---|---|
-| QS3 | The capture is interrupted | The owner is alerted | [d002 › R8](designs/d002-requirements.md#requirements) |
-| QS4 | A monthly archive is missing or has gaps | The gap is recorded and the other months keep loading | [d002 › R9](designs/d002-requirements.md#requirements) |
-| QS5 | Data is missing for a period | The gap is attributed to the platform's own capture or to the provider's feed | [d002 › R14](designs/d002-requirements.md#requirements) |
-| QS18 | Normal operation | Each dynamic feed has a clean capture in at least 99.5% of the minutes of each month | [d004 › D6](designs/d004-bronze-data-capture.md#d6-capture-completeness-target) |
+| QS3 | The capture stops | Alert the owner | R8 |
+| QS4 | A monthly archive is missing or has gaps | Record the gap and keep loading the other months | R9 |
+| QS5 | Data is missing for a period | Say whether the cause was the platform's own capture or the provider | R14 |
+| QS18 | Normal operation | Capture each live feed correctly in at least 99.5% of the minutes of each month | |
 
 ### 10.5 Cost
 
-| ID | Stimulus | Response | Source |
+The platform must stay within its budget, even when something goes wrong. As a last barrier, Modal has a spending limit and stops the pipeline when it is reached.
+
+| ID | Situation | What the platform must do | Requirement |
 |---|---|---|---|
-| QS8 | The monthly cost is forecast to exceed €10 | The owner is alerted | [d002 › R10](designs/d002-requirements.md#requirements) |
-| QS17 | A pipeline run fails or exceeds its time limit | It stops after a limited number of retries and the owner is alerted | [d002 › R23](designs/d002-requirements.md#requirements) |
+| QS8 | The cost of the month is forecast to exceed €10 | Alert the owner | R10 |
+| QS17 | A pipeline run fails or takes too long | Stop it after a limited number of retries and alert the owner | R23 |
 
-## 11. Risks and technical debt
+## 11. Risks
 
-- **Unexpected R2 bill:** R2 bills storage and operations, and the cost model is estimated, not measured; how often the pipeline commits weighs on operations. Mitigated by the cost alert (QS8) and the recalibration with R2's metrics in production (T060.1). [ADR-0019](decisions/0019-own-lakehouse-on-cloudflare-r2.md); [s010 › Not verified](spikes/s010-storage-table-format.md#not-verified).
-- **One vendor:** storage, capture and visualization all depend on Cloudflare. [ADR-0019](decisions/0019-own-lakehouse-on-cloudflare-r2.md); [ADR-0033](decisions/0033-data-published-by-redeploying-static-assets.md).
-- **Delta concurrency limits (low):** with no managed service coordinating commits, conflicting MERGEs are not resolved automatically, and concurrent table creation or schema merge can race; unlikely here, since tables are created and schemas changed rarely. The pipeline design handles them. [s010 › D4](spikes/s010-storage-table-format.md#decisions-to-record).
-- **Engine not exercised on real volumes:** the hand-off from DuckDB to `deltalake` and its memory use rest on documentation; T060.1 checks both, with Polars as the fallback. [ADR-0024](decisions/0024-duckdb-as-processing-engine.md); [s011 › Not verified](spikes/s011-engine-pipeline-language.md#23-not-verified).
-- **Dependence on Modal's credit:** without the monthly credit, or with runs longer than estimated, the pipeline's platform cost exceeds its share; run time is not measured until T060.1, and Oracle Cloud Always Free is the fallback. [ADR-0027](decisions/0027-modal-as-execution-platform.md).
-- **Deployments not confirmed by Cloudflare:** publishing relies on 4,300–8,600 deployments a month being accepted and on a token limited to one Worker being able to upload assets, and no page confirms either. If they fail, the page stays up with its last data and shows its age; the fallbacks are a Worker with the Cache API in front of private R2, and a separate Cloudflare account for the page. [ADR-0033](decisions/0033-data-published-by-redeploying-static-assets.md); [s013 › Not verified](spikes/s013-visualization-tool.md#54-not-verified).
-- **Cadence not measured:** the 15-minute cadence rests on an estimated run time; T060.1 measures the runs and lowers it to 10 min if Modal's monthly credit covers them. [d007 › D3](designs/d007-pipeline-design.md#d3-continuous-mode-with-a-15-minute-cadence); [s012 › D1](spikes/s012-execution-target.md#d1-execution-platform).
-- **Undocumented Worker behaviour:** capture relies on `encodeResponseBody: 'manual'` and on the Free plan's CPU enforcement, neither documented. [ADR-0011](decisions/0011-cloudflare-workers-r2-for-realtime-capture.md).
+These are the problems that could still affect the platform. They are known and accepted, because removing them would cost more than it is worth in a project of this size. The reasons for relying on Cloudflare are in [ADR-0011](decisions/0011-cloudflare-workers-r2-for-realtime-capture.md) and [ADR-0019](decisions/0019-own-lakehouse-on-cloudflare-r2.md).
+
+| Risk | What would happen | What reduces it |
+|---|---|---|
+| The capture stops | The live data of those minutes is lost for good, because AMBici publishes no history | The owner is alerted when the capture stops |
+| Cloudflare fails or closes the account | The capture, the storage and the web page depend on it, so all of them would stop at once | The files use open formats, so they can be moved to another provider |
+| A free plan changes its conditions | Cloudflare, Modal or Grafana could start to cost money, or offer less | The ADR of each tool names the alternatives that were compared |
+| Cloudflare changes something it does not document | The capture relies on two such behaviours: how a response is kept compressed, and how strictly the CPU limit of the free plan is applied | The capture detects a response that is not compressed, compresses it and logs it |
 
 ## 12. Glossary
 
