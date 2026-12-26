@@ -185,27 +185,51 @@ TODO(T041): build the web page. Until then, only the prepared files are publishe
 
 ## 5. Building block view
 
-| Block | Responsibility | State | Source |
-|---|---|---|---|
-| Capture | Fetches the feeds and writes them to the landing zone | Built on Cloudflare Workers + R2 | [ADR-0011](decisions/0011-cloudflare-workers-r2-for-realtime-capture.md); [ADR-0019](decisions/0019-own-lakehouse-on-cloudflare-r2.md) |
-| Landing zone (bronze) | Holds raw responses under the output contract, and the history archives as downloaded | Bronze bucket in R2 | [ADR-0012](decisions/0012-collectors-decoupled-by-output-contract.md); [ADR-0020](decisions/0020-bronze-as-captured-objects.md); [ADR-0023](decisions/0023-storage-security-baseline.md) |
-| Processing | Turns raw responses into the common model and its tables, and publishes the page's prepared files | DuckDB as the engine, with SQL models directed by Python and built by dbt, running on Modal | [ADR-0040](decisions/0040-model-vocabulary-from-gbfs-3-0.md); [ADR-0024](decisions/0024-duckdb-as-processing-engine.md); [ADR-0025](decisions/0025-sql-models-directed-by-python.md); [ADR-0047](decisions/0047-dbt-builds-and-audits-the-pipeline-sql.md); [ADR-0027](decisions/0027-modal-as-execution-platform.md); [ADR-0033](decisions/0033-data-published-by-redeploying-static-assets.md) |
-| Lakehouse | Silver and gold tables, read by analysis and by the pipeline to prepare the page's files | Delta tables in the lakehouse bucket in R2; built by the pipeline | [ADR-0019](decisions/0019-own-lakehouse-on-cloudflare-r2.md); [ADR-0022](decisions/0022-delta-lake-for-silver-and-gold.md); [ADR-0023](decisions/0023-storage-security-baseline.md); [ADR-0033](decisions/0033-data-published-by-redeploying-static-assets.md) |
-| Monitoring | Receives every component's log events, turns them into series, shows them in dashboards, alerts the owner and watches its own alerting | Grafana Cloud, configured as code with Terraform from `monitoring/`; a watchdog alert signals a check in Healthchecks.io | [ADR-0048](decisions/0048-grafana-cloud-as-monitoring-tool.md); [ADR-0053](decisions/0053-monitoring-reads-metrics-from-recording-rules.md); [ADR-0051](decisions/0051-monitoring-configuration-as-code.md); [d009 › D13](designs/d009-monitoring.md#d13-a-watchdog-outside-grafana-watches-its-alerting) |
-| Visualization | Presents the data | Static web page with JavaScript that downloads prepared files | [d002 › R1, R2](designs/d002-requirements.md#requirements); [ADR-0032](decisions/0032-static-web-page-for-visualization.md) |
+The platform has five parts, plus the web page that will show the results. This section says what each one is responsible for. Section 6 shows them at work, and section 7 says where each one runs.
+
+```mermaid
+flowchart LR
+    capture[Capture] --> bronze[(Bronze)]
+    bronze --> pipeline[Pipeline]
+    pipeline -- writes --> lakehouse[(Lakehouse)]
+    lakehouse -- reads --> pipeline
+    pipeline --> page[Web page]
+    capture -. events .-> monitoring[Monitoring]
+    pipeline -. events .-> monitoring
+
+    classDef component fill:#dbeafe,stroke:#1d4ed8,color:#1e3a8a
+    classDef storage fill:#dcfce7,stroke:#15803d,color:#14532d
+    classDef watch fill:#f3e8ff,stroke:#7e22ce,color:#581c87
+    class capture,pipeline,page component
+    class bronze,lakehouse storage
+    class monitoring watch
+```
+
+| Part | What it does | Built with |
+|---|---|---|
+| Capture | Asks the sources for their data and saves each response in bronze | Cloudflare Workers |
+| Bronze | Holds the captured files, exactly as they arrived | Files in R2 |
+| Pipeline | Turns the captured files into tables and prepares the files that the web page reads | Python, dbt and DuckDB, on Modal |
+| Lakehouse | Holds the silver and gold tables, for analysis and for the pipeline itself | Delta Lake tables in R2 |
+| Monitoring | Receives the events of the other parts, shows them in dashboards and alerts the owner | Grafana Cloud and Healthchecks.io |
+| Web page | Shows the results to the public. TODO(T041): build it | Static files on Cloudflare |
 
 ## 6. Runtime view
 
+Two processes keep the data up to date. The capture runs every minute and saves the live data. The pipeline runs every 15 minutes and turns what was captured into tables.
+
 ### 6.1 Capture pass
 
-| Step | What happens | Source |
-|---|---|---|
-| 1 | A Cron Trigger starts the Worker every minute | [ADR-0011](decisions/0011-cloudflare-workers-r2-for-realtime-capture.md); [d004 › D3](designs/d004-bronze-data-capture.md#d3-feed-cadence) |
-| 2 | The pass reads each source's last valid index from `state/`; a source without one fetches only its index in this pass | [d004 › D5, D8](designs/d004-bronze-data-capture.md#d5-hourly-index-refresh) |
-| 3 | The Worker fetches the dynamic feeds of each source, asking for gzip, and stores each response unchanged in the bronze bucket, under the output contract's key; an existing key is never overwritten | [ADR-0006](decisions/0006-raw-layer-keeps-source-responses-untouched.md); [ADR-0012](decisions/0012-collectors-decoupled-by-output-contract.md); [d004 › D3](designs/d004-bronze-data-capture.md#d3-feed-cadence); [d004 › Write-once](designs/d004-bronze-data-capture.md#write-once) |
-| 4 | At fixed minutes the pass makes at most one extra fetch: a source's index, refreshed hourly and kept in `state/` when valid, or a static feed, hourly or daily | [d004 › D4, D5](designs/d004-bronze-data-capture.md#d4-static-feeds-spread-across-passes) |
-| 5 | At the heartbeat minute, the pass signals Healthchecks.io only if every dynamic feed of every source was stored | [d004 › D10](designs/d004-bronze-data-capture.md#d10-capture-heartbeat) |
-| 6 | The pass writes its log object to `logs/` last, whatever happened before; a failure at any step is logged and does not stop the rest of the pass | [ADR-0036](decisions/0036-log-convention-across-components.md); [d004 › D8, D9](designs/d004-bronze-data-capture.md#d8-capture-failure-behaviour) |
+Each execution of the capture is called a pass. The full design is in [d004 › Architecture](designs/d004-bronze-data-capture.md#23-architecture).
+
+1. **Start.** Cloudflare starts a pass every minute.
+2. **Find the feeds.** Each source publishes an index with the address of its feeds. The pass uses the last valid copy it saved.
+3. **Save the live data.** The pass asks each source for the feeds that change all the time and saves each response in bronze. It never overwrites a file.
+4. **Save one extra feed, at certain minutes.** The index and the feeds that rarely change are spread over the hour and the day, so that a pass never has much to do.
+5. **Signal that all is well.** At certain minutes, the pass signals Healthchecks.io, but only if it saved all the live data. If the signals stop, the owner receives an alert.
+6. **Save the log.** This is always the last step, whatever happened before.
+
+A failure in one step is logged and does not stop the rest of the pass.
 
 ```mermaid
 flowchart TD
@@ -244,36 +268,59 @@ flowchart TD
     class signal external
 ```
 
-Colours show what each box touches: grey, no I/O; blue, R2 only; green, a source fetch stored in R2; purple, Healthchecks.io. [d004 › Architecture](designs/d004-bronze-data-capture.md#23-architecture).
+Colours show what each box touches: grey, nothing outside the pass; blue, R2 only; green, a source, with the response saved in R2; purple, Healthchecks.io.
 
 ### 6.2 Pipeline run
 
-| Step | What happens | Source |
-|---|---|---|
-| 1 | Modal's `Cron` starts a container from the pinned image, with credentials as environment variables | [ADR-0027](decisions/0027-modal-as-execution-platform.md); [ADR-0028](decisions/0028-modal-cron-as-pipeline-scheduler.md); [ADR-0046](decisions/0046-functional-core-imperative-shell-for-the-pipeline.md) |
-| 2 | The platform module calls the package's entry point, which signals the start to the monitor | [ADR-0046](decisions/0046-functional-core-imperative-shell-for-the-pipeline.md); [ADR-0031](decisions/0031-heartbeat-alerts-for-the-pipeline.md) |
-| 3 | In the first run of a new code version, dbt builds the fixed dimensions and `plus_p_list` and the run overwrites them; a failure ends the run before any batch, and the next run tries again | [d016 › Storage of the new tables](designs/d016-station-stock-and-dimensions.md#storage-of-the-new-tables); [d016 › `run.py`](designs/d016-station-stock-and-dimensions.md#runpy) |
-| 4 | The run takes the bronze objects no run has processed yet, oldest first, in batches of one feed bounded in objects and bytes, those of `station_information` before those of `station_status`, one after another until none is left or its time budget is spent, leaving the rest for the next run; a run never starts while another is running, and a batch whose processing fails stays pending for the next run: a failed batch of `station_information` skips the rest of its feed, one of `station_status` ends the batches and the run does not publish | [ADR-0045](decisions/0045-catch-up-in-bounded-batches.md); [d016 › Reading `station_information`](designs/d016-station-stock-and-dimensions.md#reading-station_information) |
-| 5 | For each batch, Python invokes dbt, which builds the batch's SQL models over bronze on DuckDB in a scratch database and runs the runtime rules on them as data tests | [ADR-0024](decisions/0024-duckdb-as-processing-engine.md); [ADR-0025](decisions/0025-sql-models-directed-by-python.md); [ADR-0047](decisions/0047-dbt-builds-and-audits-the-pipeline-sql.md) |
-| 6 | Each batch is audited before it publishes: a row that fails its column's schema is quarantined, a failed rule of severity warn is logged, and a batch that fails a rule of severity error publishes nothing and is set aside until a new code version is deployed; Python hands an audited batch to `deltalake`, which writes the lakehouse tables, `dim_station` before the counts that reference it and `station_stock` before the gold tables of each batch, `fct_system_capture` and `latest_station_count`, and then compacts what the batch left over their rule | [ADR-0042](decisions/0042-data-quality-classes-and-severity.md); [ADR-0045](decisions/0045-catch-up-in-bounded-batches.md); [ADR-0047](decisions/0047-dbt-builds-and-audits-the-pipeline-sql.md); [ADR-0052](decisions/0052-delta-maintenance-and-access-pattern.md); [d010 › Compaction](designs/d010-delta-maintenance-and-access.md#compaction); [d016 › `run.py`](designs/d016-station-stock-and-dimensions.md#runpy) |
-| 7 | The one run a day that starts at the maintenance time, after its last batch, applies silver's retention, vacuums the removed data files and cleans the tables' logs; a failed task is logged and leaves the run's outcome, and the next day's maintenance does what it left | [ADR-0021](decisions/0021-retention-per-layer.md); [ADR-0052](decisions/0052-delta-maintenance-and-access-pattern.md); [d010 › Daily maintenance](designs/d010-delta-maintenance-and-access.md#daily-maintenance) |
-| 8 | The runs that start from 05:00 to 05:45 local time compute `fct_daily_fleet` and `fct_episode` for each closed local day a system still misses, the oldest first, and record it in `computed_days`; a failed day stops only its table and system, and the next of the day's four attempts takes it: only a failure of the last one fails the run | [d016 › When gold is updated](designs/d016-station-stock-and-dimensions.md#when-gold-is-updated) |
-| 9 | The run generates the page's prepared files from an explicit list, audits each against its JSON Schema, and deploys a new version on Workers Static Assets only if all pass, tagged with the run's code version; a failed audit or deployment keeps the last version and does not fail the run's data | [ADR-0033](decisions/0033-data-published-by-redeploying-static-assets.md); [ADR-0042](decisions/0042-data-quality-classes-and-severity.md); [d007 › #9](designs/d007-pipeline-design.md#22-decision-summary); [ADR-0044](decisions/0044-deployments-tagged-with-their-commit.md); [s013 › P8](spikes/s013-visualization-tool.md#55-production-inputs) |
-| 10 | The run writes its events to stdout and uploads them to R2 as one object | [ADR-0036](decisions/0036-log-convention-across-components.md) |
-| 11 | The run signals its result; on a failure signal, or if no signal arrives in time, the monitor emails the owner | [ADR-0031](decisions/0031-heartbeat-alerts-for-the-pipeline.md); [d002 › R23](designs/d002-requirements.md#requirements) |
+A run takes what the capture has saved since the last one and brings the tables and the published files up to date. Two runs never overlap. The reasons for working in batches are in [ADR-0045](decisions/0045-catch-up-in-bounded-batches.md), and those for the daily tasks are in [d010](designs/d010-delta-maintenance-and-access.md#daily-maintenance) and [d016](designs/d016-station-stock-and-dimensions.md#when-gold-is-updated).
+
+```mermaid
+flowchart LR
+    start([Start]) --> batches[Process<br>new data]
+    batches --> daily[Daily tasks,<br>once a day]
+    daily --> publish[Publish the<br>page's files]
+    publish --> report([Report<br>the result])
+
+    classDef step fill:#dbeafe,stroke:#1d4ed8,color:#1e3a8a
+    classDef edge fill:#f3f4f6,stroke:#6b7280,color:#111827
+    class batches,daily,publish step
+    class start,report edge
+```
+
+1. **Start.** Modal starts a run every 15 minutes.
+2. **Process new data.** The run takes the captured files that no run has processed yet, oldest first, in small groups called batches. Each batch is transformed, checked and only then written to the lakehouse. If there is too much data for one run, the next one continues.
+3. **Daily tasks.** Early in the morning, one run cleans up the tables, and a later one calculates the figures of the day that has just ended.
+4. **Publish the page's files.** The run prepares the files that the web page reads, checks them and publishes them.
+5. **Report the result.** The run saves its log and signals to Healthchecks.io whether it went well.
+
+#### When something fails
+
+Trying a batch again is always safe: it adds only the rows that are still missing. What happens after a failure depends on what failed:
+
+| What fails | What happens |
+|---|---|
+| A batch has an error or breaks a serious quality rule | The run counts as failed, and the next one tries the batch again |
+| The batch that fails holds station counts | The run also stops processing batches, and the page keeps its last version |
+| A daily task | The failure is logged, and a later run tries the task again |
+| The check or the publication of the page's files | The run counts as failed, and the page keeps its last version |
+| The whole run, or it never starts | The owner receives an email |
+
+TODO(T060.5): set failed batches and rows aside. Until then, a batch that always fails is tried again in every run.
 
 ## 7. Deployment view
 
-- **Capture:** Cloudflare Workers with Cron Triggers, writing to the bronze bucket in R2. [ADR-0011](decisions/0011-cloudflare-workers-r2-for-realtime-capture.md); [ADR-0019](decisions/0019-own-lakehouse-on-cloudflare-r2.md).
-- **Storage:** two R2 buckets: bronze, and lakehouse for silver and gold. [ADR-0019](decisions/0019-own-lakehouse-on-cloudflare-r2.md); [ADR-0023](decisions/0023-storage-security-baseline.md).
-- **Processing:** Modal Functions on the Starter plan, in containers from a pinned image, started by Modal's `Cron`, reading bronze and writing the lakehouse bucket in R2. [ADR-0027](decisions/0027-modal-as-execution-platform.md); [ADR-0028](decisions/0028-modal-cron-as-pipeline-scheduler.md).
-- **Monitoring:**
-  - **Grafana Cloud:** on its Free tier, receives every component's log events, turns them into series with recording rules, shows them in dashboards, one of them shared read-only by a public link, and alerts the owner in its mobile app. [ADR-0048](decisions/0048-grafana-cloud-as-monitoring-tool.md); [ADR-0053](decisions/0053-monitoring-reads-metrics-from-recording-rules.md); [d012 › D18](designs/d012-metrics-based-monitoring.md#d18-dsh8-showcase-shows-the-portfolios-visitors-how-the-project-runs).
-  - **Healthchecks.io:** on its free plan, outside the execution platform and the monitoring tool, receives the heartbeats and the watchdog's signals and emails the owner. [ADR-0031](decisions/0031-heartbeat-alerts-for-the-pipeline.md); [s018 › D7](spikes/s018-monitoring-tool.md#d7-the-heartbeat-stays-on-healthchecksio).
-  - **Configuration:** Grafana's configuration is declared in `monitoring/` and applied by the owner from the owner's machine, with Terraform's state kept locally and ignored by Git. [ADR-0051](decisions/0051-monitoring-configuration-as-code.md).
-  - **Watchdog:** an alert that always fires and signals a Healthchecks.io check every few minutes, so a silent Grafana reaches the owner. [d009 › D13](designs/d009-monitoring.md#d13-a-watchdog-outside-grafana-watches-its-alerting).
-- **Visualization:** Cloudflare Workers Static Assets serves the page and its prepared files; at each refresh the pipeline deploys a new version. [ADR-0033](decisions/0033-data-published-by-redeploying-static-assets.md).
-- **Pipeline documentation:** GitHub Pages serves the pipeline's dbt docs as a public site; a GitHub Actions workflow generates and publishes it on every merge to `main`, and GitHub records the commit of each publication. [ADR-0055](decisions/0055-dbt-docs-published-on-github-pages.md); [d015 › Publishing workflow](designs/d015-dbt-docs-site.md#publishing-workflow).
+This section says where each part runs and how a new version reaches production. Every part runs on a managed service. The reasons are in [ADR-0033](decisions/0033-data-published-by-redeploying-static-assets.md) for the page's files, [ADR-0051](decisions/0051-monitoring-configuration-as-code.md) for monitoring and [ADR-0055](decisions/0055-dbt-docs-published-on-github-pages.md) for the pipeline's documentation.
+
+| Part | Where it runs | How a new version is deployed |
+|---|---|---|
+| Capture | Cloudflare Workers | The owner runs its deploy script |
+| Bronze and lakehouse | Two separate R2 buckets | Not applicable: they only hold data |
+| Pipeline | Modal, in Europe | The owner runs its deploy script |
+| Page's files | Cloudflare Workers Static Assets | Each pipeline run publishes them |
+| Dashboards and alerts | Grafana Cloud | The owner applies the configuration in `monitoring/` with Terraform |
+| Pipeline's documentation | GitHub Pages, as a public site | GitHub Actions publishes it on every merge to `main` |
+
+**Healthchecks.io** watches from outside the other services, so that a failure of one of them cannot go unnoticed. It expects regular signals from the capture, the pipeline and Grafana, and emails the owner when they stop.
 
 ## 8. Cross-cutting concepts
 
