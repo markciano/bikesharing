@@ -76,19 +76,39 @@ These are the people and organisations with an interest in the platform, and wha
 
 ## 2. Constraints
 
-| Constraint | Type | Background | Source |
-|---|---|---|---|
-| Running cost below €10 per month; free tiers preferred when options tie | Organisational | Portfolio project funded by the owner | [d002 › R4](designs/d002-requirements.md#requirements); [d002 › Context](designs/d002-requirements.md#context) |
-| Monthly budget shares: capture €0, storage €2, pipeline €4, visualization €2, reserve €2 | Organisational | Each component is sized against its share; one that exceeds it reopens the split against the reserve | [ADR-0026](decisions/0026-budget-shares-per-component.md) |
-| Licence attribution shown in the visualization | Legal | Required by each source's licence | [d002 › R2](designs/d002-requirements.md#requirements) |
-| Single-node engines only | Technical | Distributed engines such as Spark are oversized for the volume (§3) | [tasks.md › T036](tasks.md) |
-| Station or zone-level aggregates only | Technical | Bike IDs rotate after each trip, so a bike cannot be tracked | [d002 › Guiding questions](designs/d002-requirements.md#guiding-questions); [AMBici › Known characteristics](sources/ambici.md#known-characteristics) |
+These are the limits that every decision had to respect. The cost and licence limits are requirements, defined in [d002 › Requirements](designs/d002-requirements.md#requirements). The reasons for the budget shares are in [ADR-0026](decisions/0026-budget-shares-per-component.md).
+
+| Constraint | Type | Why |
+|---|---|---|
+| The platform costs less than €10 per month to run | Organisational | The owner pays for it. When two options are equally good, the one with a free plan wins |
+| Each component has its share of that budget: capture €0, storage €2, pipeline €4, web page €2, and €2 in reserve | Organisational | A component that needs more than its share means reviewing the whole split |
+| The web page credits the data publishers | Legal | Each source's licence requires it |
+| The data is processed on a single machine | Technical | The volume is small (§3), so engines that spread the work over many machines, such as Spark, would be oversized |
+| The results are about stations and zones, never about single bikes | Technical | A bike's ID changes after each trip, so a bike cannot be followed |
+
+**Cost so far:** €0. The captured data is never deleted and grows by about 33 GB a year, so R2 will start to charge for its storage. That is expected to be less than €1 a month during the first year.
 
 ## 3. Context and scope
 
-- **Sources:** AMBici and Bicing GBFS feeds. AMBici publishes no history; Bicing does. [ADR-0002](decisions/0002-data-sources-ambici-and-bicing.md); [s004](spikes/s004-bicing-historical-data.md).
-- **Volume:** about 90 MB/day compressed and about 5,700 objects/day at a 1-minute interval, about 33 GB/year (measured 2026-10-14 to 2026-10-24). [AMBici › Feeds](sources/ambici.md#feeds); [Bicing › Resources](sources/bicing.md#resources).
-- **Consumers:** public visitors read the visualization; the owner receives the operational alerts (§1.3). [d002 › R1, R8, R10](designs/d002-requirements.md#requirements).
+This section shows what surrounds the platform: where its data comes from and who uses the results. The reasons for the choice of sources are in [ADR-0002](decisions/0002-data-sources-ambici-and-bicing.md).
+
+```mermaid
+flowchart LR
+    ambici[AMBici<br>live feeds] --> platform
+    bicing[Bicing<br>live feeds and<br>monthly archives] --> platform
+    platform[Bike sharing<br>data platform]
+    platform -- web page --> visitors([Public visitors])
+    platform -- alerts --> owner([Owner])
+
+    classDef external fill:#f3f4f6,stroke:#6b7280,color:#111827
+    classDef system fill:#dbeafe,stroke:#1d4ed8,color:#1e3a8a
+    class ambici,bicing,visitors,owner external
+    class platform system
+```
+
+- **Sources:** both services publish their live data as GBFS feeds. GBFS is the open standard for bike sharing data. Only Bicing also publishes its history, so any AMBici data that is not captured live is lost.
+- **Consumers:** public visitors use the web page, and the owner receives the alerts.
+- **Volume:** the capture adds about 90 MB of compressed data a day, in about 5,700 files. That is about 33 GB a year. It was measured from 2026-10-14 to 2026-10-24.
 
 ## 4. Solution strategy
 
