@@ -1,53 +1,78 @@
 # Architecture
 
-Solution architecture of the Barcelona bike sharing data platform, following the [arc42](https://arc42.org/overview) template. It states what holds today; each decision updates its section when it is taken.
+This document explains how the Barcelona bike sharing data platform works: what it is for, which parts it has, and how data moves through them.
+
+It follows [arc42](https://arc42.org/overview), a standard template for architecture documents:
+
+- **Sections 1 to 3** say what the platform must achieve, within which limits, and what surrounds it.
+- **Sections 4 to 8** explain how it is built and how it runs.
+- **Sections 9 to 12** hold the decisions, the quality checks, the risks and the glossary.
 
 ## 1. Introduction and goals
 
-A data platform on public bike sharing in the Barcelona area: it captures the AMBici and Bicing open data, unifies both providers in one model and serves it for analysis and visualization. It is a data engineering portfolio project. [d002 › Context](designs/d002-requirements.md#context); [ADR-0002](decisions/0002-data-sources-ambici-and-bicing.md); [ADR-0040](decisions/0040-model-vocabulary-from-gbfs-3-0.md).
+Two public bike sharing services run in the Barcelona area: AMBici and Bicing. Both publish open data about their stations, such as how many bikes each one has right now. The platform captures that data every minute and keeps it. It then brings both services into one common model, ready for analysis and for a public web page.
+
+It is a portfolio project that shows data engineering skills on real data. The reasons for the sources and the common model are in [ADR-0002](decisions/0002-data-sources-ambici-and-bicing.md) and [ADR-0040](decisions/0040-model-vocabulary-from-gbfs-3-0.md).
 
 ### 1.1 Requirements overview
 
-The platform answers the guiding questions below, each comparable across services (AMBici, Bicing). Must is the minimum and the first vertical slice; storage, engine, execution target and visualization (T035–T038) are sized against Must, Should and Could. Window is the period gold must answer. [d002 › Guiding questions](designs/d002-requirements.md#guiding-questions).
+The platform exists to answer eight guiding questions. Each one can be compared between AMBici and Bicing. They come from [d002 › Guiding questions](designs/d002-requirements.md#guiding-questions).
 
-| Priority | # | Question | Grain | Window | Freshness | Source |
-|---|---|---|---|---|---|---|
-| Must | Q1 | How many bikes and free docks does each station have right now? | Snapshot | Latest | Cadence + run | [d002 › Q1](designs/d002-requirements.md#guiding-questions) |
-| Must | Q2 | Do the feeds arrive on time and complete? | Minute | 30 days | Cadence + run | [d002 › Q2](designs/d002-requirements.md#guiding-questions) |
-| Must | Q3 | When is each station full or empty, and for how long? | Hour | 12 months | 1 hour | [d002 › Q3](designs/d002-requirements.md#guiding-questions) |
-| Should | Q4 | How many trips are made per day, by municipality and post code? | Day | 12 months | 1 hour | [d002 › Q4](designs/d002-requirements.md#guiding-questions) |
-| Should | Q5 | What share of the fleet is in use right now? | Snapshot | Latest | Cadence + run | [d002 › Q5](designs/d002-requirements.md#guiding-questions) |
-| Should | Q6 | Which stations are used most and least? | Day | 12 months | 1 day | [d002 › Q6](designs/d002-requirements.md#guiding-questions) |
-| Could | Q7 | Which stations and zones act as sources or sinks by time band? | Hour | 12 months | 1 hour | [d002 › Q7](designs/d002-requirements.md#guiding-questions) |
-| Could | Q8 | How has the station network changed over time? | Change event | Since the earliest archive loaded | 1 day | [d002 › Q8](designs/d002-requirements.md#guiding-questions) |
+| Priority | # | Question | Grain | Window | Freshness |
+|---|---|---|---|---|---|
+| Must | Q1 | How many bikes and free docks does each station have right now? | Snapshot | Latest | Pipeline cadence + run |
+| Must | Q2 | Do the feeds arrive on time and complete? | Minute | 30 days | Pipeline cadence + run |
+| Must | Q3 | When is each station full or empty, and for how long? | Hour | 12 months | 1 hour |
+| Should | Q4 | How many trips are made per day, by municipality and post code? | Day | 12 months | 1 hour |
+| Should | Q5 | What share of the fleet is in use right now? | Snapshot | Latest | Pipeline cadence + run |
+| Should | Q6 | Which stations are used most and least? | Day | 12 months | 1 day |
+| Could | Q7 | Which stations and zones act as sources or sinks by time band? | Hour | 12 months | 1 hour |
+| Could | Q8 | How has the station network changed over time? | Change event | Since the earliest archive loaded | 1 day |
 
-**Won't (now):** rebalancing, outages, trend since 2019, correlation at border stations, spatial clusters, 300 m coverage, anomalies, estimated origin-destination matrix (AMBici's battery levels could narrow it). [d002 › Guiding questions](designs/d002-requirements.md#guiding-questions); [d005 › D3](designs/d005-data-model.md#d3-feeds-that-enter-the-model).
+How to read the columns:
 
-Functional requirements:
+- **Priority:** Must questions are the minimum, Should questions come next, and Could questions come last.
+- **Grain:** the level of detail of the answer.
+- **Window:** the period the answer must cover.
+- **Freshness:** how old the answer may be. "Pipeline cadence + run" is the time between two pipeline runs plus the time one run takes.
 
-- **Public visualization:** read-only and publicly accessible, without login. [d002 › R1](designs/d002-requirements.md#requirements).
-- **Bicing history:** the monthly archives covering the 12 months before the first load are loaded once. [d002 › R5](designs/d002-requirements.md#requirements).
-- **Capture:** dynamic feeds every minute, static feeds once a day, staggered; responses requested gzip-compressed from the origin and stored unchanged; a pass for all feeds needs a few milliseconds of CPU. [s006](spikes/s006-cloudflare-capture.md).
+To answer them, the platform must do three things:
+
+- **Capture the live data.** The feeds that change all the time, such as the bikes at each station, are captured every minute. The rest are captured every hour or every day. Each response is stored exactly as it arrived.
+- **Load Bicing's history.** Bicing publishes monthly archives. Those of the 12 months before the first load are loaded once.
+- **Show the results to anyone.** The web page is public and read-only, and needs no login.
+
+#### Possible extensions
+
+These ideas are outside the current scope and could be developed later:
+
+- **Operations:** detect when bikes are moved by van between stations (rebalancing), service outages and anomalies.
+- **Trips:** estimate how many trips go from each area to each other area. AMBici's battery levels could make the estimate more precise.
+- **Mobility patterns:** find the areas that generate or attract trips, and why. For example, trips from homes to offices, or downhill from the mountains to the sea.
+- **Territory:** measure which areas have a station within 300 m, and compare the two services where they meet.
+- **Long term:** show the trend since 2019.
 
 ### 1.2 Quality goals
 
-| Priority | Quality goal | Characteristic | Motivation | Source |
-|---|---|---|---|---|
-| 1 | Current station status is recent, and stale data is never shown as current | Currentness (ISO/IEC 25012) | Live station status (Q1) is the visualization's main view | [d002 › R3, R7](designs/d002-requirements.md#requirements) |
-| 2 | Silver and gold can be caught up and rebuilt from bronze | Recoverability (ISO/IEC 25010) | Stops and model changes must not lose data | [d002 › R11, R13](designs/d002-requirements.md#requirements) |
-| 3 | Each component and user reaches only the data and access its role needs, and data that cannot be rebuilt cannot be deleted or altered | Confidentiality, Integrity (ISO/IEC 25010) | Data and services run in the cloud, and the visualization is open to the public | [d002 › R1, R15–R22](designs/d002-requirements.md#requirements) |
-| 4 | Every gap is recorded and attributed to its cause | Completeness (ISO/IEC 25012) | Measures derived from consecutive counts are only trustworthy when their gaps are known | [d002 › R9, R14](designs/d002-requirements.md#requirements) |
+These are the four qualities that matter most, in order of priority. The scenarios in §10 make each one measurable. The requirements are defined in [d002 › Requirements](designs/d002-requirements.md#requirements).
 
-Each goal is made measurable by the scenarios in §10.
+| Priority | Quality goal | Why it matters | Characteristic | Requirement |
+|---|---|---|---|---|
+| 1 | The current status of the stations is recent, and old data is never shown as current | It is the main view of the web page | Currentness (ISO/IEC 25012) | R3, R7 |
+| 2 | Every processed table can be rebuilt from the captured data, and the pipeline catches up after a stop | A stop or a change in the model must not lose data | Recoverability (ISO/IEC 25010) | R11, R13 |
+| 3 | Each component and user can reach only what its role needs, and nobody can delete or alter data that cannot be rebuilt | Everything runs in the cloud, and the web page is open to the public | Confidentiality, Integrity (ISO/IEC 25010) | R1, R15–R22 |
+| 4 | When data is missing, the gap and its cause are recorded | Trips are estimated by comparing consecutive counts of a station, so an unnoticed gap would give wrong figures | Completeness (ISO/IEC 25012) | R9, R14 |
 
 ### 1.3 Stakeholders
 
-| Role | Expectations | Source |
+These are the people and organisations with an interest in the platform, and what each one expects from it. The licence of each data publisher is in its source card: [AMBici](sources/ambici.md) and [Bicing](sources/bicing.md).
+
+| Role | Expectations | Requirement |
 |---|---|---|
-| Owner | Builds and operates the platform; is alerted when capture stops, a pipeline run fails or cost is forecast over budget | [d002 › R8, R10, R23](designs/d002-requirements.md#requirements) |
-| Portfolio reviewers | Data engineering skills shown in practice: near-real-time capture, batch archive loading, medallion layers, industry standards | [d002 › Context](designs/d002-requirements.md#context) |
-| Public visitors | Current and historical station data, without login | [d002 › R1](designs/d002-requirements.md#requirements) |
-| Data publishers ([AMBici](sources/ambici.md), [Bicing](sources/bicing.md)) | Attribution as each licence requires | [d002 › R2](designs/d002-requirements.md#requirements) |
+| Owner | Builds and operates the platform. Is alerted when the capture stops, when a pipeline run fails or when the cost is forecast to exceed the budget | R8, R10, R23 |
+| Portfolio reviewers | See data engineering skills in practice: near-real-time capture, batch loading of archives, medallion layers and industry standards | |
+| Public visitors | See current and historical station data, without login | R1 |
+| Data publishers | Are credited as their licence requires | R2 |
 
 ## 2. Constraints
 
