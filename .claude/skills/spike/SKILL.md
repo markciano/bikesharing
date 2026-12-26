@@ -32,7 +32,7 @@ This skill fills Questions, Method, Steps and Conclusion. Findings are filled du
 - **Write as you go.** Write each section as soon as it is clear; the owner approves on the edit's diff.
 - **Out of scope.** Anything out of scope, whenever it comes up, goes in Out of scope and is proposed to the owner as a new task with `/task`.
 - **Commit points.** When a decision or block closes, tell the owner it is a commit point and propose the message.
-- **Documents a decision changes.** What cites only requirements goes in the decision's commit. What cites an ADR goes after the spike closes, in the commit of that ADR.
+- **Documents a decision changes.** What cites only requirements goes in the decision's commit. What cites an ADR goes in the commit of that ADR, before the spike closes (§ 4).
 
 ## 1. Questions
 

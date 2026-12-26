@@ -1,7 +1,7 @@
 ---
 paths: # mirrors the lint scope (globs) in .markdownlint-cli2.yaml; keep both in sync
   - "*.md"
-  - "docs/**"
+  - "docs/**/*.md"
   - ".claude/**/*.md"
   - "spikes/**/*.md"
 ---
