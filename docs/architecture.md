@@ -432,7 +432,7 @@ Each important decision has its own short document, called an ADR (architecture 
 
 ## 10. Quality requirements
 
-The quality goals of §1.2 are only useful if they can be checked. Each scenario below describes a situation and what the platform must do in it. They follow the order of the goals, and end with the cost limit of §2. The requirements are defined in [d002 › Requirements](designs/d002-requirements.md#requirements).
+The quality goals of §1.2 are only useful if they can be checked. Each quality scenario (QS) below describes a situation and what the platform must do in it. They follow the order of the goals, and end with the cost limit of §2. The requirements are defined in [d002 › Requirements](designs/d002-requirements.md#requirements).
 
 The checks on the data itself are in the [quality catalog](data-quality.md).
 
@@ -502,19 +502,30 @@ These are the problems that could still affect the platform. They are known and 
 
 ## 12. Glossary
 
-| Term | Meaning | Source |
-|---|---|---|
-| Bronze, silver, gold | Medallion layers: data as captured; cleaned and conformed common model; tables modelled for the guiding questions | [ADR-0018](decisions/0018-medallion-architecture.md) |
-| Bucket lock | An R2 rule that blocks delete and overwrite of the objects under a prefix | [ADR-0023](decisions/0023-storage-security-baseline.md) |
-| Empty or full episode | A continuous period in which a station has no bikes, or no free docks | [d002 › Q3](designs/d002-requirements.md#guiding-questions) |
-| Estimated trips | Trips inferred from movements; a lower bound, since changes that cancel out between two snapshots are not seen | [d002 › Q4](designs/d002-requirements.md#guiding-questions) |
-| Frozen station | A station whose reported status stops changing while its feed keeps updating | [d002 › Q2](designs/d002-requirements.md#guiding-questions) |
-| Guiding question | One of the questions Q1–Q8 the platform is sized to answer (§1.1) | [d002 › Guiding questions](designs/d002-requirements.md#guiding-questions) |
-| Lakehouse | Silver and gold, stored as Delta tables in their own R2 bucket | [ADR-0019](decisions/0019-own-lakehouse-on-cloudflare-r2.md); [ADR-0022](decisions/0022-delta-lake-for-silver-and-gold.md) |
-| Movement | A pick-up or return derived from two consecutive snapshots of a station | [d002 › Guiding questions](designs/d002-requirements.md#guiding-questions) |
-| Recording rule | A query that Grafana evaluates on a schedule over a component's log events, writing each result as a point of a series | [ADR-0053](decisions/0053-monitoring-reads-metrics-from-recording-rules.md) |
-| Series | A metric with one combination of labels, holding one value per evaluation; what alerts and dashboards read | [ADR-0053](decisions/0053-monitoring-reads-metrics-from-recording-rules.md) |
-| Service | One of the two bike sharing systems: AMBici or Bicing | [ADR-0002](decisions/0002-data-sources-ambici-and-bicing.md) |
-| Shared dashboard | A dashboard that anyone with its public link can view, read-only, with no login | [d012 › D18](designs/d012-metrics-based-monitoring.md#d18-dsh8-showcase-shows-the-portfolios-visitors-how-the-project-runs) |
-| Snapshot | One capture of a station's status (bikes by type, docks available): a periodic stock count | [d002 › Guiding questions](designs/d002-requirements.md#guiding-questions) |
-| SQL model | A `.sql` file holding one transformation, a dbt model that the engine executes | [ADR-0025](decisions/0025-sql-models-directed-by-python.md); [ADR-0047](decisions/0047-dbt-builds-and-audits-the-pipeline-sql.md) |
+These are the terms with a particular meaning in this project, used here and in the other documents.
+
+| Term | Meaning |
+|---|---|
+| ADR | Architecture decision record: a short document that explains one decision, the options compared and the reason for the choice |
+| Batch | A small group of captured files that the pipeline processes, checks and writes together |
+| Bronze, silver, gold | The three layers of the data: as captured; cleaned and in one common model; prepared to answer the guiding questions |
+| Dock | The place at a station where a bike is parked. A free dock can receive a bike |
+| Empty or full episode | A continuous period in which a station has no bikes, or no free docks |
+| Estimated trips | Trips calculated from the movements. The real number can be higher, because a bike that leaves and another that arrives between two snapshots cancel out |
+| Feed | A file that a service publishes and updates, such as the current status of its stations |
+| Frozen station | A station whose reported status stops changing while its feed keeps updating |
+| GBFS | General Bikeshare Feed Specification: the open standard that both services use to publish their live data |
+| Guiding question | One of the questions Q1–Q8 that the platform exists to answer (§1.1) |
+| Heartbeat | A regular signal that says a process is working. Its absence raises an alert |
+| Lakehouse | The silver and gold tables, stored as files in R2 that can be used like the tables of a database |
+| Lineage | The path that connects a figure with the data it came from |
+| Movement | The bikes that left or arrived at a station between two consecutive snapshots |
+| Pass | One execution of the capture, every minute |
+| Pipeline cadence | The time between the start of two pipeline runs: 15 minutes |
+| Recording rule | A calculation that Grafana repeats at regular intervals to turn log events into a series |
+| Run | One execution of the pipeline |
+| Series | The values of one metric over time. It is what dashboards and alerts read |
+| Service | One of the two bike sharing systems: AMBici or Bicing |
+| Snapshot | One capture of a station's status: how many bikes and free docks it has at that moment |
+| Source or sink | A station or zone that more bikes leave than arrive at, or the opposite |
+| Watchdog | An alert in Grafana that is always active and sends a heartbeat. If the heartbeat stops, Grafana itself has failed |
