@@ -112,35 +112,76 @@ flowchart LR
 
 ## 4. Solution strategy
 
+This section presents the main choices that shape the platform: the technologies, how the data and the code are organised, and how the results reach the public. Two ideas guide them all: keep the original data, so that everything else can be rebuilt, and use managed services, so that there is no server to maintain.
+
 ### 4.1 Technology
 
-- **Own lakehouse on Cloudflare R2:** every layer is stored as open-format files in R2, with compute separate; R2 charges no egress, so the engine can run anywhere. Silver and gold are Delta Lake tables, whose commits are safe on R2 with no external lock. [ADR-0019](decisions/0019-own-lakehouse-on-cloudflare-r2.md); [ADR-0022](decisions/0022-delta-lake-for-silver-and-gold.md).
-- **DuckDB as the processing engine:** an in-process, single-node engine that reads bronze and Delta from R2, and hands writes and MERGE to `deltalake` through Arrow; Polars is the fallback. [ADR-0024](decisions/0024-duckdb-as-processing-engine.md).
-- **SQL models directed by Python, built and audited by dbt:** transformations are `.sql` models that the engine executes; for each batch, Python invokes dbt, which builds the models and runs the runtime rules in a scratch database, and Python hands only an audited batch to `deltalake`. [ADR-0025](decisions/0025-sql-models-directed-by-python.md); [ADR-0047](decisions/0047-dbt-builds-and-audits-the-pipeline-sql.md).
-- **Modal as the execution platform:** the pipeline runs on Modal's Starter plan, fully managed and at no cost within its monthly credit, so one operator keeps no machine; Oracle Cloud Always Free is the fallback. [ADR-0027](decisions/0027-modal-as-execution-platform.md).
-- **Modal's Cron as the scheduler:** the platform's native schedule triggers each run, with no added component and fixed clock times. [ADR-0028](decisions/0028-modal-cron-as-pipeline-scheduler.md).
-- **Grafana Cloud as the monitoring tool:** on its Free tier, it turns every component's log events into series with recording rules, which its dashboards and alerts read, measures the published files with a synthetic check and alerts the owner in its mobile app; New Relic is the fallback. [ADR-0048](decisions/0048-grafana-cloud-as-monitoring-tool.md); [ADR-0053](decisions/0053-monitoring-reads-metrics-from-recording-rules.md).
+Each part of the platform uses one main tool. This is what each tool does and why it was chosen.
 
-### 4.2 Structure
+#### Capture: Cloudflare Workers
 
-- **Functional core, imperative shell:** the pipeline's core is pure functions over values and its shell holds all I/O, the engine included; the package knows nothing about the platform, one module outside it declares what the platform needs and calls the shell, and configuration arrives as environment variables, read by one function. [ADR-0046](decisions/0046-functional-core-imperative-shell-for-the-pipeline.md).
-- **Landing zone with an output contract:** every collector writes the same key layout, UTC capture time and origin bytes; the pipeline depends only on the files, so collectors can change tool or language. [ADR-0012](decisions/0012-collectors-decoupled-by-output-contract.md).
-- **Raw kept untouched:** source responses are stored as received, so everything downstream can be reprocessed from them, since bronze is kept indefinitely. [ADR-0006](decisions/0006-raw-layer-keeps-source-responses-untouched.md); [ADR-0021](decisions/0021-retention-per-layer.md).
-- **Medallion layers:** bronze holds the captured objects and history archives as they arrive, with no table over them, silver the cleaned and conformed common model, gold the tables modelled for the guiding questions; silver and gold can be rebuilt from bronze. [d002 › R6, R13](designs/d002-requirements.md#requirements); [ADR-0018](decisions/0018-medallion-architecture.md); [ADR-0020](decisions/0020-bronze-as-captured-objects.md).
+A small program, called a Worker, runs every minute on Cloudflare and saves the live data. Cloudflare starts it on schedule, so no machine has to stay on. The reasons are in [ADR-0011](decisions/0011-cloudflare-workers-r2-for-realtime-capture.md).
+
+#### Storage: Cloudflare R2
+
+All the data is stored as files in R2, Cloudflare's object storage. The files use open formats, so any tool can read them. R2 does not charge for reading data from outside Cloudflare, so the pipeline can run on another provider. The reasons are in [ADR-0019](decisions/0019-own-lakehouse-on-cloudflare-r2.md).
+
+#### Table format: Delta Lake
+
+The processed data is stored as Delta Lake tables. Delta Lake adds to plain files what a database table offers: a write is either complete or has no effect, and the versions of the last 7 days can be recovered. The reasons are in [ADR-0022](decisions/0022-delta-lake-for-silver-and-gold.md).
+
+#### Processing engine: DuckDB
+
+DuckDB runs the SQL that turns the captured data into tables. It works inside the pipeline's own process, so there is no database server to maintain. The `deltalake` library then writes the results to R2. The reasons are in [ADR-0024](decisions/0024-duckdb-as-processing-engine.md).
+
+#### Transformations: SQL and dbt
+
+The transformations are written in SQL, and dbt builds them and checks the result. Python directs the process: it chooses the data to process, calls dbt, and writes the result only if it passes the checks. The reasons are in [ADR-0025](decisions/0025-sql-models-directed-by-python.md) and [ADR-0047](decisions/0047-dbt-builds-and-audits-the-pipeline-sql.md).
+
+#### Execution: Modal
+
+The pipeline runs on Modal, a service that starts a container for each run and stops it at the end. Modal's own scheduler starts the runs, so no other tool is needed. The use stays within the credit that Modal gives each month. The reasons are in [ADR-0027](decisions/0027-modal-as-execution-platform.md) and [ADR-0028](decisions/0028-modal-cron-as-pipeline-scheduler.md).
+
+#### Monitoring: Grafana Cloud
+
+Grafana Cloud receives the events that every component logs. It shows them in dashboards and alerts the owner on their phone when something needs attention. The reasons are in [ADR-0048](decisions/0048-grafana-cloud-as-monitoring-tool.md).
+
+### 4.2 Data organisation
+
+The data moves through three layers, from the original files to the tables that answer the guiding questions. This is known as the medallion architecture. The reasons are in [ADR-0018](decisions/0018-medallion-architecture.md) for the layers, [ADR-0006](decisions/0006-raw-layer-keeps-source-responses-untouched.md) and [ADR-0020](decisions/0020-bronze-as-captured-objects.md) for bronze, and [ADR-0012](decisions/0012-collectors-decoupled-by-output-contract.md) for the agreement between capture and pipeline.
+
+| Layer | What it holds |
+|---|---|
+| Bronze | The files exactly as they arrived from the sources |
+| Silver | The data of both services, cleaned and in one common model |
+| Gold | The tables prepared to answer the guiding questions |
+
+- **Bronze is never changed or deleted.** Silver and gold can therefore be rebuilt from it at any time, for example after a change in the model.
+- **Capture and pipeline are independent.** They share only an agreement on how the files are named and what they contain. Either one can change its tool or language without affecting the other.
 
 ### 4.3 Data model
 
-- **One common model:** both providers are unified in one dimensional model, whose measures take their names and definitions from GBFS 3.0, and built together, since the model exists to join them. [ADR-0040](decisions/0040-model-vocabulary-from-gbfs-3-0.md).
-- **Inventory model (Kimball):** stations are stores and bikes are stock; every measure derives from two base facts, the stock snapshot (semi-additive) and the movements derived from consecutive snapshots (additive). [d002 › Guiding questions](designs/d002-requirements.md#guiding-questions).
-- **Dimensions in the lakehouse:** `dim_station` keeps each version of a station's attributes from `station_information`, with an inferred member for a station counted before its attributes arrive; `dim_date`, `dim_time_of_day`, `dim_system` and the `plus_p_list` seed change only with the code, so each deployed version writes them once. [d016 › `dim_station`](designs/d016-station-stock-and-dimensions.md#dim_station); [d016 › Storage of the new tables](designs/d016-station-stock-and-dimensions.md#storage-of-the-new-tables).
+Both services share one model, described in full in the [data model](data-model.md). The names and definitions of its measures come from version 3.0 of GBFS. The reasons are in [ADR-0040](decisions/0040-model-vocabulary-from-gbfs-3-0.md).
 
-### 4.4 Visualization
+The model treats the service like a shop's inventory, a classic case in Kimball's dimensional modelling: the stations are the shops and the bikes are the stock. Every measure comes from two kinds of data:
 
-- **Static web page with prepared files:** visitors download files prepared for the page, so no server runs and no visit reads gold, which stays private; Streamlit on Community Cloud is the fallback. [ADR-0032](decisions/0032-static-web-page-for-visualization.md).
+- **Stock:** how many bikes and free docks a station has at each capture.
+- **Movements:** how many bikes left or arrived, found by comparing one capture with the next. TODO(T060.3): build the movements. Until then, the questions about trips cannot be answered.
 
-### 4.5 Organisation
+### 4.4 Pipeline code
 
-- **Decisions in dependency order:** each one is taken when the next step needs it (§9). [GitHub Issues](https://github.com/markciano/bikesharing/issues).
+The pipeline's code follows a pattern called functional core, imperative shell. The reasons and the detailed rules are in [ADR-0046](decisions/0046-functional-core-imperative-shell-for-the-pipeline.md).
+
+- **The core** makes the decisions, such as which files to process next. It never reads or writes anything outside, so it can be tested without a network or a database.
+- **The shell** does everything else: it reads files, runs DuckDB, writes tables and calls the core for each decision.
+
+Neither part depends on Modal. A separate module connects them to it, so the pipeline could move to another platform.
+
+### 4.5 Web page
+
+The web page is static: visitors download files that the pipeline has already prepared. There is no server to maintain, and no visit touches the lakehouse, which stays private. The reasons are in [ADR-0032](decisions/0032-static-web-page-for-visualization.md).
+
+TODO(T041): build the web page. Until then, only the prepared files are published.
 
 ## 5. Building block view
 
