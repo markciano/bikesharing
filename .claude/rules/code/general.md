@@ -2,12 +2,13 @@
 paths:
   - "pipeline/**"
   - "capture/**"
+  - "monitoring/**"
   - "scripts/**"
 ---
 
 # Code rules (all languages)
 
-Language-specific format (docstring, JSDoc or dbt description) is in `python.md`, `sql.md` and `cloudflare-worker.md`; test rules are in `testing.md`.
+Language-specific format (docstring, JSDoc, dbt or Terraform description) is in `python.md`, `sql.md`, `cloudflare-worker.md` and `terraform.md`; test rules are in `testing.md`.
 
 ## Code comments
 

@@ -20,7 +20,7 @@ paths:
 ## Writing each section
 
 - **Context:** facts, constraints and forces only. No solution vocabulary.
-- **Options:** at least two real alternatives, including "do nothing / keep current" when plausible. Evaluate every option against the same criteria.
+- **Options:** only the alternatives actually weighed, "do nothing / keep current" included when it was one; never one added to fill the section. Evaluate every option against the same criteria.
 - **Decision Outcome:** rationale must reference the Context.
 - **Consequences:** include negatives honestly; an ADR with no downsides is incomplete.
 

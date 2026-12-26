@@ -21,7 +21,7 @@ Phase shows Plan checked and Plan review unchecked. Otherwise stop and tell the 
 4. **Verifiability.** Every requirement can be checked by something in the Test plan; every Done when item, by a test, a command or an owner check.
 5. **No gaps.** No decision is left implicit. File layout is complete, the documents the change affects included, and its names follow the conventions in CLAUDE.md. Pending items follow the conventions in CLAUDE.md.
 6. **External facts.** Every fact the Plan relies on and does not decide, such as how a library call behaves or a figure measured elsewhere, cites its source, or is verified before the review closes.
-7. **Rule documents.** Every file in File layout that states rules or decisions (ADRs, `.claude/**`, `CLAUDE.md`) is written; each matches the Decision summary and adds no decision of its own. New ADRs are linked in the header.
+7. **Rule documents.** Every file in File layout that states rules or decisions (ADRs, `.claude/**`, `CLAUDE.md`) is written; each matches Decided at framing, the Approach and the Decision summary, and adds no decision of its own. New ADRs are linked in the header.
 8. **Deliverables** (document-only or parent). Every file in File layout is written and listed in Approach; each says what the Spec and the Plan decided, with no decision of its own and none missing.
 9. **Children** (parent). Every open question and requirement of the parent is closed by the parent or by one child; each child has a scope, what it closes and a Done when that can be checked; dependencies follow the map's order, with no cycle.
 

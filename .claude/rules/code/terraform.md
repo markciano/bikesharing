@@ -52,7 +52,7 @@ The configuration declares Grafana Cloud's recording rules, alerting, dashboards
 
 ## Testing
 
-General principles are in `testing.md`; reasons and detail in the [testing strategy](../../../docs/testing-strategy.md) (Monitoring section).
+General principles are in `testing.md`; reasons and detail in the [testing strategy](../../../docs/testing-strategy.md) (Terraform section).
 
 - Tool: `terraform test`, with `mock_provider "grafana"` and `command = plan`, so no test reaches Grafana Cloud or needs a credential.
 - Every test file shares its setup, never repeating it: each `mock_provider "grafana"` takes its mock data from `source = "./tests/mocks/grafana"`, and the variables with no default take their placeholders from `monitoring/tests/terraform.tfvars`, never a real value; `plan` and `apply` from `monitoring/` do not load it. A `variables` block sets only what a run changes.

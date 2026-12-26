@@ -17,7 +17,7 @@ Data engineering portfolio project on public bike sharing in the Barcelona area 
 - Operational actions (accounts, consoles, billing, production deployments) are done by the owner.
 - Permissions are set in `.claude/settings.json`. Never work around an action it asks for or denies, including by reaching it through another tool (e.g. `gh` for a denied `git` command): report it.
 - A convention learned in a session (e.g. an owner's correction) is proposed as an edit to the rule, skill or template where it applies, not saved to Claude's memory; memory holds only facts about the local machine.
-- Web research goes to the `web-researcher` subagent, never inline: it keeps the main session's context small.
+- Web research that needs several sources or pages goes to the `web-researcher` subagent: it keeps the main session's context small. A single fact that one search settles is looked up directly.
 
 ## Conventions
 
@@ -70,7 +70,7 @@ Data engineering portfolio project on public bike sharing in the Barcelona area 
 ## Repo access
 
 - Before changing a file, say in one line what changes; the owner approves on the edit's diff. Stop at each commit point before the next change.
-- Reading budget: use Project structure before exploring; list a folder before reading in it; read only the file or section the open decision needs: in a file over 150 lines, find the section with `grep -n` and read only its range with offset and limit; announce what you read and why in one line; ask before reading more than 3 files; do not re-read unchanged files.
+- Reading budget: use Project structure before exploring; list a folder before reading in it; read only the file or section the open decision needs: in a file over 150 lines, find the section with `grep -n` and read only its range with offset and limit; announce what you read and why in one line; stop reading once the open decision has what it needs, and ask before going beyond what you announced; do not re-read unchanged files.
 - Shell: one command per call, run from the project root or with absolute paths; no `cd &&`, pipes, loops, heredocs or inline scripts (`node -e`). Reading uses Read, not `cat`, `head` or `sed`; searching uses `grep -rn` (`-E` for a regex); a throwaway script is written to the scratchpad with Write and run with one command.
 
 ## Project structure
