@@ -324,25 +324,107 @@ This section says where each part runs and how a new version reaches production.
 
 ## 8. Cross-cutting concepts
 
-- **Time:** every stored timestamp, file name and partition is in UTC; fact rows also carry local calendar keys in Europe/Madrid, so the model groups by local day and hour. [ADR-0041](decisions/0041-utc-timestamps-local-calendar-keys.md); [d002 › R12](designs/d002-requirements.md#requirements).
-- **Test data:** real source responses trimmed by a committed script, plus hand-written edge cases. [ADR-0037](decisions/0037-test-fixtures-per-component.md).
-- **Pipeline code architecture:** a functional core with an imperative shell, with the Dependency Rule, Humble Object and Twelve-Factor configuration; eight rules, five of them checked in CI; a driven port only where external I/O must happen mid-flow. [ADR-0046](decisions/0046-functional-core-imperative-shell-for-the-pipeline.md).
-- **Logs:** one convention for every component: JSON Lines, one object per run, and common fields that include the component and its deployed version; capture's logs stay in bronze under the lock, the pipeline's in R2 for 30 days; R2 is the record, and each component also sends its events to the monitoring tool over OTLP/HTTP with JSON. [ADR-0036](decisions/0036-log-convention-across-components.md); [ADR-0049](decisions/0049-log-events-copied-to-monitoring-over-otlp.md).
-- **Event registry:** one file in `contracts/`, owned by no component, lists every event of every component with its levels, fields, whether it needs an action from the owner and the alerts that read it; a JSON Schema fixes its shape, capture and the pipeline check that every event they write is registered, and Terraform builds from it each alert's link to the events it counts. It is reference data, so it has no test vectors. [d009 › Observability catalog](designs/d009-monitoring.md#observability-catalog); [ADR-0050](decisions/0050-contract-tests-by-contract-kind-with-native-schemas.md); [d012 › #7](designs/d012-metrics-based-monitoring.md#22-decision-summary).
-- **Monitoring signals:** recording rules count each component's events and measure their numeric fields every interval; alerts and dashboards read only those series, never the logs, which the owner opens from a notification's link. [ADR-0053](decisions/0053-monitoring-reads-metrics-from-recording-rules.md).
-- **Lineage:** at four levels: tables and columns in the model's bus matrix, worksheets and source field dictionary; runs in their log events; rows by the run ID and code version each silver and gold row carries, and by the bronze object a silver row's system, feed and capture instant identify. The dbt docs site shows the lineage of the tables as a graph, from bronze to the published file. [ADR-0043](decisions/0043-lineage-at-four-levels.md); [ADR-0055](decisions/0055-dbt-docs-published-on-github-pages.md); [d015 › D1](designs/d015-dbt-docs-site.md#d1-the-lineage-graph-runs-unbroken-from-bronze-to-the-published-file).
-- **Data quality:** four classes, each verified its own way: transformation specs by tests in CI, runtime rules by dbt data tests in every run, quality indicators by gold tables or observability, documentation by inspection; a column's schema is checked in every run and a row that fails it is quarantined; a rule on the pipeline's own logic fails with severity error and its batch publishes nothing (Write-Audit-Publish), a rule on a provider's data fails with severity warn and the run publishes. The rules and indicators live in the [quality catalog](data-quality.md). [ADR-0042](decisions/0042-data-quality-classes-and-severity.md); [d007 › #1](designs/d007-pipeline-design.md#22-decision-summary); [ADR-0047](decisions/0047-dbt-builds-and-audits-the-pipeline-sql.md).
-- **Pipeline alerts:** a heartbeat to a monitor outside the platform and the monitoring tool detects a run that fails, is killed or never starts. [ADR-0031](decisions/0031-heartbeat-alerts-for-the-pipeline.md); [s018 › D7](spikes/s018-monitoring-tool.md#d7-the-heartbeat-stays-on-healthchecksio).
-- **Quality alerts:** failed runtime rules of either severity and quality indicators off target reach the owner through the monitoring tool; indicators arrive in the pipeline's events, and the age of the published files is measured from outside by a synthetic check. [ADR-0048](decisions/0048-grafana-cloud-as-monitoring-tool.md); [s018 › D6](spikes/s018-monitoring-tool.md#d6-quality-indicators-reach-the-tool-by-push); [d007 › D4](designs/d007-pipeline-design.md#d4-data-quality-in-four-classes).
-- **Versions and dependencies:** runtimes pinned in each component's native version file; dependencies locked per component. [ADR-0016](decisions/0016-runtime-versions-pinned-per-component.md); [ADR-0017](decisions/0017-dependencies-locked-per-component.md).
-- **Deployments:** every production deployment is tagged with the commit it deploys, by its component's deploy script, which deploys only a clean working tree at the latest commit of `main`; the page is tagged with the code version of the run that deploys it. Capture's script also refuses unless its credentials are set and its active deployment is a single version, waits for the first pass of the new version and checks that pass's log and objects in bronze; when the check fails it rolls back to the previous version, and when it cannot confirm which version is active it prints the command to roll back by hand. [ADR-0044](decisions/0044-deployments-tagged-with-their-commit.md); [d013 › D1](designs/d013-capture-deploy-script.md#d1-deploy-script-verified-by-the-first-pass).
-- **Delta tables:** each pipeline table is opened once per run, partitioned by the range its readers filter by, read and merged only within that range, compacted inside the run without merging files within a range a reader prunes by, and vacuumed within its history in a daily maintenance; each table's settings live in one module, and the [lakehouse catalog](lakehouse.md) explains them per table. [ADR-0052](decisions/0052-delta-maintenance-and-access-pattern.md); [d010 › Table settings and catalog](designs/d010-delta-maintenance-and-access.md#table-settings-and-catalog).
-- **Retention:** bronze and gold kept indefinitely; silver in a rolling window covering the longest gold window (§1.1); Delta tables keep 7 days of history. [ADR-0021](decisions/0021-retention-per-layer.md).
-- **Storage security:** one token per component with least privilege; bronze in its own bucket, read-only for the pipeline; append-only bronze prefixes under a bucket lock; buckets private; the Admin token held by the owner, who queries the lakehouse from their own computer with a separate read-only token. [ADR-0023](decisions/0023-storage-security-baseline.md); [ADR-0056](decisions/0056-owner-read-only-lakehouse-access.md); [d002 › R15–R18](designs/d002-requirements.md#requirements).
-- **Pipeline security:** two-factor authentication on the accounts that can deploy or run the pipeline; credentials only from the platform's secret store; deployed only from a commit on `main`; no inbound endpoint; runs stop when the platform's spend reaches its limit. [d002 › R24–R28](designs/d002-requirements.md#requirements).
-- **Visualization security:** its own deployment token, limited to what publishing needs; two-factor authentication on the accounts that can publish; only the files on an explicit list are published; code loaded only from the page's own address, with pinned dependencies; feed data displayed as text, never as HTML. [d002 › R30–R34](designs/d002-requirements.md#requirements).
-- **dbt docs site security:** generated only in CI, from the test fixtures and with no secrets, by a job with read-only permission and locked dependencies; published by a separate job that runs no code of the project, and only from `main`; dbt's telemetry stays off, so the page loads no third party's tracking script. [ADR-0055](decisions/0055-dbt-docs-published-on-github-pages.md); [d015 › D13](designs/d015-dbt-docs-site.md#d13-security-threats-of-the-site).
-- **Monitoring security:** two-factor authentication on the monitoring account, with the owner as its only user; one write token per emitter, limited to sending logs and kept in the platform's secret store; one public dashboard, shared read-only, of saved panels over series with a fixed 24 h range and no logs; a read-only Cloudflare token for Account Analytics, limited to the project's account, kept in the data source's secure fields and sent to `api.cloudflare.com` only; no payment method, so the free tier cannot bill. [s018 › D8](spikes/s018-monitoring-tool.md#d8-monitoring-tool-security-threats); [d012 › D24](designs/d012-metrics-based-monitoring.md#d24-security-of-the-shared-dashboard-the-cloudflare-token-and-the-deploy-script).
+Some rules apply to several parts of the platform at once, so they are explained here only once. They follow the path of the data: how it is stored, checked and watched, how the code reaches production, and how everything is protected.
+
+### 8.1 Data and storage
+
+These rules say how the data is dated, how long it is kept, and how any figure can be traced back to its origin.
+
+#### Time
+
+Every stored date and time is in UTC, so there is no doubt when the clocks change. The tables also carry the local date and hour in Barcelona, because people move by local time. The reasons are in [ADR-0041](decisions/0041-utc-timestamps-local-calendar-keys.md).
+
+#### Retention
+
+The reasons for how long each kind of data is kept are in [ADR-0021](decisions/0021-retention-per-layer.md).
+
+| Data | How long it is kept |
+|---|---|
+| Bronze | Forever |
+| Silver | The last 12 months, the longest period that the questions of §1.1 need |
+| Gold | Forever |
+| Earlier versions of the silver and gold tables | 7 days |
+
+#### Delta tables
+
+The tables grow every day, but a run should not take longer because of it. Each table is therefore divided by date, and a run reads only the part it needs. The pipeline also joins small files together and deletes the ones no longer in use. The reasons are in [ADR-0052](decisions/0052-delta-maintenance-and-access-pattern.md).
+
+The [lakehouse catalog](lakehouse.md) describes each table and its settings.
+
+#### Lineage
+
+Lineage is the ability to follow a figure back to the data it came from. The reasons for how it is kept are in [ADR-0043](decisions/0043-lineage-at-four-levels.md).
+
+- **Tables and columns:** the [data model](data-model.md) says which source field each column comes from. The pipeline's documentation site shows the path as a graph.
+- **Runs:** each run logs what it did.
+- **Rows:** each silver and gold row carries the run and the code version that wrote it. A silver row also identifies the captured file it came from.
+
+### 8.2 Data quality
+
+The data is checked before it is published, not after. The pipeline builds each batch in a temporary database, checks it there, and writes it to the lakehouse only if it passes. This pattern is called Write-Audit-Publish. The reasons are in [ADR-0042](decisions/0042-data-quality-classes-and-severity.md).
+
+What happens when a check fails depends on whose problem it is:
+
+- **An error of the pipeline** stops the batch, because its results would be wrong.
+- **An error in a provider's data** gives a warning and the batch goes on, because the platform cannot correct the source.
+
+Some aspects of quality are measured over time instead, such as how complete each month's capture is. The [quality catalog](data-quality.md) lists every rule and every measure.
+
+### 8.3 Observability
+
+Observability lets the owner know what the platform is doing without looking inside it. Every part follows the same path, from an event in a log to an alert on the owner's phone. The [observability document](observability.md) explains it in full.
+
+#### Logs and events
+
+The capture and the pipeline write their logs in the same format, as a list of events. Each event says which component wrote it and which version was running. The logs are saved in R2, which is the official record, and a copy goes to Grafana. The reasons are in [ADR-0036](decisions/0036-log-convention-across-components.md) and [ADR-0049](decisions/0049-log-events-copied-to-monitoring-over-otlp.md).
+
+One file in `contracts/` lists every event that exists and what it contains. The tests fail if a component writes an event that is not on the list.
+
+#### Metrics
+
+Grafana turns the events into figures at regular intervals, such as how many captures failed. Dashboards and alerts read those figures and not the logs, because the free plan limits how much can be read from the logs each month. The reasons are in [ADR-0053](decisions/0053-monitoring-reads-metrics-from-recording-rules.md).
+
+#### Alerts
+
+The owner is alerted in two independent ways, so that a failure of one does not hide a problem. The reasons are in [ADR-0048](decisions/0048-grafana-cloud-as-monitoring-tool.md) and [ADR-0031](decisions/0031-heartbeat-alerts-for-the-pipeline.md).
+
+- **Grafana warns when something goes wrong:** a failed capture, a broken quality rule or published files that are too old.
+- **Healthchecks.io warns when something goes silent:** it expects regular signals from the capture, the pipeline and Grafana itself, and emails the owner if they stop.
+
+### 8.4 Code and deployment
+
+These rules make each version of the code repeatable: the same code gives the same result on any machine, and it is always known which version is running.
+
+#### Test data
+
+The tests use real responses from the sources, cut down to a small size, and some cases written by hand for unusual situations. No test needs the network. The reasons are in [ADR-0037](decisions/0037-test-fixtures-per-component.md), and the [testing strategy](testing-strategy.md) explains how each component is tested.
+
+#### Versions and dependencies
+
+Each component fixes the exact version of its language and of every library it uses. An update is therefore always a deliberate change. The reasons are in [ADR-0016](decisions/0016-runtime-versions-pinned-per-component.md) and [ADR-0017](decisions/0017-dependencies-locked-per-component.md).
+
+#### Deployments
+
+The capture, the pipeline and the monitoring each have a deploy script, which accepts only the latest code on `main`. Every deployment is tagged with its commit, so a problem can be traced to the exact code that was running. The reasons are in [ADR-0044](decisions/0044-deployments-tagged-with-their-commit.md).
+
+The capture's script takes extra care, because a minute that is not captured cannot be recovered. It checks the first pass of the new version and goes back to the previous one if something is wrong.
+
+### 8.5 Security
+
+The data is public, so the main concern is not keeping it secret. What matters is not losing it, not letting anyone take control of the services, and not harming the visitors of the web page. The protections are defined as requirements in [d002 › Requirements](designs/d002-requirements.md#requirements), and those of the storage are explained in [ADR-0023](decisions/0023-storage-security-baseline.md) and [ADR-0056](decisions/0056-owner-read-only-lakehouse-access.md).
+
+These are the most relevant threats, chosen because they could really happen here and would do serious harm:
+
+| Threat | Where | Protection |
+|---|---|---|
+| The captured data is deleted or changed, and cannot be captured again | Bronze | R2 refuses to delete or overwrite it, and the pipeline can only read it |
+| The credential of a component leaks | All the components | Each credential gives access only to what its component needs, and is never kept in the code |
+| Someone gets into an account that can deploy or publish | Cloudflare, Modal, GitHub and Grafana | Two-factor authentication |
+| Malicious code arrives inside a library | All the components | The versions are fixed, and the pipeline downloads nothing while it runs |
+| A source sends malicious text in its data | Pipeline and web page | The text is always treated as data. The pipeline never runs it as SQL, and the web page must never show it as HTML |
+| Something private is published by mistake | Page's files, public dashboard and documentation site | Only the files on a fixed list are published. The public dashboard shows no logs, and the documentation is generated without any credential |
+
+TODO(T073): link the full catalog of threats. Until then, each design lists its own.
 
 ## 9. Architecture decisions
 
