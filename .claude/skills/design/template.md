@@ -102,8 +102,8 @@ A block may end with `Options considered`, with pros and cons, only for a decisi
 
 ### 2.2 Decision summary
 
-<!-- It logs decisions about the plan, including changes. Oldest first.
-Entries follow .claude/rules/docs/decision-log.md (log only, change links).
+<!-- Only the owner's decisions that rewriting the text cannot carry cleanly; empty is normal. Oldest first.
+What is logged and how: .claude/rules/docs/decision-log.md.
 - Applies to: anchor link(s) to the section where the decision is applied, named in one or two words.
 - Decided at: the Status phase where it was decided (Plan, Steps), or `<phase> review` when decided while reviewing that phase.
 - R: Requirement affected.
