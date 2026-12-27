@@ -20,7 +20,7 @@ Current: where work resumes, with only the context the next session needs: the s
 - State: Draft 📝
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
-- Current: Questions, framing: who the page is for and what it must achieve.
+- Current: Questions, framing: D1 sets the areas and Q1 looks for the opening's content; next, rating the ideas of Open questions area by area, starting with the map.
 
 ## 1. Questions — what we need to know
 
@@ -28,9 +28,24 @@ Current: where work resumes, with only the context the next session needs: the s
 
 <!-- 2–4 sentences: the decisions this spike takes, which of them depend on evidence and why, and the spikes or designs it builds on. -->
 
+The page is a public data product about bike sharing in the Barcelona area, for anyone curious about the city and its mobility, with no prior knowledge of the systems or their data. This spike decides what the page includes, how it looks and moves, and the tools that build it. It builds on [s013](s013-visualization-tool.md), which chose a static page fed by prepared files, and on the tables of gold built by [d016](../designs/d016-station-stock-and-dimensions.md).
+
+The page answers the [guiding questions](../designs/d002-requirements.md#guiding-questions) and no others: an idea that needs a new slice of the pipeline is left out.
+
 ### 1.2 Decided at framing
 
-#### D`<N>`. `<Title of decision N>`
+#### D1. Areas of the page
+
+The page has four areas, which give access to the same data at different depths. They follow Shneiderman's order for exploring data: overview first, zoom and filter, then details on demand.
+
+| Area | What the visitor gets |
+|---|---|
+| Opening | A short guided sequence over the map, which ends by letting the visitor explore |
+| Map | The stations on a full-width map; selecting one opens its details in a card over the map |
+| Data | KPIs, charts and filters to investigate the data |
+| How it works | The path of the data through the system, explained visually |
+
+The content of the opening depends on what the data shows. It tells a story only if gold holds a finding worth telling. Otherwise, it is a quick tour of what the page can do. Both use the same sequence over the map, so the other areas do not depend on the result.
 
 <!-- In this order, so the reader finds what matters first:
 1. The decision and why, in one short paragraph. If it depends on a Q, name it and what happens if its Gate fails.
@@ -43,10 +58,12 @@ Current: where work resumes, with only the context the next session needs: the s
 <!-- The main question, answered by the Verdict. Then Q1..Qn, each answerable with evidence.
 "Observe only": things to note during the run with no dedicated effort. -->
 
-Main question: `<one sentence>`
+Main question: what does the page include, how does it look and move, and which tools build it?
 
-- **Q1.** `<question>`
-- **Observe only:** `<item>`
+- **Q1.** Which findings about the use of the bikes, in the data captured since October 2026, are worth telling in the opening? A finding is worth telling if it is not obvious, holds on the project's own data without assuming causes, and fits in one image or movement.
+  - **Unblocks:** the content of the opening (D1).
+  - **Candidate:** how a day beats in each system and city: when each one peaks, and what changes at weekends and on holidays.
+  - **Gate:** no finding meets the three conditions → the opening is the quick tour of D1.
 
 ### 1.4 Exit criteria
 
@@ -75,7 +92,28 @@ Each criterion is measurable and says whether it is a hard cut or a guide. The t
 | How are stations grouped when the map is zoomed out, and how do the map and the charts work on a phone? | From [s013 › P4](s013-visualization-tool.md#55-production-inputs) |
 | How fast do about 780 stations render, and how large are the data files? | From [s013 › P3](s013-visualization-tool.md#55-production-inputs): both are estimates so far |
 | Is the map on a phone the first slice to build? | From [s013 › Production inputs](s013-visualization-tool.md#55-production-inputs): it is taken as the riskiest slice |
-| How is the reader guided from each question to its answer? | From [d016 › Out of scope](../designs/d016-station-stock-and-dimensions.md#15-out-of-scope) |
+| How is the reader guided from each question to its answer? | From [d016 › Out of scope](../designs/d016-station-stock-and-dimensions.md#15-out-of-scope). Candidate: a list of ready-made questions that open the Data area already filtered |
+| Which of the ideas below enter the page, now or later? | Each one is rated by effort and benefit |
+
+Ideas to rate:
+
+- **Opening:** a story in the style of [Subway Stories](https://subwaystories.nyc/), which joins stories and free exploration.
+- **Map:**
+  - a layer with the stations most often empty or full, without the shortest episodes;
+  - bikes and free docks, with a switch or in one view;
+  - the visitor's position on a phone;
+  - favourite stations;
+  - the bike lanes of Barcelona and the nearby municipalities, whose sources and licences are to be confirmed;
+  - a day in motion, by grid cell or zone, with a time slider.
+- **Station card:** the occupancy of a typical day by hour, with today's on top; how long the station usually stays empty or full.
+- **Data:** the fleet in use over time; a heat map of days by hours; a comparison of zones; stations and bikes per inhabitant.
+- **How it works:** animated data flow through capture, storage, pipeline and monitoring, in 2D, isometric or 3D (Blender).
+- **Whole page:**
+  - a label that shows whether the data is up to date;
+  - author badge and contact links;
+  - the logos of Bicing and AMBici to tell the services apart, if their terms allow it;
+  - an assistant that answers free questions, which would need a server and a cost per question.
+- **Look and motion:** crossfade, shared element, magnification and blur; Inter, Geist or Space Grotesk as typefaces; an identity of its own, away from generic templates.
 
 ## 2. Method — how we find out
 
