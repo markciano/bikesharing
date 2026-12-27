@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<!-- Compares the three styles, each at phone and computer size. Inputs: styles.js and mockup.html. -->
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Maquetas: estilo visual</title>
+  <style>
+    body { font: 15px/1.4 system-ui, sans-serif; margin: 20px; background: #fff; color: #222; }
+    nav { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; margin-bottom: 16px; }
+    nav div { display: flex; gap: 6px; }
+    button { font: inherit; padding: 8px 14px; border: 1px solid #999; border-radius: 6px; background: #fff; color: #222; cursor: pointer; }
+    button[aria-pressed="true"] { background: #222; color: #fff; }
+    main { display: flex; gap: 24px; align-items: flex-start; }
+    .frame { overflow: hidden; border: 1px solid #999; border-radius: 8px; flex: none; }
+    iframe { border: 0; display: block; transform-origin: 0 0; }
+  </style>
+</head>
+<body>
+  <nav>
+    <div id="styles"></div>
+    <div id="views"></div>
+    <a id="alone" target="_blank">Abrir a pantalla completa</a>
+  </nav>
+  <main>
+    <div class="frame" data-width="390" data-height="780"><iframe title="Móvil" width="390" height="780"></iframe></div>
+    <div class="frame" data-width="1280" data-height="780"><iframe title="Ordenador" width="1280" height="780"></iframe></div>
+  </main>
+  <script src="styles.js"></script>
+  <script>
+    const VIEWS = { far: 'Lejos', medium: 'Media distancia', near: 'Cerca', card: 'Ficha abierta' };
+    const chosen = { style: 'a', view: 'far' };
+    function buttons(id, field, options) {
+      for (const [value, label] of Object.entries(options)) {
+        const button = document.createElement('button');
+        button.textContent = label;
+        button.dataset.value = value;
+        button.onclick = () => { chosen[field] = value; show(); };
+        document.getElementById(id).append(button);
+      }
+    }
+    function show() {
+      const url = `mockup.html?style=${chosen.style}&view=${chosen.view}`;
+      for (const frame of document.querySelectorAll('iframe')) frame.src = url;
+      document.getElementById('alone').href = url;
+      for (const [id, field] of [['styles', 'style'], ['views', 'view']]) {
+        for (const b of document.getElementById(id).children) b.setAttribute('aria-pressed', b.dataset.value === chosen[field]);
+      }
+    }
+    // Both frames keep their real size inside and are scaled together to fit the window
+    function fit() {
+      const scale = Math.min(1, (document.documentElement.clientWidth - 70) / (390 + 1280));
+      for (const frame of document.querySelectorAll('.frame')) {
+        frame.style.width = `${frame.dataset.width * scale}px`;
+        frame.style.height = `${frame.dataset.height * scale}px`;
+        frame.firstElementChild.style.transform = `scale(${scale})`;
+      }
+    }
+    buttons('styles', 'style', Object.fromEntries(Object.entries(STYLES).map(([k, s]) => [k, s.name])));
+    buttons('views', 'view', VIEWS);
+    addEventListener('resize', fit);
+    fit();
+    show();
+  </script>
+</body>
+</html>

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<!-- One mock-up of the page. Inputs: ?style=a|b|c and ?view=far|medium|near|card. -->
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Maqueta</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Geist:wght@400;600;700&family=Space+Grotesk:wght@400;600;700&display=swap">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="mockup.css">
+</head>
+<body>
+  <div id="map"></div>
+
+  <header class="panel" id="title">
+    <h1>Bicis compartidas en Barcelona</h1>
+    <p id="data-time">Cargando estaciones…</p>
+  </header>
+
+  <details class="panel" id="legend">
+    <summary>Leyenda</summary>
+    <ul>
+      <li><i class="key bikes"></i>Bicis</li>
+      <li><i class="key docks"></i>Anclajes libres</li>
+      <li><i class="key bicing"></i>Bicing (B)</li>
+      <li><i class="key ambici"></i>AMBici (A)</li>
+      <li><i class="key full"></i>Estación llena</li>
+      <li><i class="key empty"></i>Estación vacía</li>
+      <li><i class="key off"></i>Fuera de servicio</li>
+    </ul>
+  </details>
+
+  <section class="panel" id="usage" aria-label="Uso de la flota">
+    <button id="usage-toggle" aria-expanded="false" aria-controls="usage-body">
+      <span>Uso de la flota</span><small id="usage-day"></small>
+    </button>
+    <div id="usage-body">
+      <p class="sample">Datos inventados para la maqueta</p>
+      <table>
+        <thead><tr><th id="usage-time"></th><th>En uso</th><th>Bicis</th></tr></thead>
+        <tbody id="usage-values"></tbody>
+      </table>
+      <div id="plot" tabindex="0" role="img" aria-label="Porcentaje de la flota en uso a lo largo del día. Usa las flechas para moverte por las horas."></div>
+    </div>
+  </section>
+
+  <aside class="panel" id="card" hidden>
+    <button id="card-close" aria-label="Cerrar">×</button>
+    <p id="card-system"></p>
+    <h2 id="card-name"></h2>
+    <div class="counts">
+      <div><strong id="card-bikes"></strong><span><i class="key bikes"></i>bicis</span></div>
+      <div><strong id="card-docks"></strong><span><i class="key docks"></i>anclajes libres</span></div>
+    </div>
+    <div id="card-bar"><i class="bikes"></i><i class="docks"></i></div>
+    <p id="card-capacity"></p>
+    <p id="card-notes"></p>
+    <p id="card-time"></p>
+  </aside>
+
+  <footer class="panel" id="author">Tu nombre · Contacto · Repositorio</footer>
+
+  <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
+  <script src="styles.js"></script>
+  <script src="mockup.js"></script>
+</body>
+</html>
