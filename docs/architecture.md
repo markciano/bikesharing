@@ -401,7 +401,14 @@ The tests use real responses from the sources, cut down to a small size, and som
 
 #### Versions and dependencies
 
-Each component fixes the exact version of its language and of every library it uses. An update is therefore always a deliberate change. The reasons are in [ADR-0016](decisions/0016-runtime-versions-pinned-per-component.md) and [ADR-0017](decisions/0017-dependencies-locked-per-component.md).
+Each component fixes the exact version of its language and of every library it uses. An update is therefore always a deliberate change. The reasons are in [ADR-0016](decisions/0016-runtime-versions-pinned-per-component.md), [ADR-0017](decisions/0017-dependencies-locked-per-component.md) and [ADR-0057](decisions/0057-dependency-updates-with-dependabot.md).
+
+**Dependabot**, GitHub's update service, looks for new versions of the libraries and proposes each update as a pull request. The tests run on it, and the owner decides whether to merge it. There are two kinds:
+
+- **Security updates** arrive as soon as a known vulnerability has a fix.
+- **Routine updates** arrive once a month, grouped by component. They include only versions that are at least 7 days old, in case a new one turns out to be faulty or malicious.
+
+The versions of the languages and the dbt packages are updated by hand.
 
 #### Deployments
 
