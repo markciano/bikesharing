@@ -30,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # uv installs the Python of pipeline/.python-version.
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
       - run: uv sync --locked
