@@ -1,0 +1,82 @@
+/* Layout shared by the three mock-ups. Colours, typeface and corners arrive as variables from mockup.js. */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body { font: 15px/1.4 var(--font), sans-serif; color: var(--text); background: var(--land); }
+#map { position: fixed; inset: 0; }
+h1, h2, p, ul { margin: 0; padding: 0; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+.panel {
+  position: fixed; z-index: 2;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+}
+
+/* Phone first: one sheet at a time at the bottom */
+#title { top: 12px; left: 12px; right: 118px; padding: 10px 14px; }
+#title h1 { font-size: 16px; line-height: 1.2; }
+#data-time { font-size: 13px; color: var(--muted); }
+
+#legend { top: 12px; right: 12px; padding: 10px 14px; font-size: 13px; z-index: 3; }
+#legend summary { cursor: pointer; font-weight: 600; }
+#legend ul { list-style: none; margin-top: 8px; display: grid; gap: 6px; }
+
+.key { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 8px; }
+.bikes { background: var(--bikes); }
+.docks { background: var(--docks); }
+.key.bicing { background: var(--bicing); }
+.key.ambici { background: var(--ambici); }
+.key.full { background: var(--bikes); width: 15px; height: 15px; margin: 0 6px -2px -2px; }
+.key.empty { border: 2px solid var(--docks); }
+.key.off { background: var(--off); }
+
+#usage, #card { left: 12px; right: 12px; bottom: 12px; }
+#usage-toggle { width: 100%; padding: 14px 16px; display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; }
+#usage-toggle small { font-weight: 400; color: var(--muted); }
+#usage-body { display: none; padding: 0 16px 14px; }
+#usage.open #usage-body { display: block; }
+body.has-card #usage { display: none; }
+.sample { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 3px 0; font-weight: 400; }
+th { font-size: 13px; color: var(--muted); }
+th:first-child, td:first-child { text-align: left; }
+th:first-child { font-size: 15px; font-weight: 700; color: var(--text); }
+td:nth-child(2) { font-weight: 700; }
+.line-key { display: inline-block; width: 16px; height: 3px; margin: 0 8px 4px 0; vertical-align: middle; }
+/* The finger moves the vertical line and never scrolls or zooms the page */
+#plot { height: 150px; margin-top: 8px; touch-action: none; cursor: crosshair; user-select: none; }
+#plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
+#plot text { font-size: 11px; fill: var(--muted); }
+
+#card { padding: 16px; }
+#card-close { position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; font-size: 24px; line-height: 1; }
+#card-system { font-size: 13px; color: var(--muted); }
+#card h2 { font-size: 18px; line-height: 1.25; margin-right: 36px; }
+.counts { display: flex; gap: 28px; margin: 12px 0 10px; }
+.counts strong { display: block; font-size: 38px; line-height: 1; font-variant-numeric: tabular-nums; }
+.counts span { font-size: 13px; color: var(--muted); }
+#card-bar { display: flex; gap: 2px; height: 8px; margin-bottom: 8px; }
+#card-capacity, #card-time { font-size: 13px; color: var(--muted); }
+#card-notes { font-size: 13px; }
+
+#author { display: none; }
+.maplibregl-ctrl-bottom-right { bottom: 64px; }
+body.dark .maplibregl-ctrl-attrib { background: var(--surface); color: var(--muted); }
+body.dark .maplibregl-ctrl-attrib a { color: var(--muted); }
+
+/* Computer: the card and the chart sit at the sides and are seen at the same time */
+@media (min-width: 800px) {
+  #title { top: 20px; left: 20px; right: auto; width: 350px; padding: 14px 18px; }
+  #title h1 { font-size: 20px; }
+  #legend { top: 20px; right: 20px; }
+  #usage { left: 20px; right: auto; bottom: 20px; width: 350px; }
+  body.has-card #usage { display: block; }
+  #usage-toggle { cursor: default; }
+  #usage-body { display: block; }
+  #plot { height: 180px; }
+  #card { left: auto; right: 20px; top: 76px; bottom: auto; width: 330px; padding: 20px; }
+  #author { display: block; bottom: 20px; left: 390px; padding: 8px 14px; font-size: 13px; }
+  .maplibregl-ctrl-bottom-right { bottom: 10px; }
+}

@@ -1,0 +1,27 @@
+# Web page mock-ups
+
+Throwaway mock-ups that help decide how the page looks and moves. The decisions are in the report, [s024](../../docs/spikes/s024-web-page.md). Each round has its own folder, named after its question; once its decision is taken, the folder is not changed any more.
+
+## Prerequisites
+
+- Python 3, only to serve the files on the local machine.
+- An internet connection: the map library (MapLibre GL JS 5.24.2), the typefaces (Google Fonts) and the provisional base map (OpenFreeMap) are loaded from the web.
+- `data/latest-station-count.json`: a copy of the file the page publishes, ignored by Git.
+
+Start the server from the project root, then open the address of the round. `Ctrl+C` stops it.
+
+```bash
+python3 -m http.server 8041 --bind 127.0.0.1 --directory spikes/web-page
+```
+
+## 1. Visual style
+
+- **Question:** which background, colours and typeface does the page have?
+- **Evidence for:** [s024 › D5](../../docs/spikes/s024-web-page.md#d5-visual-direction-and-screen-sizes).
+- **Input:** `data/latest-station-count.json`. The chart of the fleet's use shows invented data, since its file is not published yet.
+- **Files:**
+  - `styles.js`: what changes between the three styles;
+  - `mockup.html`, `mockup.css` and `mockup.js`: the page they share;
+  - `index.html`: the three styles, each at phone and computer size.
+- **Open:** <http://127.0.0.1:8041/visual-style/>
+- **Output:** the page on screen, in a few seconds.
