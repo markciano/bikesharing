@@ -36,7 +36,7 @@ Visitors' browsers do not read gold from R2, so gold is not made public, as [d00
 
 The visualization is a static web page with JavaScript: visitors download prepared files, and no server runs. It scores 9.2 out of 10 in the weighted matrix, against 7.0 for Streamlit on Community Cloud. It leads on look and own identity, the heaviest criterion, and on upkeep, because nothing keeps running. Its cost is build effort: JavaScript and web tools are new to the project.
 
-TODO(T041): choose between a hand-written page and Observable Framework. Both are static pages with JavaScript and publish the same way, so the choice does not change this decision. Observable's look and capability scores are inferred, because its documentation could not be fetched; if it confirmed 5 on both, it would score 9.0 against 9.2.
+[s024](s024-web-page.md) chooses between a hand-written page and Observable Framework. Both are static pages with JavaScript and publish the same way, so the choice does not change this decision. Observable's look and capability scores are inferred, because its documentation could not be fetched; if it confirmed 5 on both, it would score 9.0 against 9.2.
 
 - **What would change it:** build effort weighing about 30 instead of 10, where Streamlit on Community Cloud ties. If T041 finds the page out of reach for its effort, it reopens this decision with Streamlit on Community Cloud as the fallback.
 - **Rejected:**
@@ -197,17 +197,17 @@ The visualization is a public static web page with JavaScript, without login, wh
 |---|---|---|---|
 | P1 | Data files keep a fixed name, with no hash, since a file that disappears in a new version [gets a 404](https://developers.cloudflare.com/workers/static-assets/) for whoever has the page open | D4 | T041's design |
 | P2 | The owner creates the Worker once (Admin); the first real deployment checks the Editor token scoped to "Specified Workers" with static assets; the fallback is a separate Cloudflare account | TH1 | T041's design |
-| P3 | Measure errors while deploying, how soon a same-named file refreshes, rendering of about 780 stations and real file sizes | D3, D4 | T041's design |
-| P4 | Group stations when the map is zoomed out, since all of them at once would hide the map, and design the map and charts for phones | D3, R29 | T041's design |
-| P5 | Choose a base map provider and an alternative, with its attribution: OSM's tile server needs visible attribution and has no guarantee; Protomaps offers a file to host | TH7, N2 | T041's design |
+| P3 | Measure errors while deploying, how soon a same-named file refreshes, rendering of about 780 stations and real file sizes | D3, D4 | T041's design; rendering and file sizes in [s024](s024-web-page.md) |
+| P4 | Group stations when the map is zoomed out, since all of them at once would hide the map, and design the map and charts for phones | D3, R29 | [s024](s024-web-page.md) |
+| P5 | Choose a base map provider and an alternative, with its attribution: OSM's tile server needs visible attribution and has no guarantee; Protomaps offers a file to host | TH7, N2 | [s024](s024-web-page.md) |
 | P6 | Add the page's stack to the project's conventions: pinned runtimes and locked dependencies (ADR-0016, ADR-0017) and its own CI job (ADR-0013) | R33 | T041's design |
 | P7 | No cookies or analytics; reviewed if analytics are wanted | TH8 | T041's design |
 | P8 | The pipeline generates the prepared files from an explicit list and deploys them at the end of a run, with the token from the secret store; a failed deployment does not fail the run's data | D4, R25, R32 | T040's design, with T041 |
 | P9 | The health script could run from a phone through a manual GitHub Actions run: no server, but its summary is public if the repository is, and GitHub holds one more read-only key. Not verified | D5 | T040's design; closed with no script by [d009 › D12](../designs/d009-monitoring.md#d12-no-health-script) |
 
-TODO(T041): P1–P7.
+TODO(T041): P1, P2, P6, P7 and the part of P3 about deployments: errors while deploying and how soon a same-named file refreshes.
 
-TODO(T041): proposal to evaluate in the design: build the riskiest slice first, the map with about 780 stations on a phone, so that a problem shows before much work goes into the page.
+[s024](s024-web-page.md) evaluates building the riskiest slice first, the map with about 780 stations on a phone, so that a problem shows before much work goes into the page.
 
 ### 5.6 Records
 
