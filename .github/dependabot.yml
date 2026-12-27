@@ -59,6 +59,14 @@ updates:
       pipeline:
         patterns: ["*"]
         update-types: [minor, patch]
+    # dbt-duckdb 1.12.0 makes each dbt invocation slower than the previous one in the
+    # same process, and the run tests take 2.6 times as long: it declares a behavior
+    # flag, which dbt-adapters adds again to a shared list for every adapter it creates
+    # (dbt-labs/dbt-adapters#2183). Later versions are proposed as usual; if that issue
+    # is still open, time tests/integration/test_run.py before accepting one.
+    ignore:
+      - dependency-name: dbt-duckdb
+        versions: ["1.12.0"]
     commit-message:
       prefix: chore
 
