@@ -1,6 +1,6 @@
 {
   "private": true,
   "devDependencies": {
-    "markdownlint-cli2": "0.23.3"
+    "markdownlint-cli2": "0.25.0"
   }
 }
