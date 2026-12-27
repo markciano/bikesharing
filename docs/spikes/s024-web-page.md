@@ -20,7 +20,7 @@ Current: where work resumes, with only the context the next session needs: the s
 - State: Draft 📝
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
-- Current: Questions, framing: D1 sets the areas and Q1 looks for the opening's content; next, rating the ideas of Open questions area by area, starting with the map.
+- Current: Questions, framing: D1 sets the areas and D2 the first version; next, what each station shows on the map before it is selected.
 
 ## 1. Questions — what we need to know
 
@@ -40,12 +40,32 @@ The page has four areas, which give access to the same data at different depths.
 
 | Area | What the visitor gets |
 |---|---|
-| Opening | A short guided sequence over the map, which ends by letting the visitor explore |
-| Map | The stations on a full-width map; selecting one opens its details in a card over the map |
+| Map | The stations on a full-width map; selecting one opens its details in a card over the map. It is the first thing the visitor sees |
+| Stories | Guided sequences over the map, which end by letting the visitor explore |
 | Data | KPIs, charts and filters to investigate the data |
 | How it works | The path of the data through the system, explained visually |
 
-The content of the opening depends on what the data shows. It tells a story only if gold holds a finding worth telling. Otherwise, it is a quick tour of what the page can do. Both use the same sequence over the map, so the other areas do not depend on the result.
+#### D2. First version
+
+The page is delivered in increments. The first version holds only what the published data and gold already support, plus one new file with the daily use of the fleet.
+
+| In the first version | Later |
+|---|---|
+| Full-width map: stations, total bikes and free docks | Electric and mechanical bikes, bike lanes, a day in motion |
+| Station card with its current data | Occupancy by hour, how long a station stays empty or full |
+| Use of the fleet: a line chart of the last complete day, with the share of each system's fleet in use | Other days, cities and neighbourhoods |
+| Time of the data, with a notice when it is not up to date | Data area and ready-made questions |
+| Author badge, contact links and link to the repository | How it works |
+| Own visual style, with crossfade and shared element | Stories; 3D, blur, favourite stations, visitor's position |
+
+- **Reading the chart:** a vertical line follows the mouse or the finger. For that time, the values above the chart give the bikes in use and their share, for each system and in total. There is one axis, the share, since a second one would suggest relations between the lines that do not exist. On a phone, the finger can move anywhere over the chart without zooming the page or covering the values.
+- **Two clocks:** the map shows the latest capture and the chart shows the last complete day ([d016 › D4](../designs/d016-station-stock-and-dimensions.md#d4-estimated-fleet-and-its-share-in-use)). The page labels each one, and the chart does not move the map.
+- **Room to grow:** these rules keep a later addition from changing what is already built:
+  - each file answers one view, and its contract only gains fields;
+  - the daily use has one file per day, so other days are more files of the same shape;
+  - the system is a value in the data, never part of the structure, so a city or a neighbourhood can take its place;
+  - what the visitor has selected is kept in the page's address, so a story or a ready-made question is a link to a view.
+- **Rejected:** a story in the first version. The one available, how each system beats during a day, is close to common sense, and better ones probably need the stock movements (T060.3) and the station geography (T060.6).
 
 <!-- In this order, so the reader finds what matters first:
 1. The decision and why, in one short paragraph. If it depends on a Q, name it and what happens if its Gate fails.
@@ -60,10 +80,7 @@ The content of the opening depends on what the data shows. It tells a story only
 
 Main question: what does the page include, how does it look and move, and which tools build it?
 
-- **Q1.** Which findings about the use of the bikes, in the data captured since October 2026, are worth telling in the opening? A finding is worth telling if it is not obvious, holds on the project's own data without assuming causes, and fits in one image or movement.
-  - **Unblocks:** the content of the opening (D1).
-  - **Candidate:** how a day beats in each system and city: when each one peaks, and what changes at weekends and on holidays.
-  - **Gate:** no finding meets the three conditions → the opening is the quick tour of D1.
+- **Q1.** `<question>`
 
 ### 1.4 Exit criteria
 
@@ -79,7 +96,7 @@ Each criterion is measurable and says whether it is a hard cut or a guide. The t
 
 <!-- Optional. What someone could expect this spike to answer and it will not, each item pointing to the task that covers it. -->
 
-- `<item>` — TNNN
+- The search for stories, once T060.3 and T060.6 are built — new task, to be proposed. A finding is worth telling if it is not obvious, holds on the project's own data without assuming causes, and fits in one image or movement. An agent proposes findings with SQL on a local copy of gold, each with its figure and its query, and a second agent tries to refute them.
 
 ### 1.6 Open questions
 
@@ -93,11 +110,11 @@ Each criterion is measurable and says whether it is a hard cut or a guide. The t
 | How fast do about 780 stations render, and how large are the data files? | From [s013 › P3](s013-visualization-tool.md#55-production-inputs): both are estimates so far |
 | Is the map on a phone the first slice to build? | From [s013 › Production inputs](s013-visualization-tool.md#55-production-inputs): it is taken as the riskiest slice |
 | How is the reader guided from each question to its answer? | From [d016 › Out of scope](../designs/d016-station-stock-and-dimensions.md#15-out-of-scope). Candidate: a list of ready-made questions that open the Data area already filtered |
-| Which of the ideas below enter the page, now or later? | Each one is rated by effort and benefit |
+| In which order do the ideas below enter after the first version? | D2 sets the first version; each idea is rated by effort and benefit |
 
 Ideas to rate:
 
-- **Opening:** a story in the style of [Subway Stories](https://subwaystories.nyc/), which joins stories and free exploration.
+- **Stories:** a story in the style of [Subway Stories](https://subwaystories.nyc/), which joins stories and free exploration.
 - **Map:**
   - a layer with the stations most often empty or full, without the shortest episodes;
   - bikes and free docks, with a switch or in one view;
