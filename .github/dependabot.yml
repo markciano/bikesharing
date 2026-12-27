@@ -1,0 +1,83 @@
+# Dependabot version updates: once a month, one pull request per component with every
+# update it has. A release is proposed only once it is 7 days old, so that faulty or
+# malicious releases have time to be withdrawn.
+#
+# Security updates are turned on in the repository's settings, not here; the wait does not
+# apply to them. spikes/ is left out because its code is throwaway. The dbt packages of
+# pipeline/dbt/ are updated by hand, since Dependabot does not support them.
+version: 2
+
+updates:
+  # Repository tooling
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      root:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore
+
+  - package-ecosystem: npm
+    directory: /capture
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      capture:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      web:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore
+
+  - package-ecosystem: uv
+    directory: /pipeline
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      pipeline:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore
+
+  - package-ecosystem: terraform
+    directory: /monitoring
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      monitoring:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore
+
+  # The actions of .github/workflows/
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore
