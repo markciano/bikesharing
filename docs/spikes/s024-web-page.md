@@ -20,7 +20,10 @@ Current: where work resumes, with only the context the next session needs: the s
 - State: Draft 📝
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
-- Current: Questions, framing: D1–D5 set the areas, the first version, the stations on the map, their card and the visual direction. Next, two or three mock-ups to choose the background, the colours and the typeface; then the tools and the base map.
+- Current: Questions, framing: D1–D5 set the areas, the first version, the stations on the map, their card and the visual direction. Three mock-ups are built in `spikes/web-page/visual-style/` (its README says how to open them), and the owner is trying them on a phone. Next, the owner's comments on them, to choose the background, the colours and the typeface; then the tools and the base map.
+  - Still to decide, provisional in the mock-ups: the symbol of each system (its initial, for this test only), how an out-of-service station looks (grey), stations so close that they overlap at medium and near distance, and the language of the page.
+  - To propose: a rule in `CLAUDE.md` to explain what will be done, and wait for the owner's decision, before running commands.
+  - To tear down when no longer needed: the public copy of the mock-ups, the Cloudflare Worker `bikesharing-mockups`.
 
 ## 1. Questions — what we need to know
 
@@ -83,7 +86,8 @@ The dot of the far view grows smoothly into the centre of the ring, so a station
 - **Extremes:** a count of at least one always has a visible part, and a station with no bikes or no free docks looks clearly different.
 - **Colours:** four, with one meaning each at every distance. Two discreet ones stand for the systems and two vivid ones for bikes and free docks. A full station's dot takes the colour of bikes and an empty one's the colour of free docks, as their rings do. Electric and mechanical bikes will be two shades of the colour of bikes.
 - **System:** it is shown even though the city almost gives it away, since 10 of AMBici's stations are in or at the edge of Barcelona ([AMBici › `system_regions`](../sources/ambici.md#system_regions)).
-- **Colour blindness:** one palette serves every visitor. Its colours differ in lightness as well as in hue, and none of the information depends on colour alone (WCAG 2.2, criterion 1.4.1): an empty station's dot is an outline, and a full one's is solid and larger than the rest.
+- **Empty and full stations:** an empty station's dot is an outline, and a full one's is solid and larger than the rest, so every visitor finds them at a glance.
+- **Colour blindness:** it is secondary: the palette is chosen first for how it looks and reads. The shapes above and the numbers also help a colour-blind visitor, and there is no separate palette.
 - **Rejected:**
   - grouping nearby stations, since a phone would never show a large area with its stations, and a group's total hides a full station next to an empty one;
   - a fixed set of images for the usual combinations, since code can generate the exact rings at a similar cost.
@@ -156,7 +160,7 @@ Each criterion is measurable and says whether it is a hard cut or a guide. The t
 | Which base map provider is used, and which is the alternative? | From [s013 › P5](s013-visualization-tool.md#55-production-inputs): licence, limits and attribution of each one |
 | How do the map and the charts work on a phone? | From [s013 › P4](s013-visualization-tool.md#55-production-inputs); D3 replaces its grouping of stations |
 | How fast do about 780 stations render, and how large are the data files? | From [s013 › P3](s013-visualization-tool.md#55-production-inputs): both are estimates so far. Candidate criterion: the main content shows in 2.5 s or less on a phone (Largest Contentful Paint, Core Web Vitals), loading first what is seen first |
-| Which background, colours and typeface does the page have? | D5 sets the direction. Two or three mock-ups, opened in the browser at phone and computer size, with real data and a simulation of colour blindness |
+| Which background, colours and typeface does the page have? | D5 sets the direction. Two or three mock-ups, opened in the browser at phone and computer size, with real data |
 | How are the changes seen while the page is built? | Candidate: a local server that refreshes the browser on each change, also reachable from a phone |
 | Does a design skill help to build the page? | To be weighed with the tools |
 | Is the map on a phone the first slice to build? | From [s013 › Production inputs](s013-visualization-tool.md#55-production-inputs): it is taken as the riskiest slice |
