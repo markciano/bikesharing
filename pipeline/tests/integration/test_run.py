@@ -46,6 +46,7 @@ from bikesharing.shell.delta import (
 from bikesharing.shell.event_log import EventLog
 from bikesharing.shell.heartbeat import PingFailure, Signal
 from bikesharing.shell.otlp_exporter import OtlpTarget, send_logs
+from bikesharing.shell.r2 import download_batch
 from bikesharing.shell.run import (
     PublishTarget,
     RunConfig,
@@ -290,6 +291,54 @@ def test_two_batches_commit_in_one_process_and_log_each_rule(
     assert finished["outcome"] == "succeeded"
     assert finished["batches"] == 3
     assert finished["error_type"] is None
+
+
+def test_every_dbt_call_of_a_run_takes_the_same_variables(
+    config: RunConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+
+    def recording_build(*args: Any, **kwargs: Any) -> list[NodeResult]:
+        calls.append(json.dumps(kwargs["variables"]))
+        return dbt_build(*args, **kwargs)
+
+    monkeypatch.setattr("bikesharing.shell.run.dbt_build", recording_build)
+
+    assert run(config) == "succeeded"
+
+    # dbt parses the whole project again whenever a variable's value changes.
+    assert len(calls) > 1
+    assert len(set(calls)) == 1
+
+
+@pytest.mark.parametrize("fault", ["missing", "left over"])
+def test_a_batch_whose_folder_does_not_hold_exactly_its_files_commits_nothing(
+    config: RunConfig,
+    tmp_path: Path,
+    delta_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    fault: str,
+) -> None:
+    def faulty_download(store: Any, batch: Batch, folder: Path) -> list[Path]:
+        paths = download_batch(store, batch, folder)
+        if batch.feed == "station_status":
+            if fault == "missing":
+                paths[0].unlink()
+            else:
+                shutil.copy(paths[0], paths[0].with_name("20261019T080045Z.json.gz"))
+        return paths
+
+    monkeypatch.setattr("bikesharing.shell.run.download_batch", faulty_download)
+
+    outcome = run(config)
+
+    failed = _named(_events(tmp_path), "batch_failed")
+    assert outcome == "failed"
+    assert [(e["batch"], e["error_type"]) for e in failed] == [
+        (2, "BronzeFilesMismatchError")
+    ]
+    assert _processed(delta_path) == set(INFORMATION)
+    assert _stock_rows(delta_path) == 0
 
 
 def test_events_share_the_runs_common_fields_from_start_to_finish(
@@ -1306,8 +1355,7 @@ def _handed_over_keys(
     monkeypatch.setattr("bikesharing.shell.run.dbt_build", stop_at_the_build)
     _seed_station_versions(config)
     work = tmp_path / "work"
-    folder = work / "batch-1"
-    folder.mkdir(parents=True)
+    work.mkdir(parents=True)
     batch = Batch(
         number=1,
         feed=parse_bronze_key(keys[0]).feed,
@@ -1327,6 +1375,7 @@ def _handed_over_keys(
             duckdb_memory_limit_mib=256,
         ),
         inputs=_Inputs(
+            bronze=work / "bronze",
             empty=work / "empty.json",
             processed_objects_recent=work / "processed_objects_recent.parquet",
             latest_station_count_all=work / "latest_station_count_all.parquet",
@@ -1342,7 +1391,7 @@ def _handed_over_keys(
     )
     state.inputs.empty.touch()
     with pytest.raises(_BuildReached):
-        _commit_batch(state, ensure_tables(config.lakehouse), batch, folder)
+        _commit_batch(state, ensure_tables(config.lakehouse), batch)
     return seen
 
 

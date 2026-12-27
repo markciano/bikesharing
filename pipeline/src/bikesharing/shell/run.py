@@ -21,6 +21,7 @@ heartbeat check and copies its events to Grafana, and it never raises: every fai
 
 import contextlib
 import functools
+import gzip
 import json
 import resource
 import shutil
@@ -482,8 +483,12 @@ def one_off_config(
 
 @dataclass(frozen=True, slots=True)
 class _Inputs:
-    """The files of the run's work folder that dbt reads, fixed at the run's start."""
+    """The files of the run's work folder that dbt reads, fixed at the run's start.
 
+    ``bronze`` is the folder that holds the current batch's bronze files.
+    """
+
+    bronze: Path
     empty: Path
     processed_objects_recent: Path
     latest_station_count_all: Path
@@ -604,6 +609,7 @@ def _new_run(config: RunConfig, run_id: str, work: Path) -> _Run:
             ),
         ),
         inputs=_Inputs(
+            bronze=work / "bronze",
             empty=work / "empty.json",
             processed_objects_recent=work / "processed_objects_recent.parquet",
             latest_station_count_all=work / "latest_station_count_all.parquet",
@@ -762,11 +768,12 @@ def _discover(
 
 
 def _process_batch(state: _Run, tables: Tables, batch: Batch) -> bool:
-    """Process one batch in its own subfolder; return whether it committed."""
-    folder = state.paths.allowed_directory / f"batch-{batch.number}"
+    """Process one batch, emptying the bronze folder after it; return whether it
+    committed.
+    """
     state.emit(events.batch_started(state.now(), batch=batch))
     try:
-        return _commit_batch(state, tables, batch, folder)
+        return _commit_batch(state, tables, batch)
     # Any exception inside a batch fails it, logged with its type and message.
     except Exception as error:  # noqa: BLE001
         state.fail(
@@ -781,16 +788,16 @@ def _process_batch(state: _Run, tables: Tables, batch: Batch) -> bool:
         )
         return False
     finally:
-        shutil.rmtree(folder, ignore_errors=True)
+        shutil.rmtree(state.inputs.bronze, ignore_errors=True)
 
 
-def _commit_batch(state: _Run, tables: Tables, batch: Batch, folder: Path) -> bool:
+def _commit_batch(state: _Run, tables: Tables, batch: Batch) -> bool:
     """Build, judge and commit one batch; return whether it committed."""
     config = state.config
-    files = download_batch(config.bronze, batch, folder)
-    bronze_files: dict[System, list[str]] = {}
+    files = download_batch(config.bronze, batch, state.inputs.bronze)
+    bronze_files: dict[System, list[Path]] = {}
     for bronze_object, path in zip(batch.objects, files, strict=True):
-        bronze_files.setdefault(bronze_object.system, []).append(str(path))
+        bronze_files.setdefault(bronze_object.system, []).append(path)
     history = processed_objects_recent(
         tables,
         feeds={(obj.system, obj.feed) for obj in batch.objects},
@@ -1456,10 +1463,53 @@ def _publish(state: _Run, tables: Tables) -> None:
         )
 
 
+class BronzeFilesMismatchError(RuntimeError):
+    """The bronze folder does not hold exactly the files the build must read."""
+
+
+def _bronze_pattern(system: System, feed: str) -> str:
+    """Return the glob, inside the bronze folder, of a feed's files: its keys' layout."""
+    return f"raw/{system}/{feed}/*/*.json.gz"
+
+
+def _prepare_bronze(
+    folder: Path, feed: str | None, batch_files: Mapping[System, Sequence[Path]]
+) -> None:
+    """Leave in the bronze folder exactly the files the next build must read.
+
+    DuckDB fails on a glob that matches no file, so a feed and system with no
+    object gets an empty file, which reads as no rows. One with objects gets
+    none, so that files the glob does not reach never read as no rows.
+
+    Raises
+    ------
+    BronzeFilesMismatchError
+        If a glob matches other files than the batch's: DuckDB would skip a
+        missing one, or read one left over, with no error.
+    """
+    for each_feed in settings.FEEDS:
+        for system in SYSTEMS:
+            expected = set(batch_files.get(system, ())) if each_feed == feed else set()
+            empty = folder / "raw" / system / each_feed / "none" / "empty.json.gz"
+            if expected:
+                empty.unlink(missing_ok=True)
+            else:
+                empty.parent.mkdir(parents=True, exist_ok=True)
+                empty.write_bytes(gzip.compress(b""))
+                expected = {empty}
+            found = set(folder.glob(_bronze_pattern(system, each_feed)))
+            if found != expected:
+                raise BronzeFilesMismatchError(
+                    f"{system} {each_feed}: "
+                    f"missing {sorted(path.name for path in expected - found)}, "
+                    f"left over {sorted(path.name for path in found - expected)}"
+                )
+
+
 def _build(
     state: _Run,
     select: str,
-    bronze_files: Mapping[System, Sequence[str]] | None = None,
+    bronze_files: Mapping[System, Sequence[Path]] | None = None,
     *,
     feed: str | None = None,
 ) -> list[NodeResult]:
@@ -1467,19 +1517,19 @@ def _build(
 
     Each phase selects the models it hands inputs to and their parents, never a
     whole folder, whose other models read inputs the phase does not write (d016,
-    dbt_runner). ``bronze_files`` and ``read_columns`` reach dbt keyed by feed and
-    then system: the batch's ``feed`` holds its files, and every other list the
-    empty file.
+    dbt_runner). ``bronze_files`` are the batch's files of its ``feed``, already in
+    the bronze folder; a build with none reads no bronze row.
+
+    dbt parses the whole project again when any variable changes its value, so
+    every value is fixed for the run: what changes between builds is the content
+    of the files they name.
     """
     inputs = state.inputs
-    batch_files = bronze_files or {}
+    _prepare_bronze(inputs.bronze, feed, bronze_files or {})
     variables = {
-        # DuckDB reads no empty list of files, so a feed or system with no
-        # object lists the work folder's empty file, which reads as no rows.
         "bronze_files": {
             each_feed: {
-                system: (list(batch_files.get(system, ())) if each_feed == feed else [])
-                or [str(inputs.empty)]
+                system: [str(inputs.bronze / _bronze_pattern(system, each_feed))]
                 for system in SYSTEMS
             }
             for each_feed in settings.FEEDS
