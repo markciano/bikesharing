@@ -10,6 +10,10 @@ Data engineering portfolio project on public bike sharing in the Barcelona area 
 ## Working rules
 
 - Industry standards and best practices are the default: before proposing a solution, name the standard or pattern that applies. Deviating requires the owner's explicit OK, recorded as an ADR in `docs/decisions/` with the reason.
+- In a task without a working document, no design phase checks how a solution fits the system, so Claude does it before proposing one, and states the result with the proposal:
+  - the approved decisions it touches (`docs/designs/`, `docs/decisions/`);
+  - every use of the code it changes;
+  - the open tasks that build on that code.
 - When a change alters documented behaviour, the document is updated in the same commit. Within a design, affected documents are planned in its File layout instead.
 - Source of truth: the approved working document (design or spike report). Code derives from it, never the other way round (spec-driven development).
 - State lives in the working document, not the session: decisions are written when approved (if small, accumulate 2-3); Status is updated when a session ends, with only the context the next session needs to resume.
