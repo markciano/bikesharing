@@ -20,7 +20,7 @@ Current: where work resumes, with only the context the next session needs: the s
 - State: Draft 📝
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
-- Current: Questions, framing: D1 sets the areas and D2 the first version; next, what each station shows on the map before it is selected.
+- Current: Questions, framing: D1–D4 set the areas, the first version, the stations on the map and their card. Next, the visual style: what the owner likes, to prepare the mock-ups; then the tools and the base map.
 
 ## 1. Questions — what we need to know
 
@@ -67,6 +67,38 @@ The page is delivered in increments. The first version holds only what the publi
   - what the visitor has selected is kept in the page's address, so a story or a ready-made question is a link to a view.
 - **Rejected:** a story in the first version. The one available, how each system beats during a day, is close to common sense, and better ones probably need the stock movements (T060.3) and the station geography (T060.6).
 
+#### D3. Stations on the map
+
+Every station is always drawn, and it shows more as the map gets closer, as in semantic zoom. The level depends only on the zoom: a large screen shows more area at the same level as a phone.
+
+| Distance | Each station is |
+|---|---|
+| Far | A dot, so the whole network is visible. A station with bikes and free docks takes the discreet colour of its system; an empty or a full one stands out |
+| Medium | The same dot with its system's symbol, inside a ring split between bikes and free docks |
+| Near | The same, with its numbers |
+
+The dot of the far view grows smoothly into the centre of the ring, so a station is recognisable at every distance.
+
+- **Ring:** its parts are proportional to the counts, rounded to 5%. When electric and mechanical bikes are available, the bikes' part splits in two.
+- **Extremes:** a count of at least one always has a visible part, and a station with no bikes or no free docks looks clearly different.
+- **Colours:** four, with one meaning each at every distance. Two discreet ones stand for the systems and two vivid ones for bikes and free docks. A full station's dot takes the colour of bikes and an empty one's the colour of free docks, as their rings do. Electric and mechanical bikes will be two shades of the colour of bikes.
+- **System:** it is shown even though the city almost gives it away, since 10 of AMBici's stations are in or at the edge of Barcelona ([AMBici › `system_regions`](../sources/ambici.md#system_regions)).
+- **Colour blindness:** one palette serves every visitor. Its colours differ in lightness as well as in hue, and none of the information depends on colour alone (WCAG 2.2, criterion 1.4.1): an empty station's dot is an outline, and a full one's is solid and larger than the rest.
+- **Rejected:**
+  - grouping nearby stations, since a phone would never show a large area with its stations, and a group's total hides a full station next to an empty one;
+  - a fixed set of images for the usual combinations, since code can generate the exact rings at a similar cost.
+
+#### D4. Station card
+
+Selecting a station opens a card over the map: at one side on a large screen, and from the bottom on a phone, without covering the whole map. In the first version it is only read:
+
+- the station's name and system;
+- its bikes and free docks, over its capacity;
+- the time of the data, with a notice if the count is frozen ([d016 › D2](../designs/d016-station-stock-and-dimensions.md#d2-frozen-count));
+- in AMBici, whether it is a +P station, where a bike can be left beside the docks when they are full.
+
+A link that opens the route in Google Maps can be added at any time, since it only needs the station's coordinates.
+
 <!-- In this order, so the reader finds what matters first:
 1. The decision and why, in one short paragraph. If it depends on a Q, name it and what happens if its Gate fails.
 2. What would change it, and what would not, each with the action to take. Only when a later event could reopen it.
@@ -106,8 +138,11 @@ Each criterion is measurable and says whether it is a hard cut or a guide. The t
 |---|---|
 | Is the page written by hand or with Observable Framework? | From [s013 › D3](s013-visualization-tool.md#d3-static-web-page-with-javascript): Observable's look and capability scores are inferred, so its documentation must be read |
 | Which base map provider is used, and which is the alternative? | From [s013 › P5](s013-visualization-tool.md#55-production-inputs): licence, limits and attribution of each one |
-| How are stations grouped when the map is zoomed out, and how do the map and the charts work on a phone? | From [s013 › P4](s013-visualization-tool.md#55-production-inputs) |
-| How fast do about 780 stations render, and how large are the data files? | From [s013 › P3](s013-visualization-tool.md#55-production-inputs): both are estimates so far |
+| How do the map and the charts work on a phone? | From [s013 › P4](s013-visualization-tool.md#55-production-inputs); D3 replaces its grouping of stations |
+| How fast do about 780 stations render, and how large are the data files? | From [s013 › P3](s013-visualization-tool.md#55-production-inputs): both are estimates so far. Candidate criterion: the main content shows in 2.5 s or less on a phone (Largest Contentful Paint, Core Web Vitals), loading first what is seen first |
+| What visual style does the page have? | Two or three mock-ups in different styles, opened in the browser, with real data and a simulation of colour blindness |
+| How are the changes seen while the page is built? | Candidate: a local server that refreshes the browser on each change, also reachable from a phone |
+| Does a design skill help to build the page? | To be weighed with the tools |
 | Is the map on a phone the first slice to build? | From [s013 › Production inputs](s013-visualization-tool.md#55-production-inputs): it is taken as the riskiest slice |
 | How is the reader guided from each question to its answer? | From [d016 › Out of scope](../designs/d016-station-stock-and-dimensions.md#15-out-of-scope). Candidate: a list of ready-made questions that open the Data area already filtered |
 | In which order do the ideas below enter after the first version? | D2 sets the first version; each idea is rated by effort and benefit |
