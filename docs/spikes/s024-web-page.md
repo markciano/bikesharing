@@ -20,7 +20,7 @@ Current: where work resumes, with only the context the next session needs: the s
 - State: Draft 📝
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
-- Current: Questions, framing: D1–D4 set the areas, the first version, the stations on the map and their card. Next, the visual style: what the owner likes, to prepare the mock-ups; then the tools and the base map.
+- Current: Questions, framing: D1–D5 set the areas, the first version, the stations on the map, their card and the visual direction. Next, two or three mock-ups to choose the background, the colours and the typeface; then the tools and the base map.
 
 ## 1. Questions — what we need to know
 
@@ -99,6 +99,22 @@ Selecting a station opens a card over the map: at one side on a large screen, an
 
 A link that opens the route in Google Maps can be added at any time, since it only needs the station's coordinates.
 
+#### D5. Visual direction and screen sizes
+
+The base map is in greyscale with few labels, so that colour is reserved for the data: the four colours of D3 stand out from the background (figure-ground, in cartography).
+
+One page serves every screen and adapts its layout to the width (responsive design), with the same content on all of them:
+
+| Screen | Layout |
+|---|---|
+| Phone, upright | Full-screen map; the station card and the chart of the fleet's use come up from the bottom |
+| Computer | Full-screen map; the station card and the chart sit at the sides and can be seen at the same time |
+
+The phone is designed first (mobile first), since it has the least room and is expected to be the most common way in. The computer then uses its extra space to give the fullest view.
+
+- **Left to the mock-ups:** a light or a dark background, the exact colours and the typeface. They are cheap to change later.
+- **Rejected:** a separate page for each kind of screen, since everything would be built and maintained twice.
+
 <!-- In this order, so the reader finds what matters first:
 1. The decision and why, in one short paragraph. If it depends on a Q, name it and what happens if its Gate fails.
 2. What would change it, and what would not, each with the action to take. Only when a later event could reopen it.
@@ -140,7 +156,7 @@ Each criterion is measurable and says whether it is a hard cut or a guide. The t
 | Which base map provider is used, and which is the alternative? | From [s013 › P5](s013-visualization-tool.md#55-production-inputs): licence, limits and attribution of each one |
 | How do the map and the charts work on a phone? | From [s013 › P4](s013-visualization-tool.md#55-production-inputs); D3 replaces its grouping of stations |
 | How fast do about 780 stations render, and how large are the data files? | From [s013 › P3](s013-visualization-tool.md#55-production-inputs): both are estimates so far. Candidate criterion: the main content shows in 2.5 s or less on a phone (Largest Contentful Paint, Core Web Vitals), loading first what is seen first |
-| What visual style does the page have? | Two or three mock-ups in different styles, opened in the browser, with real data and a simulation of colour blindness |
+| Which background, colours and typeface does the page have? | D5 sets the direction. Two or three mock-ups, opened in the browser at phone and computer size, with real data and a simulation of colour blindness |
 | How are the changes seen while the page is built? | Candidate: a local server that refreshes the browser on each change, also reachable from a phone |
 | Does a design skill help to build the page? | To be weighed with the tools |
 | Is the map on a phone the first slice to build? | From [s013 › Production inputs](s013-visualization-tool.md#55-production-inputs): it is taken as the riskiest slice |
