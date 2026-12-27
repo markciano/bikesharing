@@ -5,10 +5,10 @@ description = "Pipeline of the Barcelona bike sharing project: bronze to silver 
 requires-python = ">=3.14,<3.15"
 dependencies = [
     "arro3-core>=0.9.1",
-    "dbt-core==1.12.7",
-    "dbt-duckdb==1.11.1",
+    "dbt-core==1.12.8",
+    "dbt-duckdb==1.12.0",
     "deltalake>=1.7.0",
-    "duckdb==2.0.0",
+    "duckdb==2.0.1",
     "jsonschema>=4.26.0",
     "obstore>=0.12.1",
 ]
