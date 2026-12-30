@@ -20,7 +20,7 @@ Current: where work resumes, with only the context the next session needs: the s
 - State: Draft 📝
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
-- Current: Questions, framing: D1–D5 set the areas, the first version, the stations on the map, their card and the visual style, approved on the mock-up in `spikes/web-page/visual-style/` (its README says how to open it). Next, the style guide, `docs/style-guide.md`, which says how to apply what is approved; the exact values become design tokens in `web/` when the page is built, and until then they are in the mock-up's `styles.js`. Then the tools and the base map.
+- Current: Questions, framing: D1–D5 set the areas, the first version, the stations on the map, their card and the visual style, approved on the mock-up in `spikes/web-page/visual-style/` (its README says how to open it). The [web style guide](../web-style-guide.md) says how to apply what is approved; its exact values become design tokens in `web/` when the page is built. Next, the tools and the base map.
   - Still to decide: stations so close that they overlap at medium and near distance, and the language of the page (Spanish in the mock-up).
   - To propose: a rule in `CLAUDE.md` to explain what will be done, and wait for the owner's decision, before running commands.
   - To tear down when no longer needed: the public copy of the first mock-ups, the Cloudflare Worker `bikesharing-mockups`.

@@ -68,5 +68,6 @@ derby.log
 .DS_Store
 .idea/
 
-# Images
-docs/images/
+# Images, except those the documentation shows
+docs/images/*
+!docs/images/web-style-guide/
