@@ -146,6 +146,39 @@ The phone is designed first (mobile first), since it has the least room and is e
   - Basis Grotesque Pro, the typeface of AMBici's manual, since it needs a paid licence and would make the page look official;
   - a separate page for each kind of screen, since everything would be built and maintained twice.
 
+#### D6. Page written by hand
+
+The page is written by hand in HTML, CSS and JavaScript, with separate libraries where they help, such as one for the map. The areas of D1 share one page and one style, and the full-screen map of D5 needs full control of the layout.
+
+- **What would change it:** the design of the Data area, which comes after the first version. If Observable Framework saves enough work there, it can build that area alone, as static pages on the same site, without changing the map. The cost would be a second project with the same style to maintain, and a page change between the map and the data.
+- **What would not:** Observable Framework's documentation. Two of its scores in [s013 › D3](s013-visualization-tool.md#d3-static-web-page-with-javascript) are inferred, but with the highest mark on both it would reach 9.0 against 9.2.
+- **Rejected:** Observable Framework for the whole page. It suits pages in the form of a report, so its layout would have to be replaced to follow D5, and it had one release in the 11 months before s013. What is lost is mainly its automatic update of the charts when a filter changes, which the Data area will have to build.
+
+#### D7. Map library
+
+The map is drawn with MapLibre GL JS, which is open source, with no account and no charge per visit. It receives the base map as data instead of images, so the map can be repainted in the greys of D5, and it changes sizes continuously with the zoom, as D3 needs. The mock-up already draws the base map and the stations with it.
+
+The library was checked against the [guiding questions](../designs/d002-requirements.md#guiding-questions), the [requirements](../designs/d002-requirements.md#requirements) and the ideas for later. Only the first row has been tried, in the mock-up; the rest relies on the library's known functions.
+
+| Need | Origin | How it is covered |
+|---|---|---|
+| Stations with their bikes and free docks | Q1 | Points and rings, tried in the mock-up |
+| Areas coloured by a value: municipality, post code, district and neighbourhood | Q4, Q7 | Fills and borders, which can be selected |
+| Most and least used stations, and those often empty or full | Q3, Q6 | Size and colour of each point |
+| Bike lanes | Idea | Lines whose colour and width change with the zoom |
+| Visitor's position | Idea | Included in the library |
+| A day in motion | Idea | The page updates the data at each moment; the animation is our code |
+| 3D | Idea | Simple volumes; anything more elaborate needs another library on top |
+| Phone and computer | R29 | Touch and mouse are both supported |
+| Code only from the page's own address | R33 | The library is published with the page; the mock-up still loads it from another server |
+
+- **Limits of the geography:** they come from the data, not from the library. Areas need their boundaries in a file, simplified to weigh little, and the sources and licences of the bike lanes are to be confirmed.
+- **What would change it:** a first load on a phone that is too slow because of the library's size. A change would rewrite the map, but not the data or the rest of the page.
+- **Rejected:**
+  - Mapbox and Google Maps, since they need an account and charge by use above a limit, so abuse could bill ([ADR-0033](../decisions/0033-data-published-by-redeploying-static-assets.md)). What is lost is their built-in address search, routes and traffic, which no guiding question needs;
+  - Leaflet, which is lighter, but is designed for base maps made of images: repainting the map and the continuous zoom would need add-ons;
+  - OpenLayers, which could do the same, but would mean redoing what already works with no visible gain.
+
 <!-- In this order, so the reader finds what matters first:
 1. The decision and why, in one short paragraph. If it depends on a Q, name it and what happens if its Gate fails.
 2. What would change it, and what would not, each with the action to take. Only when a later event could reopen it.
@@ -183,7 +216,6 @@ Each criterion is measurable and says whether it is a hard cut or a guide. The t
 
 | Question | Notes |
 |---|---|
-| Is the page written by hand or with Observable Framework? | From [s013 › D3](s013-visualization-tool.md#d3-static-web-page-with-javascript): Observable's look and capability scores are inferred, so its documentation must be read |
 | Which base map provider is used, and which is the alternative? | From [s013 › P5](s013-visualization-tool.md#55-production-inputs): licence, limits and attribution of each one |
 | How do the map and the charts work on a phone? | From [s013 › P4](s013-visualization-tool.md#55-production-inputs); D3 replaces its grouping of stations |
 | How fast do about 780 stations render, and how large are the data files? | From [s013 › P3](s013-visualization-tool.md#55-production-inputs): both are estimates so far. Candidate criterion: the main content shows in 2.5 s or less on a phone (Largest Contentful Paint, Core Web Vitals), loading first what is seen first |
