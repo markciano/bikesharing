@@ -20,10 +20,10 @@ Current: where work resumes, with only the context the next session needs: the s
 - State: Draft 📝
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
-- Current: Questions, framing: D1–D5 set the areas, the first version, the stations on the map, their card and the visual direction. Three mock-ups are built in `spikes/web-page/visual-style/` (its README says how to open them), and the owner is trying them on a phone. Next, the owner's comments on them, to choose the background, the colours and the typeface; then the tools and the base map.
-  - Still to decide, provisional in the mock-ups: the symbol of each system (its initial, for this test only), how an out-of-service station looks (grey), stations so close that they overlap at medium and near distance, and the language of the page.
+- Current: Questions, framing: D1–D5 set the areas, the first version, the stations on the map, their card and the visual style, approved on the mock-up in `spikes/web-page/visual-style/` (its README says how to open it). Next, the style guide, `docs/style-guide.md`, which says how to apply what is approved; the exact values become design tokens in `web/` when the page is built, and until then they are in the mock-up's `styles.js`. Then the tools and the base map.
+  - Still to decide: stations so close that they overlap at medium and near distance, and the language of the page (Spanish in the mock-up).
   - To propose: a rule in `CLAUDE.md` to explain what will be done, and wait for the owner's decision, before running commands.
-  - To tear down when no longer needed: the public copy of the mock-ups, the Cloudflare Worker `bikesharing-mockups`.
+  - To tear down when no longer needed: the public copy of the first mock-ups, the Cloudflare Worker `bikesharing-mockups`.
 
 ## 1. Questions — what we need to know
 
@@ -54,15 +54,15 @@ The page is delivered in increments. The first version holds only what the publi
 
 | In the first version | Later |
 |---|---|
-| Full-width map: stations, total bikes and free docks | Electric and mechanical bikes, bike lanes, a day in motion |
+| Full-width map: stations, total bikes and free docks, with a switch to see the availability | Electric and mechanical bikes, bike lanes, a day in motion |
 | Station card with its current data | Occupancy by hour, how long a station stays empty or full |
-| Use of the fleet: a line chart of the last complete day, with the share of each system's fleet in use | Other days, cities and neighbourhoods |
+| Use of the fleet: a line chart of the last complete day, with each system's bikes in use or their share of the fleet | Other days, cities and neighbourhoods |
 | Time of the data, with a notice when it is not up to date | Data area and ready-made questions |
 | Author badge, contact links and link to the repository | How it works |
 | Own visual style, with crossfade and shared element | Stories; 3D, blur, favourite stations, visitor's position |
 
-- **Reading the chart:** a vertical line follows the mouse or the finger. For that time, the values above the chart give the bikes in use and their share, for each system and in total. There is one axis, the share, since a second one would suggest relations between the lines that do not exist. On a phone, the finger can move anywhere over the chart without zooming the page or covering the values.
-- **Two clocks:** the map shows the latest capture and the chart shows the last complete day ([d016 › D4](../designs/d016-station-stock-and-dimensions.md#d4-estimated-fleet-and-its-share-in-use)). The page labels each one, and the chart does not move the map.
+- **Reading the chart:** a vertical line follows the mouse or the finger. For that time, the values above the chart give the bikes in use and their share, for each system and in total. A switch changes the chart between bikes, shown first, and share; the values above always give both. There is one axis at a time, since a second one would suggest relations between the lines that do not exist. On a phone, the finger can move anywhere over the chart without zooming the page or covering the values.
+- **Two clocks:** the map shows the latest capture and the chart shows the last complete day ([d016 › D4](../designs/d016-station-stock-and-dimensions.md#d4-estimated-fleet-and-its-share-in-use)). The page labels each one, and the chart does not move the map. The map's label gives the weekday, the date and the time; the chart's says "yesterday", or the date when the last complete day is an earlier one.
 - **Room to grow:** these rules keep a later addition from changing what is already built:
   - each file answers one view, and its contract only gains fields;
   - the daily use has one file per day, so other days are more files of the same shape;
@@ -76,19 +76,33 @@ Every station is always drawn, and it shows more as the map gets closer, as in s
 
 | Distance | Each station is |
 |---|---|
-| Far | A dot, so the whole network is visible. A station with bikes and free docks takes the discreet colour of its system; an empty or a full one stands out |
-| Medium | The same dot with its system's symbol, inside a ring split between bikes and free docks |
+| Far | A dot, so the whole network is visible. What it shows depends on the view, below |
+| Medium | The same dot with its system's initial in lowercase, inside a ring split between bikes and free docks |
 | Near | The same, with its numbers |
 
 The dot of the far view grows smoothly into the centre of the ring, so a station is recognisable at every distance.
 
+A switch on the map chooses between two views, which differ only from far. Every dot has the same size in both:
+
+| Station | Stations view, the default | Availability view |
+|---|---|---|
+| With bikes and free docks | Solid colour of its system | Soft tone of its system |
+| Full | The same | Solid colour of its system |
+| Empty | The same | White, with an outline in its system's colour |
+| Out of service | The same | Grey |
+
+In the availability view, the stations that stand out are drawn over the rest.
+
+- **Colours:** one hue per system. The solid colour means bikes and its soft tone means free docks, in the ring and in the numbers, whose tones are darker so that they can be read. An out-of-service station is grey from near too.
+- **Legend:** always open, without a title. It names the two systems, or the full, empty and out-of-service stations. The ring has no legend: it must be understood by itself.
 - **Ring:** its parts are proportional to the counts, rounded to 5%. When electric and mechanical bikes are available, the bikes' part splits in two.
-- **Extremes:** a count of at least one always has a visible part, and a station with no bikes or no free docks looks clearly different.
-- **Colours:** four, with one meaning each at every distance. Two discreet ones stand for the systems and two vivid ones for bikes and free docks. A full station's dot takes the colour of bikes and an empty one's the colour of free docks, as their rings do. Electric and mechanical bikes will be two shades of the colour of bikes.
+- **Extremes:** a count of at least one always has a visible part. The ring of a full station is all solid, and that of an empty one is all soft.
 - **System:** it is shown even though the city almost gives it away, since 10 of AMBici's stations are in or at the edge of Barcelona ([AMBici › `system_regions`](../sources/ambici.md#system_regions)).
-- **Empty and full stations:** an empty station's dot is an outline, and a full one's is solid and larger than the rest, so every visitor finds them at a glance.
-- **Colour blindness:** it is secondary: the palette is chosen first for how it looks and reads. The shapes above and the numbers also help a colour-blind visitor, and there is no separate palette.
+- **Colour blindness:** it is secondary: the palette is chosen first for how it looks and reads. The initials, the outline and the numbers also help a colour-blind visitor, and there is no separate palette.
 - **Rejected:**
+  - systems and availability in one view, since from far it mixes two messages and needs a long legend;
+  - a second map for the availability, since the visitor would have to find the area again;
+  - colours of their own for full and empty stations, since they add two meanings to learn and hide the system;
   - grouping nearby stations, since a phone would never show a large area with its stations, and a group's total hides a full station next to an empty one;
   - a fixed set of images for the usual combinations, since code can generate the exact rings at a similar cost.
 
@@ -105,7 +119,11 @@ A link that opens the route in Google Maps can be added at any time, since it on
 
 #### D5. Visual direction and screen sizes
 
-The base map is in greyscale with few labels, so that colour is reserved for the data: the four colours of D3 stand out from the background (figure-ground, in cartography).
+The base map is light, in greyscale and with few labels, so that colour is reserved for the data: the colours of D3 stand out from the background (figure-ground, in cartography).
+
+- **Colours:** red (`#ff3b0f`) for Bicing and dark blue (`#344893`) for AMBici. Both come from AMBici's brand manual, and the red is also close to Bicing's own. The manual gives no valid screen value for the blue, Pantone Reflex Blue U, so this one is an approximation.
+- **Typeface:** Inter, which is free and reads well at small sizes.
+- **Texts:** the page is called "bikesharing", and the names of the systems are in lowercase, as in their logos.
 
 One page serves every screen and adapts its layout to the width (responsive design), with the same content on all of them:
 
@@ -116,8 +134,10 @@ One page serves every screen and adapts its layout to the width (responsive desi
 
 The phone is designed first (mobile first), since it has the least room and is expected to be the most common way in. The computer then uses its extra space to give the fullest view.
 
-- **Left to the mock-ups:** a light or a dark background, the exact colours and the typeface. They are cheap to change later.
-- **Rejected:** a separate page for each kind of screen, since everything would be built and maintained twice.
+- **Rejected:**
+  - a dark background, since the dark blue would be lost on it;
+  - Basis Grotesque Pro, the typeface of AMBici's manual, since it needs a paid licence and would make the page look official;
+  - a separate page for each kind of screen, since everything would be built and maintained twice.
 
 <!-- In this order, so the reader finds what matters first:
 1. The decision and why, in one short paragraph. If it depends on a Q, name it and what happens if its Gate fails.
@@ -160,7 +180,6 @@ Each criterion is measurable and says whether it is a hard cut or a guide. The t
 | Which base map provider is used, and which is the alternative? | From [s013 › P5](s013-visualization-tool.md#55-production-inputs): licence, limits and attribution of each one |
 | How do the map and the charts work on a phone? | From [s013 › P4](s013-visualization-tool.md#55-production-inputs); D3 replaces its grouping of stations |
 | How fast do about 780 stations render, and how large are the data files? | From [s013 › P3](s013-visualization-tool.md#55-production-inputs): both are estimates so far. Candidate criterion: the main content shows in 2.5 s or less on a phone (Largest Contentful Paint, Core Web Vitals), loading first what is seen first |
-| Which background, colours and typeface does the page have? | D5 sets the direction. Two or three mock-ups, opened in the browser at phone and computer size, with real data |
 | How are the changes seen while the page is built? | Candidate: a local server that refreshes the browser on each change, also reachable from a phone |
 | Does a design skill help to build the page? | To be weighed with the tools |
 | Is the map on a phone the first slice to build? | From [s013 › Production inputs](s013-visualization-tool.md#55-production-inputs): it is taken as the riskiest slice |

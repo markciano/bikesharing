@@ -1,4 +1,4 @@
-/* Layout shared by the three mock-ups. Colours, typeface and corners arrive as variables from mockup.js. */
+/* Layout of the mock-up. Colours, typeface and corners arrive as variables from mockup.js. */
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; overflow: hidden; }
@@ -14,21 +14,28 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 }
 
 /* Phone first: one sheet at a time at the bottom */
-#title { top: 12px; left: 12px; right: 118px; padding: 10px 14px; }
+#title { top: 12px; left: 12px; right: 12px; padding: 10px 14px; }
 #title h1 { font-size: 16px; line-height: 1.2; }
 #data-time { font-size: 13px; color: var(--muted); }
 
-#legend { top: 12px; right: 12px; padding: 10px 14px; font-size: 13px; z-index: 3; }
-#legend summary { cursor: pointer; font-weight: 600; }
-#legend ul { list-style: none; margin-top: 8px; display: grid; gap: 6px; }
+#legend { top: 82px; left: 12px; padding: 8px 14px 10px 8px; font-size: 13px; }
+#legend ul { list-style: none; margin: 8px 0 0 6px; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+#legend .own-line { flex-basis: 100%; }
 
-.key { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 8px; }
+/* Two options side by side; the chosen one is filled */
+.switch { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: var(--radius); font-size: 13px; }
+.switch button { padding: 6px 12px; border-radius: calc(var(--radius) - 3px); }
+.switch button[aria-pressed="true"] { background: var(--text); color: var(--surface); }
+
+.key { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 8px; vertical-align: -1px; }
+.key:has(+ .key) { margin-right: 3px; }
 .bikes { background: var(--bikes); }
 .docks { background: var(--docks); }
 .key.bicing { background: var(--bicing); }
 .key.ambici { background: var(--ambici); }
-.key.full { background: var(--bikes); width: 15px; height: 15px; margin: 0 6px -2px -2px; }
-.key.empty { border: 2px solid var(--docks); }
+.key.empty { background: #fff; border: 2px solid; }
+.key.empty.bicing { border-color: var(--bicing); }
+.key.empty.ambici { border-color: var(--ambici); }
 .key.off { background: var(--off); }
 
 #usage, #card { left: 12px; right: 12px; bottom: 12px; }
@@ -38,13 +45,16 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 #usage.open #usage-body { display: block; }
 body.has-card #usage { display: none; }
 .sample { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+/* Fixed columns, so they do not move when the figures change */
+table { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th:not(:first-child) { width: 76px; }
 th, td { text-align: right; padding: 3px 0; font-weight: 400; }
 th { font-size: 13px; color: var(--muted); }
 th:first-child, td:first-child { text-align: left; }
 th:first-child { font-size: 15px; font-weight: 700; color: var(--text); }
 td:nth-child(2) { font-weight: 700; }
 .line-key { display: inline-block; width: 16px; height: 3px; margin: 0 8px 4px 0; vertical-align: middle; }
+#units { margin-top: 10px; }
 /* The finger moves the vertical line and never scrolls or zooms the page */
 #plot { height: 150px; margin-top: 8px; touch-action: none; cursor: crosshair; user-select: none; }
 #plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
@@ -63,20 +73,18 @@ td:nth-child(2) { font-weight: 700; }
 
 #author { display: none; }
 .maplibregl-ctrl-bottom-right { bottom: 64px; }
-body.dark .maplibregl-ctrl-attrib { background: var(--surface); color: var(--muted); }
-body.dark .maplibregl-ctrl-attrib a { color: var(--muted); }
 
 /* Computer: the card and the chart sit at the sides and are seen at the same time */
 @media (min-width: 800px) {
   #title { top: 20px; left: 20px; right: auto; width: 350px; padding: 14px 18px; }
   #title h1 { font-size: 20px; }
-  #legend { top: 20px; right: 20px; }
+  #legend { top: 106px; left: 20px; width: 350px; }
   #usage { left: 20px; right: auto; bottom: 20px; width: 350px; }
   body.has-card #usage { display: block; }
   #usage-toggle { cursor: default; }
   #usage-body { display: block; }
   #plot { height: 180px; }
-  #card { left: auto; right: 20px; top: 76px; bottom: auto; width: 330px; padding: 20px; }
+  #card { left: auto; right: 20px; top: 20px; bottom: auto; width: 330px; padding: 20px; }
   #author { display: block; bottom: 20px; left: 390px; padding: 8px 14px; font-size: 13px; }
   .maplibregl-ctrl-bottom-right { bottom: 10px; }
 }

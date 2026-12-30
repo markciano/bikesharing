@@ -1,22 +1,24 @@
-// Draws one mock-up: greyscale base map, the stations at three distances (s024 D3), the station card (D4)
+// Draws the mock-up: greyscale base map, the stations at three distances (s024 D3), the station card (D4)
 // and the chart of the fleet's use (D2).
-// Inputs: styles.js, ../data/latest-station-count.json, and ?style= and ?view= in the address.
+// Inputs: styles.js and ../data/latest-station-count.json.
 // Output: the page. The chart's data is invented: the daily file is not published yet.
-const params = new URLSearchParams(location.search);
-const S = window.STYLES[params.get('style')] || window.STYLES.a;
-const view = params.get('view') || 'far';
+const S = window.STYLE;
 const isPhone = innerWidth < 800;
 const $ = (id) => document.getElementById(id);
-const SYSTEM_NAME = { bicing: 'Bicing', ambici: 'AMBici' };
+const { bicing: BICING, ambici: AMBICI } = S.systems;
 
 // --- Style variables for the CSS ---
-const vars = { font: `"${S.font}"`, land: S.map.land, ...S.ui, bikes: S.bikes, docks: S.docks, bicing: S.bicing, ambici: S.ambici, off: S.off };
+const vars = { font: `"${S.font}"`, land: S.map.land, ...S.ui, bicing: BICING.solid, ambici: AMBICI.solid, off: S.off };
 for (const [key, value] of Object.entries(vars)) document.documentElement.style.setProperty(`--${key}`, value);
-document.body.classList.toggle('dark', S.dark);
-document.title = S.name;
 
-const localTime = (iso) => new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
-const localDay = (date) => new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', day: 'numeric', month: 'long' }).format(date);
+// e.g. "21:45h"
+const localTime = (iso) => `${new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit' }).format(new Date(iso))}h`;
+// e.g. "miércoles 30-12-2026, 21:45h"
+function localDayAndTime(iso) {
+  const parts = new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' }).formatToParts(new Date(iso));
+  const get = (type) => parts.find((p) => p.type === type).value;
+  return `${get('weekday')} ${get('day')}-${get('month')}-${get('year')}, ${localTime(iso)}`;
+}
 
 // --- Base map: OpenFreeMap's Positron, repainted in this style's greys and with few labels ---
 function repaint(style) {
@@ -60,14 +62,14 @@ function toFeature(s) {
     type: 'Feature',
     geometry: { type: 'Point', coordinates: [s.longitude, s.latitude] },
     properties: {
-      key: `${s.system}:${s.station_id}`, system: s.system, state, ring: `ring-${share}`,
-      letter: s.system === 'bicing' ? 'B' : 'A', bikes: String(bikes ?? ''), docks: String(docks ?? ''),
+      key: `${s.system}:${s.station_id}`, system: s.system, state, ring: `ring-${s.system}-${share}`,
+      letter: s.system === 'bicing' ? 'b' : 'a', bikes: String(bikes ?? ''), docks: String(docks ?? ''),
     },
   };
 }
 
-// The ring: bikes from the top, clockwise and thicker; free docks fill the rest, thinner
-function ringImage(share) {
+// The ring, in the hue of its system: bikes from the top, clockwise and solid; free docks fill the rest, soft
+function ringImage({ solid, soft }, share) {
   const ratio = 2, size = 48, c = size / 2, r = 18;
   const canvas = Object.assign(document.createElement('canvas'), { width: size * ratio, height: size * ratio });
   const g = canvas.getContext('2d');
@@ -79,27 +81,60 @@ function ringImage(share) {
     g.beginPath(); g.arc(c, c, r, from * 2 * Math.PI - Math.PI / 2, to * 2 * Math.PI - Math.PI / 2); g.stroke();
   };
   if (share < 0) arc(0, 1, S.off, 2);
-  else if (share === 0) arc(0, 1, S.docks, 3);
-  else if (share === 100) arc(0, 1, S.bikes, 6);
+  else if (share === 0) arc(0, 1, soft, 6);
+  else if (share === 100) arc(0, 1, solid, 6);
   else {
     const gap = 0.012;
-    arc(gap, share / 100 - gap, S.bikes, 6);
-    arc(share / 100 + gap, 1 - gap, S.docks, 3);
+    arc(gap, share / 100 - gap, solid, 6);
+    arc(share / 100 + gap, 1 - gap, soft, 6);
   }
   return g.getImageData(0, 0, canvas.width, canvas.height);
 }
 
+// The two modes of the map: normal (systems) and status (empty, full and out-of-service stations)
+let mode = 'normal';
+let onMode = () => {}; // repaints the dots, once the map has them
+function setMode(next) {
+  mode = next;
+  for (const b of $('modes').children) b.setAttribute('aria-pressed', b.dataset.mode === mode);
+  $('legend-normal').hidden = mode !== 'normal';
+  $('legend-status').hidden = mode !== 'status';
+  onMode();
+}
+$('modes').addEventListener('click', (e) => { if (e.target.dataset.mode) setMode(e.target.dataset.mode); });
+setMode(mode);
+
 function addStations(map, features) {
   for (const share of [-1, ...Array.from({ length: 21 }, (_, i) => i * 5)]) {
-    map.addImage(`ring-${share}`, ringImage(share), { pixelRatio: 2 });
+    for (const [system, colors] of Object.entries(S.systems)) {
+      map.addImage(`ring-${system}-${share}`, ringImage(colors, share), { pixelRatio: 2 });
+    }
   }
   map.addSource('stations', { type: 'geojson', data: { type: 'FeatureCollection', features } });
 
   const byZoom = (...stops) => ['interpolate', ['linear'], ['zoom'], ...stops];
   const byState = (empty, full, off, ok) => ['match', ['get', 'state'], 'empty', empty, 'full', full, 'off', off, ok];
-  const system = ['match', ['get', 'system'], 'bicing', S.bicing, S.ambici];
+  const bySystem = (shade) => ['match', ['get', 'system'], 'bicing', BICING[shade], AMBICI[shade]];
+  const system = bySystem('solid');
   const systemOrOff = ['case', ['==', ['get', 'state'], 'off'], S.off, system];
-  const order = byState(2, 3, 0, 1); // empty and full stations are drawn over the rest
+  const order = byState(3, 2, 1, 0); // empty, full and out-of-service stations are drawn over the rest
+
+  // The dots of the far view. Every dot has the same outer size in both modes: an empty station's outline
+  // is taken from its radius. From zoom 13.2 on, the dot is the centre of the ring and both modes are equal.
+  const DOTS = {
+    normal: {
+      'circle-radius': byZoom(10, 1.8, 12, 3.4, 13.2, 5.5, 14, 8, 16, 11),
+      'circle-color': byZoom(12.7, system, 13.2, systemOrOff),
+      'circle-stroke-color': S.ui.surface,
+      'circle-stroke-width': byZoom(10, 0.3, 12.7, 0.6, 13.2, 0),
+    },
+    status: {
+      'circle-radius': byZoom(10, byState(1.1, 1.8, 1.8, 1.8), 12, byState(2.6, 3.4, 3.4, 3.4), 13.2, 5.5, 14, 8, 16, 11),
+      'circle-color': byZoom(12.7, byState('#ffffff', system, S.off, bySystem('soft')), 13.2, systemOrOff),
+      'circle-stroke-color': byState(system, S.ui.surface, S.ui.surface, S.ui.surface),
+      'circle-stroke-width': byZoom(10, byState(1, 0.3, 0.3, 0.3), 12.7, byState(1.4, 0.6, 0.6, 0.6), 13.2, 0),
+    },
+  };
 
   map.addLayer({
     id: 'selected', type: 'circle', source: 'stations', filter: ['==', ['get', 'key'], ''],
@@ -113,22 +148,20 @@ function addStations(map, features) {
   map.addLayer({
     id: 'dots', type: 'circle', source: 'stations',
     layout: { 'circle-sort-key': order },
-    paint: {
-      'circle-radius': byZoom(10, byState(2.2, 3, 1.6, 1.8), 12, byState(4, 5.6, 2.8, 3.4), 13.2, 5.5, 14, 8, 16, 11),
-      'circle-color': byZoom(12.7, byState(S.ui.surface, S.bikes, S.off, system), 13.2, systemOrOff),
-      'circle-stroke-color': byState(S.docks, S.ui.surface, S.ui.surface, S.ui.surface),
-      'circle-stroke-width': byZoom(10, byState(1.4, 0.6, 0.3, 0.3), 12.7, byState(2.2, 1, 0.6, 0.6), 13.2, 0),
-    },
+    paint: DOTS[mode],
   });
+  onMode = () => {
+    for (const [property, value] of Object.entries(DOTS[mode])) map.setPaintProperty('dots', property, value);
+  };
   map.addLayer({
     id: 'letters', type: 'symbol', source: 'stations', minzoom: 13.1,
     layout: { 'text-field': ['get', 'letter'], 'text-font': ['Noto Sans Bold'], 'text-size': byZoom(13, 8, 14, 10, 16, 14), 'text-allow-overlap': true, 'text-ignore-placement': true },
-    paint: { 'text-color': S.dark ? '#141516' : '#ffffff', 'text-opacity': byZoom(13.1, 0, 13.4, 1) },
+    paint: { 'text-color': '#ffffff', 'text-opacity': byZoom(13.1, 0, 13.4, 1) },
   });
   map.addLayer({
     id: 'numbers', type: 'symbol', source: 'stations', minzoom: 14.5, filter: ['!=', ['get', 'state'], 'off'],
     layout: {
-      'text-field': ['format', ['get', 'bikes'], { 'text-color': S.bikes }, '  ', {}, ['get', 'docks'], { 'text-color': S.docks }],
+      'text-field': ['format', ['get', 'bikes'], { 'text-color': bySystem('bikesText') }, '  ', {}, ['get', 'docks'], { 'text-color': bySystem('docksText') }],
       'text-font': ['Noto Sans Bold'], 'text-size': byZoom(14.5, 13, 16, 16), 'text-anchor': 'top', 'text-offset': [0, 1.6],
       'text-allow-overlap': true, 'text-ignore-placement': true,
     },
@@ -139,14 +172,16 @@ function addStations(map, features) {
 // --- Station card ---
 function openCard(map, s) {
   const known = s.num_vehicles_available !== null && s.num_docks_available !== null;
-  $('card-system').textContent = SYSTEM_NAME[s.system];
+  $('card').style.setProperty('--bikes', S.systems[s.system].solid);
+  $('card').style.setProperty('--docks', S.systems[s.system].soft);
+  $('card-system').textContent = s.system;
   $('card-name').textContent = s.name;
   $('card-bikes').textContent = s.num_vehicles_available ?? '–';
   $('card-docks').textContent = s.num_docks_available ?? '–';
   $('card-bar').hidden = !known;
   $('card-bar').children[0].style.flex = s.num_vehicles_available || 0;
   $('card-bar').children[1].style.flex = s.num_docks_available || 0;
-  $('card-capacity').textContent = `Capacidad: ${s.capacity} anclajes`;
+  $('card-capacity').textContent = `Capacidad: ${s.capacity}`;
   $('card-notes').textContent = [
     (!s.is_renting || !s.is_returning) && 'Estación fuera de servicio.',
     s.is_frozen && 'El recuento lleva tiempo sin cambiar y puede no ser correcto.',
@@ -173,37 +208,52 @@ const usage = {
 };
 usage.total = hours.map((_, i) => (usage.bicing[i] * FLEET.bicing + usage.ambici[i] * FLEET.ambici) / (FLEET.bicing + FLEET.ambici));
 const LINES = [
-  { id: 'total', name: 'Total', color: S.ui.text, fleet: FLEET.bicing + FLEET.ambici },
-  { id: 'bicing', name: 'Bicing', color: S.bicing, fleet: FLEET.bicing },
-  { id: 'ambici', name: 'AMBici', color: S.ambici, fleet: FLEET.ambici },
+  { id: 'total', name: 'total', color: S.ui.text, fleet: FLEET.bicing + FLEET.ambici },
+  { id: 'bicing', name: 'bicing', color: BICING.solid, fleet: FLEET.bicing },
+  { id: 'ambici', name: 'ambici', color: AMBICI.solid, fleet: FLEET.ambici },
 ];
+// The chart shows one unit at a time; the table above it always shows both
+const UNITS = {
+  share: { marks: [0, 5, 10, 15], label: (v) => `${v}%`, value: (l, i) => usage[l.id][i] },
+  bikes: { marks: [0, 400, 800, 1200], label: (v) => String(v), value: (l, i) => (usage[l.id][i] / 100) * l.fleet },
+};
+let unit = 'bikes';
+const PLOT = { left: 38, right: 6, top: 6, bottom: 20 };
 let at = 34; // 08:30
 
 function drawChart() {
   const box = $('plot').getBoundingClientRect();
   if (!box.width) return;
-  const left = 32, right = 6, top = 6, bottom = 20, max = 15;
+  const { left, right, top, bottom } = PLOT;
+  const { marks, label, value } = UNITS[unit];
+  const max = marks.at(-1);
   const x = (i) => left + (i / 96) * (box.width - left - right);
   const y = (v) => box.height - bottom - (v / max) * (box.height - top - bottom);
-  const grid = [0, 5, 10, 15].map((v) => `<line x1="${left}" x2="${box.width - right}" y1="${y(v)}" y2="${y(v)}" stroke="${S.ui.line}" stroke-opacity="${S.ui.radius === '0px' ? 0.2 : 1}"/><text x="${left - 6}" y="${y(v) + 4}" text-anchor="end">${v}%</text>`).join('');
-  const ticks = [0, 6, 12, 18, 24].map((h) => `<text x="${x(h * 4)}" y="${box.height - 4}" text-anchor="${h === 24 ? 'end' : 'middle'}">${h} h</text>`).join('');
-  const lines = [...LINES].reverse().map((l) => `<polyline fill="none" stroke="${l.color}" stroke-width="2" stroke-linejoin="round" points="${usage[l.id].map((v, i) => `${x(i)},${y(v)}`).join(' ')}"/>`).join('');
+  const grid = marks.map((v) => `<line x1="${left}" x2="${box.width - right}" y1="${y(v)}" y2="${y(v)}" stroke="${S.ui.line}"/><text x="${left - 6}" y="${y(v) + 4}" text-anchor="end">${label(v)}</text>`).join('');
+  const ticks = [0, 6, 12, 18, 24].map((h) => `<text x="${x(h * 4)}" y="${box.height - 4}" text-anchor="${h === 24 ? 'end' : 'middle'}">${h}h</text>`).join('');
+  const lines = [...LINES].reverse().map((l) => `<polyline fill="none" stroke="${l.color}" stroke-width="2" stroke-linejoin="round" points="${hours.map((_, i) => `${x(i)},${y(value(l, i))}`).join(' ')}"/>`).join('');
   const cursor = `<line x1="${x(at)}" x2="${x(at)}" y1="${top}" y2="${box.height - bottom}" stroke="${S.ui.text}"/>`
-    + LINES.map((l) => `<circle cx="${x(at)}" cy="${y(usage[l.id][at])}" r="4.5" fill="${l.color}" stroke="${S.ui.surface}" stroke-width="2"/>`).join('');
+    + LINES.map((l) => `<circle cx="${x(at)}" cy="${y(value(l, at))}" r="4.5" fill="${l.color}" stroke="${S.ui.surface}" stroke-width="2"/>`).join('');
   $('plot').innerHTML = `<svg viewBox="0 0 ${box.width} ${box.height}">${grid}${ticks}${lines}${cursor}</svg>`;
 
   const minutes = at * 15;
-  $('usage-time').textContent = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+  $('usage-time').textContent = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}h`;
   $('usage-values').innerHTML = LINES.map((l) => {
     const share = usage[l.id][at];
-    return `<tr><td><i class="line-key" style="background:${l.color}"></i>${l.name}</td><td>${share.toFixed(1).replace('.', ',')} %</td><td>${Math.round((share / 100) * l.fleet).toLocaleString('es-ES')}</td></tr>`;
+    return `<tr><td><i class="line-key" style="background:${l.color}"></i>${l.name}</td><td>${Math.round((share / 100) * l.fleet).toLocaleString('es-ES')}</td><td>${share.toFixed(1).replace('.', ',')} %</td></tr>`;
   }).join('');
 }
 function moveCursor(event) {
   const box = $('plot').getBoundingClientRect();
-  at = Math.min(96, Math.max(0, Math.round(((event.clientX - box.left - 32) / (box.width - 38)) * 96)));
+  at = Math.min(96, Math.max(0, Math.round(((event.clientX - box.left - PLOT.left) / (box.width - PLOT.left - PLOT.right)) * 96)));
   drawChart();
 }
+$('units').addEventListener('click', (e) => {
+  if (!e.target.dataset.unit) return;
+  unit = e.target.dataset.unit;
+  for (const b of $('units').children) b.setAttribute('aria-pressed', b === e.target);
+  drawChart();
+});
 $('plot').addEventListener('pointerdown', (e) => { $('plot').setPointerCapture(e.pointerId); moveCursor(e); });
 $('plot').addEventListener('pointermove', moveCursor);
 $('plot').addEventListener('keydown', (e) => {
@@ -228,16 +278,9 @@ async function start() {
       return r.json();
     }),
   ]);
-  $('data-time').textContent = `Datos de las ${localTime(data.data_instant)} · ${localDay(new Date(data.data_instant))}`;
-  $('usage-day').textContent = localDay(new Date(new Date(data.data_instant) - 24 * 3600 * 1000));
+  $('data-time').textContent = `Datos del ${localDayAndTime(data.data_instant)}`;
 
-  const centre = [2.1700, 41.3900];
-  const camera = {
-    far: { center: isPhone ? [2.150, 41.395] : [2.130, 41.395], zoom: isPhone ? 11 : 12 },
-    medium: { center: centre, zoom: 13.6 },
-    near: { center: centre, zoom: 15.2 },
-    card: { center: centre, zoom: 15.2 },
-  }[view] || { center: centre, zoom: 12 };
+  const camera = { center: isPhone ? [2.150, 41.395] : [2.130, 41.395], zoom: isPhone ? 11 : 12 };
   const map = new maplibregl.Map({ container: 'map', style: repaint(style), ...camera, minZoom: 9, attributionControl: { compact: true }, dragRotate: false });
   map.touchZoomRotate.disableRotation();
 
@@ -253,10 +296,6 @@ async function start() {
       if (hit) openCard(map, byKey.get(hit.properties.key)); else closeCard(map);
     });
     $('card-close').addEventListener('click', () => closeCard(map));
-    if (view === 'card') {
-      const away = (s) => Math.hypot(s.longitude - centre[0], s.latitude - centre[1]);
-      openCard(map, [...stations].sort((a, b) => away(a) - away(b))[0]);
-    }
   });
   drawChart();
 }

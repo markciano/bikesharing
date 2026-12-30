@@ -16,12 +16,12 @@ python3 -m http.server 8041 --bind 127.0.0.1 --directory spikes/web-page
 
 ## 1. Visual style
 
-- **Question:** which background, colours and typeface does the page have?
-- **Evidence for:** [s024 › D5](../../docs/spikes/s024-web-page.md#d5-visual-direction-and-screen-sizes).
+- **Question:** which colours does the page have, and how does each station look at each distance?
+- **Evidence for:** [s024 › D3](../../docs/spikes/s024-web-page.md#d3-stations-on-the-map) and [D5](../../docs/spikes/s024-web-page.md#d5-visual-direction-and-screen-sizes).
 - **Input:** `data/latest-station-count.json`. The chart of the fleet's use shows invented data, since its file is not published yet.
 - **Files:**
-  - `styles.js`: what changes between the three styles;
-  - `mockup.html`, `mockup.css` and `mockup.js`: the page they share;
-  - `index.html`: the three styles, each at phone and computer size.
-- **Open:** <http://127.0.0.1:8041/visual-style/>
+  - `styles.js`: the colours, the typeface and the corners;
+  - `mockup.html`, `mockup.css` and `mockup.js`: the page, with a switch between the normal map and the one of empty and full stations;
+  - `index.html`: the page at phone and computer size, side by side.
+- **Open:** <http://127.0.0.1:8041/visual-style/>, or <http://127.0.0.1:8041/visual-style/mockup.html> for the page alone.
 - **Output:** the page on screen, in a few seconds.
