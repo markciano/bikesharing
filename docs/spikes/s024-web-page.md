@@ -21,7 +21,8 @@ Current: where work resumes, with only the context the next session needs: the s
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
 - Current: Questions, framing: D1–D5 set the areas, the first version, the stations on the map, their card and the visual style, approved on the mock-up in `spikes/web-page/visual-style/` (its README says how to open it). The [web style guide](../web-style-guide.md) says how to apply what is approved; its exact values become design tokens in `web/` when the page is built. Next, the tools and the base map.
-  - Still to decide: stations so close that they overlap at medium and near distance, and the language of the page (Spanish in the mock-up).
+  - To decide with the base map: its credits, whose text and folding depend on its licence, and the typeface of the letters and numbers on the map.
+  - Left for later, by the owner's choice: whether the card explains why bikes and free docks do not always add up to the capacity ([Bicing › `station_status`](../sources/bicing.md#station_status)).
   - To propose: a rule in `CLAUDE.md` to explain what will be done, and wait for the owner's decision, before running commands.
   - To tear down when no longer needed: the public copy of the first mock-ups, the Cloudflare Worker `bikesharing-mockups`.
 
@@ -91,7 +92,7 @@ A switch on the map chooses between two views, which differ only from far. Every
 | Empty | The same | White, with an outline in its system's colour |
 | Out of service | The same | Grey |
 
-In the availability view, the stations that stand out are drawn over the rest.
+In the availability view, the stations that stand out are drawn over the rest. The dots last well beyond the first view, until the rings have room (zoom 13.5 in the mock-up), so the availability can still be read after zooming in. Stations that overlap are drawn one over another, and separate as the map gets closer.
 
 - **Colours:** one hue per system. The solid colour means bikes and its soft tone means free docks, in the ring and in the numbers, whose tones are darker so that they can be read. An out-of-service station is grey from near too.
 - **Legend:** always open, without a title. It names the two systems, or the full, empty and out-of-service stations. The ring has no legend: it must be understood by itself.
@@ -115,6 +116,8 @@ Selecting a station opens a card over the map: at one side on a large screen, an
 - the time of the data, with a notice if the count is frozen ([d016 › D2](../designs/d016-station-stock-and-dimensions.md#d2-frozen-count));
 - in AMBici, whether it is a +P station, where a bike can be left beside the docks when they are full.
 
+An out-of-service station shows "Fuera de servicio" in the place of its counts, which are missing or of no use to the visitor: a zero would state something the source does not say. Its capacity is shown when it is above zero.
+
 A link that opens the route in Google Maps can be added at any time, since it only needs the station's coordinates.
 
 #### D5. Visual direction and screen sizes
@@ -124,6 +127,10 @@ The base map is light, in greyscale and with few labels, so that colour is reser
 - **Colours:** red (`#ff3b0f`) for Bicing and dark blue (`#344893`) for AMBici. Both come from AMBici's brand manual, and the red is also close to Bicing's own. The manual gives no valid screen value for the blue, Pantone Reflex Blue U, so this one is an approximation.
 - **Typeface:** Inter, which is free and reads well at small sizes.
 - **Texts:** the page is called "bikesharing", and the names of the systems are in lowercase, as in their logos.
+- **Language:** Spanish in the first version, with every text in a file apart from the code (internationalisation), so that a translation is one more file.
+- **Motion:** short transitions, of about 0.3 s, and only where they help to follow what changed. They need no library, and are off for visitors who ask their device for less motion. The shared element of D2 is left for the real page, since the map and the card are drawn apart.
+- **Author:** the name, with the logos of LinkedIn and GitHub: always visible on a computer, and behind an "i" in the title box on a phone.
+- **Credits of the base map:** visible when the page opens; they fold behind a small "i" after 5 s or when the map moves, as [OpenStreetMap's guidelines](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines) allow.
 
 One page serves every screen and adapts its layout to the width (responsive design), with the same content on all of them:
 
