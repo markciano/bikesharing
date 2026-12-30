@@ -21,7 +21,6 @@ Current: where work resumes, with only the context the next session needs: the s
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
 - Current: Questions, framing: D1–D5 set the areas, the first version, the stations on the map, their card and the visual style, approved on the mock-up in `spikes/web-page/visual-style/` (its README says how to open it). The [web style guide](../web-style-guide.md) says how to apply what is approved; its exact values become design tokens in `web/` when the page is built. Next, the tools and the base map.
-  - Left for later, by the owner's choice: whether the card explains why bikes and free docks do not always add up to the capacity ([Bicing › `station_status`](../sources/bicing.md#station_status)).
   - To tear down when no longer needed: the public copy of the first mock-ups, the Cloudflare Worker `bikesharing-mockups`.
 
 ## 1. Questions — what we need to know
@@ -110,7 +109,8 @@ In the availability view, the stations that stand out are drawn over the rest. T
 Selecting a station opens a card over the map: at one side on a large screen, and from the bottom on a phone, without covering the whole map. In the first version it is only read:
 
 - the station's name and system;
-- its bikes and free docks, over its capacity;
+- its bikes and free docks, next to its capacity;
+- a line when they do not add up to the capacity, as at about 3 of every 4 Bicing stations in the mock-up's data. It gives the difference as the provider's data and no cause, since the feeds do not tell it ([Bicing › `station_status`](../sources/bicing.md#station_status));
 - the time of the data, with a notice if the count is frozen ([d016 › D2](../designs/d016-station-stock-and-dimensions.md#d2-frozen-count));
 - in AMBici, whether it is a +P station, where a bike can be left beside the docks when they are full.
 
