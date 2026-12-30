@@ -87,13 +87,20 @@ td:nth-child(2) { font-weight: 700; }
 #card-system { font-size: 13px; color: var(--muted); }
 #card h2 { font-size: 18px; line-height: 1.25; margin-right: 36px; }
 /* It takes the place of the figures in an out-of-service station */
-#card-off { margin: 12px 0; font-size: 16px; font-weight: 600; }
-.counts { display: flex; gap: 28px; margin: 12px 0 10px; }
-.counts strong { display: block; font-size: 38px; line-height: 1; font-variant-numeric: tabular-nums; }
-.counts span { font-size: 13px; color: var(--muted); }
-#card-bar { display: flex; gap: 2px; height: 8px; margin-bottom: 8px; }
-#card-capacity, #card-time { font-size: 13px; color: var(--muted); }
-#card-notes { font-size: 13px; }
+#card-off { align-self: center; font-size: 16px; font-weight: 600; }
+/* Each label sits over its figure and centred with it; the capacity goes to the right, as context */
+.counts { display: flex; gap: 24px; margin: 12px 0 10px; }
+.counts div { text-align: center; }
+.counts div:last-child { margin-left: auto; }
+.counts span { display: block; font-size: 13px; color: var(--muted); }
+.counts strong { display: block; font-size: 38px; line-height: 44px; font-variant-numeric: tabular-nums; }
+#card-docks { color: color-mix(in srgb, var(--text) 65%, var(--surface)); }
+#card-capacity { font-size: 24px; font-weight: 600; color: var(--muted); }
+#card-bar { display: flex; gap: 2px; height: 8px; }
+#card-notes { font-size: 13px; margin-top: 12px; }
+#card-notes:empty { display: none; }
+#card-time { font-size: 13px; color: var(--muted); margin-top: 12px; }
+#card-notes:not(:empty) + #card-time { margin-top: 2px; }
 
 /* Author: unfolded with the "i" of the title box */
 #author-toggle { position: absolute; top: 8px; right: 6px; }

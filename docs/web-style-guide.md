@@ -34,8 +34,11 @@ The typeface is Inter. The texts are in Spanish, in a file apart from the code s
 | Page and systems, always in lowercase | "bikesharing", "bicing", "ambici" |
 | States of a station, with a capital | "Llena", "Vacía", "Fuera de servicio" |
 | Free docks | "huecos", not "anclajes libres" |
-| Capacity | "Capacidad: 27" |
+| Labels and options of a switch, with a capital | "Bicis", "Huecos", "Capacidad"; "Estaciones", "Disponibilidad" |
 | +P station | "Estación **+P**", with no explanation |
+| Places that are neither a bike nor a free dock | "2 plazas no disponibles, según bicing", with no cause |
+| More bikes and free docks than places | "Más bicis y huecos que plazas, según ambici"; not shown in a +P station |
+| Notices | One per line, with no full stop |
 | Time, in local time | "21:45h" |
 | Day and time | "miércoles 30-12-2026, 21:45h" |
 | Last complete day | "ayer", or its date when it is an earlier day |
@@ -44,7 +47,7 @@ The typeface is Inter. The texts are in Spanish, in a file apart from the code s
 
 From far, a switch chooses what the dots show. All dots have the same size.
 
-| "estaciones" | "disponibilidad" |
+| "Estaciones" | "Disponibilidad" |
 |---|---|
 | ![Map from far with every station in the colour of its system](images/web-style-guide/map-stations.png) | ![Map from far where full, empty and out-of-service stations stand out](images/web-style-guide/map-availability.png) |
 
@@ -62,7 +65,8 @@ TODO(T041.1): decide the typeface of the letters and numbers on the map, now Not
 |---|---|
 | ![Card of a station with its bikes, free docks and capacity](images/web-style-guide/station-card.png) | ![Table and line chart of the bikes in use during the day](images/web-style-guide/fleet-use.png) |
 
-- **Card:** a notice appears only when it applies: a frozen count or a +P station. In an out-of-service station, "Fuera de servicio" with its grey dot takes the place of the counts, smaller than the station's name; a capacity of 0 is not shown.
+- **Card:** each label is centred over its number. The numbers are neutral, since the bar already gives the colours: the bikes in the colour of the text, the free docks in a dark grey, and the capacity smaller and lighter, as context.
+- **Notices of the card:** they sit between the bar and the time, only when they apply, in this order: a +P station, a frozen count, and counts that do not add up to the capacity. In an out-of-service station, "Fuera de servicio" with its grey dot takes the place of the counts, smaller than the station's name; a capacity of 0 is not shown.
 - **Use of the fleet:** the switch changes only the chart, and the table always gives both units. The chart has one axis at a time. The panel starts folded on every screen.
 - **On a phone,** the card takes the place of the use of the fleet; on a computer, both are seen at once.
 

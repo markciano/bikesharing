@@ -193,7 +193,9 @@ function addStations(map, features) {
   };
   map.addLayer({
     id: 'letters', type: 'symbol', source: 'stations', minzoom: 13.8,
-    layout: { 'text-field': ['get', 'letter'], 'text-font': ['Noto Sans Bold'], 'text-size': byZoom(13.8, 9, 16, 14), 'text-allow-overlap': true, 'text-ignore-placement': true },
+    layout: { 'text-field': ['get', 'letter'], 'text-font': ['Noto Sans Bold'], 'text-size': byZoom(13.8, 9, 16, 14), 'text-allow-overlap': true, 'text-ignore-placement': true,
+      // The "a" has no ascender, so it looks low where the "b" looks centred: it is raised, in parts of its size
+      'text-offset': ['match', ['get', 'letter'], 'a', ['literal', [0, -0.09]], ['literal', [0, 0]]] },
     paint: { 'text-color': '#ffffff', 'text-opacity': byZoom(13.8, 0, 14.1, 1) },
   });
   map.addLayer({
@@ -215,17 +217,23 @@ function openCard(map, s) {
   $('card-system').textContent = s.system;
   $('card-name').textContent = s.name;
   $('card-off').hidden = !off;
-  for (const id of ['card-counts', 'card-bar']) $(id).hidden = off;
-  $('card-capacity').hidden = !s.capacity; // some out-of-service stations come with a capacity of 0
+  for (const el of [$('card-bikes').parentElement, $('card-docks').parentElement, $('card-bar')]) el.hidden = off;
+  $('card-capacity').parentElement.hidden = !s.capacity; // some out-of-service stations come with a capacity of 0
   $('card-bikes').textContent = s.num_vehicles_available;
   $('card-docks').textContent = s.num_docks_available;
   $('card-bar').children[0].style.flex = s.num_vehicles_available || 0;
   $('card-bar').children[1].style.flex = s.num_docks_available || 0;
-  $('card-capacity').textContent = `Capacidad: ${s.capacity}`;
-  $('card-notes').innerHTML = [ // fixed texts only, never data
-    s.is_frozen && !off &&'El recuento lleva tiempo sin cambiar y puede no ser correcto.',
+  $('card-capacity').textContent = s.capacity;
+  // Places that are neither a bike nor a free dock. The source does not say why, so the note gives no cause.
+  // Below 0 there are more bikes and docks than places, which +P explains where there is one.
+  const missing = off || !s.capacity ? 0 : s.capacity - s.num_vehicles_available - s.num_docks_available;
+  const notes = [ // one line each; fixed texts, with only a number and the system's name from the data
     s.has_plus_p && 'Estación <strong>+P</strong>',
-  ].filter(Boolean).join(' ');
+    s.is_frozen && !off && 'El recuento lleva tiempo sin cambiar y puede no ser correcto',
+    missing > 0 && `${missing} ${missing === 1 ? 'plaza no disponible' : 'plazas no disponibles'}, según ${s.system}`,
+    missing < 0 && !s.has_plus_p && `Más bicis y huecos que plazas, según ${s.system}`,
+  ];
+  $('card-notes').innerHTML = notes.filter(Boolean).map((note) => `<p>${note}</p>`).join('');
   $('card-time').textContent = `Datos de las ${localTime(s.captured_at)}`;
   $('card').hidden = false;
   document.body.classList.add('has-card');

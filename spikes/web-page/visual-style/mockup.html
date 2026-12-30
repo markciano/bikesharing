@@ -28,8 +28,8 @@
 
   <section class="panel" id="legend" aria-label="Vista del mapa">
     <div class="switch" id="modes">
-      <button data-mode="normal">estaciones</button>
-      <button data-mode="status">disponibilidad</button>
+      <button data-mode="normal">Estaciones</button>
+      <button data-mode="status">Disponibilidad</button>
     </div>
     <div id="legends">
     <ul id="legend-normal">
@@ -73,14 +73,14 @@
     <button id="card-close" aria-label="Cerrar">×</button>
     <p id="card-system"></p>
     <h2 id="card-name"></h2>
-    <p id="card-off"><i class="key off"></i>Fuera de servicio</p>
-    <div class="counts" id="card-counts">
-      <div><strong id="card-bikes"></strong><span><i class="key bikes"></i>bicis</span></div>
-      <div><strong id="card-docks"></strong><span><i class="key docks"></i>huecos</span></div>
+    <div class="counts">
+      <p id="card-off"><i class="key off"></i>Fuera de servicio</p>
+      <div><span>Bicis</span><strong id="card-bikes"></strong></div>
+      <div><span>Huecos</span><strong id="card-docks"></strong></div>
+      <div><span>Capacidad</span><strong id="card-capacity"></strong></div>
     </div>
     <div id="card-bar"><i class="bikes"></i><i class="docks"></i></div>
-    <p id="card-capacity"></p>
-    <p id="card-notes"></p>
+    <div id="card-notes"></div>
     <p id="card-time"></p>
   </aside>
 
