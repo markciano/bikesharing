@@ -21,9 +21,7 @@ Current: where work resumes, with only the context the next session needs: the s
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
 - Current: Questions, framing: D1–D5 set the areas, the first version, the stations on the map, their card and the visual style, approved on the mock-up in `spikes/web-page/visual-style/` (its README says how to open it). The [web style guide](../web-style-guide.md) says how to apply what is approved; its exact values become design tokens in `web/` when the page is built. Next, the tools and the base map.
-  - To decide with the base map: its credits, whose text and folding depend on its licence, and the typeface of the letters and numbers on the map.
   - Left for later, by the owner's choice: whether the card explains why bikes and free docks do not always add up to the capacity ([Bicing › `station_status`](../sources/bicing.md#station_status)).
-  - To propose: a rule in `CLAUDE.md` to explain what will be done, and wait for the owner's decision, before running commands.
   - To tear down when no longer needed: the public copy of the first mock-ups, the Cloudflare Worker `bikesharing-mockups`.
 
 ## 1. Questions — what we need to know
@@ -179,6 +177,17 @@ The library was checked against the [guiding questions](../designs/d002-requirem
   - Leaflet, which is lighter, but is designed for base maps made of images: repainting the map and the continuous zoom would need add-ons;
   - OpenLayers, which could do the same, but would mean redoing what already works with no visible gain.
 
+#### D8. Base map provider
+
+The streets, the sea and the names behind the stations come from [OpenFreeMap](https://openfreemap.org/), the provider of the mock-up. It is free, with no account and no limit of visits, it allows public use, and it updates its map every week. Abuse therefore cannot bill, and there is nothing to maintain.
+
+- **Risk accepted:** its [terms](https://openfreemap.org/tos/) give no guarantee, and the service may stop without notice. A temporary outage is the likely case, and nothing is done about it: the page keeps its own copy of the map's style, so the stations, the card and the chart still work over a plain background. No alternative is prepared, since one person maintains the page and a permanent closure is unlikely. **refines [s013 › P5](s013-visualization-tool.md#55-production-inputs)**
+- **Credits:** `OpenFreeMap © OpenMapTiles Data from OpenStreetMap`, with their links. They fold as D5 sets.
+- **Rejected:**
+  - a map file of our own, since Cloudflare's static assets [do not serve parts of a file](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/), which this format needs; it would have to be split and renewed by hand;
+  - MapTiler and Stadia Maps, since they need an account and have a monthly quota that abuse could use up, which would leave the map without its background;
+  - CARTO, since it [does not allow folding its credits](https://carto.com/attributions).
+
 <!-- In this order, so the reader finds what matters first:
 1. The decision and why, in one short paragraph. If it depends on a Q, name it and what happens if its Gate fails.
 2. What would change it, and what would not, each with the action to take. Only when a later event could reopen it.
@@ -216,7 +225,8 @@ Each criterion is measurable and says whether it is a hard cut or a guide. The t
 
 | Question | Notes |
 |---|---|
-| Which base map provider is used, and which is the alternative? | From [s013 › P5](s013-visualization-tool.md#55-production-inputs): licence, limits and attribution of each one |
+| How far can the visitor move the map? | Candidate: Barcelona and the nearby cities with stations, with a small margin |
+| What do the names on the map show, and in which typeface are they and the stations' numbers? | The mock-up has few names; the metro stations are missed, and are added if it is cheap |
 | How do the map and the charts work on a phone? | From [s013 › P4](s013-visualization-tool.md#55-production-inputs); D3 replaces its grouping of stations |
 | How fast do about 780 stations render, and how large are the data files? | From [s013 › P3](s013-visualization-tool.md#55-production-inputs): both are estimates so far. Candidate criterion: the main content shows in 2.5 s or less on a phone (Largest Contentful Paint, Core Web Vitals), loading first what is seen first |
 | How are the changes seen while the page is built? | Candidate: a local server that refreshes the browser on each change, also reachable from a phone |
