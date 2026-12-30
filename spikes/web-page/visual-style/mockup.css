@@ -41,6 +41,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 #usage, #card { left: 12px; right: 12px; bottom: 12px; }
 #usage-toggle { width: 100%; padding: 14px 16px; display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; }
 #usage-toggle small { font-weight: 400; color: var(--muted); }
+/* The arrow points up when the panel can be opened, and down when it can be closed */
+#usage-toggle small::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 12px; border: solid var(--text); border-width: 2px 0 0 2px; transform: translateY(2px) rotate(45deg); }
+#usage.open #usage-toggle small::after { transform: translateY(-2px) rotate(225deg); }
 #usage-body { display: none; padding: 0 16px 14px; }
 #usage.open #usage-body { display: block; }
 body.has-card #usage { display: none; }
@@ -81,10 +84,8 @@ td:nth-child(2) { font-weight: 700; }
   #legend { top: 106px; left: 20px; width: 350px; }
   #usage { left: 20px; right: auto; bottom: 20px; width: 350px; }
   body.has-card #usage { display: block; }
-  #usage-toggle { cursor: default; }
-  #usage-body { display: block; }
   #plot { height: 180px; }
-  #card { left: auto; right: 20px; top: 20px; bottom: auto; width: 330px; padding: 20px; }
-  #author { display: block; bottom: 20px; left: 390px; padding: 8px 14px; font-size: 13px; }
+  #card { left: auto; right: 20px; top: 68px; bottom: auto; width: 330px; padding: 20px; }
+  #author { display: block; top: 20px; right: 20px; padding: 8px 14px; font-size: 13px; }
   .maplibregl-ctrl-bottom-right { bottom: 10px; }
 }

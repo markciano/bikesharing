@@ -182,10 +182,10 @@ function openCard(map, s) {
   $('card-bar').children[0].style.flex = s.num_vehicles_available || 0;
   $('card-bar').children[1].style.flex = s.num_docks_available || 0;
   $('card-capacity').textContent = `Capacidad: ${s.capacity}`;
-  $('card-notes').textContent = [
+  $('card-notes').innerHTML = [ // fixed texts only, never data
     (!s.is_renting || !s.is_returning) && 'Estación fuera de servicio.',
     s.is_frozen && 'El recuento lleva tiempo sin cambiar y puede no ser correcto.',
-    s.has_plus_p && 'Estación +P: si está llena, puedes dejar la bici junto a los anclajes.',
+    s.has_plus_p && 'Estación <strong>+P</strong>',
   ].filter(Boolean).join(' ');
   $('card-time').textContent = `Datos de las ${localTime(s.captured_at)}`;
   $('card').hidden = false;
@@ -263,10 +263,12 @@ $('plot').addEventListener('keydown', (e) => {
   at = Math.min(96, Math.max(0, at + step));
   drawChart();
 });
-$('usage-toggle').addEventListener('click', () => {
+function toggleUsage() {
   $('usage-toggle').setAttribute('aria-expanded', $('usage').classList.toggle('open'));
   drawChart();
-});
+}
+$('usage-toggle').addEventListener('click', toggleUsage);
+if (!isPhone) toggleUsage(); // it starts open on a computer and closed on a phone
 addEventListener('resize', drawChart);
 
 // --- Start ---
