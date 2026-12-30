@@ -138,7 +138,7 @@ Five new requirements, R30–R34, and the other threats documented without a req
 | TH4 | A compromised JavaScript library runs in the visitor's browser (Tampering) | Third-party code on the page of whoever visits it | Pinned libraries served from the page's own address, with no third-party scripts | R33 |
 | TH5 | Text in a feed, such as a station name, contains code (Tampering) | It would run in the visitor's browser; unlikely, since the feeds come from the operators | Data is always shown as text, never as HTML | R34 |
 | TH6 | A flood of visits or bots (Denial of service) | Slow or unavailable page while it lasts, with no bill | Accepted: D1, D4 and the N5 cut in D3 | None |
-| TH7 | The base map provider stops the service (Denial of service) | Map with no background; free providers give no guarantees | Accepted: T041 chooses a provider and an alternative | None |
+| TH7 | The base map provider stops the service (Denial of service) | Map with no background; free providers give no guarantees | Accepted: T041 chooses a provider and an alternative **→ [s024 › D8](s024-web-page.md#d8-base-map-provider)** | None |
 | TH8 | The base map provider sees visitors' IP addresses (Information disclosure) | Low | Accepted, with no cookies or analytics; reviewed if T041 wants analytics | None |
 | TH9 | No record of who published each version (Repudiation) | Low: there is one operator | Accepted | None |
 
@@ -199,7 +199,7 @@ The visualization is a public static web page with JavaScript, without login, wh
 | P2 | The owner creates the Worker once (Admin); the first real deployment checks the Editor token scoped to "Specified Workers" with static assets; the fallback is a separate Cloudflare account | TH1 | T041's design |
 | P3 | Measure errors while deploying, how soon a same-named file refreshes, rendering of about 780 stations and real file sizes | D3, D4 | T041's design; rendering and file sizes in [s024](s024-web-page.md) |
 | P4 | Group stations when the map is zoomed out, since all of them at once would hide the map, and design the map and charts for phones | D3, R29 | [s024](s024-web-page.md) |
-| P5 | Choose a base map provider and an alternative, with its attribution: OSM's tile server needs visible attribution and has no guarantee; Protomaps offers a file to host | TH7, N2 | [s024](s024-web-page.md) |
+| P5 | Choose a base map provider and an alternative, with its attribution: OSM's tile server needs visible attribution and has no guarantee; Protomaps offers a file to host **→ [s024 › D8](s024-web-page.md#d8-base-map-provider)** | TH7, N2 | [s024](s024-web-page.md) |
 | P6 | Add the page's stack to the project's conventions: pinned runtimes and locked dependencies (ADR-0016, ADR-0017) and its own CI job (ADR-0013) | R33 | T041's design |
 | P7 | No cookies or analytics; reviewed if analytics are wanted | TH8 | T041's design |
 | P8 | The pipeline generates the prepared files from an explicit list and deploys them at the end of a run, with the token from the secret store; a failed deployment does not fail the run's data | D4, R25, R32 | T040's design, with T041 |
