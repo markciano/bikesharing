@@ -50,10 +50,17 @@ function repaint(style) {
 }
 
 // --- Stations ---
+// Out of service: it does not lend or take bikes, or its counts are missing or both zero
+function isOff(s) {
+  const bikes = s.num_vehicles_available;
+  const docks = s.num_docks_available;
+  return !s.is_renting || !s.is_returning || bikes === null || docks === null || bikes + docks === 0;
+}
+
 function toFeature(s) {
   const bikes = s.num_vehicles_available;
   const docks = s.num_docks_available;
-  const off = !s.is_renting || !s.is_returning || bikes === null || docks === null || bikes + docks === 0;
+  const off = isOff(s);
   const state = off ? 'off' : bikes === 0 ? 'empty' : docks === 0 ? 'full' : 'ok';
   // Rounded to 5%; a count of at least one always keeps a visible part
   let share = off ? -1 : Math.round((bikes / (bikes + docks)) * 20) * 5;
@@ -91,14 +98,29 @@ function ringImage({ solid, soft }, share) {
   return g.getImageData(0, 0, canvas.width, canvas.height);
 }
 
+// Puts the fill of each switch under its chosen option, and gives the legends the height of the one in view.
+// The movement is in the CSS.
+function arrange() {
+  for (const id of ['modes', 'units']) {
+    const chosen = $(id).querySelector('[aria-pressed="true"]');
+    if (!chosen.offsetWidth) continue; // its panel is not on screen
+    $(id).style.setProperty('--x', `${chosen.offsetLeft}px`);
+    $(id).style.setProperty('--w', `${chosen.offsetWidth}px`);
+  }
+  $('legends').style.height = `${$('legends').querySelector('.open').offsetHeight}px`;
+}
+addEventListener('resize', arrange);
+document.fonts.ready.then(arrange); // the typeface changes the width of the options
+
 // The two modes of the map: normal (systems) and status (empty, full and out-of-service stations)
 let mode = 'normal';
 let onMode = () => {}; // repaints the dots, once the map has them
 function setMode(next) {
   mode = next;
   for (const b of $('modes').children) b.setAttribute('aria-pressed', b.dataset.mode === mode);
-  $('legend-normal').hidden = mode !== 'normal';
-  $('legend-status').hidden = mode !== 'status';
+  $('legend-normal').classList.toggle('open', mode === 'normal');
+  $('legend-status').classList.toggle('open', mode === 'status');
+  arrange();
   onMode();
 }
 $('modes').addEventListener('click', (e) => { if (e.target.dataset.mode) setMode(e.target.dataset.mode); });
@@ -120,43 +142,59 @@ function addStations(map, features) {
   const order = byState(3, 2, 1, 0); // empty, full and out-of-service stations are drawn over the rest
 
   // The dots of the far view. Every dot has the same outer size in both modes: an empty station's outline
-  // is taken from its radius. From zoom 13.2 on, the dot is the centre of the ring and both modes are equal.
+  // is taken from its radius. The dots turn into rings between zoom RING and RING_END; from there on, the
+  // dot is the centre of the ring and both modes are equal.
+  const RING = 13.5, RING_END = 14;
   const DOTS = {
     normal: {
-      'circle-radius': byZoom(10, 1.8, 12, 3.4, 13.2, 5.5, 14, 8, 16, 11),
-      'circle-color': byZoom(12.7, system, 13.2, systemOrOff),
+      'circle-radius': byZoom(10, 1.8, 12, 3.4, RING, 4.8, RING_END, 7, 16, 11),
+      'circle-color': byZoom(RING, system, RING_END, systemOrOff),
       'circle-stroke-color': S.ui.surface,
-      'circle-stroke-width': byZoom(10, 0.3, 12.7, 0.6, 13.2, 0),
+      'circle-stroke-width': byZoom(10, 0.3, RING, 0.6, RING_END, 0),
     },
     status: {
-      'circle-radius': byZoom(10, byState(1.1, 1.8, 1.8, 1.8), 12, byState(2.6, 3.4, 3.4, 3.4), 13.2, 5.5, 14, 8, 16, 11),
-      'circle-color': byZoom(12.7, byState('#ffffff', system, S.off, bySystem('soft')), 13.2, systemOrOff),
+      'circle-radius': byZoom(10, byState(1.1, 1.8, 1.8, 1.8), 12, byState(2.6, 3.4, 3.4, 3.4), RING, byState(3.6, 4.8, 4.8, 4.8), RING_END, 7, 16, 11),
+      'circle-color': byZoom(RING, byState('#ffffff', system, S.off, bySystem('soft')), RING_END, systemOrOff),
       'circle-stroke-color': byState(system, S.ui.surface, S.ui.surface, S.ui.surface),
-      'circle-stroke-width': byZoom(10, byState(1, 0.3, 0.3, 0.3), 12.7, byState(1.4, 0.6, 0.6, 0.6), 13.2, 0),
+      'circle-stroke-width': byZoom(10, byState(1, 0.3, 0.3, 0.3), 12, byState(1.4, 0.5, 0.5, 0.5), RING, byState(1.8, 0.6, 0.6, 0.6), RING_END, 0),
     },
   };
 
   map.addLayer({
     id: 'selected', type: 'circle', source: 'stations', filter: ['==', ['get', 'key'], ''],
-    paint: { 'circle-radius': byZoom(11, 9, 13, 16, 16, 30), 'circle-color': S.ui.text, 'circle-opacity': 0.9 },
+    paint: { 'circle-radius': byZoom(11, 7, RING, 10, RING_END, 21, 16, 30), 'circle-color': S.ui.text, 'circle-opacity': 0.9 },
   });
   map.addLayer({
-    id: 'rings', type: 'symbol', source: 'stations', minzoom: 12.7,
-    layout: { 'icon-image': ['get', 'ring'], 'icon-size': byZoom(12.7, 0.5, 14, 0.85, 16, 1.15), 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': order },
-    paint: { 'icon-opacity': byZoom(12.7, 0, 13.2, 1) },
+    id: 'rings', type: 'symbol', source: 'stations', minzoom: RING,
+    layout: { 'icon-image': ['get', 'ring'], 'icon-size': byZoom(RING, 0.5, RING_END, 0.8, 16, 1.15),'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': order },
+    paint: { 'icon-opacity': byZoom(RING, 0, RING_END, 1) },
   });
-  map.addLayer({
-    id: 'dots', type: 'circle', source: 'stations',
-    layout: { 'circle-sort-key': order },
-    paint: DOTS[mode],
-  });
+  // One layer of dots per mode, with the status one on top: changing the mode fades it in or out. The normal
+  // one is hidden only once it is covered, so the map never shows through the dots.
+  for (const [id, dotsMode] of [['dots', 'normal'], ['dots-status', 'status']]) {
+    const opacity = dotsMode === mode ? 1 : 0;
+    map.addLayer({
+      id, type: 'circle', source: 'stations',
+      layout: { 'circle-sort-key': order },
+      paint: { ...DOTS[dotsMode], 'circle-opacity': opacity, 'circle-stroke-opacity': opacity },
+    });
+  }
+  const FADE = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 300; // ms
+  const fade = (layer, opacity, transition) => {
+    for (const property of ['circle-opacity', 'circle-stroke-opacity']) {
+      map.setPaintProperty(layer, `${property}-transition`, transition);
+      map.setPaintProperty(layer, property, opacity);
+    }
+  };
   onMode = () => {
-    for (const [property, value] of Object.entries(DOTS[mode])) map.setPaintProperty('dots', property, value);
+    const status = mode === 'status';
+    fade('dots-status', status ? 1 : 0, { duration: FADE, delay: 0 });
+    fade('dots', status ? 0 : 1, { duration: 0, delay: status ? FADE : 0 });
   };
   map.addLayer({
-    id: 'letters', type: 'symbol', source: 'stations', minzoom: 13.1,
-    layout: { 'text-field': ['get', 'letter'], 'text-font': ['Noto Sans Bold'], 'text-size': byZoom(13, 8, 14, 10, 16, 14), 'text-allow-overlap': true, 'text-ignore-placement': true },
-    paint: { 'text-color': '#ffffff', 'text-opacity': byZoom(13.1, 0, 13.4, 1) },
+    id: 'letters', type: 'symbol', source: 'stations', minzoom: 13.8,
+    layout: { 'text-field': ['get', 'letter'], 'text-font': ['Noto Sans Bold'], 'text-size': byZoom(13.8, 9, 16, 14), 'text-allow-overlap': true, 'text-ignore-placement': true },
+    paint: { 'text-color': '#ffffff', 'text-opacity': byZoom(13.8, 0, 14.1, 1) },
   });
   map.addLayer({
     id: 'numbers', type: 'symbol', source: 'stations', minzoom: 14.5, filter: ['!=', ['get', 'state'], 'off'],
@@ -171,20 +209,21 @@ function addStations(map, features) {
 
 // --- Station card ---
 function openCard(map, s) {
-  const known = s.num_vehicles_available !== null && s.num_docks_available !== null;
+  const off = isOff(s); // no figures: they are missing or of no use to the visitor
   $('card').style.setProperty('--bikes', S.systems[s.system].solid);
   $('card').style.setProperty('--docks', S.systems[s.system].soft);
   $('card-system').textContent = s.system;
   $('card-name').textContent = s.name;
-  $('card-bikes').textContent = s.num_vehicles_available ?? '–';
-  $('card-docks').textContent = s.num_docks_available ?? '–';
-  $('card-bar').hidden = !known;
+  $('card-off').hidden = !off;
+  for (const id of ['card-counts', 'card-bar']) $(id).hidden = off;
+  $('card-capacity').hidden = !s.capacity; // some out-of-service stations come with a capacity of 0
+  $('card-bikes').textContent = s.num_vehicles_available;
+  $('card-docks').textContent = s.num_docks_available;
   $('card-bar').children[0].style.flex = s.num_vehicles_available || 0;
   $('card-bar').children[1].style.flex = s.num_docks_available || 0;
   $('card-capacity').textContent = `Capacidad: ${s.capacity}`;
   $('card-notes').innerHTML = [ // fixed texts only, never data
-    (!s.is_renting || !s.is_returning) && 'Estación fuera de servicio.',
-    s.is_frozen && 'El recuento lleva tiempo sin cambiar y puede no ser correcto.',
+    s.is_frozen && !off &&'El recuento lleva tiempo sin cambiar y puede no ser correcto.',
     s.has_plus_p && 'Estación <strong>+P</strong>',
   ].filter(Boolean).join(' ');
   $('card-time').textContent = `Datos de las ${localTime(s.captured_at)}`;
@@ -252,6 +291,7 @@ $('units').addEventListener('click', (e) => {
   if (!e.target.dataset.unit) return;
   unit = e.target.dataset.unit;
   for (const b of $('units').children) b.setAttribute('aria-pressed', b === e.target);
+  arrange();
   drawChart();
 });
 $('plot').addEventListener('pointerdown', (e) => { $('plot').setPointerCapture(e.pointerId); moveCursor(e); });
@@ -263,12 +303,18 @@ $('plot').addEventListener('keydown', (e) => {
   at = Math.min(96, Math.max(0, at + step));
   drawChart();
 });
-function toggleUsage() {
+$('author-toggle').addEventListener('click', () => {
+  $('author-toggle').setAttribute('aria-expanded', $('title').classList.toggle('open'));
+});
+$('usage-toggle').addEventListener('click', () => {
   $('usage-toggle').setAttribute('aria-expanded', $('usage').classList.toggle('open'));
   drawChart();
-}
-$('usage-toggle').addEventListener('click', toggleUsage);
-if (!isPhone) toggleUsage(); // it starts open on a computer and closed on a phone
+});
+const showCredits = (open) => {
+  $('credits').classList.toggle('open', open);
+  $('credits-toggle').setAttribute('aria-expanded', open);
+};
+$('credits-toggle').addEventListener('click', () => showCredits(!$('credits').classList.contains('open')));
 addEventListener('resize', drawChart);
 
 // --- Start ---
@@ -283,8 +329,11 @@ async function start() {
   $('data-time').textContent = `Datos del ${localDayAndTime(data.data_instant)}`;
 
   const camera = { center: isPhone ? [2.150, 41.395] : [2.130, 41.395], zoom: isPhone ? 11 : 12 };
-  const map = new maplibregl.Map({ container: 'map', style: repaint(style), ...camera, minZoom: 9, attributionControl: { compact: true }, dragRotate: false });
+  const map = new maplibregl.Map({ container: 'map', style: repaint(style), ...camera, minZoom: 9, attributionControl: false, dragRotate: false });
   map.touchZoomRotate.disableRotation();
+  // The credits fold after 5 s on screen, or as soon as the visitor moves the map
+  map.once('load', () => setTimeout(() => showCredits(false), 5000));
+  map.once('movestart', () => showCredits(false));
 
   const stations = data.stations.filter((s) => s.latitude !== null && s.longitude !== null);
   const byKey = new Map(stations.map((s) => [`${s.system}:${s.station_id}`, s]));
@@ -294,7 +343,7 @@ async function start() {
       // A finger is less exact than a mouse: any station within 14 px counts, the nearest first
       const { x, y } = e.point;
       const distance = (f) => { const p = map.project(f.geometry.coordinates); return Math.hypot(p.x - x, p.y - y); };
-      const hit = map.queryRenderedFeatures([[x - 14, y - 14], [x + 14, y + 14]], { layers: ['dots'] }).sort((a, b) => distance(a) - distance(b))[0];
+      const hit = map.queryRenderedFeatures([[x - 14, y - 14], [x + 14, y + 14]], { layers: ['dots', 'dots-status'] }).sort((a, b) => distance(a) - distance(b))[0];
       if (hit) openCard(map, byKey.get(hit.properties.key)); else closeCard(map);
     });
     $('card-close').addEventListener('click', () => closeCard(map));
