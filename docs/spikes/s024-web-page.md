@@ -20,8 +20,10 @@ Current: where work resumes, with only the context the next session needs: the s
 - State: Draft 📝
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
-- Current: Questions, framing: D1–D5 set the areas, the first version, the stations on the map, their card and the visual style, approved on the mock-up in `spikes/web-page/visual-style/` (its README says how to open it). The [web style guide](../web-style-guide.md) says how to apply what is approved; its exact values become design tokens in `web/` when the page is built. Next, the tools and the base map.
-  - To tear down when no longer needed: the public copy of the first mock-ups, the Cloudflare Worker `bikesharing-mockups`.
+- Current: Questions, framing: D1–D5 set the areas, the first version, the stations on the map, their card and the visual style, approved on the mock-up in `spikes/web-page/visual-style/` (`spikes/web-page/README.md` says how to open it); D6–D8 set a page written by hand, MapLibre and OpenFreeMap. The [web style guide](../web-style-guide.md) says how to apply what is approved; its exact values become design tokens in `web/` when the page is built.
+  - Next, the look of the base map, one point at a time: the metro stations (whether they are added and from which zoom; OpenFreeMap's data probably has them already, to be checked), the typeface of its names and of the stations' numbers (Noto Sans now, or Inter), and how far the visitor can move the map.
+  - Then, in this order: the chart of the fleet's use (a library or our own code), the build tool with a way to see the changes on a phone, and the performance on a phone, the only point that may need a run.
+  - To tear down when no longer needed: the public copy of the mock-ups, the Cloudflare Worker `bikesharing-mockups`.
 
 ## 1. Questions — what we need to know
 
