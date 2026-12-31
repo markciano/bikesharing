@@ -448,7 +448,7 @@ The selection goes in the query string, the standard place for it, with names in
 - **Card (R43):** `index.html` declares the Open Graph tags, the same for every link. The image is a fixed file of `web/public/`, of 1200 × 630 px, with the map and its stations, no panels, and the credit "© OpenStreetMap", which its licence also asks for in images.
 - **How the image is made:** once, when the map is finished. A second page of `web/tools/` shows the map at that size, and the owner saves a capture of it from Chrome.
 - **Address of the image:** the standard asks for the full address, so it is defined in one place, to change it if a domain is bought.
-- **Icon of the browser tab:** a shared city bike with an open frame and a basket, whose wheels are the rings of the map: the rear one in the red of Bicing and the front one in the blue of AMBici, each split into bikes, in its solid colour, and free docks, in its soft tone. The owner approved the drawing, [`icon.svg`](../images/web-style-guide/icon.svg), which moves to `web/public/` when the page is built, with a PNG copy for the home screen of the iPhone. The web style guide shows it.
+- **Icon of the browser tab:** a shared city bike with a thick straight tube from the pedals to the handlebar, a thin fork and seat tube, and an open basket, whose wheels are the rings of the map: the rear one in the red of Bicing and the front one in the blue of AMBici, each split into bikes, in its solid colour, and free docks, in its soft tone. The owner approved the drawing, [`icon.svg`](../images/web-style-guide/icon.svg), which moves to `web/public/` when the page is built, with a PNG copy for the home screen of the iPhone. The web style guide shows it.
 
 #### Security
 
