@@ -21,7 +21,7 @@ Current: where work resumes, with only the context the next session needs: the s
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
 - Current: Questions, framing: D1–D5 set the areas, the first version, the stations on the map, their card and the visual style, approved on the mock-up in `spikes/web-page/visual-style/` (`spikes/web-page/README.md` says how to open it); D6–D8 set a page written by hand, MapLibre and OpenFreeMap. The [web style guide](../web-style-guide.md) says how to apply what is approved; its exact values become design tokens in `web/` when the page is built.
-  - Next, the look of the base map, one point at a time: the metro stations (whether they are added and from which zoom; OpenFreeMap's data probably has them already, to be checked), the typeface of its names and of the stations' numbers (Noto Sans now, or Inter), and how far the visitor can move the map.
+  - Next, the look of the base map, one point at a time: the typeface of its names and of the stations' numbers (Noto Sans now, or Inter), and how far the visitor can move the map.
   - Then, in this order: the chart of the fleet's use (a library or our own code), the build tool with a way to see the changes on a phone, and the performance on a phone, the only point that may need a run.
   - To tear down when no longer needed: the public copy of the mock-ups, the Cloudflare Worker `bikesharing-mockups`.
 
@@ -125,6 +125,9 @@ A link that opens the route in Google Maps can be added at any time, since it on
 The base map is light, in greyscale and with few labels, so that colour is reserved for the data: the colours of D3 stand out from the background (figure-ground, in cartography).
 
 - **Colours:** red (`#ff3b0f`) for Bicing and dark blue (`#344893`) for AMBici. Both come from AMBici's brand manual, and the red is also close to Bicing's own. The manual gives no valid screen value for the blue, Pantone Reflex Blue U, so this one is an approximation.
+- **Metro and train stations:** from zoom 14, just after the rings appear, each one shows its name and the original logo of its network (metro, FGC or Rodalies), since the logo is what the eye looks for to find its way. The logos are the only colour of the base map. They are small and sit under the bike stations; if a name does not fit, its logo stays.
+  - The stations come in the tiles of the base map (D8), so they add no requests but the three logos, which are files of the page itself.
+  - The tiles do not say who runs a station: the FGC ones are listed by name, checked against [FGC's open data](https://dadesobertes.fgc.cat/api/explore/v2.1/catalog/datasets/gtfs_stops/records?select=stop_name&group_by=stop_name&limit=300), except its funiculars, which are not in it. A single point shared by two networks keeps the logo of the metro or Rodalies. The funiculars of Montjuïc and Tibidabo and the park trains are left out.
 - **Typeface:** Inter, which is free and reads well at small sizes.
 - **Texts:** the page is called "bikesharing", and the names of the systems are in lowercase, as in their logos.
 - **Language:** Spanish in the first version, with every text in a file apart from the code (internationalisation), so that a translation is one more file.
@@ -228,7 +231,7 @@ Each criterion is measurable and says whether it is a hard cut or a guide. The t
 | Question | Notes |
 |---|---|
 | How far can the visitor move the map? | Candidate: Barcelona and the nearby cities with stations, with a small margin |
-| What do the names on the map show, and in which typeface are they and the stations' numbers? | The mock-up has few names; the metro stations are missed, and are added if it is cheap |
+| In which typeface are the names on the map and the stations' numbers? | Noto Sans in the mock-up; candidate: Inter, as in the rest of the page |
 | How do the map and the charts work on a phone? | From [s013 › P4](s013-visualization-tool.md#55-production-inputs); D3 replaces its grouping of stations |
 | How fast do about 780 stations render, and how large are the data files? | From [s013 › P3](s013-visualization-tool.md#55-production-inputs): both are estimates so far. Candidate criterion: the main content shows in 2.5 s or less on a phone (Largest Contentful Paint, Core Web Vitals), loading first what is seen first |
 | How are the changes seen while the page is built? | Candidate: a local server that refreshes the browser on each change, also reachable from a phone |
