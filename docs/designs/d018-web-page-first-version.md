@@ -8,7 +8,7 @@ Kind: a build task builds code or configuration and has every block. A document-
 # Design: First version of the web page
 
 - **Task:** T041.2
-- **Kind:** `<build | document-only | parent>`
+- **Kind:** build
 - **ADRs:** `<ADRs this design must respect, or "none">`
 - **New ADRs from this doc:** `<ADRs created during this design, or "none">`
 
@@ -30,6 +30,8 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 <!-- 2–4 sentences for a reader with no prior context: the problem or need and why it matters now; who or what uses the result; where things stand today, including any design or spike this builds on. No solution here: it starts in Decided at framing. For a correction: current vs expected behaviour and how to reproduce it. -->
 
+The project captures and models the data of Bicing and AMBici, but the public cannot see any of it yet: only the prepared files are published, with no page that shows them. The page is for anyone curious about the city and its mobility, with no prior knowledge of the systems, and most visitors are expected to come from a phone. [s024](../spikes/s024-web-page.md#12-decided-at-framing) decided what the page includes, how it looks, its tools and the order in which it grows; this task builds the page with the map and the station card, whose data is already published, and T041.3 completes the first version with the chart of the fleet's use. The later areas rest on what is built here.
+
 ### 1.2 Decided at framing
 
 <!-- Optional. One heading per decision about what the result does. In this order, so the reader finds what matters first:
@@ -45,7 +47,42 @@ A security decision lists its threats in this table, with IDs `TH1`, `TH2`… pe
 | `TH1` | | | | |
 -->
 
-#### D`<N>`. `<Title of decision N>`
+#### D1. Content of the page
+
+The page has the parts of the first version of [s024 › D2](../spikes/s024-web-page.md#d2-first-version) except the chart of the fleet's use, which T041.3 adds in its own place without moving the rest:
+
+- the map with every station and its two views, as [s024 › D3](../spikes/s024-web-page.md#d3-stations-on-the-map) sets;
+- the station card, as [s024 › D4](../spikes/s024-web-page.md#d4-station-card) sets;
+- the title box with the time of the data and the contact links, the look and the layout of each screen, as [s024 › D5](../spikes/s024-web-page.md#d5-visual-direction-and-screen-sizes) sets.
+
+#### D2. Speed on a phone
+
+On a first visit from a phone with mobile data, the stations are visible on the map in 2.5 s or less, the target of [s024 › D12](../spikes/s024-web-page.md#d12-speed-on-a-phone). The page marks that moment itself, with the User Timing standard, because Largest Contentful Paint ignores what is drawn on a canvas, as the map is, and could give a good value with the map still blank. **refines [s024 › D12](../spikes/s024-web-page.md#d12-speed-on-a-phone)**
+
+- **Measure:** the owner loads the published page 5 times on an iPhone 15 with Safari and mobile data, each time with nothing stored in the browser. The target is met if at least 4 loads are within it, close to the 75% of visits that Core Web Vitals asks for.
+- **Smoothness:** in the same check, the owner accepts by eye that the map moves and zooms smoothly.
+- **When:** as soon as the map is built, before the rest of the page. If the target is not met, the actions of s024 › D12 apply, in their order.
+- **Rejected:** Lighthouse, which simulates a phone from a computer. It is repeatable, but its slow network is not the visit that the target describes; it can still help to find the cause of a slow load.
+
+#### D3. Data updated while the page is open
+
+The page looks for new data when the visitor returns to its tab and every 5 min while it is visible; a hidden tab asks for nothing. On a phone, a tab often stays open for hours, and old counts would mislead whoever is looking for a bike. The pipeline publishes every 15 min, so new data takes at most 5 min more to be seen.
+
+- New data changes the stations, the open card and the time of the data in place: the map does not move and the card stays open.
+- **Rejected:** new data only on reload. It is simpler, but a tab left open would show old counts, and the page would mark its data as late because of itself and not because of a real delay.
+
+#### D4. Mark of late data
+
+A symbol before the time of the data tells whether it is up to date: a check mark when it is, and a triangle with an exclamation mark when it is late. The time beside it gives the age that [d002 › R7](d002-requirements.md#requirements) asks for, so no text is needed, and there is no separate notice at the top of the map. The stations keep showing their last counts. **refines [s024 › D5](../spikes/s024-web-page.md#d5-visual-direction-and-screen-sizes)**
+
+- **Late:** the data of a system is late when it is more than 30 min old. In normal operation the page can show data up to 27 min old: the 22 min that ALR4 allows ([d009 › D8](d009-monitoring.md#d8-page-data-age-keeps-its-target)) plus the 5 min of D3. The mark therefore appears only with a real delay, after the alert has warned the owner.
+- **By system:** the age is that of the most recent capture among the system's stations. The time of the whole file is that of the most recent data of both systems, so it would hide that one of them has stopped.
+- **Title box:** it always shows the symbol. The time is one line for both systems, and splits into one line per system, each with its symbol and its time, only when one is late and the other is not.
+- **Title box folded, on a phone:** its button shows the triangle instead of the "i" while any system is late, so that the mark is always in sight.
+- **Station card:** the triangle goes before its time when the data of its system is late; otherwise the time has no symbol.
+- **Look:** both are line icons in the colours of the text. Green and red are not used, since colour is for the data and red means Bicing; emojis are not either, since each device draws its own.
+- **Time zone:** every time is shown in Barcelona's, whatever the visitor's device uses.
+- **Rejected:** a notice with a text, such as "Sin datos nuevos de bicing desde…". It explains itself better, but it does not fit well between the two buttons of a phone and adds a panel over the map.
 
 ### 1.3 Requirements
 
@@ -71,15 +108,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 <!-- Optional. What someone could expect and will not be done, each item pointing to the task that covers it. An item that its task must pick up and does not yet have in its scope is written as `TODO(TNNN):` (CLAUDE.md › Pending items). -->
 
-- `<item>` — TNNN
-
-### 1.6 Children
-
-<!-- Parent only. The child map, in build order: each child's scope (e.g. the business process it builds), the questions or requirements it closes, the children it depends on, and the condition that closes it. Each child has its own working document, which cites the parent's decisions instead of repeating them. Every open question and requirement of the parent is closed by the parent or by one child. The parent's Done when: its Open questions closed and its children created. -->
-
-| Child | Scope | Closes | Depends on | Done when |
-|---|---|---|---|---|
-| `TNNN.1` | | | — | |
+- The chart of the fleet's use and the daily file it reads, with its production input ([s024 › P4](../spikes/s024-web-page.md#55-production-inputs)) — T041.3.
 
 ### 1.7 Open questions
 
@@ -87,11 +116,12 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| `OQ1` | What is the target for the first load of the map on a phone, how is it measured, and what happens if it is not met? | — | The map is built and measured before the rest of the page: [s024 › P1](../spikes/s024-web-page.md#55-production-inputs) |
-| `OQ2` | Is a living style guide, a page with the real components and tokens, part of this version? | — | It would replace the images of the [web style guide](../web-style-guide.md) |
-| `OQ3` | Does the page use cookies or analytics? | — | None planned: [s013 › P7](../spikes/s013-visualization-tool.md#55-production-inputs) |
-| `OQ4` | Is a custom domain bought before the link is shared? | — | Without one, the page uses a free `workers.dev` address: [s013 › D4](../spikes/s013-visualization-tool.md#d4-data-published-by-redeploying-on-workers-static-assets). If bought, `page_base_url` in `monitoring/variables.tf` changes |
-| `OQ5` | When is the public copy of the mock-up, the Worker `bikesharing-mockups`, deleted? | `OQ4` | Once the real page is published: [s024 › P7](../spikes/s024-web-page.md#55-production-inputs) |
+| `OQ4` | What part of what the visitor has selected is kept in the page's address: the station, the view, the position of the map? | — | [s024 › D2](../spikes/s024-web-page.md#d2-first-version), Room to grow |
+| `OQ5` | Is a living style guide, a page with the real components and tokens, part of this task? | — | It would replace the images of the [web style guide](../web-style-guide.md) |
+| `OQ6` | Is the link shared when this task closes, or when T041.3 adds the chart? | — | |
+| `OQ7` | Is a custom domain bought before the link is shared? | `OQ6` | Without one, the page uses a free `workers.dev` address: [s013 › D4](../spikes/s013-visualization-tool.md#d4-data-published-by-redeploying-on-workers-static-assets). If bought, `page_base_url` in `monitoring/variables.tf` changes |
+| `OQ8` | When is the public copy of the mock-up, the Worker `bikesharing-mockups`, deleted? | `OQ6` | Once the real page is published ([s024 › P7](../spikes/s024-web-page.md#55-production-inputs)); the mock-up also shows the chart |
+| `OQ9` | Does the page use cookies or analytics? | — | None planned: [s013 › P7](../spikes/s013-visualization-tool.md#55-production-inputs) |
 
 ## 2. Plan — how
 
@@ -110,7 +140,6 @@ Inputs of earlier documents that this Plan must resolve:
 
 - **Page:**
   - generate the map's letters from Inter, and publish them with the page's own copy of the map's style ([s024 › P3](../spikes/s024-web-page.md#55-production-inputs));
-  - complete the chart for real data: an axis that adapts its scale, a break where data is missing, and the days of 23 and 25 h ([s024 › P4](../spikes/s024-web-page.md#55-production-inputs));
   - turn the values of the mock-up's `styles.js` into design tokens, and keep every text in a file apart from the code ([s024 › P5](../spikes/s024-web-page.md#55-production-inputs));
   - escape the feeds' texts, such as station names, when the page shows them ([d016 › D11, `TH1`](d016-station-stock-and-dimensions.md#d11-security-threats)).
 - **Deployment:**
@@ -118,6 +147,7 @@ Inputs of earlier documents that this Plan must resolve:
   - keep a fixed name, with no hash, for the data files ([s013 › P1](../spikes/s013-visualization-tool.md#55-production-inputs));
   - check the Worker and its Editor token, scoped to "Specified Workers" with static assets; the fallback is a separate Cloudflare account ([s013 › P2](../spikes/s013-visualization-tool.md#55-production-inputs));
   - measure the errors while deploying, and how soon a file with the same name refreshes ([s013 › P3](../spikes/s013-visualization-tool.md#55-production-inputs)).
+- **Documents:** replace the notice of late data in the [web style guide](../web-style-guide.md#layout) with the mark of D4.
 - **Conventions:**
   - pin the runtimes of the page's stack, lock its dependencies and give it its own CI job ([s013 › P6](../spikes/s013-visualization-tool.md#55-production-inputs));
   - write the rules file of `web/` in `.claude/rules/code/`, and check the types in CI ([s024 › P6](../spikes/s024-web-page.md#55-production-inputs)).

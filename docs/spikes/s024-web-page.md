@@ -120,7 +120,7 @@ The base map is light, in greyscale and with few labels, so that colour is reser
 - **Language:** Spanish in the first version, with every text in a file apart from the code (internationalisation), so that a translation is one more file.
 - **Motion:** short transitions, of about 0.3 s, and only where they help to follow what changed. They need no library, and are off for visitors who ask their device for less motion. The shared element of D2 is left for the real page, since the map and the card are drawn apart.
 - **Title box:** the name of the page, the time of the data and, under "Contacto", the author's name with the logos of LinkedIn and GitHub. On a computer it is always open. On a phone it starts open, so that a new visitor sees what the page is, and folds into a square button with an "i" after 3 s or when the map moves.
-- **Late data:** the notice of D2 is always in sight, also when the title box is folded.
+- **Late data:** the notice of D2 is always in sight, also when the title box is folded. **→ [d018 › D4](../designs/d018-web-page-first-version.md#d4-mark-of-late-data)**
 - **Credits of the base map:** visible when the page opens; they fold behind a small "i" after 5 s or when the map moves, as [OpenStreetMap's guidelines](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines) allow.
 
 One page serves every screen and adapts its layout to the width (responsive design), with the same content on all of them:
@@ -227,6 +227,8 @@ The speed is checked on the real page and not in this spike, since no likely res
 - **If the target is not met,** in this order: load less at the start, simplify the base map and, as a last resort, review the library (D7).
 - **Size of the data:** the file of the stations is 287 kB, and about 30 kB compressed, so it is not a concern.
 - **Rejected:** measuring the mock-up, since it loads its libraries from other servers and is not put together as the real page, so its figures would not be those of the page.
+
+**→ [d018 › D2](../designs/d018-web-page-first-version.md#d2-speed-on-a-phone)**
 
 #### D13. Menu and ready-made questions
 
