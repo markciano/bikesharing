@@ -22,3 +22,10 @@ Spike and analysis code is throwaway but readable, in any language. The comment 
 ## Checks
 
 - No test suite or test pyramid. Add a quick check or a targeted test where a conclusion depends on logic that could be wrong (parsing, aggregation, time handling).
+
+## Mock-ups
+
+A mock-up is a web page in a spike folder that shows how something would look, so that the owner can decide by seeing it.
+
+- The owner views it in Chrome, from a local server they start with the command in the folder's `README.md`. Claude does not start the server, open the browser or check that they are installed.
+- After changing a mock-up, Claude gives the address and what to look at, and says what it has not tested.
