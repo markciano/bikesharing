@@ -205,6 +205,8 @@ The page is put together with [Vite](https://vite.dev/), without a framework. It
   - webpack, Parcel or esbuild, which do the same job with no gain for this page;
   - a framework such as Next.js or Astro, which also sets how the page is organised, against D6.
 
+**→ [d018 › Checks before publishing](../designs/d018-web-page-first-version.md#checks-before-publishing)**
+
 #### D11. Code of the page
 
 The code is written in TypeScript: JavaScript that also declares the type of each piece of data, which a program checks before publishing. The page mostly reads data files in which some fields may be missing, such as the counts of an out-of-service station, and the check finds a wrong field or a forgotten case before a visitor does. Vite turns it into JavaScript but does not check the types, so the check is a separate step, also in CI.
