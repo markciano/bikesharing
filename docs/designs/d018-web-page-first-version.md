@@ -20,7 +20,9 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, Components (2.5), with every concern decided and File layout written. The owner has no experience in web design and asked to have each piece explained before deciding on it. Components documents only the contracts that several parts share, such as the state, the checked data of a station and the address.
+- Current: Plan, Components (2.5), with every concern decided and File layout written. The owner has no experience in web design and asked to have each piece explained before deciding on it. Agreed with the owner, to leave fewer gaps for the implementation without more sessions:
+  - `review-plan` also checks Components against the unusual cases, such as data that is empty, null, late or repeated;
+  - the Steps start with what only a trial can tell: the checks that the Plan leaves to the first step, and then the map, published and measured on the iPhone before the rest.
 
 ## 1. Spec — what and why
 
