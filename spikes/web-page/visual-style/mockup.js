@@ -49,6 +49,73 @@ function repaint(style) {
   return style;
 }
 
+// The base map's tiles do not tell who runs a station, so the FGC ones are listed by their name in the tiles.
+// The first group is tagged as metro there, and the rest as train.
+const FGC = [
+  'Almeda', 'Avinguda Tibidabo', 'Barcelona-Plaça Catalunya', 'Barcelona-Plaça Espanya', 'Cornellà Riera', 'Gornal',
+  'Gràcia', 'Ildefons Cerdà', 'La Bonanova', 'Les Tres Torres', 'Magòria-La Campana', 'Molí Nou | Ciutat Cooperativa',
+  'Muntaner', 'Pàdua', 'Plaça Molina', 'Provença', 'Reina Elisenda', 'Sant Boi', 'Sant Gervasi', 'Sant Josep', 'Sarrià',
+  'el Putxet',
+  'Abrera', 'Baixador de Vallvidrera', 'Bellaterra', 'Can Feu | Gràcia', 'Can Ros', 'Carretera de les Aigües',
+  'Colònia Güell', 'Hospital General', 'La Creu Alta', 'La Floresta', 'Les Fonts', 'Les Planes',
+  'Martorell - Vila | Castellbisbal', 'Martorell Enllaç', 'Mira-sol', 'Olesa de Montserrat', 'Pallejà',
+  'Gelida Inferior', 'Gelida Superior', 'Peu del Funicular', 'Quatre Camins', 'Rubí Centre', 'Sabadell Parc del Nord',
+  'Sabadell Plaça Major', 'Sant Andreu de la Barca', 'Sant Cugat Centre', 'Sant Esteve Sesrovires', 'Sant Joan',
+  'Sant Quirze', 'Sant Vicenç dels Horts', 'Santa Coloma de Cervelló', 'Terrassa Rambla', 'Universitat Autònoma',
+  'Valldoreix', 'Vallparadís Universitat', 'Vallvidrera Inferior', 'Vallvidrera Superior', 'Volpelleres', 'el Palau',
+];
+// Tagged as train, but part of the metro
+const METRO = ['Aeroport T1', 'Aeroport T2'];
+// Tagged as train, but of no network: funiculars and park trains
+const NO_NETWORK = ['Can Mercader', 'Parc de Montjuïc', 'Plaça del Funicular', 'Tibidabo', "Tren de l'Oreneta"];
+
+// The original logos. crop: the symbol without its text, as x, y, width and height in the file; size: on the
+// map, in px; white: the area behind the letter, painted white in case the file has it transparent.
+const LOGOS = {
+  metro: { file: 'metro.png', crop: [0, 0, 330, 248], size: [24, 18], white: [100, 66, 130, 116] },
+  fgc: { file: 'fgc.png', crop: [0, 0, 206, 206], size: [16, 16], white: [2, 2, 202, 202] },
+  rodalies: { file: 'rodalies.png', crop: [0, 0, 108, 114], size: [16, 17], white: [2, 2, 104, 110] },
+};
+const LOGO_RATIO = 3; // image pixels per px on the map, so that they are sharp on a phone
+
+async function loadLogo({ file, crop, size, white }) {
+  const img = new Image();
+  img.src = `logos/${file}`;
+  await img.decode();
+  const [width, height] = size.map((v) => v * LOGO_RATIO);
+  const canvas = Object.assign(document.createElement('canvas'), { width, height });
+  const g = canvas.getContext('2d');
+  const sx = width / crop[2], sy = height / crop[3];
+  g.fillStyle = '#ffffff';
+  g.fillRect(white[0] * sx, white[1] * sy, white[2] * sx, white[3] * sy);
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(img, ...crop, 0, 0, width, height);
+  return g.getImageData(0, 0, width, height);
+}
+
+// Metro, FGC and Rodalies stations, with the logo of their network, to help the visitor find their way. They are
+// drawn under the bike stations. They are in the base map's own tiles, which repeat some of them: where two would
+// overlap, MapLibre draws only one, the metro first. A name that does not fit is left out and its logo stays.
+function addRailStations(map, logos) {
+  for (const [network, image] of Object.entries(logos)) map.addImage(`logo-${network}`, image, { pixelRatio: LOGO_RATIO });
+  const named = (names) => ['in', ['get', 'name'], ['literal', names]];
+  const isSubway = ['==', ['get', 'subclass'], 'subway'];
+  const byNetwork = (metro, fgc, rodalies) => ['case', named(FGC), fgc, ['any', isSubway, named(METRO)], metro, rodalies];
+  map.addLayer({
+    id: 'rail-stations', type: 'symbol', source: 'openmaptiles', 'source-layer': 'poi', minzoom: 14,
+    filter: ['all', ['==', ['get', 'class'], 'railway'], ['match', ['get', 'subclass'], ['subway', 'station', 'halt'], true, false],
+      ['!', named(NO_NETWORK)], ['any', isSubway, ['!=', ['get', 'name'], 'Paral·lel']]], // the train one is the funicular
+    layout: {
+      'icon-image': byNetwork('logo-metro', 'logo-fgc', 'logo-rodalies'),
+      'symbol-sort-key': ['+', ['get', 'rank'], byNetwork(0, 1000, 1000)],
+      'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-optional': true,
+      'text-anchor': 'top', 'text-offset': [0, 0.9],
+      'text-max-width': 8, 'text-padding': 8,
+    },
+    paint: { 'text-color': S.map.label, 'text-halo-color': S.map.land, 'text-halo-width': 1.5 },
+  });
+}
+
 // --- Stations ---
 // Out of service: it does not lend or take bikes, or its counts are missing or both zero
 function isOff(s) {
@@ -327,7 +394,8 @@ addEventListener('resize', drawChart);
 
 // --- Start ---
 async function start() {
-  const [style, data] = await Promise.all([
+  const [logos, style, data] = await Promise.all([
+    Promise.all(Object.entries(LOGOS).map(async ([network, logo]) => [network, await loadLogo(logo)])).then(Object.fromEntries),
     fetch('https://tiles.openfreemap.org/styles/positron').then((r) => r.json()),
     fetch('../data/latest-station-count.json').then((r) => {
       if (!r.ok) throw new Error('Falta data/latest-station-count.json (ver README)');
@@ -346,6 +414,7 @@ async function start() {
   const stations = data.stations.filter((s) => s.latitude !== null && s.longitude !== null);
   const byKey = new Map(stations.map((s) => [`${s.system}:${s.station_id}`, s]));
   map.on('load', () => {
+    addRailStations(map, logos);
     addStations(map, stations.map(toFeature));
     map.on('click', (e) => {
       // A finger is less exact than a mouse: any station within 14 px counts, the nearest first
