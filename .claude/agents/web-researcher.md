@@ -1,6 +1,6 @@
 ---
 name: web-researcher
-description: Web research for this project (searching, reading official docs, scoring options against criteria). Use it when a question needs several sources or pages; returns a compact summary with sources.
+description: Web research for this project (searching, reading official docs, scoring options against criteria). Use it for every web lookup, even of a single fact or file, once the owner approves the brief; returns a compact summary with sources.
 tools: WebSearch, WebFetch
 model: sonnet
 ---
