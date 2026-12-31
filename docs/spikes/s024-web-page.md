@@ -206,6 +206,18 @@ The chart of the first version is drawn by our own code, as SVG, with no chart l
 - **What would change it:** the design of the Data area. Heat maps, comparisons of zones and filters may justify a library, which is chosen then, with those charts defined. The data files stay the same, and this chart can stay as it is.
 - **Rejected:** choosing now one library for every chart, such as Observable Plot, Apache ECharts or uPlot, since the charts it would serve are not defined yet.
 
+#### D10. Build tool
+
+The page is put together with [Vite](https://vite.dev/), without a framework. It takes our files and the libraries installed with npm, such as MapLibre, and prepares the folder that is published. The libraries are therefore served from the page's own address with a locked version, as R33 asks. Vite only runs while the page is built: the visitor does not download it.
+
+- **Seeing the changes:** on a computer, Vite's local server refreshes the browser on each change. On a phone, the page is opened from a public copy on Cloudflare, as with the mock-ups.
+- **To plan in the design of T041:** the pipeline writes the data in `web/public/` and deploys that folder, while Vite leaves its result in another one, `dist/` by default. The build has to run before the deployment, and the data has to reach the folder that is deployed.
+- **What would change it:** little depends on it, since the code stays plain HTML, CSS and JavaScript. Changing the tool would leave almost all of it as it is.
+- **Rejected:**
+  - no build tool, which is simpler and enough for the first version, but needs a script of our own to copy each library into the page, and the areas of D1 will bring more code and probably more libraries;
+  - webpack, Parcel or esbuild, which do the same job with no gain for this page;
+  - a framework such as Next.js or Astro, which also sets how the page is organised, against D6.
+
 <!-- In this order, so the reader finds what matters first:
 1. The decision and why, in one short paragraph. If it depends on a Q, name it and what happens if its Gate fails.
 2. What would change it, and what would not, each with the action to take. Only when a later event could reopen it.
@@ -245,7 +257,6 @@ Each criterion is measurable and says whether it is a hard cut or a guide. The t
 |---|---|
 | How do the map and the charts work on a phone? | From [s013 › P4](s013-visualization-tool.md#55-production-inputs); D3 replaces its grouping of stations |
 | How fast do about 780 stations render, and how large are the data files? | From [s013 › P3](s013-visualization-tool.md#55-production-inputs): both are estimates so far. Candidate criterion: the main content shows in 2.5 s or less on a phone (Largest Contentful Paint, Core Web Vitals), loading first what is seen first |
-| How are the changes seen while the page is built? | Candidate: a local server that refreshes the browser on each change, also reachable from a phone |
 | Does a design skill help to build the page? | To be weighed with the tools |
 | Is the map on a phone the first slice to build? | From [s013 › Production inputs](s013-visualization-tool.md#55-production-inputs): it is taken as the riskiest slice |
 | How is the reader guided from each question to its answer? | From [d016 › Out of scope](../designs/d016-station-stock-and-dimensions.md#15-out-of-scope). Candidate: a list of ready-made questions that open the Data area already filtered |
