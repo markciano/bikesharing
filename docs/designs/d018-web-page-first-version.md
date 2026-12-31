@@ -523,14 +523,14 @@ The tests follow the test pyramid: many fast ones of what the page calculates, a
 | End to end | The six journeys below, on the built page | Playwright, with Chromium only | `e2e/` |
 
 1. The page opens and the stations appear.
-2. A click on a station opens its card and changes the address.
-3. A link to a station opens it, and going back works as R35 sets.
-4. The change of view does not move the map.
-5. If the stations' file does not arrive, the message appears, and the page recovers when the file arrives.
+2. A click on a station opens its card and changes the address, and the card closes.
+3. A link to a station opens it, and going back and closing the card work as R35 sets.
+4. The change of view changes the legend and does not move the map.
+5. If the stations' file does not arrive, the message appears, and the page recovers and opens the station of its address when the file arrives.
 6. If the base map does not arrive, the stations are still seen and open.
 
 - **Fixed data, no internet:** Playwright answers every request to the data and to the base map with sample files, or makes it fail. A request to any other server fails the test.
-- **Clicks on the map:** the map is a drawing, with no element to look for, so the sample data has a station in the centre of the opening map and the test clicks there. In journey 4, a click on the same point after the change of view opens the same station.
+- **Clicks on the map:** the map is a drawing, with no element to look for, so the sample data has stations at known points: one in the centre of the opening map, others near it, and a point with none. In journey 4, the test drags the map first and clicks on a station away from the centre, so that a map that returned to its opening place or changed its zoom would fail it.
 - **Waiting:** a test waits for something to appear, such as the mark `stations-visible` or a text, never for a fixed time. It looks for the elements by their text or role, not by their position or style.
 - **Security policy:** the page is served with `wrangler dev`, and a violation of the policy fails any of the six tests, as long as `wrangler dev` applies the headers ([Checks before publishing](#checks-before-publishing)).
 - **In CI:** only Chromium is installed, with no cache, as Playwright recommends. When a test fails, its trace is kept with the run.
@@ -663,7 +663,8 @@ pipeline/
 └── tests/integration/
     ├── test_run.py                  (modified)  The published folder is `dist`
     ├── test_publishing.py           (modified)  The same
-    └── test_latest_station_count_contract.py (modified)  The same
+    ├── test_latest_station_count_contract.py (modified)  The same
+    └── test_deploy_script.py        (modified)  `PAGE_BASE_URL`: where it is read from, and the refusals
 
 .github/workflows/ci.yml             (modified)  Job `web`, its path filter (`web/**`, `contracts/latest-station-count.json` and `ci.yml`) and its place in `ci-passed`
 .gitignore                           (modified)  `web/public/` enters Git; the reports of Playwright stay out
@@ -1280,7 +1281,10 @@ export const PAGE_BASE_URL: string;
 - **Contract:** `node web/scripts/build-map-style.ts`, run by hand.
 
 ```ts
-/** Returns the style without the layers that the page does not use, in the greys of the tokens and with no icons. */
+/**
+ * Returns the style without the layers that the page does not use, in the greys of the tokens and with no icons.
+ * Throws with the names of the layers that keep a colour of their own.
+ */
 export function repaint(style: StyleSpecification, tokens: Tokens): StyleSpecification;
 ```
 
@@ -1334,9 +1338,114 @@ export function summarise(samples: readonly Sample[], deployments: readonly numb
 
 <!-- Optional. Every requirement has at least one verification method (IADT: Inspection, Analysis, Demonstration, Test). Test is the default, at the lowest level that can verify the requirement. Another method only when no test can: Inspection for configuration or documents, Analysis for production data or measurements, Demonstration for behaviour observed end to end, such as a third-party service. -->
 
+The owner does the demonstrations, on the iPhone and on the computer, with real data unless the row says otherwise. The journeys are those of [Tests](#tests).
+
+#### Tests of the map and its stations
+
 | R | Method | What is verified | Level |
 |---|---|---|---|
-| R1 | Test / Inspection / Analysis / Demonstration | | unit / integration / e2e; — for other methods |
+| R1 | Test | `toFeatures` returns every station with a position, an absent one included, and leaves out one without it; `parseStationFile` leaves out `bicing-536` | unit |
+| R1 | Inspection | The source `stations` has no clustering, and the layers of the dots and the rings let the stations overlap | — |
+| R2, R3 | Demonstration | The dots have the same size in both views, grow into the ring between zoom 13.5 and 14, and show the numbers from 14.5 | — |
+| R4 | Test | `ringShare` rounds to 5%, stays between 5 and 95 with one bike or one free dock among many, and does not use the capacity | unit |
+| R4, R5, R6 | Demonstration | The colours of the rings, the numbers and the dots of each view, with the soft dots under the others | — |
+| R6, R9 | Test | `stationState` returns each state, and `off` in each case of R9: it does not rent, it does not accept bikes, a null count, and both at zero | unit |
+| R9 | Test | `toFeatures` gives a station that is off the ring `ring-off`, its initial and no numbers | unit |
+| R7, R8 | Test | Journey 4: with the map dragged, a click opens a station away from the centre; with its card closed and the view changed, a click on the same point opens it again. The address holds `view=availability`, and each view shows its legend, with the panel at the same height | e2e |
+| R10 | Test | `openingCamera` returns the camera of the phone at 799 px and that of the computer at 800 px | unit |
+| R10 | Demonstration | The map stops at its limits of area and zoom | — |
+| R11 | Demonstration | From zoom 14, the stations of the three networks with their name and logo, under the bike stations; none of those left out; the logo stays where the name does not fit | — |
+
+#### Tests of the station card
+
+| R | Method | What is verified | Level |
+|---|---|---|---|
+| R12 | Test | `cardContent` returns every field, with no capacity when it is null or zero, and `plusP` only when the station has it | unit |
+| R12 | Test | Journey 2: a click on a station opens its card, and the close button and a click on a point with no station close it | e2e |
+| R12 | Demonstration | The open station is marked on the map | — |
+| R13 | Test | `cardContent` gives the difference when the counts add up to less, in singular and plural; the line with no figure when they add up to more, except in a +P station; and none when they match, the capacity is unknown or zero, or the station is out of service | unit |
+| R14 | Test | `cardContent` warns of a frozen count in a station in service, before the difference, and not in one out of service | unit |
+| R15 | Test | `cardContent` gives "Fuera de servicio" and no counts | unit |
+| R16, R17 | Demonstration | The card opens, closes and changes its station as set on the phone and on the computer | — |
+| R51 | Test | `shiftToShow` returns null for a station in sight, the shortest shift for a covered one, and its move to the centre when the free part is smaller than the margins | unit |
+| R51 | Demonstration | A station that the card would cover stays in sight, with the same zoom | — |
+
+#### Tests of the screen and look
+
+| R | Method | What is verified | Level |
+|---|---|---|---|
+| R18 | Demonstration | The layouts of the phone, the computer and the low screen, the last one with the iPhone on its side, against the mock-up and D4 and D5; in Chrome, the layout changes at 800 px wide and 500 px high, and the card scrolls inside when it does not fit | — |
+| R19 | Demonstration | The title box shows its content, and both links open their page | — |
+| R20 | Test | `nextFold` folds with the time and the first move, not with the time once the button has been used, and never while the data is `failed` | unit |
+| R20 | Demonstration | The box folds and unfolds on the phone, and is always open on the computer | — |
+| R21 | Demonstration | The credits show every link, fold after 5 s or with the first move, and unfold with their button | — |
+| R21 | Inspection | The credits are fixed text of the page, and the map's own credits control is off | — |
+| R22 | Test | `repaint` returns only colours of the tokens and none of the layers left out, and fails with the names of the layers that keep a colour of the provider | unit |
+| R22 | Demonstration | The map against the mock-up, with the final greys | — |
+| R23 | Inspection | A search of `web/src/` and `index.html` finds no text of the page outside `texts/es.ts`, except the names of the systems and of the credits | — |
+| R24 | Inspection | Every transition takes its duration from `TRANSITION_MS` | — |
+| R24 | Demonstration | With "Reduce Motion" on in the iPhone, nothing moves on its way | — |
+
+#### Tests of the age of the data
+
+| R | Method | What is verified | Level |
+|---|---|---|---|
+| R25, R27 | Test | With a simulated clock, `startRequests` asks every 5 min while the tab is visible, not while it is hidden, and at once when it returns, never with two requests open; the `Date` of each response corrects the clock | unit |
+| R26 | Test | `stations-arrived` keeps the open station and the view, and closes the card of a station that is no longer in the data | unit |
+| R26 | Demonstration | With a card open while new data arrives, its time and that of the title box change, the card stays open and the map does not move | — |
+| R27 | Test | `createClock` corrects a device clock that is hours off, and keeps its last correction without a valid `Date`; `systemTimes` takes the most recent time of present and absent stations | unit |
+| R28 | Test | `systemTimes` marks as late data 30 min and 1 ms old, not data exactly 30 min old | unit |
+| R28, R29, R30, R33 | Test | `titleContent` gives one line with the check mark and the most recent time of both when no system is late; one per system, each with its symbol and its time, when any is; and the warning of the button only then. Every time has its weekday and date | unit |
+| R31 | Test | `cardContent` marks the time only when the data of the station's system is late | unit |
+| R32 | Demonstration | Both symbols, as line icons in the colour of the text, with the data of a sample file for the late one | — |
+| R33 | Test | `timeText` and `dayAndTimeText` give Barcelona's time in winter, in summer and at midnight, with the computer in another time zone; `cardContent` adds the date when the data is late and in "Sin datos desde el…" | unit |
+
+#### Tests of the address
+
+| R | Method | What is verified | Level |
+|---|---|---|---|
+| R34 | Test | `writeAddress` returns an empty text for the stations view with no station, and `readAddress` reads back every other selection | unit |
+| R34 | Test | Journey 2: the address changes with the station | e2e |
+| R35 | Test | `historyStep` returns each case of its table | unit |
+| R35 | Test | `freeCentre` returns the centre of the free part with the card at the bottom, at the right and closed | unit |
+| R35 | Test | Journey 3: a link opens the card of its station in its view; after two more stations, going back once returns to that of the link; closing with its button a station opened after the link leaves no card, and no station in the address. Without a link, going back closes the card and stays on the page | e2e |
+| R35 | Demonstration | A link opens with its station centred in the free part and its numbers in sight; the back action in Safari and Chrome, with and without a link | — |
+| R40, R47 | Test | `readAddress` returns only an existing view, and no station when the value does not start with a system; `reduce` drops a station that is not in the data or has no position, with a value that carries HTML among the cases | unit |
+| R47 | Inspection | The query string goes only to `readAddress`; no part shows `openKey`, only the data of `openStation`; and no file of `web/src/` writes HTML from a text | — |
+
+#### Tests of the failures
+
+| R | Method | What is verified | Level |
+|---|---|---|---|
+| R36 | Test | `parseStationFile` accepts and rejects the cases of `contracts/latest-station-count.json`, and accepts those with an unknown field | contract |
+| R36 | Test | `parseStationFile` returns null with a text that is not JSON; `startRequests` reports a failure with no response in 20 s, an error status or a damaged file, and tries again every 30 s until the first file, with no try while the tab is hidden | unit |
+| R36 | Test | `titleContent` gives the message with the triangle, and `nextFold` opens the box with `request-failed` while the data is `failed` | unit |
+| R36 | Test | Journey 5, opened from a link to a station: the message appears over the map and, when the file arrives, the message goes and the card of that station opens. Playwright moves the browser's clock forward, so the test does not wait 30 s; it waits for the card and not for the mark, which that clock could affect | e2e |
+| R37 | Test | `request-failed` with data on the page keeps it, and updates only the time | unit |
+| R38 | Test | Journey 6: with the base map refused, the stations appear and a click opens a card | e2e |
+| R38 | Demonstration | In Chrome with `tiles.openfreemap.org` blocked, the stations show their numbers over a plain background | — |
+| R39 | Demonstration | In Chrome with WebGL off, the message takes the place of the map, the switch and the legend, and the title box still works | — |
+| R41 | Test | `stationState` returns `off` for an absent station, and `cardContent` gives "Sin datos desde el…" with no counts and no other time | unit |
+| R42 | Test | `toFeatures` includes a station once its position arrives, and `parseStationFile` accepts it without one | unit |
+
+#### Tests of the shared card, speed and security
+
+| R | Method | What is verified | Level |
+|---|---|---|---|
+| R43 | Inspection | Built with `PAGE_BASE_URL`, `index.html` declares the title, the sentence and the full address of the image | — |
+| R43 | Demonstration | The published link, sent in a chat, shows the card | — |
+| R44 | Analysis | At least 4 of 5 first loads on the iPhone take 2,500 ms or less ([Measures in production](#measures-in-production)) | — |
+| R45 | Test | Journey 1: the mark `stations-visible` is absent while the stations' file is held back, and appears once it is delivered | e2e |
+| R46 | Test | `startVisits` loads nothing outside the published address or when it is empty, and loads the script with `"spa": false` in it | unit |
+| R46 | Demonstration | On the published page, opening several cards counts as one visit, the browser stores nothing, and with the script blocked the page works the same; opened from a link with a station and a view, no request to the counter holds either, as the browser's network panel shows | — |
+| R48 | Test | Every journey fails with a violation of the policy, if `wrangler dev` applies the headers | e2e |
+| R48, R49 | Inspection | `_headers` holds the policy of [Security](#security), and `curl -I` on the published page returns it | — |
+| R50 | Inspection | The image builds the page with `npm ci`, and its definition gives no secret to that step | — |
+
+Two groups of tests follow from the Plan and not from a requirement:
+
+- **`summarise`,** of `measure-deployments.ts`: a failed response, an old version after a new one, and the seconds until the new one, null when it is not seen (unit).
+- **Pipeline** ([File layout](#24-file-layout)): three modified integration tests write the data in `dist`; `test_deploy_script.py` checks that `deploy.sh` takes `PAGE_BASE_URL` from the environment or from `.env`, passes on no other variable of that file, and refuses it empty, without `https://` or ending in `/`.
 
 ### 2.7 Breaking changes
 
