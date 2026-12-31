@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, Test plan (2.6), with Components written; then the optional sections that follow it and the rule documents of [Documents and rules](#documents-and-rules), none of them written yet. The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner still has to give the name and the links of "Contacto" and the token of the counter of visits, for the Prerequisites of the Steps. Agreed with the owner, to leave fewer gaps for the implementation without more sessions:
+- Current: Plan, the rule documents of [Documents and rules](#documents-and-rules), none of them written yet; every section of the Plan is written. The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner still has to give the name and the links of "Contacto" and the token of the counter of visits, for the Prerequisites of the Steps. Agreed with the owner, to leave fewer gaps for the implementation without more sessions:
   - `review-plan` also checks Components against the unusual cases, such as data that is empty, null, late or repeated;
   - the Steps start with what only a trial can tell: the checks that the Plan leaves to the first step, and then the map, published and measured on the iPhone before the rest.
 
@@ -581,6 +581,33 @@ What is logged and how: .claude/rules/docs/decision-log.md.
 ### 2.3 Architecture
 
 <!-- Optional. One diagram and 2–3 sentences. -->
+
+```mermaid
+flowchart LR
+    file["latest-station-count.json"] --> request["data/request.ts"]
+    clock["Clock, in main.ts"]
+    state(["state.ts"])
+    map["map/"]
+    card["station-card/"]
+    switch["view-switch/"]
+    address["address/"]
+    title["title-box/"]
+
+    request -->|"stations-arrived, request-failed"| state
+    clock -->|"time-passed"| state
+    map -->|"station-chosen, card-closed, map-unavailable"| state
+    card -->|"card-closed"| state
+    switch -->|"view-chosen"| state
+    address -->|"address-read"| state
+
+    state -.-> map
+    state -.-> card
+    state -.-> switch
+    state -.-> address
+    state -.-> title
+```
+
+A solid arrow into `state.ts` is an action, and a dotted one is the new state, from which each part redraws itself, or writes the address. No part calls another to change it, so what they show always agrees. The credits and the counter of visits show nothing of the state, so `main.ts` starts them apart ([`main.ts`](#maints)).
 
 ### 2.4 File layout
 
@@ -1453,13 +1480,20 @@ Two groups of tests follow from the Plan and not from a requirement:
 
 | File | Why it breaks | Strategy |
 |---|---|---|
-| | | |
+| `web/wrangler.jsonc`, `pipeline/src/bikesharing/shell/run.py` | The published folder passes from `web/public/` to `web/dist/`. With only one of them changed, the page would stay online without new data | Both change in one commit, with the three integration tests that name the folder. The image holds both, so production never runs one without the other |
+| `.gitignore` | `web/public/` enters Git, so a data file left there would be committed | It changes in the same commit as `run.py`, after which nothing writes data in that folder |
+| `pipeline/scripts/deploy.sh` | It refuses to deploy without `PAGE_BASE_URL`, which no `.env` has yet | The owner adds it to `.env` before the first step, as one of the Prerequisites, and `TF_VAR_page_base_url` takes its value from it, so the monitoring does not change |
 
 ### 2.8 What does not change
 
 <!-- Optional. Code or documents that must not be modified. Out of scope limits the what; this section limits the how. -->
 
--
+- **Data contract:** `contracts/latest-station-count.json`, its schema and what the pipeline publishes. The page uses the fields that exist.
+- **`pipeline/src/bikesharing/shell/publishing.py`:** it receives the folder as an argument, whatever its name.
+- **Name of the data file and address of the page:** the synthetic check of the monitoring requests that file at that address.
+- **Deployment token:** its scope stays as [ADR-0038](../decisions/0038-account-wide-workers-editor-deploy-token.md) sets.
+- **`capture/` and `monitoring/`.**
+- **Mock-up in `spikes/`:** its code and values are copied, and its files stay as they are.
 
 ## 3. Steps
 
