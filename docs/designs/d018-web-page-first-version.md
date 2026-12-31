@@ -267,12 +267,12 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 - The page in Catalan and English, each with its own address and its own card of a shared link (D10) — T041.4.
 - TODO(T041): replace the images of the [web style guide](../web-style-guide.md) with a living style guide, a page that shows the real components and tokens, when the page has a second area. With one screen, the page itself already shows them all.
 - TODO(T041): credit Bicing and AMBici also in the area "Cómo funciona", where the diagrams of the pipeline show where the data comes from (D1).
-- TODO(T041): animate the bike of the page's icon, with its wheels turning, in the screens that take a noticeable time to load. This version has no loading screen, since the stations have to be visible in 2.5 s or less (D2).
+- TODO(T041): animate the bike of the page's icon in the screens that take a noticeable time to load: its wheels, which are rings of the map, turn while they fill and empty, as bikes that come and go. This version has no loading screen, since the stations have to be visible in 2.5 s or less (D2).
+- TODO(T041): decide whether a short guide shows a new visitor what the page can do, with what the trusted people of D7 did not understand and once the page has more areas. It would be shown only once per browser, which needs a note stored in it: check first whether the European Union's rules ask for consent, and count on Safari and private tabs forgetting it.
 - TODO(T041): decide whether to buy a custom domain, before the public release (D7). Until then the page uses its free `workers.dev` address, which shows the name of the owner's Cloudflare account ([s013 › D4](../spikes/s013-visualization-tool.md#d4-data-published-by-redeploying-on-workers-static-assets)). If bought:
   - the name avoids "bicing" and "ambici", which are brands of others, and its renewal is automatic;
   - the old address stays active, so that the links already sent keep working;
-  - `page_base_url` in `monitoring/variables.tf` changes, so that the synthetic check watches the new address;
-  - the full address of the image of the shared card changes (D10);
+  - `PAGE_BASE_URL` changes in `.env`, and the pipeline and the monitoring are deployed again, so that the image of the shared card (D10), the counter of visits (D9) and the synthetic check use the new address;
   - how soon new data is seen is measured again, since a domain can have its own cache settings.
 
 ## 2. Plan — how
@@ -323,6 +323,7 @@ The folders of `web/` separate what is written from what is generated:
 
 - **Pipeline:** it writes the data in `web/dist/` instead of `web/public/`, and `web/wrangler.jsonc` deploys that folder. The image leaves out any local `web/dist/`, so that it only holds its own build.
 - **File names:** the data files keep a fixed name, so their address does not change; Vite adds a hash of the content to the names of the code and styles, so that a browser never mixes two versions of them.
+- **Address of the page:** it holds the name of the owner's Cloudflare account, so it stays out of the repository ([d009](d009-monitoring.md)), as `PAGE_BASE_URL` in `.env`, from which `TF_VAR_page_base_url` also takes its value. `deploy.sh` reads that variable only, and refuses to deploy without it; `modal_image.py` passes it to the build. A build without it, as in CI, on the owner's computer or in the one-off runs, works the same, with no counter of visits and with a relative address in the image of the shared card.
 - **Change of the page:** it reaches the public with a deployment of the pipeline, in the first run after it.
 - **Later data files:** a task that publishes another file writes it in the same folder, with no change to the build.
 
@@ -370,7 +371,7 @@ Each part that the visitor sees has its own folder in `web/src/`, with its code 
 | `main.ts` | Starts the page and connects its parts |
 | `state.ts` | What is happening now: the view, the open station and the data |
 | `tokens.ts` | The design tokens: colours, sizes and typeface |
-| `page-address.ts` | The published address of the page, for the card of a shared link and the counter of visits |
+| `page-address.ts` | The published address of the page, which the build receives, for the counter of visits |
 | `icons.ts` | The line icons that several parts share, such as the two symbols of D4 |
 | `texts/es.ts` | Every text of the page, in Spanish (R23) |
 | `data/` | Requests the data, checks it and calculates its age |
@@ -462,7 +463,7 @@ The selection goes in the query string, the standard place for it, with names in
 
 - **Card (R43):** `index.html` declares the Open Graph tags, the same for every link. The image is a fixed file of `web/public/`, of 1200 × 630 px, with the map and its stations, no panels, and the credit "© OpenStreetMap", which its licence also asks for in images.
 - **How the image is made:** once, when the map is finished. A second page of `web/tools/` shows the map at that size, and the owner saves a capture of it from Chrome.
-- **Address of the image:** the standard asks for the full address, so it is defined in one place, to change it if a domain is bought.
+- **Address of the image:** the standard asks for the full address, so the build writes it from `PAGE_BASE_URL` ([Build and deployment](#build-and-deployment)).
 - **Icon of the browser tab:** a shared city bike with a thick straight tube from the pedals to the handlebar, a thin fork and seat tube, and an open basket, whose wheels are the rings of the map: the rear one in the red of Bicing and the front one in the blue of AMBici, each split into bikes, in its solid colour, and free docks, in its soft tone. The owner approved the drawing, [`icon.svg`](../images/web-style-guide/icon.svg), which moves to `web/public/` when the page is built, with a PNG copy for the home screen of the iPhone. The web style guide shows it.
 
 #### Security
@@ -490,7 +491,7 @@ Cloudflare adds the security headers to every response from `web/public/_headers
 
 The owner adds the page to Cloudflare Web Analytics once, by the manual way, and gives its token, which is not a secret, since it travels in the page. `visits/` loads Cloudflare's script with it:
 
-- **When:** after the mark `stations-visible`, so it does not delay the stations (R44).
+- **When:** after the mark `stations-visible`, so it does not delay the stations (R44), or as soon as it is known that they will not appear.
 - **Where:** only at the published address, so neither the owner's computer nor the tests count visits.
 - **One visit per opening:** the option `"spa": false` stops it from counting each change of the address as a visit. Cloudflare does not record the query string, so it does not learn the open station or the view.
 - **Without the counter:** a browser that blocks the script shows the same page, and its visit is not counted, so the figures are lower than the real ones.
@@ -608,7 +609,7 @@ web/
 │   ├── layout.css                   (new)       Base styles and place of the panels in each window
 │   ├── state.ts                     (new)       The view, the open station and the data
 │   ├── tokens.ts                    (new)       Design tokens
-│   ├── page-address.ts              (new)       Published address of the page
+│   ├── page-address.ts              (new)       Published address of the page, which the build receives
 │   ├── icons.ts                     (new)       Line icons that several parts share
 │   ├── texts/es.ts                  (new)       Texts in Spanish
 │   ├── data/
@@ -656,7 +657,8 @@ web/
     └── fixtures/                    (new)       Stations' file and base map that the browser tests answer with
 
 pipeline/
-├── modal_image.py                   (modified)  Builds the page in the image, without the local `dist/`
+├── modal_image.py                   (modified)  Builds the page in the image, with its address and without the local `dist/`
+├── scripts/deploy.sh                (modified)  Reads `PAGE_BASE_URL` from `.env`, and refuses to deploy without it
 ├── src/bikesharing/shell/run.py     (modified)  Writes the data in `web/dist/`
 └── tests/integration/
     ├── test_run.py                  (modified)  The published folder is `dist`
@@ -665,6 +667,7 @@ pipeline/
 
 .github/workflows/ci.yml             (modified)  Job `web`, its path filter (`web/**`, `contracts/latest-station-count.json` and `ci.yml`) and its place in `ci-passed`
 .gitignore                           (modified)  `web/public/` enters Git; the reports of Playwright stay out
+.env.example                         (modified)  `PAGE_BASE_URL`, from which `TF_VAR_page_base_url` takes its value
 CLAUDE.md                            (modified)  Subfolders of `web/` in Project structure
 
 .claude/
@@ -1075,6 +1078,192 @@ export function startMap(options: MapOptions): void;
 - **MapLibre's own texts,** such as the name of the map for screen readers, come from the file of texts (R23).
 - **Letters:** the style gets the full address of `glyphs/` when the map is created, since MapLibre does not accept a relative one.
 - **To check in the first step:** how MapLibre 6 reports that it cannot create the map, and, on the iPhone, that the map is still drawn after a long time in the background, when Safari can take its graphics memory away.
+- **Map that cannot be created:** its place shows the message of R39.
+
+#### `station-card/content.ts`
+
+- **Responsibility:** decides what the card shows (R12–R15, R31, R33, R41).
+- **Contract:**
+
+```ts
+export interface CardContent {
+  readonly key: StationKey;
+  readonly system: System;
+  readonly name: string;
+  /** Null when `status` takes their place. */
+  readonly counts: { readonly bikes: number; readonly docks: number } | null;
+  /** "Fuera de servicio" or "Sin datos desde el…". */
+  readonly status: string | null;
+  /** Null when it is unknown or not above zero. */
+  readonly capacity: number | null;
+  readonly plusP: boolean;
+  /** The frozen count and the difference with the capacity, one line each, in this order. */
+  readonly notes: readonly string[];
+  /** Null when the station is absent. */
+  readonly time: { readonly text: string; readonly late: boolean } | null;
+}
+
+/** `systemLate`: the data of the station's system is late. */
+export function cardContent(station: Station, systemLate: boolean, texts: Texts): CardContent;
+```
+
+- **Notes:** only for a station in service. The difference is capacity − bikes − free docks, with a capacity above zero: above 0, its figure; below 0, the line with no figure, except in a +P station; at 0, nothing.
+- **Station out of service or absent:** it still shows its name, its system, its capacity and whether it is +P.
+
+#### `station-card/view.ts`
+
+- **Responsibility:** draws the card, and opens and closes it as the window sets (R16–R18).
+- **Contract:** it sends `card-closed` with its close button.
+
+```ts
+export function startStationCard(root: HTMLElement, store: Store, texts: Texts): void;
+```
+
+- **While it closes,** it keeps its last content. A station chosen meanwhile opens it again from where it is.
+- **Redraw:** with each change of the state, only if its content changes, so that a screen reader does not repeat it every minute.
+
+#### `title-box/content.ts`
+
+- **Responsibility:** decides the lines of the time of the data, and when the box folds (R20, R28–R30, R36).
+- **Contract:**
+
+```ts
+export interface TitleLine {
+  readonly symbol: 'check' | 'warning' | null;
+  readonly text: string;
+}
+export interface TitleContent {
+  readonly lines: readonly TitleLine[];
+  /** The button shows the triangle instead of the "i". */
+  readonly warning: boolean;
+}
+export function titleContent(state: State, texts: Texts): TitleContent;
+
+export interface Fold {
+  readonly open: boolean;
+  readonly buttonUsed: boolean;
+}
+export type FoldEvent = 'button' | 'time' | 'first-move' | 'request-failed';
+/** `status`: that of the data, since the box does not fold while it is `failed`. */
+export function nextFold(fold: Fold, event: FoldEvent, status: StationData['status']): Fold;
+
+/** From the arrival of the first data until the box folds. */
+export const FOLD_AFTER_MS = 3_000;
+```
+
+| State of the data | Lines |
+|---|---|
+| Waiting | "Cargando estaciones…", with no symbol |
+| Failed | The triangle and "No se han podido cargar las estaciones" |
+| Arrived, no system late | One, with the check mark and the most recent time of both |
+| Arrived, any system late | One per system, each with its symbol and its time |
+
+- **Start of the 3 s:** the arrival of the first data, so that the visitor has time to see it, also after a failure.
+- **Button used before:** the time no longer folds the box; the first movement of the map still does.
+
+#### `title-box/view.ts`
+
+- **Responsibility:** draws the box, with the author's name and links (R19), and folds and unfolds it. On a computer, the styles keep it open whatever its fold says.
+- **Contract:** the box keeps its own fold, which no other part needs, outside the state.
+
+```ts
+export interface TitleBox {
+  /** Tells the box that the visitor has moved the map for the first time. */
+  firstMove(): void;
+}
+export function startTitleBox(root: HTMLElement, store: Store, texts: Texts): TitleBox;
+```
+
+#### `view-switch/view.ts`
+
+- **Responsibility:** draws the switch and the legend of the view (R7, R8), and hides both when the map is not available (R39).
+- **Contract:** it sends `view-chosen`.
+
+```ts
+export function startViewSwitch(root: HTMLElement, store: Store, texts: Texts): void;
+```
+
+#### `credits/view.ts`
+
+- **Responsibility:** draws the credits, and folds and unfolds them (R21).
+- **Contract:** they fold 5 s after `stationsVisible`, unless their button has been used, or with `firstMove`. If the stations never appear, they stay open until one of the two.
+
+```ts
+export interface Credits {
+  stationsVisible(): void;
+  firstMove(): void;
+}
+export function startCredits(root: HTMLElement, texts: Texts): Credits;
+```
+
+- **Content:** `OpenFreeMap © OpenMapTiles Data from OpenStreetMap`, with the links of the mock-up, and `Bicing` and `AMBici`, which lead to <https://www.bicing.barcelona/> and <https://www.ambici.cat/>. On a phone, the two groups take one line each.
+
+#### `visits/visits.ts`
+
+- **Responsibility:** loads the counter of visits ([Counter of visits](#counter-of-visits)).
+- **Contract:**
+
+```ts
+/** Does nothing if the page is not open at its published address. */
+export function startVisits(browser: Window, publishedAddress: string): void;
+```
+
+- **Address empty,** as in a build with no `PAGE_BASE_URL`: it does nothing.
+- **Stations that do not appear:** `main.ts` calls it when the first request fails or the map is not available, so that visit is counted too (R46). It is called once per opening, whichever comes first.
+
+#### `texts/es.ts`
+
+- **Responsibility:** every text of the page (R23). `Texts` is its type, which any other language has to meet.
+- **Contract:** `system` is `bicing` or `ambici`, in lowercase, and `when` comes from `times.ts`.
+
+| Where | Text |
+|---|---|
+| Title and shared card | `bikesharing` · `Las bicis compartidas de Barcelona y su área metropolitana` |
+| Time of the data, in the title box | `Datos del ${when}`, or `${system}: ${when}` with one line per system |
+| Loading and failure | `Cargando estaciones…` · `No se han podido cargar las estaciones` · `Este navegador no puede mostrar el mapa` |
+| Contact | `Contacto` |
+| Switch | `Estaciones` · `Disponibilidad` |
+| Legend | `Llena` · `Vacía` · `Fuera de servicio` |
+| Counts of the card | `Bicis` · `Huecos` · `Capacidad` |
+| In the place of the counts | `Fuera de servicio` · `Sin datos desde el ${when}` |
+| Notes of the card | `Estación +P` · `El recuento lleva tiempo sin cambiar y puede no ser correcto` · `1 plaza no disponible, según ${system}` · `${n} plazas no disponibles, según ${system}` · `Más bicis y huecos que plazas, según ${system}` |
+| Time of the card | `Datos de las ${when}`, or `Datos del ${when}` when it is late |
+| Only for screen readers | `Mapa de las estaciones` · `Vista del mapa` · `Sobre esta página` · `Créditos` · `Cerrar` · `Datos al día` · `Datos atrasados` |
+
+It also holds `locale`, `es-ES`. The names of the systems and those of the credits are the same in every language, so they are not texts.
+
+#### `tokens.ts`, `icons.ts` and `page-address.ts`
+
+- **Responsibility:** the values that several parts share.
+- **Contract:**
+
+```ts
+// tokens.ts: `font`, `map`, `ui`, `systems` and `off` keep the names and the starting values of the mock-up's styles.js
+export const TOKENS: Tokens;
+/** Duration of every transition, in ms. */
+export const TRANSITION_MS = 300;
+/** Returns the tokens as CSS variables, e.g. `--bicing-solid`. */
+export function cssVariables(): Readonly<Record<string, string>>;
+
+// icons.ts
+/** Returns a line icon in the colour of the text; `label` is its name for screen readers. */
+export function icon(name: 'check' | 'warning', label: string): SVGElement;
+
+// page-address.ts
+/** Without a trailing slash; empty when the build receives none. */
+export const PAGE_BASE_URL: string;
+```
+
+- **Limits of the windows,** 800 and 500 px: CSS does not accept variables in its media queries, so they are written in the styles, and `camera.ts` repeats the first one, each with a comment that names the other.
+
+#### `main.ts`
+
+- **Responsibility:** starts the page and connects its parts, in this order:
+  1. the CSS variables, and the state with the selection of the address;
+  2. the card, the title box, the switch and the credits;
+  3. the history, the map and the requests;
+  4. the clock's `time-passed`, every minute and when the tab becomes visible.
+- **Between parts:** the map's `onFirstMove` folds the title box and the credits, and its `onStationsVisible` starts the time of the credits and the counter of visits. `coveredEdges` measures the panels here, since no part knows the others.
 
 ### 2.6 Test plan
 
