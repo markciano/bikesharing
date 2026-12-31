@@ -21,8 +21,8 @@ Current: where work resumes, with only the context the next session needs: the s
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
 - Current: Questions, framing: D1–D5 set the areas, the first version, the stations on the map, their card and the visual style, approved on the mock-up in `spikes/web-page/visual-style/` (`spikes/web-page/README.md` says how to open it); D6–D8 set a page written by hand, MapLibre and OpenFreeMap. The [web style guide](../web-style-guide.md) says how to apply what is approved; its exact values become design tokens in `web/` when the page is built.
-  - Next, the last point of the base map: how far the visitor can move it.
-  - Then, in this order: the chart of the fleet's use (a library or our own code), the build tool with a way to see the changes on a phone, and the performance on a phone, the only point that may need a run.
+  - The base map is closed. Next, the chart of the fleet's use: a library or our own code.
+  - Then, in this order: the build tool with a way to see the changes on a phone, together with the code rules for the web (accessibility, weight of the page, structure of the CSS and JavaScript) and whether a design skill helps; the performance on a phone, the only point that may need a run; and the order of the ideas in 1.6.
   - To tear down when no longer needed: the public copy of the mock-ups, the Cloudflare Worker `bikesharing-mockups`.
 
 ## 1. Questions — what we need to know
@@ -128,6 +128,7 @@ The base map is light, in greyscale and with few labels, so that colour is reser
 - **Metro and train stations:** from zoom 14, just after the rings appear, each one shows its name and the original logo of its network (metro, FGC or Rodalies), since the logo is what the eye looks for to find its way. The logos are the only colour of the base map. They are small and sit under the bike stations; if a name does not fit, its logo stays.
   - The stations come in the tiles of the base map (D8), so they add no requests but the three logos, which are files of the page itself.
   - The tiles do not say who runs a station: the FGC ones are listed by name, checked against [FGC's open data](https://dadesobertes.fgc.cat/api/explore/v2.1/catalog/datasets/gtfs_stops/records?select=stop_name&group_by=stop_name&limit=300), except its funiculars, which are not in it. A single point shared by two networks keeps the logo of the metro or Rodalies. The funiculars of Montjuïc and Tibidabo and the park trains are left out.
+- **Limits of the map:** the visitor can move it from Tarragona to Lloret de Mar (longitude 1.2 to 3.0, latitude 40.9 to 41.9) and zoom out to level 9, so nobody gets lost far from the stations. At that level a phone still shows the whole metropolitan area; a lower area would force the tallest phones closer and cut it.
 - **Typeface:** Inter for the whole page, the map included, since it is free and reads well at small sizes. One family is enough: the page has little text, and most of it is data. If Inter ends up looking too common, Barlow takes its place: it is also free, and it was tried on the panels, the card and the chart, but not on the map.
   - The names of the streets are smaller and lighter than the other names of the map, so that they stay in the background.
 - **Texts:** the page is called "bikesharing", and the names of the systems are in lowercase, as in their logos.
@@ -232,7 +233,6 @@ Each criterion is measurable and says whether it is a hard cut or a guide. The t
 
 | Question | Notes |
 |---|---|
-| How far can the visitor move the map? | Candidate: Barcelona and the nearby cities with stations, with a small margin |
 | How do the map and the charts work on a phone? | From [s013 › P4](s013-visualization-tool.md#55-production-inputs); D3 replaces its grouping of stations |
 | How fast do about 780 stations render, and how large are the data files? | From [s013 › P3](s013-visualization-tool.md#55-production-inputs): both are estimates so far. Candidate criterion: the main content shows in 2.5 s or less on a phone (Largest Contentful Paint, Core Web Vitals), loading first what is seen first |
 | How are the changes seen while the page is built? | Candidate: a local server that refreshes the browser on each change, also reachable from a phone |
