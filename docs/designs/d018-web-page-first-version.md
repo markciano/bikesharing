@@ -20,8 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, concern 14 of 14. The owner has no experience in web design and asked to have each piece explained before deciding on it. Concern left:
-  - 14, documents and rules (settled by s024 › P6 and `CLAUDE.md`): the rules file of `web/`, the web style guide, the architecture and the testing strategy.
+- Current: Plan, Components (2.5), with every concern decided and File layout written. The owner has no experience in web design and asked to have each piece explained before deciding on it. Components documents only the contracts that several parts share, such as the state, the checked data of a station and the address.
 
 ## 1. Spec — what and why
 
@@ -348,7 +347,12 @@ Options considered:
 | `typescript` | 7.1.2 | Type check | Development |
 | `vitest` | 5.1.2 | Unit and contract tests | Development |
 | `@playwright/test` | 1.66.1 | Tests in a real browser | Development |
-| `maplibre-gl` | 6.23.1 | Draws the map; the only one that the visitor downloads | Production |
+| `@types/node` | 26.6.12 | Types of Node, for the check of the scripts and the configuration | Development |
+| `@mapbox/tiny-sdf` | 2.3.0 | Turns Inter into the letters of the map, in `web/tools/` | Development |
+| `maplibre-gl` | 6.23.1 | Draws the map | Production |
+| `@fontsource-variable/inter` | 6.0.2 | Typeface of the page: one file of 49 kB with every weight, for the Latin letters | Production |
+
+The visitor downloads only the two production ones.
 
 - **MapLibre 6:** the mock-up uses 5.24.2, but the page is new code, and starting on the earlier major version would leave an upgrade pending from the first day. It needs WebGL2, so a browser without it gets the message of R39. It also changes how some icons are placed and how missing images are requested, so the look is compared with the mock-up when the map is built.
 - **CI:** a job `web` in `.github/workflows/ci.yml` checks the types, runs the unit and contract tests, builds the page and runs the browser tests on that build (ADR-0013).
@@ -362,6 +366,8 @@ Each part that the visitor sees has its own folder in `web/src/`, with its code 
 | `main.ts` | Starts the page and connects its parts |
 | `state.ts` | What is happening now: the view, the open station and the data |
 | `tokens.ts` | The design tokens: colours, sizes and typeface |
+| `page-address.ts` | The published address of the page, for the card of a shared link and the counter of visits |
+| `icons.ts` | The line icons that several parts share, such as the two symbols of D4 |
 | `texts/es.ts` | Every text of the page, in Spanish (R23) |
 | `data/` | Requests the data, checks it and calculates its age |
 | `address/` | Reads and writes the address |
@@ -575,9 +581,101 @@ What is logged and how: .claude/rules/docs/decision-log.md.
 
 <!-- Every file and folder the task creates or modifies, documents included, as a tree: (new) or (modified), and its purpose or change in one line. A task that adds a component also lists its CI job in `.github/workflows/ci.yml` (recipe in `.claude/rules/code/ci.md`), and its version files, manifest and lockfile (`.claude/rules/code/dependencies.md`). -->
 
+In each folder of `web/src/`, the file that decides what to show is apart from the one that draws it, called `view.ts` ([Structure of the code](#structure-of-the-code)).
+
 ```text
-<path>/
-└── <file>      (new)        <purpose>
+web/
+├── index.html                       (new)       The page: its root element, the early request of the stations' file, the card of a shared link and the icon
+├── package.json                     (modified)  Dependencies of "Tools and CI"
+├── package-lock.json                (modified)  Their locked versions
+├── tsconfig.json                    (new)       Type check, in strict mode
+├── vite.config.ts                   (new)       Build, local server that passes the data requests on to the published page, texts and address of index.html, and Vitest
+├── playwright.config.ts             (new)       Browser tests: Chromium, on the built page served with `wrangler dev`
+├── wrangler.jsonc                   (modified)  Deploys `dist/` instead of `public/`
+├── public/
+│   ├── _headers                     (new)       Security headers
+│   ├── icon.svg                     (new)       Icon of the browser tab, moved from docs/images/web-style-guide/
+│   ├── icon-home-screen.png         (new)       The same, for the home screen of the iPhone
+│   ├── share-card.png               (new)       Image of the card of a shared link
+│   ├── glyphs/                      (new)       Letters of the map, generated from Inter
+│   └── logos/                       (new)       Symbols of metro, FGC and Rodalies
+├── src/
+│   ├── main.ts                      (new)       Starts the page and connects its parts
+│   ├── layout.css                   (new)       Base styles and place of the panels in each window
+│   ├── state.ts                     (new)       The view, the open station and the data
+│   ├── tokens.ts                    (new)       Design tokens
+│   ├── page-address.ts              (new)       Published address of the page
+│   ├── icons.ts                     (new)       Line icons that several parts share
+│   ├── texts/es.ts                  (new)       Texts in Spanish
+│   ├── data/
+│   │   ├── station-file.ts          (new)       Types and check of the stations' file
+│   │   ├── age.ts                   (new)       Server's time, age of each system and late data
+│   │   ├── times.ts                 (new)       Times and dates as shown, in Barcelona's time zone
+│   │   └── request.ts               (new)       Requests the file, and decides when to ask again
+│   ├── address/
+│   │   ├── address.ts               (new)       Turns the address into a selection, and back
+│   │   └── history.ts               (new)       Writes the address and follows the back action
+│   ├── map/
+│   │   ├── base-style.json          (new)       Style of the base map, written by `build-map-style.ts`
+│   │   ├── stations.ts              (new)       What each station shows: state, colour, share of the ring and numbers
+│   │   ├── rings.ts                 (new)       Draws the images of the rings
+│   │   ├── station-layers.ts        (new)       Layers of the stations
+│   │   ├── transit-stations.ts      (new)       Names and layers of the metro and train stations
+│   │   └── view.ts                  (new)       Creates the map, its order of loading and its selection
+│   ├── station-card/
+│   │   ├── content.ts               (new)       What the card shows
+│   │   ├── view.ts                  (new)       Draws, opens and closes it
+│   │   └── station-card.css         (new)       Its styles
+│   ├── title-box/
+│   │   ├── content.ts               (new)       Lines of the time of the data, with their symbols
+│   │   ├── view.ts                  (new)       Draws, folds and unfolds it
+│   │   └── title-box.css            (new)       Its styles
+│   ├── view-switch/
+│   │   ├── view.ts                  (new)       Draws the switch and its legend
+│   │   └── view-switch.css          (new)       Its styles
+│   ├── credits/
+│   │   ├── view.ts                  (new)       Draws, folds and unfolds the credits
+│   │   └── credits.css              (new)       Its styles
+│   └── visits/visits.ts             (new)       Loads the counter of visits
+├── scripts/
+│   ├── check-web.sh                 (new)       Every check of the page, in one command
+│   ├── build-map-style.ts           (new)       Writes `base-style.json` from OpenFreeMap's Positron
+│   └── measure-deployments.ts       (new)       Errors while deploying, and time until new data is seen
+├── tools/
+│   ├── glyphs-and-logos.html, .ts   (new)       Generates the letters and crops the logos; never published
+│   └── share-card.html, .ts         (new)       Shows the map at the size of the shared card; never published
+└── test/
+    ├── unit/                        (new)       One file per file of `src/` that decides, with the same path, and `scripts/` for the calculations of the scripts
+    ├── contract/station-file.test.ts (new)      Check of the stations' file, on the shared cases
+    ├── e2e/journeys.spec.ts         (new)       The six journeys
+    └── fixtures/                    (new)       Stations' file and base map that the browser tests answer with
+
+pipeline/
+├── modal_image.py                   (modified)  Builds the page in the image, without the local `dist/`
+├── src/bikesharing/shell/run.py     (modified)  Writes the data in `web/dist/`
+└── tests/integration/
+    ├── test_run.py                  (modified)  The published folder is `dist`
+    ├── test_publishing.py           (modified)  The same
+    └── test_latest_station_count_contract.py (modified)  The same
+
+.github/workflows/ci.yml             (modified)  Job `web`, its path filter (`web/**`, `contracts/latest-station-count.json` and `ci.yml`) and its place in `ci-passed`
+.gitignore                           (modified)  `web/public/` enters Git; the reports of Playwright stay out
+CLAUDE.md                            (modified)  Subfolders of `web/` in Project structure
+
+.claude/
+├── settings.json                    (modified)  Allows `bash web/scripts/check-web.sh`; `npm test` is allowed already
+└── rules/code/
+    ├── web-page.md                  (new)       Rules of the page's code and tests
+    ├── general.md                   (modified)  Applies to `web/`
+    └── testing.md                   (modified)  Applies to `web/`
+
+docs/
+├── architecture.md                  (modified)  The web page is built
+├── testing-strategy.md              (modified)  Section of the web page
+├── web-style-guide.md               (modified)  Mark of late data, movement of the card and low screen; when built, real images, greys and link to `tokens.ts`
+├── images/web-style-guide/          (modified)  Images of the real page, except `fleet-use.png`, which T041.3 replaces; `icon.svg` leaves
+├── sources/cloudflare.md            (modified)  Results of the measures in production
+└── decisions/0033-data-published-by-redeploying-static-assets.md (modified)  The same
 ```
 
 ### 2.5 Components
