@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, Components (2.5), with every concern decided and File layout written. The owner has no experience in web design and asked to have each piece explained before deciding on it. Agreed with the owner, to leave fewer gaps for the implementation without more sessions:
+- Current: Plan, Test plan (2.6), with Components written; then the optional sections that follow it and the rule documents of [Documents and rules](#documents-and-rules), none of them written yet. The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner still has to give the name and the links of "Contacto" and the token of the counter of visits, for the Prerequisites of the Steps. Agreed with the owner, to leave fewer gaps for the implementation without more sessions:
   - `review-plan` also checks Components against the unusual cases, such as data that is empty, null, late or repeated;
   - the Steps start with what only a trial can tell: the checks that the Plan leaves to the first step, and then the map, published and measured on the iPhone before the rest.
 
@@ -323,7 +323,7 @@ The folders of `web/` separate what is written from what is generated:
 
 - **Pipeline:** it writes the data in `web/dist/` instead of `web/public/`, and `web/wrangler.jsonc` deploys that folder. The image leaves out any local `web/dist/`, so that it only holds its own build.
 - **File names:** the data files keep a fixed name, so their address does not change; Vite adds a hash of the content to the names of the code and styles, so that a browser never mixes two versions of them.
-- **Address of the page:** it holds the name of the owner's Cloudflare account, so it stays out of the repository ([d009](d009-monitoring.md)), as `PAGE_BASE_URL` in `.env`, from which `TF_VAR_page_base_url` also takes its value. `deploy.sh` reads that variable only, and refuses to deploy without it; `modal_image.py` passes it to the build. A build without it, as in CI, on the owner's computer or in the one-off runs, works the same, with no counter of visits and with a relative address in the image of the shared card.
+- **Address of the page:** it holds the name of the owner's Cloudflare account, so it stays out of the repository ([d009](d009-monitoring.md)), as `PAGE_BASE_URL` in `.env`, from which `TF_VAR_page_base_url` also takes its value. `deploy.sh` reads that variable only, and refuses to deploy without it; `modal_image.py` passes it to the build. A build without it, as in CI or in the one-off runs, works the same, with no counter of visits and with a relative address in the image of the shared card.
 - **Change of the page:** it reaches the public with a deployment of the pipeline, in the first run after it.
 - **Later data files:** a task that publishes another file writes it in the same folder, with no change to the build.
 
@@ -1264,6 +1264,71 @@ export const PAGE_BASE_URL: string;
   3. the history, the map and the requests;
   4. the clock's `time-passed`, every minute and when the tab becomes visible.
 - **Between parts:** the map's `onFirstMove` folds the title box and the credits, and its `onStationsVisible` starts the time of the credits and the counter of visits. `coveredEdges` measures the panels here, since no part knows the others.
+
+#### `vite.config.ts` and `tsconfig.json`
+
+- **Responsibility:** the build, the local server and the type check ([Build and deployment](#build-and-deployment), [Checks before publishing](#checks-before-publishing)).
+- **`PAGE_BASE_URL`:** it comes from the environment or from the `.env` of the project's root, with Vite's `loadEnv` limited to that name, so that no secret of that file reaches the page.
+- **Local server:** it passes the requests for the data files on to `PAGE_BASE_URL`, and does not start without it. The build does not need it.
+- **`index.html`:** the build writes in it the title, the sentence and the address of the shared card, from `texts/es.ts` and `PAGE_BASE_URL`.
+- **`npm` scripts:** `dev`, `build`, `test` (unit and contract tests) and `test:e2e`.
+- **TypeScript that Node runs as it is:** the scripts of `web/scripts/` use `tokens.ts` with no build, so the imports name the `.ts` file and the code uses only types that can be erased (`allowImportingTsExtensions`, `erasableSyntaxOnly`).
+
+#### `scripts/build-map-style.ts`
+
+- **Responsibility:** writes `src/map/base-style.json` from OpenFreeMap's Positron ([Base map](#base-map)).
+- **Contract:** `node web/scripts/build-map-style.ts`, run by hand.
+
+```ts
+/** Returns the style without the layers that the page does not use, in the greys of the tokens and with no icons. */
+export function repaint(style: StyleSpecification, tokens: Tokens): StyleSpecification;
+```
+
+- **Starting point:** `repaint` and `scaled` of the mock-up. The letters point to `/glyphs/{fontstack}/{range}.pbf`, and the tiles keep the provider's address.
+- **Change of the provider's style that leaves a colour of its own:** the script stops with the names of those layers and writes nothing, so the file in Git stays valid.
+
+#### `scripts/measure-deployments.ts`
+
+- **Responsibility:** measures the errors while deploying, and how soon new data is seen ([Measures in production](#measures-in-production)).
+- **Contract:** `node --env-file=.env web/scripts/measure-deployments.ts --minutes 60 --file latest-station-count.json`, run by the owner; `--file` can be repeated, and the page itself is always measured.
+
+```ts
+export interface Sample {
+  readonly at: number;
+  readonly path: string;
+  /** Null when no response arrived. */
+  readonly status: number | null;
+  readonly etag: string | null;
+}
+export interface Summary {
+  readonly requests: number;
+  /** Responses other than 200, and requests with none. */
+  readonly failures: readonly Sample[];
+  /** Responses with a version that a newer one had already replaced. */
+  readonly oldAfterNew: readonly Sample[];
+  /** Per deployment and file; null if no new version was seen before the next deployment. */
+  readonly untilNew: readonly { readonly deployedAt: number; readonly path: string; readonly seconds: number | null }[];
+}
+export function summarise(samples: readonly Sample[], deployments: readonly number[]): Summary;
+```
+
+- **Version of a file:** its `ETag`, which changes with its content, so the script serves for any later file.
+- **Stopped with Ctrl+C:** it prints the summary of what it has.
+
+#### `scripts/check-web.sh`
+
+- **Responsibility:** every check of the page, fastest first, stopping at the first failure: types, unit and contract tests, build and browser tests.
+- **Contract:** `bash web/scripts/check-web.sh`, from any folder. As in `check-pipeline.sh`, outside CI it prints only what fails and the closing lines. It installs nothing: `npm ci` and Playwright's Chromium come before, in a step of the CI job and in the Prerequisites on the owner's computer.
+
+#### Pipeline: `modal_image.py`, `run.py` and `deploy.sh`
+
+- **`modal_image.py`:**
+  - `LOCAL_ONLY` adds `**/dist` and Playwright's reports, so that no local build reaches the image;
+  - after copying `web/`, the image stores `PAGE_BASE_URL` from the deploying shell's environment, empty when it is unset, as it does with `CODE_VERSION`, and runs `npm run build`;
+  - it is placed before `CODE_VERSION`, so that a deployment that does not change `web/` reuses the build.
+- **Build that fails:** `modal deploy` stops, and the previous version keeps running with its own page.
+- **`run.py`:** `_ASSETS_DIR` is `dist`. `publishing.py` does not change.
+- **`deploy.sh`:** it takes `PAGE_BASE_URL` from the environment or, if it is not there, from `.env`, read in a subshell so that no other variable of that file reaches Modal. It refuses to deploy if it is empty, does not start with `https://` or ends with `/`, the rule of `monitoring/variables.tf`.
 
 ### 2.6 Test plan
 
