@@ -19,8 +19,12 @@ Phase: the blocks and reviews completed. A document-only task shows only Spec ·
 Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
 
 - State: Draft 📝
-- Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Spec, 1.2 Decided at framing: D1–D12 are approved; next, 1.3 Requirements, which also fill the Requirement column of D12. The Plan checks what MapLibre needs in the Content Security Policy (D12, `TH3`)
+- Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
+- Current: Plan, list of concerns. To check in it:
+  - where the server's time comes from (R27);
+  - the back action after a link, in Safari and Chrome (R35);
+  - the layout of a phone on its side (R18);
+  - what MapLibre needs in the Content Security Policy (R48).
 
 ## 1. Spec — what and why
 
@@ -53,7 +57,8 @@ The page has the parts of the first version of [s024 › D2](../spikes/s024-web-
 
 - the map with every station and its two views, as [s024 › D3](../spikes/s024-web-page.md#d3-stations-on-the-map) sets;
 - the station card, as [s024 › D4](../spikes/s024-web-page.md#d4-station-card) sets;
-- the title box with the time of the data and the contact links, the look and the layout of each screen, as [s024 › D5](../spikes/s024-web-page.md#d5-visual-direction-and-screen-sizes) sets.
+- the title box with the time of the data and the contact links, the look and the layout of each screen, as [s024 › D5](../spikes/s024-web-page.md#d5-visual-direction-and-screen-sizes) sets. The logo of LinkedIn leads to the author's profile, and that of GitHub to the project's repository, so the link to the repository needs no line of its own;
+- the credit to Bicing and AMBici as the sources of the data, with a link to each, next to the credits of the base map and folded with them. Their licences do not require it for these data, but the project credits its publishers ([architecture](../architecture.md)), and it makes clear that the page is not theirs.
 
 #### D2. Speed on a phone
 
@@ -77,9 +82,9 @@ A symbol before the time of the data tells whether it is up to date: a check mar
 
 - **Late:** the data of a system is late when it is more than 30 min old. In normal operation the page can show data up to 27 min old: the 22 min that ALR4 allows ([d009 › D8](d009-monitoring.md#d8-page-data-age-keeps-its-target)) plus the 5 min of D3. The mark therefore appears only with a real delay, after the alert has warned the owner.
 - **By system:** the age is that of the most recent capture among the system's stations. The time of the whole file is that of the most recent data of both systems, so it would hide that one of them has stopped.
-- **Title box:** it always shows the symbol. The time is one line for both systems, and splits into one line per system, each with its symbol and its time, only when one is late and the other is not.
+- **Title box:** it always shows the symbol. The time is one line for both systems, that of the most recent data, and splits into one line per system, each with its symbol and its time, while any of them is late: with both late, a single time would be false for one of them.
 - **Title box folded, on a phone:** its button shows the triangle instead of the "i" while any system is late, so that the mark is always in sight.
-- **Station card:** the triangle goes before its time when the data of its system is late; otherwise the time has no symbol.
+- **Station card:** the triangle goes before its time when the data of its system is late, and the time then carries its weekday and date, since an hour alone would look like today's; otherwise the time has no symbol.
 - **Look:** both are line icons in the colours of the text. Green and red are not used, since colour is for the data and red means Bicing; emojis are not either, since each device draws its own.
 - **Time zone:** every time is shown in Barcelona's, whatever the visitor's device uses.
 - **Rejected:** a notice with a text, such as "Sin datos nuevos de bicing desde…". It explains itself better, but it does not fit well between the two buttons of a phone and adds a panel over the map.
@@ -134,7 +139,7 @@ A failure never leaves a blank screen or shows doubtful counts as good ones, and
 | The stations' file arrives damaged | The same as if it had not arrived |
 | The base map | The stations, with their numbers and their card, over a plain background, as [s024 › D8](../spikes/s024-web-page.md#d8-base-map-provider) sets |
 | The browser cannot draw the map, as in some computers with no graphics acceleration | "Este navegador no puede mostrar el mapa" |
-| The link leads to a station that is no longer published | The first view, with no card and no error. A station stops being published after 30 days out of its feed ([d016 › D1](d016-station-stock-and-dimensions.md#d1-current-count-of-a-station)) |
+| The link leads to a station that is no longer published | The map as it opens without a link, in the view that the link asks for, with no card and no error. A station stops being published after 30 days out of its feed ([d016 › D1](d016-station-stock-and-dimensions.md#d1-current-count-of-a-station)) |
 | A station is missing from the latest capture | The station in grey, as one out of service, and in its card "Sin datos desde el…" with the time it was last seen, instead of its counts. "Fuera de servicio" would say something the source does not. The mock-up does not draw these stations |
 | A station has no position | Nothing: it is drawn when its position arrives, which for a new station can take up to about 1 h |
 | The clock of the visitor's device is wrong | The right mark of D4, since the age of the data is measured with the server's time |
@@ -145,11 +150,11 @@ The page has no users, forms or private data. The controls of [s013 › D6](../s
 
 | # | Threat (STRIDE) | Impact | Control | Requirement |
 |---|---|---|---|---|
-| `TH1` | Tampering: someone shares a crafted link, with code or text in the place of the station or the view (D6) | The page runs code, or shows someone else's text under its address | Following OWASP's allowlist input validation, the page accepts from the address only an existing view and a published station; it ignores anything else and never writes it on the page | |
-| `TH2` | Tampering: the base map provider, compromised, returns code in its responses, such as in the credits | Third-party code runs in the visitor's browser | The credits are the page's own fixed text, never the one that the provider sends | |
-| `TH3` | Tampering: a control of `TH1` or `TH2`, or the escaping of the feeds' texts, fails | The same as in `TH1` and `TH2` | Defence in depth: a Content Security Policy lets the browser run code only from the page's own address, and connect only to it and to the base map provider | |
-| `TH4` | Spoofing: another site embeds the page in its own | It passes the page off as its own, or surrounds it with misleading content | The same policy forbids embedding the page | |
-| `TH5` | Elevation of privilege: a compromised dependency runs while the page is built | It steals the pipeline's credentials | The build runs with locked dependencies and without access to any secret | |
+| `TH1` | Tampering: someone shares a crafted link, with code or text in the place of the station or the view (D6) | The page runs code, or shows someone else's text under its address | Following OWASP's allowlist input validation, the page accepts from the address only an existing view and a published station; it ignores anything else and never writes it on the page | R40, R47 |
+| `TH2` | Tampering: the base map provider, compromised, returns code in its responses, such as in the credits | Third-party code runs in the visitor's browser | The credits are the page's own fixed text, never the one that the provider sends | R21 |
+| `TH3` | Tampering: a control of `TH1` or `TH2`, or the escaping of the feeds' texts, fails | The same as in `TH1` and `TH2` | Defence in depth: a Content Security Policy lets the browser run code only from the page's own address, and connect only to it and to the base map provider | R48 |
+| `TH4` | Spoofing: another site embeds the page in its own | It passes the page off as its own, or surrounds it with misleading content | The same policy forbids embedding the page | R49 |
+| `TH5` | Elevation of privilege: a compromised dependency runs while the page is built | It steals the pipeline's credentials | The build runs with locked dependencies and without access to any secret | R50 |
 
 - **Residual risk, accepted:**
   - a compromised dependency could still alter the page it builds. Locked versions make it unlikely, and it is repaired by reverting the change and publishing again;
@@ -168,13 +173,84 @@ One behaviour per requirement, verifiable, with a measurable threshold where one
 - Optional: Where <feature is included>, the <system> shall <response>.
 Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) are not repeated. -->
 
-- **R1** `<EARS statement>` (D`<N>`)
+#### Map and stations
+
+- **R1** The page shall draw on the map every published station that has a position, at every zoom and without grouping them, except Bicing's test station. (D1, D11)
+- **R2** While the zoom is below 13.5, the page shall draw each station as a dot, of the same size in both views. (D1, D5)
+- **R3** Between zoom 13.5 and 14, the dot of each station shall grow smoothly into the centre of a ring, with the initial of its system, and from zoom 14.5 the page shall add the bikes and the free docks of each station in service as numbers. (D1, D5)
+- **R4** The page shall split the ring of a station in service in proportion to its counts, rounded to 5%, with a visible part for any count of at least one: the bikes in the solid colour of its system and the free docks in its soft tone, with the numbers in darker tones of the same. (D1)
+- **R5** While the zoom is below 13.5 and the stations view is selected, the page shall draw every dot in the solid colour of its system. (D1)
+- **R6** While the zoom is below 13.5 and the availability view is selected, the page shall draw each dot as its state sets: full, in the solid colour of its system; empty, in white with an outline of that colour; out of service, in grey; and any other, in the soft tone of its system, under the first three. (D1)
+- **R7** When the visitor uses the switch, the page shall change the view without moving the map. (D1)
+- **R8** The page shall always show the legend of the selected view: the two systems, or the full, empty and out-of-service stations on one line, with the panel at the same height in both. (D1, D5)
+- **R9** The page shall take a station as out of service when it does not rent or does not accept bikes, or when its bikes or its free docks are unknown or both are zero; from zoom 13.5, it shall draw its dot and its ring in grey, with its initial and without numbers. (D1, D5)
+- **R10** The page shall open the map at zoom 11 and centred on 2.150, 41.395 on a phone, and at zoom 12 and centred on 2.130, 41.395 on a computer, and keep it between longitudes 1.2 and 3.0 and latitudes 40.9 and 41.9, and at zoom 9 or closer. (D1, D5)
+- **R11** From zoom 14, the page shall show the metro, FGC and Rodalies stations, without the funiculars of Montjuïc and Tibidabo or the park trains, with their name and the logo of their network, under the bike stations; if a name does not fit, then its logo shall stay. (D1)
+
+#### Station card
+
+- **R12** When the visitor selects a station, the page shall open its card with its name, its system, its bikes, its free docks, its capacity when it is above zero, the time of its data and, in AMBici, whether it is a +P station, except as R15 and R41 set. While the card is open, the page shall mark its station on the map, and close the card when the visitor uses its close button or selects a point of the map with no station. (D1, D5)
+- **R13** While a station is in service, its capacity is above zero and its bikes and free docks do not add up to it, the card shall say so in one line, as the provider's data and with no cause: with the difference when they add up to less and, except in a +P station, with no figure when they add up to more. (D1, D5)
+- **R14** While the count of a station in service is frozen, the card shall warn that it may not be correct. (D1)
+- **R15** While a station is out of service, the card shall show "Fuera de servicio" in the place of its counts. (D1)
+- **R16** On a phone, the card shall slide up from the bottom edge when it opens and back down when it closes, and change its content in place when another station is selected with the card open. (D5)
+- **R17** On a computer, the card shall open at the right, below the title box, and close with the reverse of the movement that opens it. (D1, D5)
+
+#### Screen and look
+
+- **R18** The page shall fill the screen with the map and place its panels as the mock-up does on an upright phone and on a computer, with the same content on both, without the menu and the use of the fleet, and with the changes of D4 and D5: the phone layout in windows less than 800 px wide, where the open card pushes the switch and its legend up, and the computer layout from there. (D1, D5)
+- **R19** The title box shall show the name "bikesharing", the time of the data and, under "Contacto", the author's name with the logo of LinkedIn, which links to their profile, and that of GitHub, which links to the project's repository. (D1)
+- **R20** On a phone, the title box shall start open and fold into a square button after 3 s, unless the visitor has used that button before, or when the visitor first moves the map, except in the case of R36; the button shall unfold it and fold it again. On a computer, it shall always be open. (D1, D5, D11)
+- **R21** The page shall show the credits of the base map, with the text and links of s024 › D8, and Bicing and AMBici as the sources of the data, with a link to each, when it opens, and fold them behind an "i" after 5 s or when the visitor first moves the map; the "i" shall unfold them and fold them again. They shall be the page's own fixed text, never the one that the provider sends. (D1, D12)
+- **R22** The page shall draw the base map in greyscale and with few labels, except the logos of R11, with the names of the streets smaller and lighter than the rest; and use the colours of its two systems, their names in lowercase and the typeface Inter, on the map too, as s024 › D5 sets. (D1)
+- **R23** The page shall show its texts in Spanish, and take every one of them from a file apart from the code. (D1)
+- **R24** The page shall make its transitions, the crossfade between the two views included, last between 0.2 s and 0.4 s, and make none while the visitor's device asks for less motion. (D1)
+
+#### Age of the data
+
+- **R25** The page shall look for new data when the visitor returns to its tab and every 5 min while the tab is visible, and shall request none while it is hidden. (D3)
+- **R26** When new data arrives, the page shall update the stations, the open card and the time of the data without moving the map or closing the card, unless its station is no longer published. (D3)
+- **R27** The page shall take as the age of a system's data that of the most recent capture among its stations, measured with the server's time and not with the clock of the visitor's device. (D4, D11)
+- **R28** The title box shall show, before each time of the data, a triangle with an exclamation mark while that data is late, which is when it is more than 30 min old, and a check mark otherwise. (D4)
+- **R29** While the data of any system is late, the title box shall show one line per system, each with its symbol and its time; otherwise it shall show one line for both, with the time of the most recent data. (D4)
+- **R30** While the title box is folded and the data of any system is late, its button shall show the triangle instead of the "i". (D4)
+- **R31** While the data of a station's system is late, its card shall show the triangle before its time; otherwise it shall show no symbol. (D4)
+- **R32** The page shall draw both symbols as line icons in the colours of the text. (D4)
+- **R33** The page shall show every time in Barcelona's time zone, with its weekday and date in the title box, in the card while the data of its system is late, and in "Sin datos desde el…". (D1, D4, D11)
+
+#### Address and shared link
+
+- **R34** The page shall keep the open station and the view in its address, and add nothing to it for the stations view with no station open. (D6)
+- **R35** When the page opens from an address with a published station, it shall centre the map on that station, at a zoom that shows its numbers, with its card open and the view of the address. When the visitor goes back in the browser with a card open, the page shall close the card and stay open, however many stations were opened in a row. (D6)
+
+#### Failures
+
+- **R36** If the stations' file does not arrive, or arrives damaged, when the page opens, then the page shall show the map without stations and, in the title box, which unfolds and stays open until they arrive, the triangle and "No se han podido cargar las estaciones", and try again every 30 s while the tab is visible; when the stations arrive, it shall apply its address as R35 sets. A file is damaged when it is not valid JSON, or when a field that the page uses is missing or has another type than its contract sets; a field that the page does not know is ignored. (D3, D6, D11)
+- **R37** If the stations' file does not arrive, or arrives damaged, with the page already open, then the page shall keep the last data, with the mark of R28 when it is late. (D11)
+- **R38** If the base map does not load, then the page shall show the stations, with their numbers and their card, over a plain background. (D11)
+- **R39** If the browser cannot draw the map, then the page shall show "Este navegador no puede mostrar el mapa" in the place of the map, the switch and the legend. (D11)
+- **R40** If the address holds a station that the page does not draw, then the page shall ignore it and open the map as R10 sets, in the view of the address when it is a valid one, with no card and no error. (D6, D11, D12)
+- **R41** While a station is missing from the latest capture, the page shall draw it as R5, R6 and R9 draw one out of service, and its card shall show "Sin datos desde el…" with the time it was last seen in the place of its counts, and no other time and no symbol of D4. (D11)
+- **R42** When the position of a station that lacked it arrives, the page shall draw the station; until then, it shall show no error. (D11)
+
+#### Shared card, speed and security
+
+- **R43** The page shall declare, with Open Graph, one same card for every link: the title "bikesharing", the sentence of D10 and a fixed image of the real map with its stations. (D10)
+- **R44** On a first visit from an iPhone 15 with Safari and mobile data, the page shall show the stations on the map in 2.5 s or less in at least 4 of 5 loads. (D2)
+- **R45** When the stations become visible on the map, the page shall mark that moment with User Timing. (D2)
+- **R46** The page shall store no cookies and count no visits. (D9)
+- **R47** The page shall accept from its address only an existing view and a published station, ignore anything else and never write it on the page. (D12)
+- **R48** The page shall be served with a Content Security Policy that lets the browser run code only from the page's own address, and connect only to it and to the base map provider. (D12)
+- **R49** The Content Security Policy shall forbid any other site to embed the page. (D12)
+- **R50** The page shall be built with locked dependencies and without access to any secret. (D12)
 
 ### 1.4 Done when
 
 <!-- Optional. Only what closes this task and Requirements cannot express: operational actions, checks on real data, understanding. The general closing rule is checked in `.claude/skills/implement/review.md`. -->
 
-- The owner has deleted the Cloudflare Worker `bikesharing-mockups` (D8).
+- The owner has accepted by eye, on the iPhone 15 of R44, that the map moves and zooms smoothly (D2).
+- The owner has deleted the Cloudflare Worker `bikesharing-mockups`, once the page is published and accepted on the phone (D8).
+- The page is published, and its link is ready for the owner to send to the people they trust (D7).
 
 ### 1.5 Out of scope
 
@@ -184,18 +260,12 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 - TODO(T041.3): on a phone, make the panel of the fleet's use turn into the station card, which grows upwards from it, and back into the panel when the card is closed, instead of one disappearing and the other appearing (D5).
 - The page in Catalan and English, each with its own address and its own card of a shared link (D10) — T041.4.
 - TODO(T041): replace the images of the [web style guide](../web-style-guide.md) with a living style guide, a page that shows the real components and tokens, when the page has a second area. With one screen, the page itself already shows them all.
+- TODO(T041): credit Bicing and AMBici also in the area "Cómo funciona", where the diagrams of the pipeline show where the data comes from (D1).
 - TODO(T041): decide whether to buy a custom domain, before the public release (D7). Until then the page uses its free `workers.dev` address, which shows the name of the owner's Cloudflare account ([s013 › D4](../spikes/s013-visualization-tool.md#d4-data-published-by-redeploying-on-workers-static-assets)). If bought:
   - the name avoids "bicing" and "ambici", which are brands of others, and its renewal is automatic;
   - the old address stays active, so that the links already sent keep working;
   - `page_base_url` in `monitoring/variables.tf` changes, so that the synthetic check watches the new address;
   - how soon new data is seen is measured again, since a domain can have its own cache settings.
-
-### 1.7 Open questions
-
-<!-- Optional. The decisions still to take about the what, in dependency order. Each one closes as a decision in Decided at framing and leaves the table, so it is empty at Spec approval. Questions about the how are Plan decisions. -->
-
-| OQ | Question | Depends on | Notes |
-|---|---|---|---|
 
 ## 2. Plan — how
 
@@ -213,6 +283,7 @@ A block may end with `Options considered`, with pros and cons, only for a decisi
 Inputs of earlier documents that this Plan must resolve:
 
 - **Page:**
+  - build the map on a phone first and measure it before the rest, with the actions of [s024 › D12](../spikes/s024-web-page.md#d12-speed-on-a-phone) if it misses the target (D2);
   - generate the map's letters from Inter, and publish them with the page's own copy of the map's style ([s024 › P3](../spikes/s024-web-page.md#55-production-inputs));
   - turn the values of the mock-up's `styles.js` into design tokens, and keep every text in a file apart from the code ([s024 › P5](../spikes/s024-web-page.md#55-production-inputs));
   - escape the feeds' texts, such as station names, when the page shows them ([d016 › D11, `TH1`](d016-station-stock-and-dimensions.md#d11-security-threats)).
