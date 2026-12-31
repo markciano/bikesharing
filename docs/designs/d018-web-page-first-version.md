@@ -113,9 +113,13 @@ The page is shown in two rounds, as a beta and a public release are. When this t
 
 The owner deletes the public copy of the mock-up, the Cloudflare Worker `bikesharing-mockups`, once the real page is published and accepted on the phone (D2). Two similar pages, one of them with invented data in its chart, would confuse whoever finds them. The code of the mock-up stays in `spikes/web-page/`, where T041.3 can open it on a computer.
 
-#### D9. No cookies or analytics
+#### D9. Visits counted without cookies
 
-The page stores no cookies and counts no visits, as [s013 › P7](../spikes/s013-visualization-tool.md#55-production-inputs) sets, so it needs no consent notice. It is reviewed if the owner wants to know how many people visit it, for example at the public release.
+The page counts its visits with Cloudflare Web Analytics, to know how many people open it, from which country and site, and with which device. It is free, and it stores nothing in the visitor's browser. **refines [d002 › R33](d002-requirements.md#requirements), [s013 › D6, P7](../spikes/s013-visualization-tool.md#d6-visualization-security)**
+
+- **What it does not tell:** what people do inside the page, such as the stations or the charts they open most. The owner accepts it for now; it is reviewed when the page has charts and is public.
+- **Consent notice:** none, since nothing is stored in the browser and nobody is followed. Cloudflare's documentation does not say whether the European Union's rules ask for one, so it is checked before the public release.
+- **If Cloudflare does not accept the page's `workers.dev` address,** the page is published without the counter until it has its own domain.
 
 #### D10. Card of a shared link
 
@@ -145,19 +149,20 @@ A failure never leaves a blank screen or shows doubtful counts as good ones, and
 
 #### D12. Security threats
 
-The page has no users, forms or private data. The controls of [s013 › D6](../spikes/s013-visualization-tool.md#d6-visualization-security) for the page and of [d008 › D10](d008-pipeline-platform-and-walking-skeleton.md#d10-security-of-the-skeleton) for its deployment apply as they stand and are not repeated. One STRIDE pass over D1–D11 leaves the threats below, which come from what is new: an address that carries a selection, a base map from a third party and a build before the deployment.
+The page has no users, forms or private data. The controls of [s013 › D6](../spikes/s013-visualization-tool.md#d6-visualization-security) for the page and of [d008 › D10](d008-pipeline-platform-and-walking-skeleton.md#d10-security-of-the-skeleton) for its deployment apply as they stand and are not repeated. One STRIDE pass over D1–D11 leaves the threats below, which come from what is new: an address that carries a selection, a base map and a counter of visits from third parties, and a build before the deployment.
 
 | # | Threat (STRIDE) | Impact | Control | Requirement |
 |---|---|---|---|---|
 | `TH1` | Tampering: someone shares a crafted link, with code or text in the place of the station or the view (D6) | The page runs code, or shows someone else's text under its address | Following OWASP's allowlist input validation, the page accepts from the address only an existing view and a published station; it ignores anything else and never writes it on the page | R40, R47 |
 | `TH2` | Tampering: the base map provider, compromised, returns code in its responses, such as in the credits | Third-party code runs in the visitor's browser | The credits are the page's own fixed text, never the one that the provider sends | R21 |
-| `TH3` | Tampering: a control of `TH1` or `TH2`, or the escaping of the feeds' texts, fails | The same as in `TH1` and `TH2` | Defence in depth: a Content Security Policy lets the browser run code only from the page's own address, and connect only to it and to the base map provider | R48 |
+| `TH3` | Tampering: a control of `TH1` or `TH2`, or the escaping of the feeds' texts, fails | The same as in `TH1` and `TH2` | Defence in depth: a Content Security Policy lets the browser run code only from the page's own address and the script of the counter of D9, and connect only to the page, to the base map provider and to that counter | R48 |
 | `TH4` | Spoofing: another site embeds the page in its own | It passes the page off as its own, or surrounds it with misleading content | The same policy forbids embedding the page | R49 |
 | `TH5` | Elevation of privilege: a compromised dependency runs while the page is built | It steals the pipeline's credentials | The build runs with locked dependencies and without access to any secret | R50 |
 
 - **Residual risk, accepted:**
   - a compromised dependency could still alter the page it builds. Locked versions make it unlikely, and it is repaired by reverting the change and publishing again;
-  - the base map provider could draw false names on the map, but not run code.
+  - the base map provider could draw false names on the map, but not run code;
+  - the script of the counter is the only code from another server, and Cloudflare does not allow its version to be pinned. If it were compromised, it would run in the visitor's browser. Cloudflare already serves the whole page, so it adds no new provider to trust.
 - **What would change it:** embedding the page in another site of the owner's, such as a portfolio, needs that site added to the policy. A link to the page needs nothing.
 
 ### 1.3 Requirements
@@ -237,9 +242,9 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 - **R43** The page shall declare, with Open Graph, one same card for every link: the title "bikesharing", the sentence of D10 and a fixed image of the real map with its stations. (D10)
 - **R44** On a first visit from an iPhone 15 with Safari and mobile data, the page shall show the stations on the map in 2.5 s or less in at least 4 of 5 loads. (D2)
 - **R45** When the stations become visible on the map, the page shall mark that moment with User Timing. (D2)
-- **R46** The page shall store no cookies and count no visits. (D9)
+- **R46** The published page shall count each opening as one visit, store nothing in the visitor's browser to do so, and send the counter neither the open station nor the view. If the counter does not load, then the page shall work the same. (D9)
 - **R47** The page shall accept from its address only an existing view and a published station, ignore anything else and never write it on the page. (D12)
-- **R48** The page shall be served with a Content Security Policy that lets the browser run code only from the page's own address, and connect only to it and to the base map provider. (D12)
+- **R48** The page shall be served with a Content Security Policy that lets the browser run code only from the page's own address and the script of the counter of D9, and connect only to the page, to the base map provider and to that counter. (D9, D12)
 - **R49** The Content Security Policy shall forbid any other site to embed the page. (D12)
 - **R50** The page shall be built with locked dependencies and without access to any secret. (D12)
 
@@ -366,6 +371,7 @@ Each part that the visitor sees has its own folder in `web/src/`, with its code 
 | `title-box/` | The title box |
 | `view-switch/` | The switch of the view and its legend |
 | `credits/` | The credits |
+| `visits/` | The counter of visits, the only folder that knows which tool counts them |
 
 - **Calculation apart from drawing:** in each folder, one file decides what to show and another draws it. The first has no access to the page or the network, so it is tested without a browser. It is the functional core and imperative shell that the pipeline follows (ADR-0046).
 - **One state:** a part never changes another. An action of the visitor or new data changes the state, and each part redraws itself from it (unidirectional data flow), so the map, the card and the address cannot contradict each other. It is a small file of our own, with no library.
@@ -457,10 +463,11 @@ Cloudflare adds the security headers to every response from `web/public/_headers
 | Directive | Value | Reason |
 |---|---|---|
 | `default-src` | `'none'` | Whatever is not listed is forbidden |
-| `script-src`, `worker-src` | `'self'` | Code only from the page's own address |
+| `script-src` | `'self' https://static.cloudflareinsights.com/beacon.min.js` | Code only from the page's own address, and the script of the counter |
+| `worker-src` | `'self'` | The worker of the map, from the page's own address |
 | `style-src`, `font-src` | `'self'` | Styles and typeface published with the page |
 | `img-src` | `'self' data: blob:` | [MapLibre's documentation](https://maplibre.org/maplibre-gl-js/docs/) asks for them; an image runs no code |
-| `connect-src` | `'self' https://tiles.openfreemap.org` | The data files, and the tiles of the base map |
+| `connect-src` | `'self' https://tiles.openfreemap.org https://cloudflareinsights.com` | The data files, the tiles of the base map and the visits |
 | `frame-ancestors`, `base-uri`, `form-action` | `'none'` | No other site embeds the page, and it has no forms |
 
 - **Other header:** `X-Content-Type-Options: nosniff`, so that the browser never runs as code a file that is not code.
@@ -469,6 +476,17 @@ Cloudflare adds the security headers to every response from `web/public/_headers
 - **Texts of the feeds:** they are written with `textContent`, never as HTML ([s013 › D6](../spikes/s013-visualization-tool.md#d6-visualization-security)).
 - **To check in the first step:** the real map works with this policy and the browser's console reports no violation, since MapLibre's documentation does not confirm the whole list. If its styles fail, `style-src` also accepts `'unsafe-inline'`; `script-src` is not widened without the owner's approval.
 - **Later tasks:** data files published with the page need no change here; only a connection to another server does.
+
+#### Counter of visits
+
+The owner adds the page to Cloudflare Web Analytics once, by the manual way, and gives its token, which is not a secret, since it travels in the page. `visits/` loads Cloudflare's script with it:
+
+- **When:** after the mark `stations-visible`, so it does not delay the stations (R44).
+- **Where:** only at the published address, so neither the owner's computer nor the tests count visits.
+- **One visit per opening:** the option `"spa": false` stops it from counting each change of the address as a visit. Cloudflare does not record the query string, so it does not learn the open station or the view.
+- **Without the counter:** a browser that blocks the script shows the same page, and its visit is not counted, so the figures are lower than the real ones.
+- **To check when it is published:** Cloudflare accepts the `workers.dev` address, and opening several cards counts as one visit.
+- **Later, if actions are counted too:** every action already goes through `state.ts`, so `visits/` listens to it, with no change to the map or the card. Another tool changes only `visits/` and the policy.
 
 #### Tests
 
