@@ -425,7 +425,10 @@ async function start() {
   $('data-time').textContent = `Datos del ${localDayAndTime(data.data_instant)}`;
 
   const camera = { center: isPhone ? [2.150, 41.395] : [2.130, 41.395], zoom: isPhone ? 11 : 12 };
-  const map = new maplibregl.Map({ container: 'map', style: repaint(style), ...camera, minZoom: 9, attributionControl: false, dragRotate: false });
+  // The visitor cannot leave this area, from Tarragona to Lloret de Mar. It is as tall as the tallest phones show at
+  // the farthest zoom: a lower one would force them closer, and the metropolitan area would no longer fit.
+  const area = [[1.2, 40.9], [3.0, 41.9]]; // south-west and north-east corners, as longitude and latitude
+  const map = new maplibregl.Map({ container: 'map', style: repaint(style), ...camera, minZoom: 9, maxBounds: area, attributionControl: false, dragRotate: false });
   map.touchZoomRotate.disableRotation();
   // The credits fold after 5 s on screen, or as soon as the visitor moves the map
   map.once('load', () => setTimeout(() => showCredits(false), 5000));
