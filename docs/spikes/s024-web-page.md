@@ -291,8 +291,6 @@ The page is a full-screen map of the stations, with a card for each one and a ch
 | P6 | Write the rules file of `web/` in `.claude/rules/code/`, and check the types in CI | D11 | T041's design |
 | P7 | Delete the public copy of the mock-up, the Cloudflare Worker `bikesharing-mockups`, once the real page is published; until then it is kept to show it | D5 | T041's design |
 
-TODO(T041): P1–P7.
-
 ### 5.6 Records
 
 | Output | From | Destination | Commit |
