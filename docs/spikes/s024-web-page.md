@@ -225,6 +225,10 @@ The code is written in TypeScript: JavaScript that also declares the type of eac
 
 - **Comments:** each file starts with one line that says what it is responsible for. The other comments only explain a reason that the code does not show. The types are already in the code, so documenting every public item, as the rest of the project does, would repeat them.
 - **Limit:** the types describe the data files, but do not check the ones that arrive.
+- **Files:** each part of the page, such as the map, the card or the chart, has its own folder with its code and its styles. The calculations are apart from the drawing, so that they have automatic tests. The colours, sizes and typeface are defined once, as design tokens in a common file.
+- **Weight:** what the visitor sees first, the map and its stations, loads first, and the data of the chart comes after. A library is added only when a little code of our own cannot do the same, as in D9. There is no limit in kB: what counts is the time to load on a phone.
+- **Design skill:** none for the first version, since the mock-up and the [web style guide](../web-style-guide.md) already set the look, and a skill could pull it towards another style. It is considered again for an area with no style yet, such as the stories or How it works.
+- **Where the rules go:** when the page is built, they become a rules file for `web/` in `.claude/rules/code/`.
 - **Accessibility:** only what comes at no extra cost, such as using the browser's own buttons, which already work with the keyboard. Meeting a standard (WCAG) is not a goal, and nothing is designed or tested for it.
 - **Rejected:** JavaScript with the types in comments (JSDoc), as in the capture Worker. It would keep one language in both components, but it is longer to read. The capture Worker stays as it is.
 
@@ -267,7 +271,6 @@ Each criterion is measurable and says whether it is a hard cut or a guide. The t
 |---|---|
 | How do the map and the charts work on a phone? | From [s013 › P4](s013-visualization-tool.md#55-production-inputs); D3 replaces its grouping of stations |
 | How fast do about 780 stations render, and how large are the data files? | From [s013 › P3](s013-visualization-tool.md#55-production-inputs): both are estimates so far. Candidate criterion: the main content shows in 2.5 s or less on a phone (Largest Contentful Paint, Core Web Vitals), loading first what is seen first |
-| Does a design skill help to build the page? | To be weighed with the tools |
 | Is the map on a phone the first slice to build? | From [s013 › Production inputs](s013-visualization-tool.md#55-production-inputs): it is taken as the riskiest slice |
 | How is the reader guided from each question to its answer? | From [d016 › Out of scope](../designs/d016-station-stock-and-dimensions.md#15-out-of-scope). Candidate: a list of ready-made questions that open the Data area already filtered |
 | In which order do the ideas below enter after the first version? | D2 sets the first version; each idea is rated by effort and benefit |
