@@ -532,6 +532,28 @@ Options considered:
 - **A few browser tests of the main journeys (chosen).** Pros: each PR warns when the parts stop working together, which matters more with one person and no test copy before publishing. Cons: one more tool to maintain and a longer CI job.
 - **Only unit and contract tests, and the journeys checked by hand.** Pros: nothing else to maintain. Cons: the owner repeats the journeys in each change, and a failure they miss reaches the visitors.
 
+#### Documents and rules
+
+The documents that state rules are written in this Plan, since the code has to meet them:
+
+| File | Content |
+|---|---|
+| `.claude/rules/code/web-page.md` | The rules of the page's code and tests: calculation apart from drawing, changes only through `state.ts`, texts in `texts/`, colours and sizes in `tokens.ts`, texts of the feeds never written as HTML, no connection to another server without a change of the security policy, and tests with no internet or fixed waits |
+| `.claude/rules/code/general.md`, `.claude/rules/code/testing.md` | They also apply to `web/` |
+| [Testing strategy](../testing-strategy.md) | A section for the web page, with the five answers that each component gives |
+| [Web style guide](../web-style-guide.md) | The mark of late data (D4), the movement of the card (D5) and the low screen |
+| `.claude/settings.json` | The checks of `web/` run without asking the owner each time |
+
+The documents that describe what exists change when it is built:
+
+- **[Architecture](../architecture.md):** the web page stops being pending.
+- **[Web style guide](../web-style-guide.md):** the images of the real page, the final greys and the link to `tokens.ts`.
+- **[cloudflare.md](../sources/cloudflare.md) and [ADR-0033](../decisions/0033-data-published-by-redeploying-static-assets.md):** the results of the [measures in production](#measures-in-production).
+
+One command, `web/scripts/check-web.sh`, checks the types, runs the unit and contract tests, builds the page and runs the browser tests on that build. It is the same on the owner's computer and in CI, as `check-pipeline.sh` is for the pipeline. The page needs no deployment script, since the pipeline publishes it ([Build and deployment](#build-and-deployment)).
+
+Later screens follow the same rules and command, and add only their own part to the web style guide.
+
 ### 2.2 Decision summary
 
 <!-- Only the owner's decisions that rewriting the text cannot carry cleanly; empty is normal. Oldest first.
