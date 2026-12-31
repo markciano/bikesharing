@@ -20,8 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, concern 11 of 14. The owner has no experience in web design and asked to have each piece explained before deciding on it. Concerns left, in order:
-  - 11, security (settled by D12): the headers in Cloudflare's `_headers` file, the Content Security Policy and the escaping of texts. First it needs a web lookup, not launched yet: the permissions that MapLibre 6.23.1 needs in the policy (R48), and how to load its worker from the page's own address with Vite;
+- Current: Plan, concern 12 of 14. The owner has no experience in web design and asked to have each piece explained before deciding on it. Concerns left, in order:
   - 12, tests (asked): whether there are automatic tests in a real browser besides the unit tests;
   - 13, measures in production (settled by D2 and s013 › P3): how the 2.5 s are read on the iPhone, the errors while deploying and how soon the data refreshes;
   - 14, documents and rules (settled by s024 › P6 and `CLAUDE.md`): the rules file of `web/`, the web style guide, the architecture and the testing strategy.
@@ -450,6 +449,26 @@ The selection goes in the query string, the standard place for it, with names in
 - **How the image is made:** once, when the map is finished. A second page of `web/tools/` shows the map at that size, and the owner saves a capture of it from Chrome.
 - **Address of the image:** the standard asks for the full address, so it is defined in one place, to change it if a domain is bought.
 - **Icon of the browser tab:** a shared city bike with an open frame and a basket, whose wheels are the rings of the map: the rear one in the red of Bicing and the front one in the blue of AMBici, each split into bikes, in its solid colour, and free docks, in its soft tone. The owner approved the drawing, [`icon.svg`](../images/web-style-guide/icon.svg), which moves to `web/public/` when the page is built, with a PNG copy for the home screen of the iPhone. The web style guide shows it.
+
+#### Security
+
+Cloudflare adds the security headers to every response from `web/public/_headers`, which Vite copies to the folder that is deployed. The Content Security Policy forbids everything by default and allows only what the page needs, as OWASP recommends (R48, R49):
+
+| Directive | Value | Reason |
+|---|---|---|
+| `default-src` | `'none'` | Whatever is not listed is forbidden |
+| `script-src`, `worker-src` | `'self'` | Code only from the page's own address |
+| `style-src`, `font-src` | `'self'` | Styles and typeface published with the page |
+| `img-src` | `'self' data: blob:` | [MapLibre's documentation](https://maplibre.org/maplibre-gl-js/docs/) asks for them; an image runs no code |
+| `connect-src` | `'self' https://tiles.openfreemap.org` | The data files, and the tiles of the base map |
+| `frame-ancestors`, `base-uri`, `form-action` | `'none'` | No other site embeds the page, and it has no forms |
+
+- **Other header:** `X-Content-Type-Options: nosniff`, so that the browser never runs as code a file that is not code.
+- **Worker of the map:** MapLibre prepares the map in a separate process, whose code is loaded as a file of the page. `map/` gives its address with `setWorkerUrl` and Vite's `?worker&url` import, since the automatic detection can use a `blob:` address, which the policy forbids.
+- **Files inside the code:** Vite's `assetsInlineLimit` is `0`, so that no small file, such as a typeface, travels as a `data:` address that the policy forbids.
+- **Texts of the feeds:** they are written with `textContent`, never as HTML ([s013 › D6](../spikes/s013-visualization-tool.md#d6-visualization-security)).
+- **To check in the first step:** the real map works with this policy and the browser's console reports no violation, since MapLibre's documentation does not confirm the whole list. If its styles fail, `style-src` also accepts `'unsafe-inline'`; `script-src` is not widened without the owner's approval.
+- **Later tasks:** data files published with the page need no change here; only a connection to another server does.
 
 ### 2.2 Decision summary
 
