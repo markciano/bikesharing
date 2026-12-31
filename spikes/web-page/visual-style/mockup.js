@@ -158,9 +158,15 @@ function ringImage({ solid, soft }, share) {
   else if (share === 0) arc(0, 1, soft, 6);
   else if (share === 100) arc(0, 1, solid, 6);
   else {
-    const gap = 0.012;
-    arc(gap, share / 100 - gap, solid, 6);
-    arc(share / 100 + gap, 1 - gap, soft, 6);
+    arc(0, share / 100, solid, 6);
+    arc(share / 100, 1, soft, 6);
+    // The parts are separated by straight strips: a gap between the arcs would widen outwards, like a wedge
+    g.strokeStyle = S.ui.surface; g.lineWidth = 2.5;
+    for (const at of [0, share / 100]) {
+      const angle = at * 2 * Math.PI - Math.PI / 2;
+      const x = Math.cos(angle), y = Math.sin(angle);
+      g.beginPath(); g.moveTo(c + x * (r - 4), c + y * (r - 4)); g.lineTo(c + x * (r + 4), c + y * (r + 4)); g.stroke();
+    }
   }
   return g.getImageData(0, 0, canvas.width, canvas.height);
 }
