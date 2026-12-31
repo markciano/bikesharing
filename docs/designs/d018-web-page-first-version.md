@@ -20,8 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, concern 13 of 14. The owner has no experience in web design and asked to have each piece explained before deciding on it. Concerns left, in order:
-  - 13, measures in production (settled by D2 and s013 › P3): how the 2.5 s are read on the iPhone, the errors while deploying and how soon the data refreshes;
+- Current: Plan, concern 14 of 14. The owner has no experience in web design and asked to have each piece explained before deciding on it. Concern left:
   - 14, documents and rules (settled by s024 › P6 and `CLAUDE.md`): the rules file of `web/`, the web style guide, the architecture and the testing strategy.
 
 ## 1. Spec — what and why
@@ -487,6 +486,20 @@ The owner adds the page to Cloudflare Web Analytics once, by the manual way, and
 - **Without the counter:** a browser that blocks the script shows the same page, and its visit is not counted, so the figures are lower than the real ones.
 - **To check when it is published:** Cloudflare accepts the `workers.dev` address, and opening several cards counts as one visit.
 - **Later, if actions are counted too:** every action already goes through `state.ts`, so `visits/` listens to it, with no change to the map or the card. Another tool changes only `visits/` and the policy.
+
+#### Measures in production
+
+Three facts can only be known with the page published. Each is measured once, by the owner, and nothing of it stays running or in the page.
+
+- **Speed on the iPhone (R44):** the iPhone is connected to the Mac by cable and uses mobile data. The page is opened 5 times, each in a new private tab with the other private tabs closed, so that nothing is stored. Safari's Web Inspector, on the Mac, gives the time of the mark with `performance.getEntriesByName('stations-visible')[0].startTime`. At least 4 of the 5 are 2,500 ms or less.
+- **Errors while deploying, and time until new data is seen** ([s013 › P3](../spikes/s013-visualization-tool.md#55-production-inputs)): each run of the pipeline replaces the whole page, and Cloudflare does not document what a visitor receives in that moment. A script in `web/scripts/` requests the page and `latest-station-count.json` every second for 1 h, about 4 deployments, from the owner's computer:
+  - it counts the responses that fail, and any old file that comes back after a new one;
+  - it takes the time of each deployment from Cloudflare, with `wrangler`, and gives the seconds until the first response with the new file;
+  - it ends with a summary of both.
+- **Expected result:** no error, and new data seen in less than 1 min. If it is not met, the page keeps its last data and asks again (R25, R37), so the result is recorded and the owner decides whether to correct it.
+- **Limit:** the script measures from one place, enough for a page about Barcelona.
+- **Where the results go:** [cloudflare.md](../sources/cloudflare.md), whose card says today that neither is documented, and [ADR-0033](../decisions/0033-data-published-by-redeploying-static-assets.md), which lists them as not measured.
+- **Later files:** the script takes a list of files, so a task that publishes more can repeat the measure with them.
 
 #### Tests
 
