@@ -684,14 +684,251 @@ docs/
 
 <!-- Optional. One subsection per component. The contract is exact, in the component's own language, never pseudocode. -->
 
-#### `<ComponentName>`
+The files that decide have an exact contract, with their unusual cases. Those that draw state only what they receive and which actions they report, since their look comes from the mock-up, D4 and D5. Every instant is a number of milliseconds since 1970 in UTC, as `Date.now()` gives it.
 
-- **Responsibility:** `<one sentence>`
-- **Location:** `path/to/file`
+#### `data/station-file.ts`
+
+- **Responsibility:** the types of the stations' file, and its check before the data reaches the state ([Data in the page](#data-in-the-page)).
+- **Contract:** the fields keep the names of the published file.
+
+```ts
+export type System = 'bicing' | 'ambici';
+/** Both systems, in the order in which the page lists them. */
+export const SYSTEMS: readonly System[] = ['bicing', 'ambici'];
+
+/** Identifies a station in the whole page, its address included, e.g. `bicing-42`. */
+export type StationKey = `${System}-${string}`;
+
+interface StationAttributes {
+  readonly key: StationKey;
+  readonly system: System;
+  readonly name: string;
+  readonly latitude: number | null;
+  readonly longitude: number | null;
+  readonly capacity: number | null;
+  readonly has_plus_p: boolean;
+}
+
+/** A station of its system's latest capture. */
+export interface PresentStation extends StationAttributes {
+  readonly absent: false;
+  readonly num_vehicles_available: number | null;
+  readonly num_docks_available: number | null;
+  readonly is_renting: boolean;
+  readonly is_returning: boolean;
+  readonly is_frozen: boolean;
+  readonly captured_at: number;
+}
+
+/** A station missing from its system's latest capture. */
+export interface AbsentStation extends StationAttributes {
+  readonly absent: true;
+  readonly last_seen_at: number;
+}
+
+export type Station = PresentStation | AbsentStation;
+export type Stations = ReadonlyMap<StationKey, Station>;
+
+/** Returns the stations of both lists of the file, or null if it is damaged. */
+export function parseStationFile(text: string): Stations | null;
+
+/** Returns whether the page draws the station: it has latitude and longitude. */
+export function isDrawn(station: Station): boolean;
+```
+
+- **Damaged file:** one wrong station makes the whole file damaged, so no count is shown in doubt. Types, nulls and limits are those of `contracts/latest-station-count.schema.json`, which also asks for at least one station in `stations`: a file with none is damaged.
+- **Fields not used:** `data_instant` and `last_reported` are not checked, since the page does not use them.
+- **Test station:** `bicing-536` is left out here, so that no other part, the address included, knows of it.
+- **Repeated station:** the first one counts, and `stations` is read before `stations_absent_from_latest_capture`.
+
+#### `data/age.ts`
+
+- **Responsibility:** the server's time, and the age of each system's data (R27–R29).
 - **Contract:**
 
-```python
+```ts
+/** Data older than this is late (d018 D4, Mark of late data). */
+export const LATE_AFTER_MS = 30 * 60_000;
+
+/** The device's clock, corrected with the server's time. */
+export interface Clock {
+  /** Takes the `Date` header of a response received just now. */
+  correct(dateHeader: string | null): void;
+  now(): number;
+}
+export function createClock(deviceNow: () => number): Clock;
+
+export interface SystemTime {
+  readonly system: System;
+  /** The most recent `captured_at` or `last_seen_at` of its stations. */
+  readonly dataAt: number;
+  readonly late: boolean;
+}
+
+/** Returns one entry per system with stations, in the order of SYSTEMS. */
+export function systemTimes(stations: Stations, now: number): readonly SystemTime[];
 ```
+
+- **Response with no `Date`, or with one that cannot be read:** the clock keeps its last correction; with none yet, it gives the device's time.
+- **Limit:** data exactly 30 min old is not late, nor is data that seems to come from the future, by a few seconds of difference between servers.
+- **System with no station in the file:** it has no entry, so the title box shows no line for it. It takes 30 days without data to happen (D11), and until then its line is marked as late.
+
+#### `data/times.ts`
+
+- **Responsibility:** writes an instant as the page shows it, always in the time zone `Europe/Madrid` (R33).
+- **Contract:** `locale` comes from the file of texts.
+
+```ts
+/** Returns the time, e.g. `21:45h`; midnight is `00:00h`. */
+export function timeText(instant: number, locale: string): string;
+
+/** Returns the weekday, date and time, e.g. `miércoles 30-12-2026, 21:45h`. */
+export function dayAndTimeText(instant: number, locale: string): string;
+```
+
+#### `data/request.ts`
+
+- **Responsibility:** requests the stations' file, and decides when to ask again (R25, R36, R37).
+- **Contract:**
+
+```ts
+export interface RequestTimes {
+  /** Between requests, once the page has data. */
+  readonly pollMs: number;
+  /** Between requests, until the first file arrives. */
+  readonly retryMs: number;
+  /** A request without a complete response by then has failed. */
+  readonly timeoutMs: number;
+}
+export const REQUEST_TIMES: RequestTimes = { pollMs: 5 * 60_000, retryMs: 30_000, timeoutMs: 20_000 };
+
+export interface RequestOptions {
+  readonly url: string;
+  readonly times: RequestTimes;
+  readonly clock: Clock;
+  readonly onArrived: (stations: Stations) => void;
+  readonly onFailed: () => void;
+}
+
+/** Sends the first request now, and the next ones while the tab is visible. */
+export function startRequests(options: RequestOptions): void;
+```
+
+- **Failed:** no response within `timeoutMs`, an error status or a damaged file. The three call `onFailed`, once per request.
+- **One at a time:** the wait for the next request starts when the previous one ends, and a request that runs out of time is cancelled, so an old response never arrives after a newer one.
+- **Tab hidden:** the wait is cancelled. A request already sent goes on, and its result is used.
+- **Tab visible again:** it asks at once, unless a request is still open.
+- **Page opened in a hidden tab,** such as a link opened in the background: the first request is sent all the same, since `index.html` already announces the file. R25 applies from the second one.
+- **File with data older than that of the page,** which Cloudflare could serve for a moment after a deployment: it is shown like any other, with its own time, and the next request corrects it.
+- **To check in the first step:** the request that `index.html` announces is the one that the code uses, so the file is downloaded once; and an answer of "not changed" (304) also corrects the clock.
+
+#### `state.ts`
+
+- **Responsibility:** what is happening now, and the only way to change it ([Structure of the code](#structure-of-the-code)).
+- **Contract:**
+
+```ts
+export type View = 'stations' | 'availability';
+
+export type StationData =
+  | { readonly status: 'waiting' } // the first request has not ended
+  | { readonly status: 'failed' } // no file has arrived yet, and a request has failed
+  | { readonly status: 'arrived'; readonly stations: Stations };
+
+export interface State {
+  readonly view: View;
+  /** The open station. Until the data arrives, the one that the address asks for. */
+  readonly openKey: StationKey | null;
+  readonly data: StationData;
+  /** The server's time, for the age of the data. */
+  readonly now: number;
+  /** False when the browser cannot draw the map (R39). */
+  readonly mapAvailable: boolean;
+}
+
+export type Action =
+  | { readonly type: 'view-chosen'; readonly view: View }
+  | { readonly type: 'station-chosen'; readonly key: StationKey }
+  | { readonly type: 'card-closed' }
+  | { readonly type: 'address-read'; readonly view: View; readonly key: StationKey | null }
+  | { readonly type: 'stations-arrived'; readonly stations: Stations; readonly now: number }
+  | { readonly type: 'request-failed'; readonly now: number }
+  | { readonly type: 'time-passed'; readonly now: number }
+  | { readonly type: 'map-unavailable' };
+
+/** Returns the state after the action, or the same object if nothing changes. */
+export function reduce(state: State, action: Action): State;
+
+/** Returns the station whose card is shown, or null. */
+export function openStation(state: State): Station | null;
+
+export type Listener = (state: State, previous: State, action: Action) => void;
+export interface Store {
+  get(): State;
+  dispatch(action: Action): void;
+  subscribe(listener: Listener): void;
+}
+/** Calls the listeners, in the order they subscribed, after each change of the state. */
+export function createStore(initial: State): Store;
+```
+
+- **Open station:** once the data has arrived, `openKey` is always a station that the page draws, or null:
+  - `stations-arrived` and `address-read` set it to null when its station is not in the data or has no position (R26, R40);
+  - `station-chosen` with such a station changes nothing.
+- **Open station that goes missing from the latest capture:** its card stays open and changes to "Sin datos desde el…" (R41).
+- **`request-failed`:** with data on the page, it only updates `now`. Without it, the status is `failed` until a file arrives, so the message does not blink with each new try.
+- **Browser that cannot draw the map:** the title box and the card of a linked station still work.
+- **Time:** `main.ts` sends `time-passed` every minute and as soon as the tab is visible again, so a phone that was locked for hours shows the mark of late data before the new data arrives.
+- **Later screens:** each adds its data and its actions here.
+
+#### `address/address.ts`
+
+- **Responsibility:** turns the address into a selection and back, and decides what each change does to the browser's history ([Address of the page](#address-of-the-page)).
+- **Contract:**
+
+```ts
+export interface Selection {
+  readonly view: View;
+  readonly key: StationKey | null;
+}
+
+/** Reads the query string, e.g. `?station=bicing-42&view=availability`. */
+export function readAddress(search: string): Selection;
+
+/** Returns the query string of the selection, empty for the first view. */
+export function writeAddress(selection: Selection): string;
+
+/** What a change of the state does to the browser's history. */
+export type HistoryStep = 'none' | 'add' | 'replace' | 'go-back';
+
+/** `onCardStep`: the current step was added by a station that the visitor opened. */
+export function historyStep(state: State, previous: State, action: Action, onCardStep: boolean): HistoryStep;
+```
+
+- **Values not accepted:** a `view` other than `availability` reads as the stations view, and a `station` that does not start with a system and a hyphen reads as none. Whether the station exists is checked by `state.ts` when the data arrives. A repeated parameter counts once, the first; any other is ignored.
+- **Steps:**
+
+| Change | On a step added by a station | On any other step |
+|---|---|---|
+| The visitor opens a station | `replace` | `add` |
+| The visitor closes the card | `go-back` | `replace` |
+| Any other change of the view or the open station | `replace` | `replace` |
+| The change comes from reading the address, or the selection is the same | `none` | `none` |
+
+#### `address/history.ts`
+
+- **Responsibility:** applies those steps with the History API, and reads the address again when the visitor goes back or forward (R34, R35).
+- **Contract:** `main.ts` creates the state with the selection of `readAddress` before calling it.
+
+```ts
+export function startHistory(store: Store, browser: Window): void;
+```
+
+- **Mark of the step:** a step added by a station carries `{ cardStep: true }` in `history.state`, which the browser keeps when the page is reloaded.
+- **Closing the card with its button:** after `go-back`, the page writes the current selection in the step it returns to, instead of reading it. Otherwise, closing a station opened after that of a link would open the card of the link again, and a view changed with the card open would be lost.
+- **Station chosen before the browser finishes that `go-back`:** it is written when it finishes, as a new step.
+- **Going back with the browser:** the page shows what the address held before the card was opened, its view included, and the map does not move.
+- **Going forward:** it opens the station again, with the same code.
 
 ### 2.6 Test plan
 
