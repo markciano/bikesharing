@@ -179,7 +179,7 @@ Neither part depends on Modal. A separate module connects them to it, so the pip
 
 ### 4.5 Web page
 
-The web page is static: visitors download files that the pipeline has already prepared. There is no server to maintain, and no visit touches the lakehouse, which stays private. The reasons are in [ADR-0032](decisions/0032-static-web-page-for-visualization.md).
+The web page is static: visitors download files that the pipeline has already prepared. There is no server to maintain, and no visit touches the lakehouse, which stays private. Its code is written by hand, without a framework, and an open-source library, MapLibre, draws the map in the visitor's browser. The reasons are in [ADR-0032](decisions/0032-static-web-page-for-visualization.md) for the static page, [ADR-0058](decisions/0058-web-page-written-by-hand-without-framework.md) for its code and [ADR-0059](decisions/0059-maplibre-as-map-library.md) for the map.
 
 TODO(T041): build the web page. Until then, only the prepared files are published.
 
