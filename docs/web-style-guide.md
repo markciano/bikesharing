@@ -3,7 +3,7 @@
 The rules that keep the public page looking like one page, for whoever builds or changes it. The images show how it looks; the text gives only what an image cannot say, and prevails where they differ.
 
 - **Reasons and rejected options:** [s024 › Decided at framing](spikes/s024-web-page.md#12-decided-at-framing).
-- **Exact values:** the mock-up's [`styles.js`](../spikes/web-page/visual-style/styles.js), named here by their role.
+- **Exact values:** the mock-up's [`styles.js`](../spikes/web-page/screen-layout/styles.js), named here by their role.
 - TODO(T041): replace the images with a living style guide, a page that shows the real components and tokens, when the page is built.
 
 ## Principles
@@ -43,6 +43,21 @@ The typeface is Inter, on the map too. The texts are in Spanish, in a file apart
 | Day and time | "miércoles 30-12-2026, 21:45h" |
 | Last complete day | "ayer", or its date when it is an earlier day |
 
+## Layout
+
+The mock-up in `spikes/web-page/screen-layout/` shows it. The images of this guide do not include it.
+
+| Part | Phone | Computer |
+|---|---|---|
+| Menu, once there is a second area | Square button at the top left | The same |
+| Title box: page, time of the data and contact | Square button with an "i" at the top right. It starts open and folds after 3 s or when the map moves | Top right, always open |
+| Notice of late data | At the top, between the two buttons, always in sight | At the top, in the centre |
+| Switch of the map with its legend | At the bottom, over the use of the fleet | The same, at the left |
+| Station card | At the bottom, in the place of the use of the fleet | At the right, under the title box |
+| Credits of the base map | Over the switch, at the left | Bottom right |
+
+What opens at the bottom pushes up what is over it. On a phone, the menu and the title box do not fit open together, so opening one folds the other.
+
 ## Stations on the map
 
 From far, a switch chooses what the dots show. All dots have the same size.
@@ -74,8 +89,8 @@ The initials and numbers of the stations are in bold. The names of the streets a
 
 ## Author and credits
 
-- **Author:** the name and the logos of LinkedIn and GitHub, in the colour of the text. On a computer they sit at the top right, above the card; on a phone they unfold inside the title box, with its "i".
-- **Credits of the base map:** they start visible and fold after 5 s or when the map moves. Their "i" is small and grey, so that it is not taken for the author's.
+- **Author:** inside the title box, below a line and the label "Contacto": the name and the logos of LinkedIn and GitHub, in the colour of the text. The space is the same on both sides of the line, and the name stays close to its label.
+- **Credits of the base map:** they start visible and fold after 5 s or when the map moves. Their "i" is small and grey, so that it is not taken for the title box's.
 
 ## Motion
 
@@ -85,5 +100,5 @@ Every movement is short, about 0.3 s, and shows where something comes from or wh
 |---|---|
 | A switch changes | Its fill slides to the chosen option |
 | The view of the map changes | The dots crossfade, and the legends slide sideways in the direction of the switch |
-| A panel unfolds | It grows and pushes what is next to it; the credits unfold sideways |
+| A panel unfolds | It grows and pushes what is next to it; the credits unfold sideways, and the menu and the title box from their button |
 | The card opens | It fades in while it rises slightly |

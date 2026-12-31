@@ -27,3 +27,12 @@ python3 -m http.server 8041 --bind 127.0.0.1 --directory spikes/web-page
   - `index.html`: the page at phone and computer size, side by side.
 - **Open:** <http://127.0.0.1:8041/visual-style/>, or <http://127.0.0.1:8041/visual-style/mockup.html> for the page alone.
 - **Output:** the page on screen, in a few seconds.
+
+## 2. Screen layout
+
+- **Question:** where do the title, the menu, the legend and the chart go, so that a phone keeps its map clear and its controls near the thumb?
+- **Evidence for:** [s024 › D5](../../docs/spikes/s024-web-page.md#d5-visual-direction-and-screen-sizes).
+- **Input:** the same as in the visual style.
+- **Files:** a copy of those of the visual style, with changes in `mockup.html`, `mockup.css` and `mockup.js`. This is the approved mock-up; that of the visual style stays as the evidence of its round.
+- **Open:** <http://127.0.0.1:8041/screen-layout/>, or <http://127.0.0.1:8041/screen-layout/mockup.html> for the page alone. With `mockup.html?late` it shows the notice of late data.
+- **Output:** the page on screen, in a few seconds.

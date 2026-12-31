@@ -20,8 +20,8 @@ Current: where work resumes, with only the context the next session needs: the s
 - State: Draft 📝
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
-- Current: Questions, framing: D1–D5 set the areas, the first version, the stations on the map, their card and the visual style, approved on the mock-up in `spikes/web-page/visual-style/` (`spikes/web-page/README.md` says how to open it); D6–D9 set a page written by hand, MapLibre, OpenFreeMap and a chart with no library. The [web style guide](../web-style-guide.md) says how to apply what is approved; its exact values become design tokens in `web/` when the page is built.
-  - Next, in this order: the build tool with a way to see the changes on a phone, together with the code rules for the web (accessibility, weight of the page, structure of the CSS and JavaScript) and whether a design skill helps; the performance on a phone, the only point that may need a run; and the order of the ideas in 1.6.
+- Current: Questions, framing: D1–D5 set the areas, the first version, the stations on the map, their card and the visual style, approved on the mock-up in `spikes/web-page/screen-layout/`, which replaces the one in `visual-style/` (`spikes/web-page/README.md` says how to open it); D6–D11 set a page written by hand, MapLibre, OpenFreeMap, a chart with no library, Vite and the code rules; D12 leaves the speed on a phone to be checked on the real page; D13 sets the menu. The [web style guide](../web-style-guide.md) says how to apply what is approved; its exact values become design tokens in `web/` when the page is built.
+  - Next: the order of the ideas in 1.6. After it no question needs a run, so the spike closes with its Conclusion, without Method or Steps.
   - To tear down when no longer needed: the public copy of the mock-ups, the Cloudflare Worker `bikesharing-mockups`.
 
 ## 1. Questions — what we need to know
@@ -134,17 +134,18 @@ The base map is light, in greyscale and with few labels, so that colour is reser
 - **Texts:** the page is called "bikesharing", and the names of the systems are in lowercase, as in their logos.
 - **Language:** Spanish in the first version, with every text in a file apart from the code (internationalisation), so that a translation is one more file.
 - **Motion:** short transitions, of about 0.3 s, and only where they help to follow what changed. They need no library, and are off for visitors who ask their device for less motion. The shared element of D2 is left for the real page, since the map and the card are drawn apart.
-- **Author:** the name, with the logos of LinkedIn and GitHub: always visible on a computer, and behind an "i" in the title box on a phone.
+- **Title box:** the name of the page, the time of the data and, under "Contacto", the author's name with the logos of LinkedIn and GitHub. On a computer it is always open. On a phone it starts open, so that a new visitor sees what the page is, and folds into a square button with an "i" after 3 s or when the map moves.
+- **Late data:** the notice of D2 is always in sight, also when the title box is folded.
 - **Credits of the base map:** visible when the page opens; they fold behind a small "i" after 5 s or when the map moves, as [OpenStreetMap's guidelines](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines) allow.
 
 One page serves every screen and adapts its layout to the width (responsive design), with the same content on all of them:
 
 | Screen | Layout |
 |---|---|
-| Phone, upright | Full-screen map; the station card and the chart of the fleet's use come up from the bottom |
-| Computer | Full-screen map; the station card and the chart sit at the sides and can be seen at the same time |
+| Phone, upright | Full-screen map. At the top, only two square buttons: the menu (D13) at the left and the title box at the right. At the bottom, near the thumb, the switch of the two views with its legend and, below it, the use of the fleet. The station card takes the place of the use of the fleet |
+| Computer | Full-screen map. The menu at the top left; the switch with its legend and the use of the fleet at the bottom left; the title box at the top right, with the station card below it. The card and the chart can be seen at the same time |
 
-The phone is designed first (mobile first), since it has the least room and is expected to be the most common way in. The computer then uses its extra space to give the fullest view.
+On both, what opens at the bottom pushes the switch and its legend up. The phone is designed first (mobile first), since it has the least room and is expected to be the most common way in. The computer then uses its extra space to give the fullest view. The layout was approved on the mock-up in `spikes/web-page/screen-layout/`.
 
 - **Rejected:**
   - a dark background, since the dark blue would be lost on it;
@@ -242,6 +243,14 @@ The speed is checked on the real page and not in this spike, since no likely res
 - **Size of the data:** the file of the stations is 287 kB, and about 30 kB compressed, so it is not a concern.
 - **Rejected:** measuring the mock-up, since it loads its libraries from other servers and is not put together as the real page, so its figures would not be those of the page.
 
+#### D13. Menu and ready-made questions
+
+A menu, in a square button at the top left, leads to the areas of D1: Mapa, which is the start, Datos, Historias and Cómo funciona. It lists only the areas that exist, so it appears with the second one.
+
+The first version does not guide the visitor to the answers, since the two guiding questions it answers are already on screen: the bikes and free docks of each station in the map and its card, and the share of the fleet in use in the chart.
+
+The Data area will have filters, and a new visitor would not know where to start. It opens with a short list of questions in plain language, such as "¿Qué estaciones se quedan vacías más a menudo?". Each one is a link to the view that answers it, with its filters already set (D2, Room to grow), and the visitor can go on from there. Their number and wording are set when that area is designed.
+
 <!-- In this order, so the reader finds what matters first:
 1. The decision and why, in one short paragraph. If it depends on a Q, name it and what happens if its Gate fails.
 2. What would change it, and what would not, each with the action to take. Only when a later event could reopen it.
@@ -279,7 +288,6 @@ Each criterion is measurable and says whether it is a hard cut or a guide. The t
 
 | Question | Notes |
 |---|---|
-| How is the reader guided from each question to its answer? | From [d016 › Out of scope](../designs/d016-station-stock-and-dimensions.md#15-out-of-scope). Candidate: a list of ready-made questions that open the Data area already filtered |
 | In which order do the ideas below enter after the first version? | D2 sets the first version; each idea is rated by effort and benefit |
 
 Ideas to rate:

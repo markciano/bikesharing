@@ -1,0 +1,164 @@
+/* Layout of the mock-up. Colours, typeface and corners arrive as variables from mockup.js. */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body { font: 15px/1.4 var(--font), sans-serif; color: var(--text); background: var(--land); }
+#map { position: fixed; inset: 0; }
+h1, h2, p, ul { margin: 0; padding: 0; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+.panel {
+  position: fixed; z-index: 2;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+}
+
+/* A part that unfolds: its height goes from 0 to that of its content, and pushes what is below */
+.fold { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .25s ease, visibility .25s; }
+.open > .fold { grid-template-rows: 1fr; visibility: visible; }
+.clip { overflow: hidden; min-height: 0; }
+@keyframes appear { from { opacity: 0; transform: translateY(12px); } }
+#card { animation: appear .25s ease; }
+/* For visitors who ask their device for less motion */
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* Phone first: two square buttons at the top and, at the bottom, a column with the legend and one sheet at a time */
+/* A part that unfolds from its button, in width and height at once */
+.corner-fold { display: grid; grid-template: 0fr / 0fr; visibility: hidden; transition: grid-template-rows .3s var(--ease), grid-template-columns .3s var(--ease), visibility .3s; }
+.open > .corner-fold { grid-template: 1fr / 1fr; visibility: visible; }
+.corner-fold > .clip { min-width: 0; }
+.square { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; } /* 44 px with the border of its panel */
+
+#menu { top: 12px; left: 12px; z-index: 4; }
+#menu svg { width: 22px; height: 22px; stroke: var(--text); stroke-width: 2; stroke-linecap: round; }
+#menu-list { width: 190px; list-style: none; padding: 0 6px 6px; }
+#menu-list a { display: block; padding: 11px 10px; border-radius: calc(var(--radius) - 3px); color: inherit; text-decoration: none; }
+#menu-list a:hover { background: var(--land); }
+#menu-list a[aria-current] { font-weight: 700; }
+
+/* It leaves room for the menu button when it is unfolded: two margins of 12 px, the button, a gap of 10 px and its border */
+#title { top: 12px; right: 12px; z-index: 3; min-width: 44px; min-height: 44px; }
+#title-toggle { position: absolute; top: 0; right: 0; }
+#title-body { width: calc(100vw - 80px); padding: 10px 14px 6px; }
+#title h1 { font-size: 16px; line-height: 1.2; }
+
+/* Between the two buttons */
+#late { top: 12px; left: 66px; right: 66px; min-height: 44px; padding: 4px 10px; display: grid; place-items: center; text-align: center; font-size: 13px; line-height: 1.3; font-weight: 600; }
+
+#bottom { position: fixed; z-index: 2; left: 12px; right: 12px; bottom: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; pointer-events: none; }
+#bottom > .panel { position: relative; pointer-events: auto; }
+#data-time { font-size: 13px; color: var(--muted); }
+
+#legend { padding: 8px 14px 10px 8px; font-size: 13px; }
+#legend .switch { margin-bottom: 8px; }
+/* Both legends share one place. The switch slides them sideways, in its own direction: the normal one waits
+   at the left and the status one at the right. The height, set by mockup.js, follows the one in view */
+#legends { display: grid; align-items: start; overflow: hidden; margin-left: 6px; transition: height .3s var(--ease); }
+#legends ul { grid-area: 1 / 1; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; visibility: hidden; opacity: 0; transition: transform .3s var(--ease), opacity .3s, visibility .3s; }
+#legend-normal { transform: translateX(-100%); }
+#legend-status { transform: translateX(100%); }
+#legends ul.open { transform: none; visibility: visible; opacity: 1; }
+#legend .own-line { flex-basis: 100%; }
+
+/* Two options side by side. The fill slides to the chosen one; mockup.js sets its place, --x, and width, --w */
+:root { --ease: cubic-bezier(.3, 0, .1, 1); }
+.switch::before { content: ""; position: absolute; top: 2px; bottom: 2px; left: 0; width: var(--w); transform: translateX(var(--x)); background: var(--text); border-radius: calc(var(--radius) - 3px); transition: transform .3s var(--ease), width .3s var(--ease); }
+.switch { position: relative; display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: var(--radius); font-size: 13px; }
+.switch button { position: relative; padding: 6px 12px; border-radius: calc(var(--radius) - 3px); transition: color .3s; }
+.switch button[aria-pressed="true"] { color: var(--surface); }
+
+.key { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 8px; vertical-align: -1px; }
+.key:has(+ .key) { margin-right: 3px; }
+.bikes { background: var(--bikes); }
+.docks { background: var(--docks); }
+.key.bicing { background: var(--bicing); }
+.key.ambici { background: var(--ambici); }
+.key.empty { background: #fff; border: 2px solid; }
+.key.empty.bicing { border-color: var(--bicing); }
+.key.empty.ambici { border-color: var(--ambici); }
+.key.off { background: var(--off); }
+
+#usage, #card { width: 100%; }
+#usage-toggle { width: 100%; padding: 14px 16px; display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; }
+#usage-toggle small { font-weight: 400; color: var(--muted); }
+/* The arrow points up when the panel can be opened, and down when it can be closed */
+#usage-toggle small::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 12px; border: solid var(--text); border-width: 2px 0 0 2px; transform: translateY(2px) rotate(45deg); }
+#usage.open #usage-toggle small::after { transform: translateY(-2px) rotate(225deg); }
+#usage-body { padding: 0 16px 14px; }
+body.has-card #usage { display: none; }
+.sample { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+/* Fixed columns, so they do not move when the figures change */
+table { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th:not(:first-child) { width: 76px; }
+th, td { text-align: right; padding: 3px 0; font-weight: 400; }
+th { font-size: 13px; color: var(--muted); }
+th:first-child, td:first-child { text-align: left; }
+th:first-child { font-size: 15px; font-weight: 700; color: var(--text); }
+td:nth-child(2) { font-weight: 700; }
+.line-key { display: inline-block; width: 16px; height: 3px; margin: 0 8px 4px 0; vertical-align: middle; }
+#units { margin-top: 10px; }
+/* The finger moves the vertical line and never scrolls or zooms the page */
+#plot { height: 150px; margin-top: 8px; touch-action: none; cursor: crosshair; user-select: none; }
+#plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
+#plot text { font-size: 11px; fill: var(--muted); }
+
+#card { padding: 16px; }
+#card-close { position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; font-size: 24px; line-height: 1; }
+#card-system { font-size: 13px; color: var(--muted); }
+#card h2 { font-size: 18px; line-height: 1.25; margin-right: 36px; }
+/* It takes the place of the figures in an out-of-service station */
+#card-off { align-self: center; font-size: 16px; font-weight: 600; }
+/* Each label sits over its figure and centred with it; the capacity goes to the right, as context */
+.counts { display: flex; gap: 24px; margin: 12px 0 10px; }
+.counts div { text-align: center; }
+.counts div:last-child { margin-left: auto; }
+.counts span { display: block; font-size: 13px; color: var(--muted); }
+.counts strong { display: block; font-size: 38px; line-height: 44px; font-variant-numeric: tabular-nums; }
+#card-docks { color: color-mix(in srgb, var(--text) 65%, var(--surface)); }
+#card-capacity { font-size: 24px; font-weight: 600; color: var(--muted); }
+#card-bar { display: flex; gap: 2px; height: 8px; }
+#card-notes { font-size: 13px; margin-top: 12px; }
+#card-notes:empty { display: none; }
+#card-time { font-size: 13px; color: var(--muted); margin-top: 12px; }
+#card-notes:not(:empty) + #card-time { margin-top: 2px; }
+
+/* Author: inside the title box, unfolded with its "i" */
+.info i { display: inline-block; width: 22px; height: 22px; border: 2px solid; border-radius: 50%; font-style: normal; font-size: 13px; font-weight: 700; line-height: 18px; }
+#author { display: flex; flex-wrap: wrap; align-items: center; margin-top: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
+#author small { flex-basis: 100%; font-size: 13px; line-height: 1; color: var(--muted); }
+#author span { margin-right: auto; font-weight: 600; }
+/* 44 px for the finger, but only 28 px of the row, so that the name stays close to its label */
+#author a { display: grid; place-items: center; width: 44px; height: 44px; margin: -8px 0; }
+#author svg { width: 20px; height: 20px; fill: var(--text); }
+
+/* Credits of the map: the text unfolds sideways, from the button to the right on a phone and to the left on a
+   computer. Small and grey, so that they are not taken for the author's button */
+#credits { display: flex; flex-direction: row-reverse; align-items: center; border-radius: 12px; font-size: 11px; color: var(--muted); }
+#credits p { white-space: nowrap; }
+#credits a { color: inherit; }
+#credits a:last-child { margin-right: 10px; }
+#credits-toggle { position: relative; flex: none; width: 22px; height: 22px; padding: 0; font-weight: 700; line-height: 22px; }
+#credits-toggle i { font-style: normal; }
+/* The area that answers to the finger is larger than the button */
+#credits-toggle::before { content: ""; position: absolute; inset: -11px; }
+.side-fold { display: grid; grid-template-columns: 0fr; visibility: hidden; transition: grid-template-columns .3s var(--ease), visibility .3s; }
+.open > .side-fold { grid-template-columns: 1fr; visibility: visible; }
+.side-fold > .clip { min-width: 0; }
+
+/* Computer: the legend and the chart at the left; the title, always unfolded, and the card below it at the right */
+@media (min-width: 800px) {
+  #menu { top: 20px; left: 20px; }
+  #title { top: 20px; right: 20px; width: 330px; }
+  #title .corner-fold { grid-template: 1fr / 1fr; visibility: visible; }
+  #title-toggle { display: none; }
+  #title-body { width: auto; padding: 13px 18px 9px; }
+  #title h1 { font-size: 20px; }
+  #late { top: 20px; left: 50%; right: auto; transform: translateX(-50%); padding: 4px 16px; }
+  #bottom { left: 20px; right: auto; bottom: 20px; width: 350px; gap: 14px; }
+  #legend { width: 100%; }
+  body.has-card #usage { display: block; }
+  #plot { height: 180px; }
+  #bottom > #card { position: fixed; right: 20px; top: 164px; width: 330px; padding: 20px; }
+  #bottom > #credits { position: fixed; right: 20px; bottom: 20px; flex-direction: row; }
+  #credits a:first-child { margin-left: 10px; }
+  #credits a:last-child { margin-right: 0; }}
