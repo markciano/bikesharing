@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Spec, 1.2 Decided at framing: D1–D11 are approved; next, the security threats (STRIDE), then 1.3 Requirements
+- Current: Spec, 1.2 Decided at framing: D1–D12 are approved; next, 1.3 Requirements, which also fill the Requirement column of D12. The Plan checks what MapLibre needs in the Content Security Policy (D12, `TH3`)
 
 ## 1. Spec — what and why
 
@@ -138,6 +138,23 @@ A failure never leaves a blank screen or shows doubtful counts as good ones, and
 | A station is missing from the latest capture | The station in grey, as one out of service, and in its card "Sin datos desde el…" with the time it was last seen, instead of its counts. "Fuera de servicio" would say something the source does not. The mock-up does not draw these stations |
 | A station has no position | Nothing: it is drawn when its position arrives, which for a new station can take up to about 1 h |
 | The clock of the visitor's device is wrong | The right mark of D4, since the age of the data is measured with the server's time |
+
+#### D12. Security threats
+
+The page has no users, forms or private data. The controls of [s013 › D6](../spikes/s013-visualization-tool.md#d6-visualization-security) for the page and of [d008 › D10](d008-pipeline-platform-and-walking-skeleton.md#d10-security-of-the-skeleton) for its deployment apply as they stand and are not repeated. One STRIDE pass over D1–D11 leaves the threats below, which come from what is new: an address that carries a selection, a base map from a third party and a build before the deployment.
+
+| # | Threat (STRIDE) | Impact | Control | Requirement |
+|---|---|---|---|---|
+| `TH1` | Tampering: someone shares a crafted link, with code or text in the place of the station or the view (D6) | The page runs code, or shows someone else's text under its address | Following OWASP's allowlist input validation, the page accepts from the address only an existing view and a published station; it ignores anything else and never writes it on the page | |
+| `TH2` | Tampering: the base map provider, compromised, returns code in its responses, such as in the credits | Third-party code runs in the visitor's browser | The credits are the page's own fixed text, never the one that the provider sends | |
+| `TH3` | Tampering: a control of `TH1` or `TH2`, or the escaping of the feeds' texts, fails | The same as in `TH1` and `TH2` | Defence in depth: a Content Security Policy lets the browser run code only from the page's own address, and connect only to it and to the base map provider | |
+| `TH4` | Spoofing: another site embeds the page in its own | It passes the page off as its own, or surrounds it with misleading content | The same policy forbids embedding the page | |
+| `TH5` | Elevation of privilege: a compromised dependency runs while the page is built | It steals the pipeline's credentials | The build runs with locked dependencies and without access to any secret | |
+
+- **Residual risk, accepted:**
+  - a compromised dependency could still alter the page it builds. Locked versions make it unlikely, and it is repaired by reverting the change and publishing again;
+  - the base map provider could draw false names on the map, but not run code.
+- **What would change it:** embedding the page in another site of the owner's, such as a portfolio, needs that site added to the policy. A link to the page needs nothing.
 
 ### 1.3 Requirements
 
