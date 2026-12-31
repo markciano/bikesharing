@@ -198,7 +198,7 @@ The visualization is a public static web page with JavaScript, without login, wh
 | P1 | Data files keep a fixed name, with no hash, since a file that disappears in a new version [gets a 404](https://developers.cloudflare.com/workers/static-assets/) for whoever has the page open | D4 | T041's design |
 | P2 | The owner creates the Worker once (Admin); the first real deployment checks the Editor token scoped to "Specified Workers" with static assets; the fallback is a separate Cloudflare account | TH1 | T041's design |
 | P3 | Measure errors while deploying, how soon a same-named file refreshes, rendering of about 780 stations and real file sizes | D3, D4 | T041's design; rendering and file sizes in [s024](s024-web-page.md) |
-| P4 | Group stations when the map is zoomed out, since all of them at once would hide the map, and design the map and charts for phones | D3, R29 | [s024](s024-web-page.md) |
+| P4 | Group stations when the map is zoomed out, since all of them at once would hide the map, and design the map and charts for phones **→ [s024 › D3](s024-web-page.md#d3-stations-on-the-map)** | D3, R29 | [s024](s024-web-page.md) |
 | P5 | Choose a base map provider and an alternative, with its attribution: OSM's tile server needs visible attribution and has no guarantee; Protomaps offers a file to host **→ [s024 › D8](s024-web-page.md#d8-base-map-provider)** | TH7, N2 | [s024](s024-web-page.md) |
 | P6 | Add the page's stack to the project's conventions: pinned runtimes and locked dependencies (ADR-0016, ADR-0017) and its own CI job (ADR-0013) | R33 | T041's design |
 | P7 | No cookies or analytics; reviewed if analytics are wanted | TH8 | T041's design |

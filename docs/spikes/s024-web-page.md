@@ -1,9 +1,3 @@
-<!--
-Spike doc template. A spike is a time-boxed investigation of one task: it reaches the decisions a task needs, by analysis where possible and with evidence only where an unknown would change the choice. Its output is knowledge (decisions, answers, a verdict, inputs for designs and ADRs); its code is throwaway and lives in spikes/<name>/.
-Blocks: Questions (what we need to know), Method (how we find out), Steps, Findings (filled during execution), Conclusion (filled after the last step).
-Sections marked Optional are kept only when they apply.
--->
-
 # Spike: Web page
 
 - **Task:** T041.1
@@ -12,23 +6,14 @@ Sections marked Optional are kept only when they apply.
 
 ## Status
 
-<!-- State: Draft 📝 · Ready 🎬 · Running 🔄 · Concluded ✅.
-Phase: the blocks and the review completed.
-Started / Finished: UTC dates of the first step executed and of the Conclusion.
-Current: where work resumes, with only the context the next session needs: the step being executed, or the section of the report; — when concluded. -->
-
 - State: Draft 📝
-- Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
+- Phase: [x] Questions · [ ] Conclusion (no run: Method, Steps and Steps review do not apply)
 - Started: — · Finished: —
-- Current: Questions, framing: D1–D5 set the areas, the first version, the stations on the map, their card and the visual style, approved on the mock-up in `spikes/web-page/screen-layout/` (`spikes/web-page/README.md` says how to open it); D6–D11 set a page written by hand, MapLibre, OpenFreeMap, a chart with no library, Vite and the code rules; D12 leaves the speed on a phone to be checked on the real page; D13 sets the menu, and D14 the order of what comes after the first version. The [web style guide](../web-style-guide.md) says how to apply what is approved; its exact values become design tokens in `web/` when the page is built.
-  - Next: the approval of Questions and the Conclusion. No question needs a run, so the spike closes without Method or Steps, and 1.3 and 1.4 are settled then.
-  - To tear down when no longer needed: the public copy of the mock-ups, the Cloudflare Worker `bikesharing-mockups`.
+- Current: Conclusion, written. Before closing: decide whether D6–D8, D10 and D11 need an ADR, deliver the pending record of 5.6, and decide when to tear down the public copy of the mock-ups, the Cloudflare Worker `bikesharing-mockups`.
 
 ## 1. Questions — what we need to know
 
 ### 1.1 Context
-
-<!-- 2–4 sentences: the decisions this spike takes, which of them depend on evidence and why, and the spikes or designs it builds on. -->
 
 The page is a public data product about bike sharing in the Barcelona area, for anyone curious about the city and its mobility, with no prior knowledge of the systems or their data. This spike decides what the page includes, how it looks and moves, and the tools that build it. It builds on [s013](s013-visualization-tool.md), which chose a static page fed by prepared files, and on the tables of gold built by [d016](../designs/d016-station-stock-and-dimensions.md).
 
@@ -103,7 +88,7 @@ In the availability view, the stations that stand out are drawn over the rest. T
   - systems and availability in one view, since from far it mixes two messages and needs a long legend;
   - a second map for the availability, since the visitor would have to find the area again;
   - colours of their own for full and empty stations, since they add two meanings to learn and hide the system;
-  - grouping nearby stations, since a phone would never show a large area with its stations, and a group's total hides a full station next to an empty one;
+  - grouping nearby stations, since a phone would never show a large area with its stations, and a group's total hides a full station next to an empty one. **refines [s013 › P4](s013-visualization-tool.md#55-production-inputs)**;
   - a fixed set of images for the usual combinations, since code can generate the exact rings at a similar cost.
 
 #### D4. Station card
@@ -274,171 +259,44 @@ Data in the lakehouse still has to be published in a file for the page. Electric
   - the logos of Bicing and AMBici, whose terms are to be checked;
   - an assistant that answers free questions, since it needs a server and has a cost per question.
 
-<!-- In this order, so the reader finds what matters first:
-1. The decision and why, in one short paragraph. If it depends on a Q, name it and what happens if its Gate fails.
-2. What would change it, and what would not, each with the action to take. Only when a later event could reopen it.
-3. The options rejected and how robust the result is.
-4. The evaluation behind it: the table or weighted matrix (needs, cuts, anchors and scores) if one was used. A security decision lists its threats in a table: `| # | Threat (STRIDE) | Impact | Control | Requirement |`, with IDs `TH1`, `TH2`… per document. -->
-
 ### 1.3 Questions
-
-<!-- The main question, answered by the Verdict. Then Q1..Qn, each answerable with evidence.
-"Observe only": things to note during the run with no dedicated effort. -->
 
 Main question: what does the page include, how does it look and move, and which tools build it?
 
-- **Q1.** `<question>`
-
-### 1.4 Exit criteria
-
-<!-- Fixed before the first run; a later change is recorded in the Decision log.
-Derived from the standard that applies to this kind of question, named in the first line: e.g. DAMA data quality dimensions for a data source, a weighted decision matrix for a technology choice.
-Each criterion is measurable and says whether it is a hard cut or a guide. The timebox says what ends the run. State whether one variant meeting the criteria is enough. -->
-
-- **Standard:** `<standard or pattern applied>`
-- **Timebox:** `<window, and what ends it>`
-- `<criterion>` — `<threshold>` — hard cut | guide
+No other question was raised, since none needs a run: D1–D14 hold the decisions.
 
 ### 1.5 Out of scope
 
-<!-- Optional. What someone could expect this spike to answer and it will not, each item pointing to the task that covers it. -->
-
 - The search for stories, once T060.3 and T060.6 are built — new task, to be proposed. A finding is worth telling if it is not obvious, holds on the project's own data without assuming causes, and fits in one image or movement. An agent proposes findings with SQL on a local copy of gold, each with its figure and its query, and a second agent tries to refute them.
-
-## 2. Method — how we find out
-
-### 2.1 Approach
-
-<!-- The variants, options or probes compared, and what each one tells that the others do not. -->
-
-| Variant | What it is | What it tells |
-|---|---|---|
-| | | |
-
-#### 2.1.1 Shared behaviour
-
-<!-- Optional. Rules every variant follows (schedules, formats, key layouts, logs), stated once so the steps can cite them. -->
-
--
-
-#### `<A>`. `<Title of variant, option or probe A>`
-
-<!-- Detailed description -->
-
-### 2.3 Decision log
-
-<!-- Only the owner's decisions that rewriting the text cannot carry cleanly, before and during the run; empty is normal. Oldest first.
-What is logged and how: .claude/rules/docs/decision-log.md.
-- Column Applies to: anchor link(s) to the section where the decision is applied, named in one or two words (e.g. Q1, Probe A, File layout).
-- Column Decided at: the Status phase where it was decided (Method, Steps), `<phase> review` when decided while reviewing that phase, or `Running step N` when decided during the run.
--->
-
-| # | Applies to | Decision | Reason | Decided at |
-|---|---|---|---|---|
-| `<N>` |  |  |  |  |
-
-### 2.4 File layout
-
-<!-- Every file and folder the spike creates, as a tree with its purpose in one line. Captured data and outputs are marked as ignored by Git. The README is always included. -->
-
-```text
-spikes/<name>/
-├── README.md        Question, setup and commands, what each script does, link to the report
-└── <file>           <purpose>
-```
-
-## 3. Steps
-<!-- Each step is one reviewable result, touching at most 2–3 files.
-- Status: where the step is: 💤 todo · 🎬 ready · 🔄 in progress · ⛔ blocked · ✅ done
-- Who: Owner (manual actions: dashboards, accounts, deploys, runs, checks) or Claude (code and documents).
-- Commit: only in a step that changes committed files: the proposed message, following the Git conventions in CLAUDE.md.
-- Model: the model and effort the step's session runs with (e.g. sonnet · medium), or — when Who is Owner.
-- Gate: optional. <condition> → <consequence if it fails: variants or steps dropped or re-decided>. -->
-
-### 3.1 Prerequisites
-
-<!-- Owner actions outside the repo, each with its exact version or value and how to verify it. Write "None" when empty. -->
-
-### Step 1 — `<title>`
-
-- **Status:** 💤 todo
-- **Who:** Owner
-- **Commit:** following the Git conventions in CLAUDE.md.
-- **Model:** `<model · effort>` (or —)
-- **Gate:** `<condition>` → `<consequence>`
-
-#### Scope
-
-<!-- The result of the step. List the components and the files created or changed (code, tests, docs). A reviewer should know what the diff will contain from this section alone. -->
-
-#### Reads
-
-<!-- List of reads containing what to read (be specific with paragraph or line), what contains the read, and why it is interesting here.  -->
-
-#### Do
-
-<!-- Numbered actions in execution order, one verb each (write, implement, update, run). Every file named here must appear in Scope; add nothing Scope does not list. -->
-
-#### Check
-
-<!-- command/s or verification with a yes/no result. -->
-
-## 4. Findings
-
-<!-- Filled during the run, in the step that produces the evidence. One fact per finding: what was observed, the evidence (figures, tables) and its consequence for the spike. Numbering is never reused. An earlier finding is not rewritten to fit a later result; the later one says which finding it corrects. -->
-
-### F1. `<one-line statement>`
-
-Step N · YYYY-MM-DD · `<source of evidence>`
-
-- `<evidence>`
-- Consequence: `<for variants, steps or questions>`
 
 ## 5. Conclusion
 
-<!-- Filled after the last step. Covers only the observed window. -->
-
-Observed window: `<from–to, UTC; what it does not cover>`
-
-### 5.1 Answers
-
-- **Q1. Title** `<answer>` (FN)
-
-### 5.2 Exit criteria
-
-<!-- One result per criterion and variant. -->
-
-| Criterion | Kind | Result | Findings |
-|---|---|---|---|
-
 ### 5.3 Verdict
 
-<!-- The answer to the main question in 2–3 sentences. -->
+The page is a full-screen map of the stations, with a card for each one and a chart of the fleet's use, and it grows in the order of D14. It has its own light style, with colour only for the data, and is designed first for the phone. It is written by hand in TypeScript with MapLibre, OpenFreeMap and Vite, with no framework or chart library.
 
 ### 5.4 Not verified
 
-<!-- What the evidence does not cover, each with its risk and mitigation. "None" is valid. -->
-
-- `<item>` — `<risk>` — `<mitigation>`
+- The time of the first load on a phone with mobile data (D12) — it may be slower than the target — the map is built and measured first, before the rest of the page.
 
 ### 5.5 Production inputs
 
-<!-- Optional. What a later task must take into account when it builds, from any part of the spike: done when that task runs. Each one has a Destination: the `TODO(TNNN)` marker (CLAUDE.md › Pending items), or discarded with a reason. -->
-
 | P | Input | Origin | Destination |
 |---|---|---|---|
-| P1 | | `<e.g. D1, #2, F3>` | |
+| P1 | Build the map on a phone first and measure its first load against the target; the owner checks that it moves and zooms smoothly | D12 | T041's design |
+| P2 | Run the build before the deployment, and make the data of `web/public/` reach the folder that is deployed | D10 | T041's design |
+| P3 | Generate the map's letters from Inter, and publish them with the page's own copy of the map's style | D8 | T041's design |
+| P4 | Complete the chart for real data: an axis that adapts its scale, a break where data is missing, and the days of 23 and 25 h | D9 | T041's design |
+| P5 | Turn the values of the mock-up's `styles.js` into design tokens, and keep every text in a file apart from the code | D5, D11 | T041's design |
+| P6 | Write the rules file of `web/` in `.claude/rules/code/`, and check the types in CI | D11 | T041's design |
+
+TODO(T041): P1–P6.
 
 ### 5.6 Records
 
-<!-- Documents this spike updates before it closes: ADRs from Decided at framing (each in its own commit), architecture, requirements, source cards and new tasks agreed with the owner. A decision that updates no document has no row. Commit: "Done", or "Pending" until delivered; the spike closes when every row is Done. Production inputs are not repeated here. -->
-
 | Output | From | Destination | Commit |
 |---|---|---|---|
-| `<ADR, requirement, source card or task>` | `<e.g. D1, F3>` | `<document and section>` | `<Done, or Pending>` |
-
-## 6. Sources
-
-<!-- Optional. Earlier spikes, benchmarks and documentation used. -->
-
--
+| Web style guide | D3–D5 | [web-style-guide.md](../web-style-guide.md) | Done |
+| Order of the increments and the pipeline's tasks | D14 | [Roadmap](https://github.com/markciano/bikesharing/issues/204) | Done |
+| Links from the inputs this spike changes | D3, D8 | [s013 › P4, P5](s013-visualization-tool.md#55-production-inputs) | Done |
+| Task: search for stories | 1.5 | GitHub issue | Pending |
