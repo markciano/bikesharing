@@ -20,9 +20,8 @@ Current: where work resumes, with only the context the next session needs: the s
 - State: Draft 📝
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
-- Current: Questions, framing: D1–D5 set the areas, the first version, the stations on the map, their card and the visual style, approved on the mock-up in `spikes/web-page/visual-style/` (`spikes/web-page/README.md` says how to open it); D6–D8 set a page written by hand, MapLibre and OpenFreeMap. The [web style guide](../web-style-guide.md) says how to apply what is approved; its exact values become design tokens in `web/` when the page is built.
-  - The base map is closed. Next, the chart of the fleet's use: a library or our own code.
-  - Then, in this order: the build tool with a way to see the changes on a phone, together with the code rules for the web (accessibility, weight of the page, structure of the CSS and JavaScript) and whether a design skill helps; the performance on a phone, the only point that may need a run; and the order of the ideas in 1.6.
+- Current: Questions, framing: D1–D5 set the areas, the first version, the stations on the map, their card and the visual style, approved on the mock-up in `spikes/web-page/visual-style/` (`spikes/web-page/README.md` says how to open it); D6–D9 set a page written by hand, MapLibre, OpenFreeMap and a chart with no library. The [web style guide](../web-style-guide.md) says how to apply what is approved; its exact values become design tokens in `web/` when the page is built.
+  - Next, in this order: the build tool with a way to see the changes on a phone, together with the code rules for the web (accessibility, weight of the page, structure of the CSS and JavaScript) and whether a design skill helps; the performance on a phone, the only point that may need a run; and the order of the ideas in 1.6.
   - To tear down when no longer needed: the public copy of the mock-ups, the Cloudflare Worker `bikesharing-mockups`.
 
 ## 1. Questions — what we need to know
@@ -195,6 +194,17 @@ The streets, the sea and the names behind the stations come from [OpenFreeMap](h
   - a map file of our own, since Cloudflare's static assets [do not serve parts of a file](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/), which this format needs; it would have to be split and renewed by hand;
   - MapTiler and Stadia Maps, since they need an account and have a monthly quota that abuse could use up, which would leave the map without its background;
   - CARTO, since it [does not allow folding its credits](https://carto.com/attributions).
+
+#### D9. Chart of the fleet's use
+
+The chart of the first version is drawn by our own code, as SVG, with no chart library. The mock-up already draws its three lines, its cursor and its switch in a few dozen lines of code. A library would add little, since D2 shows the values in a table above the chart, and it would add weight to the first load on a phone.
+
+- **Still to build:** the mock-up uses invented data, so the real chart also needs:
+  - an axis that adapts its scale to the data;
+  - a break in the line where data is missing, instead of a line that joins both ends;
+  - the days of 23 and 25 h, when the clocks change.
+- **What would change it:** the design of the Data area. Heat maps, comparisons of zones and filters may justify a library, which is chosen then, with those charts defined. The data files stay the same, and this chart can stay as it is.
+- **Rejected:** choosing now one library for every chart, such as Observable Plot, Apache ECharts or uPlot, since the charts it would serve are not defined yet.
 
 <!-- In this order, so the reader finds what matters first:
 1. The decision and why, in one short paragraph. If it depends on a Q, name it and what happens if its Gate fails.
