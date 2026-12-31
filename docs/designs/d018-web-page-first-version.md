@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, the rule documents of [Documents and rules](#documents-and-rules), none of them written yet; every section of the Plan is written. The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner still has to give the name and the links of "Contacto" and the token of the counter of visits, for the Prerequisites of the Steps. Agreed with the owner, to leave fewer gaps for the implementation without more sessions:
+- Current: Plan, the rule documents of [Documents and rules](#documents-and-rules), none of them written yet; every section of the Plan is written. The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner does not want Claude to see the name and the links of "Contacto": they write them in `.env` themselves, with the token of the counter of visits, as one of the Prerequisites of the Steps, and Claude never asks for them, nor opens the published page or a capture of it that shows them. Agreed with the owner, to leave fewer gaps for the implementation without more sessions:
   - `review-plan` also checks Components against the unusual cases, such as data that is empty, null, late or repeated;
   - the Steps start with what only a trial can tell: the checks that the Plan leaves to the first step, and then the map, published and measured on the iPhone before the rest.
 
@@ -323,7 +323,10 @@ The folders of `web/` separate what is written from what is generated:
 
 - **Pipeline:** it writes the data in `web/dist/` instead of `web/public/`, and `web/wrangler.jsonc` deploys that folder. The image leaves out any local `web/dist/`, so that it only holds its own build.
 - **File names:** the data files keep a fixed name, so their address does not change; Vite adds a hash of the content to the names of the code and styles, so that a browser never mixes two versions of them.
-- **Address of the page:** it holds the name of the owner's Cloudflare account, so it stays out of the repository ([d009](d009-monitoring.md)), as `PAGE_BASE_URL` in `.env`, from which `TF_VAR_page_base_url` also takes its value. `deploy.sh` reads that variable only, and refuses to deploy without it; `modal_image.py` passes it to the build. A build without it, as in CI or in the one-off runs, works the same, with no counter of visits and with a relative address in the image of the shared card.
+- **Address of the page:** it holds the name of the owner's Cloudflare account, so it stays out of the repository ([d009](d009-monitoring.md)), as `PAGE_BASE_URL` in `.env`, from which `TF_VAR_page_base_url` also takes its value. A build without it works the same, with no counter of visits and with a relative address in the image of the shared card.
+- **Author's name and links, and token of the counter:** they stay out of the repository in the same way, as `PAGE_AUTHOR_NAME`, `PAGE_LINKEDIN_URL`, `PAGE_GITHUB_URL` and `PAGE_VISITS_TOKEN`. They are not secrets, since the published page shows them. A build without any of the first three shows no "Contacto", and one without the token counts no visits.
+- **From `.env` to the page:** `deploy.sh` reads those five variables only, and `modal_image.py` passes them to the build. It refuses to deploy without the address, the name or a link, and only warns without the token. The one-off runs build without them.
+- **Checks with invented values:** `check-web.sh` sets the five, which take precedence over `.env`, so the checks are the same in CI and on the owner's computer, and no test report holds the real ones.
 - **Change of the page:** it reaches the public with a deployment of the pipeline, in the first run after it.
 - **Later data files:** a task that publishes another file writes it in the same folder, with no change to the build.
 
@@ -371,7 +374,7 @@ Each part that the visitor sees has its own folder in `web/src/`, with its code 
 | `main.ts` | Starts the page and connects its parts |
 | `state.ts` | What is happening now: the view, the open station and the data |
 | `tokens.ts` | The design tokens: colours, sizes and typeface |
-| `page-address.ts` | The published address of the page, which the build receives, for the counter of visits |
+| `build-values.ts` | The values that the build receives and are not in the repository: the published address, the author's name and links, and the token of the counter |
 | `icons.ts` | The line icons that several parts share, such as the two symbols of D4 |
 | `texts/es.ts` | Every text of the page, in Spanish (R23) |
 | `data/` | Requests the data, checks it and calculates its age |
@@ -489,7 +492,7 @@ Cloudflare adds the security headers to every response from `web/public/_headers
 
 #### Counter of visits
 
-The owner adds the page to Cloudflare Web Analytics once, by the manual way, and gives its token, which is not a secret, since it travels in the page. `visits/` loads Cloudflare's script with it:
+The owner adds the page to Cloudflare Web Analytics once, by the manual way, and writes its token in `.env` ([Build and deployment](#build-and-deployment)). `visits/` loads Cloudflare's script with it:
 
 - **When:** after the mark `stations-visible`, so it does not delay the stations (R44), or as soon as it is known that they will not appear.
 - **Where:** only at the published address, so neither the owner's computer nor the tests count visits.
@@ -553,7 +556,7 @@ The documents that state rules are written in this Plan, since the code has to m
 | `.claude/rules/code/general.md`, `.claude/rules/code/testing.md` | They also apply to `web/` |
 | [Testing strategy](../testing-strategy.md) | A section for the web page, with the five answers that each component gives |
 | [Web style guide](../web-style-guide.md) | The mark of late data (D4), the movement of the card (D5) and the low screen |
-| `.claude/settings.json` | The checks of `web/` run without asking the owner each time |
+| `.claude/settings.json` | The checks of `web/` run without asking the owner each time, and `web/dist/` is not read |
 
 The documents that describe what exists change when it is built:
 
@@ -636,7 +639,7 @@ web/
 │   ├── layout.css                   (new)       Base styles and place of the panels in each window
 │   ├── state.ts                     (new)       The view, the open station and the data
 │   ├── tokens.ts                    (new)       Design tokens
-│   ├── page-address.ts              (new)       Published address of the page, which the build receives
+│   ├── build-values.ts              (new)       Values that the build receives: address, author's name and links, and token of the counter
 │   ├── icons.ts                     (new)       Line icons that several parts share
 │   ├── texts/es.ts                  (new)       Texts in Spanish
 │   ├── data/
@@ -684,22 +687,22 @@ web/
     └── fixtures/                    (new)       Stations' file and base map that the browser tests answer with
 
 pipeline/
-├── modal_image.py                   (modified)  Builds the page in the image, with its address and without the local `dist/`
-├── scripts/deploy.sh                (modified)  Reads `PAGE_BASE_URL` from `.env`, and refuses to deploy without it
+├── modal_image.py                   (modified)  Builds the page in the image, with its values and without the local `dist/`
+├── scripts/deploy.sh                (modified)  Reads the values of the page from `.env`, and refuses to deploy without them
 ├── src/bikesharing/shell/run.py     (modified)  Writes the data in `web/dist/`
 └── tests/integration/
     ├── test_run.py                  (modified)  The published folder is `dist`
     ├── test_publishing.py           (modified)  The same
     ├── test_latest_station_count_contract.py (modified)  The same
-    └── test_deploy_script.py        (modified)  `PAGE_BASE_URL`: where it is read from, and the refusals
+    └── test_deploy_script.py        (modified)  Values of the page: where they are read from, and the refusals
 
 .github/workflows/ci.yml             (modified)  Job `web`, its path filter (`web/**`, `contracts/latest-station-count.json` and `ci.yml`) and its place in `ci-passed`
 .gitignore                           (modified)  `web/public/` enters Git; the reports of Playwright stay out
-.env.example                         (modified)  `PAGE_BASE_URL`, from which `TF_VAR_page_base_url` takes its value
+.env.example                         (modified)  `PAGE_BASE_URL`, from which `TF_VAR_page_base_url` takes its value, `PAGE_AUTHOR_NAME`, `PAGE_LINKEDIN_URL`, `PAGE_GITHUB_URL` and `PAGE_VISITS_TOKEN`
 CLAUDE.md                            (modified)  Subfolders of `web/` in Project structure
 
 .claude/
-├── settings.json                    (modified)  Allows `bash web/scripts/check-web.sh`; `npm test` is allowed already
+├── settings.json                    (modified)  Allows `bash web/scripts/check-web.sh`; `npm test` is allowed already. Denies reading `web/dist/`, which can hold the values of `.env`
 └── rules/code/
     ├── web-page.md                  (new)       Rules of the page's code and tests
     ├── general.md                   (modified)  Applies to `web/`
@@ -709,7 +712,7 @@ docs/
 ├── architecture.md                  (modified)  The web page is built
 ├── testing-strategy.md              (modified)  Section of the web page
 ├── web-style-guide.md               (modified)  Mark of late data, movement of the card and low screen; when built, real images, greys and link to `tokens.ts`
-├── images/web-style-guide/          (modified)  Images of the real page, except `fleet-use.png`, which T041.3 replaces; `icon.svg` leaves
+├── images/web-style-guide/          (modified)  Images of the real page, built with the invented values of `check-web.sh`, except `fleet-use.png`, which T041.3 replaces; `icon.svg` leaves
 ├── sources/cloudflare.md            (modified)  Results of the measures in production
 └── decisions/0033-data-published-by-redeploying-static-assets.md (modified)  The same
 ```
@@ -1199,7 +1202,8 @@ export interface TitleBox {
   /** Tells the box that the visitor has moved the map for the first time. */
   firstMove(): void;
 }
-export function startTitleBox(root: HTMLElement, store: Store, texts: Texts): TitleBox;
+/** With no `contact`, the box has no "Contacto". */
+export function startTitleBox(root: HTMLElement, store: Store, texts: Texts, contact: Contact | null): TitleBox;
 ```
 
 #### `view-switch/view.ts`
@@ -1233,10 +1237,10 @@ export function startCredits(root: HTMLElement, texts: Texts): Credits;
 
 ```ts
 /** Does nothing if the page is not open at its published address. */
-export function startVisits(browser: Window, publishedAddress: string): void;
+export function startVisits(browser: Window, publishedAddress: string, token: string): void;
 ```
 
-- **Address empty,** as in a build with no `PAGE_BASE_URL`: it does nothing.
+- **Address or token empty,** as in a build that does not receive them: it does nothing.
 - **Stations that do not appear:** `main.ts` calls it when the first request fails or the map is not available, so that visit is counted too (R46). It is called once per opening, whichever comes first.
 
 #### `texts/es.ts`
@@ -1260,7 +1264,7 @@ export function startVisits(browser: Window, publishedAddress: string): void;
 
 It also holds `locale`, `es-ES`. The names of the systems and those of the credits are the same in every language, so they are not texts.
 
-#### `tokens.ts`, `icons.ts` and `page-address.ts`
+#### `tokens.ts`, `icons.ts` and `build-values.ts`
 
 - **Responsibility:** the values that several parts share.
 - **Contract:**
@@ -1277,9 +1281,18 @@ export function cssVariables(): Readonly<Record<string, string>>;
 /** Returns a line icon in the colour of the text; `label` is its name for screen readers. */
 export function icon(name: 'check' | 'warning', label: string): SVGElement;
 
-// page-address.ts
+// build-values.ts
 /** Without a trailing slash; empty when the build receives none. */
 export const PAGE_BASE_URL: string;
+export interface Contact {
+  readonly name: string;
+  readonly linkedinUrl: string;
+  readonly githubUrl: string;
+}
+/** Null when the build lacks any of the three values. */
+export const CONTACT: Contact | null;
+/** Token of the counter of visits; empty when the build receives none. */
+export const VISITS_TOKEN: string;
 ```
 
 - **Limits of the windows,** 800 and 500 px: CSS does not accept variables in its media queries, so they are written in the styles, and `camera.ts` repeats the first one, each with a comment that names the other.
@@ -1296,7 +1309,7 @@ export const PAGE_BASE_URL: string;
 #### `vite.config.ts` and `tsconfig.json`
 
 - **Responsibility:** the build, the local server and the type check ([Build and deployment](#build-and-deployment), [Checks before publishing](#checks-before-publishing)).
-- **`PAGE_BASE_URL`:** it comes from the environment or from the `.env` of the project's root, with Vite's `loadEnv` limited to that name, so that no secret of that file reaches the page.
+- **Values of the page:** the five variables of [Build and deployment](#build-and-deployment) come from the environment or, if they are not there, from the `.env` of the project's root, with Vite's `loadEnv` limited to those names, so that no secret of that file reaches the page.
 - **Local server:** it passes the requests for the data files on to `PAGE_BASE_URL`, and does not start without it. The build does not need it.
 - **`index.html`:** the build writes in it the title, the sentence and the address of the shared card, from `texts/es.ts` and `PAGE_BASE_URL`.
 - **`npm` scripts:** `dev`, `build`, `test` (unit and contract tests) and `test:e2e`.
@@ -1348,18 +1361,20 @@ export function summarise(samples: readonly Sample[], deployments: readonly numb
 
 #### `scripts/check-web.sh`
 
-- **Responsibility:** every check of the page, fastest first, stopping at the first failure: types, unit and contract tests, build and browser tests.
+- **Responsibility:** every check of the page, fastest first, stopping at the first failure: types, unit and contract tests, build and browser tests. The build receives invented values, never those of `.env`.
 - **Contract:** `bash web/scripts/check-web.sh`, from any folder. As in `check-pipeline.sh`, outside CI it prints only what fails and the closing lines. It installs nothing: `npm ci` and Playwright's Chromium come before, in a step of the CI job and in the Prerequisites on the owner's computer.
 
 #### Pipeline: `modal_image.py`, `run.py` and `deploy.sh`
 
 - **`modal_image.py`:**
   - `LOCAL_ONLY` adds `**/dist` and Playwright's reports, so that no local build reaches the image;
-  - after copying `web/`, the image stores `PAGE_BASE_URL` from the deploying shell's environment, empty when it is unset, as it does with `CODE_VERSION`, and runs `npm run build`;
+  - after copying `web/`, the image stores the five values of the page from the deploying shell's environment, empty when they are unset, as it does with `CODE_VERSION`, and runs `npm run build`;
   - it is placed before `CODE_VERSION`, so that a deployment that does not change `web/` reuses the build.
 - **Build that fails:** `modal deploy` stops, and the previous version keeps running with its own page.
 - **`run.py`:** `_ASSETS_DIR` is `dist`. `publishing.py` does not change.
-- **`deploy.sh`:** it takes `PAGE_BASE_URL` from the environment or, if it is not there, from `.env`, read in a subshell so that no other variable of that file reaches Modal. It refuses to deploy if it is empty, does not start with `https://` or ends with `/`, the rule of `monitoring/variables.tf`.
+- **`deploy.sh`:** it takes the five values of the page from the environment or, if they are not there, from `.env`, read in a subshell so that no other variable of that file reaches Modal. Its messages name the variable, never its value:
+  - it refuses to deploy if `PAGE_BASE_URL` is empty, does not start with `https://` or ends with `/`, the rule of `monitoring/variables.tf`; if `PAGE_AUTHOR_NAME` is empty; or if either link does not start with `https://`;
+  - it warns if `PAGE_VISITS_TOKEN` is empty, and deploys.
 
 ### 2.6 Test plan
 
@@ -1402,7 +1417,8 @@ The owner does the demonstrations, on the iPhone and on the computer, with real 
 | R | Method | What is verified | Level |
 |---|---|---|---|
 | R18 | Demonstration | The layouts of the phone, the computer and the low screen, the last one with the iPhone on its side, against the mock-up and D4 and D5; in Chrome, the layout changes at 800 px wide and 500 px high, and the card scrolls inside when it does not fit | — |
-| R19 | Demonstration | The title box shows its content, and both links open their page | — |
+| R19 | Test | Journey 1: "Contacto" shows the invented name and leads to both invented links | e2e |
+| R19 | Demonstration | On the published page, the name is right and both links open their page; the owner checks it alone | — |
 | R20 | Test | `nextFold` folds with the time and the first move, not with the time once the button has been used, and never while the data is `failed` | unit |
 | R20 | Demonstration | The box folds and unfolds on the phone, and is always open on the computer | — |
 | R21 | Demonstration | The credits show every link, fold after 5 s or with the first move, and unfold with their button | — |
@@ -1463,7 +1479,7 @@ The owner does the demonstrations, on the iPhone and on the computer, with real 
 | R43 | Demonstration | The published link, sent in a chat, shows the card | — |
 | R44 | Analysis | At least 4 of 5 first loads on the iPhone take 2,500 ms or less ([Measures in production](#measures-in-production)) | — |
 | R45 | Test | Journey 1: the mark `stations-visible` is absent while the stations' file is held back, and appears once it is delivered | e2e |
-| R46 | Test | `startVisits` loads nothing outside the published address or when it is empty, and loads the script with `"spa": false` in it | unit |
+| R46 | Test | `startVisits` loads nothing outside the published address, or when the address or the token is empty, and loads the script with `"spa": false` in it | unit |
 | R46 | Demonstration | On the published page, opening several cards counts as one visit, the browser stores nothing, and with the script blocked the page works the same; opened from a link with a station and a view, no request to the counter holds either, as the browser's network panel shows | — |
 | R48 | Test | Every journey fails with a violation of the policy, if `wrangler dev` applies the headers | e2e |
 | R48, R49 | Inspection | `_headers` holds the policy of [Security](#security), and `curl -I` on the published page returns it | — |
@@ -1472,7 +1488,7 @@ The owner does the demonstrations, on the iPhone and on the computer, with real 
 Two groups of tests follow from the Plan and not from a requirement:
 
 - **`summarise`,** of `measure-deployments.ts`: a failed response, an old version after a new one, and the seconds until the new one, null when it is not seen (unit).
-- **Pipeline** ([File layout](#24-file-layout)): three modified integration tests write the data in `dist`; `test_deploy_script.py` checks that `deploy.sh` takes `PAGE_BASE_URL` from the environment or from `.env`, passes on no other variable of that file, and refuses it empty, without `https://` or ending in `/`.
+- **Pipeline** ([File layout](#24-file-layout)): three modified integration tests write the data in `dist`; `test_deploy_script.py` checks that `deploy.sh` takes the five values of the page from the environment or from `.env`, passes on no other variable of that file, makes each refusal of its [component](#pipeline-modal_imagepy-runpy-and-deploysh) without showing a value, and deploys without the token.
 
 ### 2.7 Breaking changes
 
@@ -1482,7 +1498,7 @@ Two groups of tests follow from the Plan and not from a requirement:
 |---|---|---|
 | `web/wrangler.jsonc`, `pipeline/src/bikesharing/shell/run.py` | The published folder passes from `web/public/` to `web/dist/`. With only one of them changed, the page would stay online without new data | Both change in one commit, with the three integration tests that name the folder. The image holds both, so production never runs one without the other |
 | `.gitignore` | `web/public/` enters Git, so a data file left there would be committed | It changes in the same commit as `run.py`, after which nothing writes data in that folder |
-| `pipeline/scripts/deploy.sh` | It refuses to deploy without `PAGE_BASE_URL`, which no `.env` has yet | The owner adds it to `.env` before the first step, as one of the Prerequisites, and `TF_VAR_page_base_url` takes its value from it, so the monitoring does not change |
+| `pipeline/scripts/deploy.sh` | It refuses to deploy without `PAGE_BASE_URL`, the author's name and both links, which no `.env` has yet | The owner adds them to `.env` before the first step, as one of the Prerequisites. `TF_VAR_page_base_url` takes its value from `PAGE_BASE_URL`, so the monitoring does not change |
 
 ### 2.8 What does not change
 
