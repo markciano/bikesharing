@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <rect width="48" height="48" rx="10" fill="#fff"/>
+  <g transform="translate(0 -2.2)">
+    <!-- Wheels: Bicing behind and AMBici in front, each split into bikes (solid) and free docks (soft) -->
+    <g fill="none" stroke-width="4.5">
+      <g transform="rotate(-90 12 31)">
+        <circle cx="12" cy="31" r="8" pathLength="100" stroke="#ff3b0f" stroke-dasharray="60 40"/>
+        <circle cx="12" cy="31" r="8" pathLength="100" stroke="#ffb3a1" stroke-dasharray="40 60" stroke-dashoffset="-60"/>
+        <path d="M17.2 31h5.6" stroke="#fff" stroke-width="1.6"/>
+        <path d="M17.2 31h5.6" stroke="#fff" stroke-width="1.6" transform="rotate(216 12 31)"/>
+      </g>
+      <g transform="rotate(-90 36 31)">
+        <circle cx="36" cy="31" r="8" pathLength="100" stroke="#344893" stroke-dasharray="40 60"/>
+        <circle cx="36" cy="31" r="8" pathLength="100" stroke="#aeb6d6" stroke-dasharray="60 40" stroke-dashoffset="-40"/>
+        <path d="M41.2 31h5.6" stroke="#fff" stroke-width="1.6"/>
+        <path d="M41.2 31h5.6" stroke="#fff" stroke-width="1.6" transform="rotate(144 36 31)"/>
+      </g>
+    </g>
+    <!-- Frame, saddle, handlebar and basket -->
+    <g fill="none" stroke="#1c1c1b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 31H23.5L19 17.5"/>
+      <path d="M12 31L20.4 21.8"/>
+      <path d="M16 17.5H21.8" stroke-width="2.8"/>
+      <path d="M23.5 31C28.5 30.5 31.5 26 32.6 19" stroke-width="3"/>
+      <path d="M36 31L31.2 12.5H27.5"/>
+    </g>
+    <path d="M33.7 13H41L39.9 18.8H35.2Z" fill="#1c1c1b" stroke="#1c1c1b" stroke-linejoin="round"/>
+  </g>
+</svg>
