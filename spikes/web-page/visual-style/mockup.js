@@ -21,6 +21,14 @@ function localDayAndTime(iso) {
 }
 
 // --- Base map: OpenFreeMap's Positron, repainted in this style's greys and with few labels ---
+// A text size of the base map, by a factor. It is a number, or a list of sizes by zoom in either of the map's formats
+function scaled(size = 16, factor) {
+  const by = (v) => (typeof v === 'number' ? v * factor : ['*', factor, v]);
+  if (typeof size === 'number') return size * factor;
+  if (size.stops) return { ...size, stops: size.stops.map(([zoom, v]) => [zoom, by(v)]) };
+  const first = { interpolate: 4, step: 2 }[size[0]]; // where the sizes start; from there, every other item is one
+  return first ? size.map((v, i) => (i >= first && i % 2 === 0 ? by(v) : v)) : by(size);
+}
 function repaint(style) {
   const m = S.map;
   const dropped = /shield|country|state|airport|highway-name-path|boundary|ne2/;
@@ -31,6 +39,11 @@ function repaint(style) {
     else if (l.type === 'symbol') {
       paint['text-color'] = m.label;
       paint['text-halo-color'] = m.land;
+      if (l.layout?.['text-font']) l.layout['text-font'] = l.layout['text-font'].map((name) => name.replace('Noto Sans', S.font));
+      if (/highway-name/.test(l.id)) { // quieter than the other names
+        paint['text-color'] = m.street;
+        l.layout['text-size'] = scaled(l.layout['text-size'], m.streetSize);
+      }
       if (l.id === 'highway-name-minor') l.minzoom = 15;
     } else if (l.type === 'fill') {
       paint['fill-color'] = l.id === 'water' ? m.water
@@ -46,6 +59,7 @@ function repaint(style) {
     }
   }
   delete style.sources.ne2_shaded;
+  style.glyphs = 'page-font://{fontstack}/{range}'; // drawn by glyphs.js
   return style;
 }
 
@@ -108,7 +122,7 @@ function addRailStations(map, logos) {
     layout: {
       'icon-image': byNetwork('logo-metro', 'logo-fgc', 'logo-rodalies'),
       'symbol-sort-key': ['+', ['get', 'rank'], byNetwork(0, 1000, 1000)],
-      'text-field': ['get', 'name'], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-optional': true,
+      'text-field': ['get', 'name'], 'text-font': [`${S.font} Regular`], 'text-size': 11, 'text-optional': true,
       'text-anchor': 'top', 'text-offset': [0, 0.9],
       'text-max-width': 8, 'text-padding': 8,
     },
@@ -266,7 +280,7 @@ function addStations(map, features) {
   };
   map.addLayer({
     id: 'letters', type: 'symbol', source: 'stations', minzoom: 13.8,
-    layout: { 'text-field': ['get', 'letter'], 'text-font': ['Noto Sans Bold'], 'text-size': byZoom(13.8, 9, 16, 14), 'text-allow-overlap': true, 'text-ignore-placement': true,
+    layout: { 'text-field': ['get', 'letter'], 'text-font': [`${S.font} Bold`], 'text-size': byZoom(13.8, 9, 16, 14), 'text-allow-overlap': true, 'text-ignore-placement': true,
       // The "a" has no ascender, so it looks low where the "b" looks centred: it is raised, in parts of its size
       'text-offset': ['match', ['get', 'letter'], 'a', ['literal', [0, -0.09]], ['literal', [0, 0]]] },
     paint: { 'text-color': '#ffffff', 'text-opacity': byZoom(13.8, 0, 14.1, 1) },
@@ -275,7 +289,7 @@ function addStations(map, features) {
     id: 'numbers', type: 'symbol', source: 'stations', minzoom: 14.5, filter: ['!=', ['get', 'state'], 'off'],
     layout: {
       'text-field': ['format', ['get', 'bikes'], { 'text-color': bySystem('bikesText') }, '  ', {}, ['get', 'docks'], { 'text-color': bySystem('docksText') }],
-      'text-font': ['Noto Sans Bold'], 'text-size': byZoom(14.5, 13, 16, 16), 'text-anchor': 'top', 'text-offset': [0, 1.6],
+      'text-font': [`${S.font} Bold`], 'text-size': byZoom(14.5, 13, 16, 16), 'text-anchor': 'top', 'text-offset': [0, 1.6],
       'text-allow-overlap': true, 'text-ignore-placement': true,
     },
     paint: { 'text-halo-color': S.ui.surface, 'text-halo-width': 2, 'text-opacity': byZoom(14.5, 0, 14.8, 1) },
