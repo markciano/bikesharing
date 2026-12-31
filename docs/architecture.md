@@ -82,7 +82,7 @@ These are the limits that every decision had to respect. The cost and licence li
 |---|---|---|
 | The platform costs less than €10 per month to run | Organisational | The owner pays for it. When two options are equally good, the one with a free plan wins |
 | Each component has its share of that budget: capture €0, storage €2, pipeline €4, web page €2, and €2 in reserve | Organisational | A component that needs more than its share means reviewing the whole split |
-| The web page credits the data publishers | Legal | Each source's licence requires it |
+| The web page credits the data publishers | Legal | The licence of Bicing's historical data requires it. The other data does not, but it is credited too, as good practice |
 | The data is processed on a single machine | Technical | The volume is small (§3), so engines that spread the work over many machines, such as Spark, would be oversized |
 | The results are about stations and zones, never about single bikes | Technical | A bike's ID changes after each trip, so a bike cannot be followed |
 
