@@ -266,7 +266,7 @@ The page grows in this order. How it works comes early because this is a portfol
 Data in the lakehouse still has to be published in a file for the page. Electric and mechanical bikes enter the ring and the card when T060.3 provides them, with no place of their own in the order.
 
 - **Search by street:** behind a magnifying-glass button that takes little room. It looks in the names of the stations, which in Bicing are addresses and in AMBici mostly places, so it needs no external service. It must find the street even with some wrong letters, and without accents or capitals.
-- **With the pipeline:** its open tasks go between these increments, so that the Data area is built once, with all its data.
+- **With the pipeline:** its open tasks go between these increments, so that the Data area is built once, with all its data. The [roadmap](https://github.com/markciano/bikesharing/issues/204) keeps the order of both.
 - **What would change it:** an increment that waits for its data lets the next one pass.
 - **Left out for now:**
   - favourite stations, stations and bikes per inhabitant, and 3D, which add little for their effort;
