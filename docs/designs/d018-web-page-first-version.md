@@ -323,7 +323,7 @@ The folders of `web/` separate what is written from what is generated:
 A change is seen on the owner's computer first and then published, with no test copy on the internet in between. **refines [s024 › D10](../spikes/s024-web-page.md#d10-build-tool)**
 
 1. **While it is built:** Vite's local server shows the page on the computer and, through the home Wi-Fi, on the iPhone. It passes the requests for the data files on to the published page, so the page shows real data. If the phone cannot reach the computer, Chrome's device mode simulates its screen, which does not replace Safari on a real phone.
-2. **Before publishing:** `wrangler dev` serves the built page on the computer, with the security headers of the published one.
+2. **Before publishing:** `wrangler dev` serves the built page on the computer. Cloudflare's documentation does not confirm that it applies the security headers, so the first step checks it with `curl -I`; if it does not, the headers are checked right after publishing.
 3. **Published:** the owner deploys the pipeline.
 
 - **Speed (R44):** it needs mobile data, so the map is published as soon as it is accepted locally, before the rest of the page. Nobody has the link until D7.
@@ -333,6 +333,53 @@ Options considered:
 
 - **Local, then published (chosen).** Pros: nothing else to set up or maintain. Cons: a failure that only happens on the internet reaches the visitors until it is fixed.
 - **A test copy on Cloudflare in between,** as a staging environment, the usual standard. Pros: it finds those failures first. Cons: one more part to maintain and one more step in each change, with no visitors to protect yet. It can be added before the public release without redoing anything.
+
+#### Tools and CI
+
+| Tool | Version | Use | Kind of dependency |
+|---|---|---|---|
+| Node | 26.12.1, already in `web/.nvmrc` | Runs the other tools, on the computer, in CI and in the image | Runtime |
+| `vite` | 8.4.6 | Local server and build | Development |
+| `typescript` | 7.1.2 | Type check | Development |
+| `vitest` | 5.1.2 | Tests | Development |
+| `maplibre-gl` | 6.23.1 | Draws the map; the only one that the visitor downloads | Production |
+
+- **MapLibre 6:** the mock-up uses 5.24.2, but the page is new code, and starting on the earlier major version would leave an upgrade pending from the first day. It needs WebGL2, so a browser without it gets the message of R39. It also changes how some icons are placed and how missing images are requested, so the look is compared with the mock-up when the map is built.
+- **CI:** a job `web` in `.github/workflows/ci.yml` checks the types, runs the tests and builds the page (ADR-0013).
+
+#### Structure of the code
+
+Each part that the visitor sees has its own folder in `web/src/`, with its code and its styles, as [s024 › D11](../spikes/s024-web-page.md#d11-code-of-the-page) sets:
+
+| Path in `web/src/` | Responsibility |
+|---|---|
+| `main.ts` | Starts the page and connects its parts |
+| `state.ts` | What is happening now: the view, the open station and the data |
+| `tokens.ts` | The design tokens: colours, sizes and typeface |
+| `texts/es.ts` | Every text of the page, in Spanish (R23) |
+| `data/` | Requests the data, checks it and calculates its age |
+| `address/` | Reads and writes the address |
+| `map/` | The base map, the bike stations, and the metro and train stations |
+| `station-card/` | The station card |
+| `title-box/` | The title box |
+| `view-switch/` | The switch of the view and its legend |
+| `credits/` | The credits |
+
+- **Calculation apart from drawing:** in each folder, one file decides what to show and another draws it. The first has no access to the page or the network, so it is tested without a browser. It is the functional core and imperative shell that the pipeline follows (ADR-0046).
+- **One state:** a part never changes another. An action of the visitor or new data changes the state, and each part redraws itself from it (unidirectional data flow), so the map, the card and the address cannot contradict each other. It is a small file of our own, with no library.
+- **Tokens:** they start from the values of the mock-up's `styles.js`. They are defined in TypeScript because the map cannot read CSS, and `main.ts` gives them to the styles as CSS variables.
+- **Growth:** a new part of the page is a new folder, and a new language is a new file in `texts/`; the type check fails if that file lacks a text.
+
+#### Data in the page
+
+The page reads `latest-station-count.json`, whose contract already has every field that the requirements use, so the pipeline's data does not change.
+
+- **Age of the data (R27):** the current time comes from the `Date` header of the last response, a standard of HTTP. The page keeps the difference between that time and the clock of the device, and corrects the clock with it. It calculates the age again every minute with no request, so the mark of late data appears on time even without a connection. The age of a system uses the most recent `captured_at` or `last_seen_at` of its stations.
+- **New data (R25):** each request asks the server whether the file has changed since the copy that the browser keeps (`ETag`, with `cache: 'no-cache'`), so an unchanged file is not downloaded again. It is sent when the page becomes visible and every 5 min while it is visible, one at a time.
+- **No answer:** a request without a response after 20 s, or with an error status, counts as a file that did not arrive (R36, R37).
+- **Check of the file (R36):** a function of our own checks every field that the page uses before the data reaches the state, with no library. Its tests read `contracts/latest-station-count.json`, the same cases as the pipeline's. The page ignores a field it does not know, although the contract forbids the pipeline to publish it, so the cases with a field outside the list are accepted here: a later task can add a field without breaking the published page.
+- **Later files:** each one adds its own types and check in `data/`.
+- **To check in the first step:** two requests a few seconds apart, answered from Cloudflare's cache, carry a `Date` that advances.
 
 ### 2.2 Decision summary
 
