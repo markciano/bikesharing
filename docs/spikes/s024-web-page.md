@@ -97,6 +97,7 @@ In the availability view, the stations that stand out are drawn over the rest. T
 - **Ring:** its parts are proportional to the counts, rounded to 5%. When electric and mechanical bikes are available, the bikes' part splits in two.
 - **Extremes:** a count of at least one always has a visible part. The ring of a full station is all solid, and that of an empty one is all soft.
 - **System:** it is shown even though the city almost gives it away, since 10 of AMBici's stations are in or at the edge of Barcelona ([AMBici › `system_regions`](../sources/ambici.md#system_regions)).
+- **Test station:** the page leaves out Bicing's "Estación de TESTING (no usuarios)", which is not for the public. The data keeps it, since one station hardly changes the totals.
 - **Colour blindness:** it is secondary: the palette is chosen first for how it looks and reads. The initials, the outline and the numbers also help a colour-blind visitor, and there is no separate palette.
 - **Rejected:**
   - systems and availability in one view, since from far it mixes two messages and needs a long legend;
@@ -152,7 +153,7 @@ The phone is designed first (mobile first), since it has the least room and is e
 
 #### D6. Page written by hand
 
-The page is written by hand in HTML, CSS and JavaScript, with separate libraries where they help, such as one for the map. The areas of D1 share one page and one style, and the full-screen map of D5 needs full control of the layout.
+The page is written by hand in HTML, CSS and TypeScript (D11), with separate libraries where they help, such as one for the map. The areas of D1 share one page and one style, and the full-screen map of D5 needs full control of the layout.
 
 - **What would change it:** the design of the Data area, which comes after the first version. If Observable Framework saves enough work there, it can build that area alone, as static pages on the same site, without changing the map. The cost would be a second project with the same style to maintain, and a page change between the map and the data.
 - **What would not:** Observable Framework's documentation. Two of its scores in [s013 › D3](s013-visualization-tool.md#d3-static-web-page-with-javascript) are inferred, but with the highest mark on both it would reach 9.0 against 9.2.
@@ -212,11 +213,20 @@ The page is put together with [Vite](https://vite.dev/), without a framework. It
 
 - **Seeing the changes:** on a computer, Vite's local server refreshes the browser on each change. On a phone, the page is opened from a public copy on Cloudflare, as with the mock-ups.
 - **To plan in the design of T041:** the pipeline writes the data in `web/public/` and deploys that folder, while Vite leaves its result in another one, `dist/` by default. The build has to run before the deployment, and the data has to reach the folder that is deployed.
-- **What would change it:** little depends on it, since the code stays plain HTML, CSS and JavaScript. Changing the tool would leave almost all of it as it is.
+- **What would change it:** little depends on it, since the code stays plain HTML, CSS and TypeScript. Changing the tool would leave almost all of it as it is.
 - **Rejected:**
   - no build tool, which is simpler and enough for the first version, but needs a script of our own to copy each library into the page, and the areas of D1 will bring more code and probably more libraries;
   - webpack, Parcel or esbuild, which do the same job with no gain for this page;
   - a framework such as Next.js or Astro, which also sets how the page is organised, against D6.
+
+#### D11. Code of the page
+
+The code is written in TypeScript: JavaScript that also declares the type of each piece of data, which a program checks before publishing. The page mostly reads data files in which some fields may be missing, such as the counts of an out-of-service station, and the check finds a wrong field or a forgotten case before a visitor does. Vite turns it into JavaScript but does not check the types, so the check is a separate step, also in CI.
+
+- **Comments:** each file starts with one line that says what it is responsible for. The other comments only explain a reason that the code does not show. The types are already in the code, so documenting every public item, as the rest of the project does, would repeat them.
+- **Limit:** the types describe the data files, but do not check the ones that arrive.
+- **Accessibility:** only what comes at no extra cost, such as using the browser's own buttons, which already work with the keyboard. Meeting a standard (WCAG) is not a goal, and nothing is designed or tested for it.
+- **Rejected:** JavaScript with the types in comments (JSDoc), as in the capture Worker. It would keep one language in both components, but it is longer to read. The capture Worker stays as it is.
 
 <!-- In this order, so the reader finds what matters first:
 1. The decision and why, in one short paragraph. If it depends on a Q, name it and what happens if its Gate fails.
@@ -270,6 +280,7 @@ Ideas to rate:
   - bikes and free docks, with a switch or in one view;
   - the visitor's position on a phone;
   - favourite stations;
+  - a search by street, behind a magnifying-glass button that takes little room. It looks in the names of the stations, which in Bicing are addresses and in AMBici mostly places, so it needs no new data and no external service. It must find the street even with some wrong letters, and without accents or capitals. Candidate to enter right after the first version;
   - the bike lanes of Barcelona and the nearby municipalities, whose sources and licences are to be confirmed;
   - a day in motion, by grid cell or zone, with a time slider.
 - **Station card:** the occupancy of a typical day by hour, with today's on top; how long the station usually stays empty or full.
