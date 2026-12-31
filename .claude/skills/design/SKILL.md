@@ -23,6 +23,7 @@ The design doc follows the blocks of the template. This skill fills Spec, Plan a
 - **Asking.** Ask in the owner's domain terms. When a question touches a technology, explain it in 2–3 lines first.
 - **Optional sections.** At the start of each block, say in one line which optional sections apply and which do not. Those that do not apply are removed.
 - **Write as you go.** Write each section as soon as it is clear; the owner approves on the edit's diff.
+- **Checks by a subagent.** The owner is never asked to compare long tables. Before asking for the Spec approval, and once the Test plan is written, Claude launches a read-only Opus subagent: it checks each requirement against its decision, or each row of the Test plan against its requirement and Components. Claude verifies its findings, fixes those that need no decision, and gives the owner a summary of what changed and, one at a time, the decisions left.
 - **Out of scope.** Anything out of scope, whenever it comes up, goes in Out of scope and is proposed to the owner as a new task with `/task`.
 
 ## 1. Spec
@@ -35,7 +36,7 @@ The design doc follows the blocks of the template. This skill fills Spec, Plan a
 6. **Security threats.** Only then, one STRIDE pass over the decisions. Its outcome is a security decision with its threat table; the Requirement column stays empty until Requirements.
 7. **Requirements.** Translate the decisions into EARS, each requirement citing its decision, and fill the Requirement column of the threat table. Anything undecided that comes up goes back to Open questions first.
 8. **Done when**, if the task has closing conditions that Requirements cannot express.
-9. **Approval.** With no Open questions left, remove the section and check that every decision reaches a requirement or a Done when item, every requirement cites its decision, and no Requirement cell of a threat table is empty. Then ask for the Spec approval, telling the owner to verify that each requirement says what its decision says. Once approved, check Spec in Phase.
+9. **Approval.** With no Open questions left, remove the section and check that every decision reaches a requirement or a Done when item, every requirement cites its decision, and no Requirement cell of a threat table is empty. Then run the check of the requirements (Checks by a subagent, above) and ask for the Spec approval. Once approved, check Spec in Phase.
 
 ## 2. Plan
 
