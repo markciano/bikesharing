@@ -342,7 +342,7 @@ const usage = {
 };
 usage.total = hours.map((_, i) => (usage.bicing[i] * FLEET.bicing + usage.ambici[i] * FLEET.ambici) / (FLEET.bicing + FLEET.ambici));
 const LINES = [
-  { id: 'total', name: 'total', color: S.ui.text, fleet: FLEET.bicing + FLEET.ambici },
+  { id: 'total', name: 'Total', color: S.ui.text, fleet: FLEET.bicing + FLEET.ambici },
   { id: 'bicing', name: 'bicing', color: BICING.solid, fleet: FLEET.bicing },
   { id: 'ambici', name: 'ambici', color: AMBICI.solid, fleet: FLEET.ambici },
 ];

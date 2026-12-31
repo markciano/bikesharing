@@ -34,18 +34,18 @@ The typeface is Inter, on the map too. The texts are in Spanish, in a file apart
 | Page and systems, always in lowercase | "bikesharing", "bicing", "ambici" |
 | States of a station, with a capital | "Llena", "Vacía", "Fuera de servicio" |
 | Free docks | "huecos", not "anclajes libres" |
-| Labels and options of a switch, with a capital | "Bicis", "Huecos", "Capacidad"; "Estaciones", "Disponibilidad" |
+| Labels and options of a switch, with a capital | "Bicis", "Huecos", "Capacidad", "Total"; "Estaciones", "Disponibilidad" |
 | +P station | "Estación **+P**", with no explanation |
 | Places that are neither a bike nor a free dock | "2 plazas no disponibles, según bicing", with no cause |
 | More bikes and free docks than places | "Más bicis y huecos que plazas, según ambici"; not shown in a +P station |
 | Notices | One per line, with no full stop |
 | Time, in local time | "21:45h" |
 | Day and time | "miércoles 30-12-2026, 21:45h" |
-| Last complete day | "ayer", or its date when it is an earlier day |
+| Last complete day | "Ayer", or its date when it is an earlier day |
 
 ## Layout
 
-The mock-up in `spikes/web-page/screen-layout/` shows it. The images of this guide do not include it.
+The mock-up in `spikes/web-page/screen-layout/` shows it on both screens.
 
 | Part | Phone | Computer |
 |---|---|---|
@@ -70,11 +70,11 @@ From near, both are the same: the solid part of the ring is bikes and the soft p
 
 ![Stations from near, with their ring, initial and numbers](images/web-style-guide/map-near.png)
 
-Metro and train stations appear from zoom 14, under the bike stations: the original logo of their network, in its own colours and without its text, 16 px wide (24 px the metro's), with the name below in the grey of the map's labels. The images do not show them yet.
+Metro and train stations appear from zoom 14, under the bike stations: the original logo of their network, in its own colours and without its text, 16 px wide (24 px the metro's), with the name below in the grey of the map's labels.
 
 Base map in the images: [OpenFreeMap](https://openfreemap.org/), © [OpenMapTiles](https://openmaptiles.org/), data from [OpenStreetMap](https://www.openstreetmap.org/copyright).
 
-The initials and numbers of the stations are in bold. The names of the streets are smaller and in a lighter grey than the rest, so that they stay in the background. The images still show the map in its former typeface, Noto Sans.
+The initials and numbers of the stations are in bold. The names of the streets are smaller and in a lighter grey than the rest, so that they stay in the background.
 
 ## Station card and use of the fleet
 
