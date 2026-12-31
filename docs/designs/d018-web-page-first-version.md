@@ -262,6 +262,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 - The page in Catalan and English, each with its own address and its own card of a shared link (D10) — T041.4.
 - TODO(T041): replace the images of the [web style guide](../web-style-guide.md) with a living style guide, a page that shows the real components and tokens, when the page has a second area. With one screen, the page itself already shows them all.
 - TODO(T041): credit Bicing and AMBici also in the area "Cómo funciona", where the diagrams of the pipeline show where the data comes from (D1).
+- TODO(T041): animate the bike of the page's icon, with its wheels turning, in the screens that take a noticeable time to load. This version has no loading screen, since the stations have to be visible in 2.5 s or less (D2).
 - TODO(T041): decide whether to buy a custom domain, before the public release (D7). Until then the page uses its free `workers.dev` address, which shows the name of the owner's Cloudflare account ([s013 › D4](../spikes/s013-visualization-tool.md#d4-data-published-by-redeploying-on-workers-static-assets)). If bought:
   - the name avoids "bicing" and "ambici", which are brands of others, and its renewal is automatic;
   - the old address stays active, so that the links already sent keep working;
@@ -448,7 +449,7 @@ The selection goes in the query string, the standard place for it, with names in
 - **Card (R43):** `index.html` declares the Open Graph tags, the same for every link. The image is a fixed file of `web/public/`, of 1200 × 630 px, with the map and its stations, no panels, and the credit "© OpenStreetMap", which its licence also asks for in images.
 - **How the image is made:** once, when the map is finished. A second page of `web/tools/` shows the map at that size, and the owner saves a capture of it from Chrome.
 - **Address of the image:** the standard asks for the full address, so it is defined in one place, to change it if a domain is bought.
-- **Icon of the browser tab:** the ring of a station, with the red of Bicing at the left and the blue of AMBici at the right, each split into bikes, in its solid colour, and free docks, in its soft tone: of the whole ring, clockwise from the top, 20% is solid blue, 30% soft blue, 20% soft red and 30% solid red, so the separations between bikes and free docks of both sides lie on one straight line through the centre. The parts are separated by white strips with parallel sides, as in the rings of the map. The centre is in a dark grey (`#555553`), darker than that of an out-of-service station, with a white "b" for "bikesharing" in Inter bold, drawn as an outline because an icon cannot load a typeface. It is an SVG file, with a PNG copy for the home screen of the iPhone.
+- **Icon of the browser tab:** a shared city bike with an open frame and a basket, whose wheels are the rings of the map: the rear one in the red of Bicing and the front one in the blue of AMBici, each split into bikes, in its solid colour, and free docks, in its soft tone. The owner approved the drawing, [`icon.svg`](../images/web-style-guide/icon.svg), which moves to `web/public/` when the page is built, with a PNG copy for the home screen of the iPhone. The web style guide shows it.
 
 ### 2.2 Decision summary
 
