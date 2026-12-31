@@ -20,8 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, concern 12 of 14. The owner has no experience in web design and asked to have each piece explained before deciding on it. Concerns left, in order:
-  - 12, tests (asked): whether there are automatic tests in a real browser besides the unit tests;
+- Current: Plan, concern 13 of 14. The owner has no experience in web design and asked to have each piece explained before deciding on it. Concerns left, in order:
   - 13, measures in production (settled by D2 and s013 › P3): how the 2.5 s are read on the iPhone, the errors while deploying and how soon the data refreshes;
   - 14, documents and rules (settled by s024 › P6 and `CLAUDE.md`): the rules file of `web/`, the web style guide, the architecture and the testing strategy.
 
@@ -343,11 +342,12 @@ Options considered:
 | Node | 26.12.1, already in `web/.nvmrc` | Runs the other tools, on the computer, in CI and in the image | Runtime |
 | `vite` | 8.4.6 | Local server and build | Development |
 | `typescript` | 7.1.2 | Type check | Development |
-| `vitest` | 5.1.2 | Tests | Development |
+| `vitest` | 5.1.2 | Unit and contract tests | Development |
+| `@playwright/test` | 1.66.1 | Tests in a real browser | Development |
 | `maplibre-gl` | 6.23.1 | Draws the map; the only one that the visitor downloads | Production |
 
 - **MapLibre 6:** the mock-up uses 5.24.2, but the page is new code, and starting on the earlier major version would leave an upgrade pending from the first day. It needs WebGL2, so a browser without it gets the message of R39. It also changes how some icons are placed and how missing images are requested, so the look is compared with the mock-up when the map is built.
-- **CI:** a job `web` in `.github/workflows/ci.yml` checks the types, runs the tests and builds the page (ADR-0013).
+- **CI:** a job `web` in `.github/workflows/ci.yml` checks the types, runs the unit and contract tests, builds the page and runs the browser tests on that build (ADR-0013).
 
 #### Structure of the code
 
@@ -469,6 +469,37 @@ Cloudflare adds the security headers to every response from `web/public/_headers
 - **Texts of the feeds:** they are written with `textContent`, never as HTML ([s013 › D6](../spikes/s013-visualization-tool.md#d6-visualization-security)).
 - **To check in the first step:** the real map works with this policy and the browser's console reports no violation, since MapLibre's documentation does not confirm the whole list. If its styles fail, `style-src` also accepts `'unsafe-inline'`; `script-src` is not widened without the owner's approval.
 - **Later tasks:** data files published with the page need no change here; only a connection to another server does.
+
+#### Tests
+
+The tests follow the test pyramid: many fast ones of what the page calculates, and a few in a real browser of its main journeys.
+
+| Level | What it covers | Tool | Folder in `web/test/` |
+|---|---|---|---|
+| Unit | The files that decide what to show, with no browser or network | Vitest | `unit/` |
+| Contract, consumer side | The check of the stations' file, on the cases of `contracts/latest-station-count.json` | Vitest | `contract/` |
+| End to end | The six journeys below, on the built page | Playwright, with Chromium only | `e2e/` |
+
+1. The page opens and the stations appear.
+2. A click on a station opens its card and changes the address.
+3. A link to a station opens it, and going back works as R35 sets.
+4. The change of view does not move the map.
+5. If the stations' file does not arrive, the message appears, and the page recovers when the file arrives.
+6. If the base map does not arrive, the stations are still seen and open.
+
+- **Fixed data, no internet:** Playwright answers every request to the data and to the base map with sample files, or makes it fail. A request to any other server fails the test.
+- **Clicks on the map:** the map is a drawing, with no element to look for, so the sample data has a station in the centre of the opening map and the test clicks there. In journey 4, a click on the same point after the change of view opens the same station.
+- **Waiting:** a test waits for something to appear, such as the mark `stations-visible` or a text, never for a fixed time. It looks for the elements by their text or role, not by their position or style.
+- **Security policy:** the page is served with `wrangler dev`, and a violation of the policy fails any of the six tests, as long as `wrangler dev` applies the headers ([Checks before publishing](#checks-before-publishing)).
+- **In CI:** only Chromium is installed, with no cache, as Playwright recommends. When a test fails, its trace is kept with the run.
+- **To check in the first step:** Chromium draws the map on GitHub's servers, which have no graphics card, and Playwright intercepts the requests of the map's worker.
+- **Left to the owner's eye:** the look, the smoothness and Safari on the iPhone. Screenshots are not compared, since small differences in how the map is drawn would raise false alarms.
+- **Later screens:** each adds one or two tests of its main journey, with no change to the others.
+
+Options considered:
+
+- **A few browser tests of the main journeys (chosen).** Pros: each PR warns when the parts stop working together, which matters more with one person and no test copy before publishing. Cons: one more tool to maintain and a longer CI job.
+- **Only unit and contract tests, and the journeys checked by hand.** Pros: nothing else to maintain. Cons: the owner repeats the journeys in each change, and a failure they miss reaches the visitors.
 
 ### 2.2 Decision summary
 
