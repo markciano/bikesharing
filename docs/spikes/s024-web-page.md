@@ -1,7 +1,7 @@
 # Spike: Web page
 
 - **Task:** T041.1
-- **ADRs:** [ADR-0032](../decisions/0032-static-web-page-for-visualization.md), [ADR-0033](../decisions/0033-data-published-by-redeploying-static-assets.md)
+- **ADRs:** [ADR-0032](../decisions/0032-static-web-page-for-visualization.md), [ADR-0033](../decisions/0033-data-published-by-redeploying-static-assets.md), [ADR-0058](../decisions/0058-web-page-written-by-hand-without-framework.md), [ADR-0059](../decisions/0059-maplibre-as-map-library.md)
 - **Code:** `spikes/web-page/`
 
 ## Status
@@ -9,7 +9,7 @@
 - State: Draft 📝
 - Phase: [x] Questions · [ ] Conclusion (no run: Method, Steps and Steps review do not apply)
 - Started: — · Finished: —
-- Current: Conclusion, written. Before closing: decide whether D6–D8, D10 and D11 need an ADR, deliver the pending record of 5.6, and decide when to tear down the public copy of the mock-ups, the Cloudflare Worker `bikesharing-mockups`.
+- Current: Conclusion, written. Before closing: deliver the pending record of 5.6, and decide when to tear down the public copy of the mock-ups, the Cloudflare Worker `bikesharing-mockups`.
 
 ## 1. Questions — what we need to know
 
@@ -299,4 +299,6 @@ TODO(T041): P1–P6.
 | Web style guide | D3–D5 | [web-style-guide.md](../web-style-guide.md) | Done |
 | Order of the increments and the pipeline's tasks | D14 | [Roadmap](https://github.com/markciano/bikesharing/issues/204) | Done |
 | Links from the inputs this spike changes | D3, D8 | [s013 › P4, P5](s013-visualization-tool.md#55-production-inputs) | Done |
+| ADR: page written by hand, without a framework | D6, D10, D11 | [ADR-0058](../decisions/0058-web-page-written-by-hand-without-framework.md); [architecture › Web page](../architecture.md#45-web-page) | Done |
+| ADR: MapLibre as the map library | D7 | [ADR-0059](../decisions/0059-maplibre-as-map-library.md); [architecture › Web page](../architecture.md#45-web-page) | Done |
 | Task: search for stories | 1.5 | GitHub issue | Pending |
