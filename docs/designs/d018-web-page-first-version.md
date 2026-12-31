@@ -20,11 +20,11 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, list of concerns. To check in it:
-  - where the server's time comes from (R27);
-  - the back action after a link, in Safari and Chrome (R35);
-  - the layout of a phone on its side (R18);
-  - what MapLibre needs in the Content Security Policy (R48).
+- Current: Plan, concern 11 of 14. The owner has no experience in web design and asked to have each piece explained before deciding on it. Concerns left, in order:
+  - 11, security (settled by D12): the headers in Cloudflare's `_headers` file, the Content Security Policy and the escaping of texts. First it needs a web lookup, not launched yet: the permissions that MapLibre 6.23.1 needs in the policy (R48), and how to load its worker from the page's own address with Vite;
+  - 12, tests (asked): whether there are automatic tests in a real browser besides the unit tests;
+  - 13, measures in production (settled by D2 and s013 › P3): how the 2.5 s are read on the iPhone, the errors while deploying and how soon the data refreshes;
+  - 14, documents and rules (settled by s024 › P6 and `CLAUDE.md`): the rules file of `web/`, the web style guide, the architecture and the testing strategy.
 
 ## 1. Spec — what and why
 
