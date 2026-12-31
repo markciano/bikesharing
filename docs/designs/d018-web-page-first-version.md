@@ -9,7 +9,7 @@ Kind: a build task builds code or configuration and has every block. A document-
 
 - **Task:** T041.2
 - **Kind:** build
-- **ADRs:** `<ADRs this design must respect, or "none">`
+- **ADRs:** [ADR-0032](../decisions/0032-static-web-page-for-visualization.md), [ADR-0033](../decisions/0033-data-published-by-redeploying-static-assets.md), [ADR-0058](../decisions/0058-web-page-written-by-hand-without-framework.md), [ADR-0059](../decisions/0059-maplibre-as-map-library.md)
 - **New ADRs from this doc:** `<ADRs created during this design, or "none">`
 
 ## Status
@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [ ] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Spec, 1.1 Context
+- Current: Spec, 1.2 Decided at framing: D1–D11 are approved; next, the security threats (STRIDE), then 1.3 Requirements
 
 ## 1. Spec — what and why
 
@@ -84,6 +84,61 @@ A symbol before the time of the data tells whether it is up to date: a check mar
 - **Time zone:** every time is shown in Barcelona's, whatever the visitor's device uses.
 - **Rejected:** a notice with a text, such as "Sin datos nuevos de bicing desde…". It explains itself better, but it does not fit well between the two buttons of a phone and adds a panel over the map.
 
+#### D5. Changes to the mock-up
+
+The page follows the mock-up in `spikes/web-page/screen-layout/` except in D4 and in these points, which the owner found when using it:
+
+- **Legend of the availability view:** "Llena", "Vacía" and "Fuera de servicio" share one line, so that the panel keeps its height when the view changes.
+- **Station card on a phone:** it slides up from the bottom edge when a station is selected, and slides back down when it is closed, so that the visitor sees where it comes from and where it goes. When another station is selected with the card open, its content changes in place.
+- **Station card on a computer:** it closes with the reverse of the movement that opens it.
+
+#### D6. Selection kept in the address
+
+The page's address keeps the open station and the view of the map, so that whoever opens a link sees the same (deep linking). It is the base on which stories and ready-made questions become links ([s024 › D2](../spikes/s024-web-page.md#d2-first-version)). The address stays short, since a station is its system and its identifier, of at most 9 digits today.
+
+- **Link to a station:** the map opens near it and centred on it, with its card open.
+- **Default:** the address of the first view, with no station and the stations view, has nothing added.
+- **Going back:** with a card open, the browser's back action closes it instead of leaving the page. Going from one station to another adds no steps back.
+- **Rejected:** keeping also the position and zoom of the map. A reload would keep the place, but the address would be long and change with every movement. It can be added when the stories need it, without breaking the links already shared.
+
+#### D7. Shown first to trusted people
+
+The page is shown in two rounds, as a beta and a public release are. When this task closes, the owner sends the link to people they trust, to get criticism early. The public release, such as in the owner's CV, comes later, when the owner decides that the page has enough to show; it does not close this task.
+
+#### D8. Public mock-up deleted
+
+The owner deletes the public copy of the mock-up, the Cloudflare Worker `bikesharing-mockups`, once the real page is published and accepted on the phone (D2). Two similar pages, one of them with invented data in its chart, would confuse whoever finds them. The code of the mock-up stays in `spikes/web-page/`, where T041.3 can open it on a computer.
+
+#### D9. No cookies or analytics
+
+The page stores no cookies and counts no visits, as [s013 › P7](../spikes/s013-visualization-tool.md#55-production-inputs) sets, so it needs no consent notice. It is reviewed if the owner wants to know how many people visit it, for example at the public release.
+
+#### D10. Card of a shared link
+
+When the link is sent in a messaging app or a social network, it shows a card declared with the Open Graph standard, since it is the first thing most visitors see of the page:
+
+- the title "bikesharing";
+- the sentence "Las bicis compartidas de Barcelona y su área metropolitana". It avoids "AMB", which few people know outside the area and is the name of the institution behind AMBici, so the page could look official;
+- a fixed image of the real map with its stations.
+
+The card is the same for every link, those to a station included: one card per station would need a server, and the page is static. The card is in Spanish, the language of this version. Messaging apps read an address once and show everyone the same card, so each later language needs its own address, with its own card.
+
+#### D11. What the visitor sees when something fails
+
+A failure never leaves a blank screen or shows doubtful counts as good ones, and each part that still works stays in use (graceful degradation):
+
+| If this fails | The visitor sees |
+|---|---|
+| The stations' file, when the page opens | The map without stations and, in the title box, the triangle of D4 with "No se han podido cargar las estaciones". The box does not fold, and the page tries again every 30 s |
+| The stations' file, with the page already open | The last data, which gets the mark of D4 when it is late |
+| The stations' file arrives damaged | The same as if it had not arrived |
+| The base map | The stations, with their numbers and their card, over a plain background, as [s024 › D8](../spikes/s024-web-page.md#d8-base-map-provider) sets |
+| The browser cannot draw the map, as in some computers with no graphics acceleration | "Este navegador no puede mostrar el mapa" |
+| The link leads to a station that is no longer published | The first view, with no card and no error. A station stops being published after 30 days out of its feed ([d016 › D1](d016-station-stock-and-dimensions.md#d1-current-count-of-a-station)) |
+| A station is missing from the latest capture | The station in grey, as one out of service, and in its card "Sin datos desde el…" with the time it was last seen, instead of its counts. "Fuera de servicio" would say something the source does not. The mock-up does not draw these stations |
+| A station has no position | Nothing: it is drawn when its position arrives, which for a new station can take up to about 1 h |
+| The clock of the visitor's device is wrong | The right mark of D4, since the age of the data is measured with the server's time |
+
 ### 1.3 Requirements
 
 <!-- Optional. The acceptance criteria, cited by number in the Test plan and the steps. They translate Decided at framing and cite the decision they come from; nothing is decided here.
@@ -102,13 +157,21 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 <!-- Optional. Only what closes this task and Requirements cannot express: operational actions, checks on real data, understanding. The general closing rule is checked in `.claude/skills/implement/review.md`. -->
 
-- `<extra condition>`
+- The owner has deleted the Cloudflare Worker `bikesharing-mockups` (D8).
 
 ### 1.5 Out of scope
 
 <!-- Optional. What someone could expect and will not be done, each item pointing to the task that covers it. An item that its task must pick up and does not yet have in its scope is written as `TODO(TNNN):` (CLAUDE.md › Pending items). -->
 
 - The chart of the fleet's use and the daily file it reads, with its production input ([s024 › P4](../spikes/s024-web-page.md#55-production-inputs)) — T041.3.
+- TODO(T041.3): on a phone, make the panel of the fleet's use turn into the station card, which grows upwards from it, and back into the panel when the card is closed, instead of one disappearing and the other appearing (D5).
+- The page in Catalan and English, each with its own address and its own card of a shared link (D10) — T041.4.
+- TODO(T041): replace the images of the [web style guide](../web-style-guide.md) with a living style guide, a page that shows the real components and tokens, when the page has a second area. With one screen, the page itself already shows them all.
+- TODO(T041): decide whether to buy a custom domain, before the public release (D7). Until then the page uses its free `workers.dev` address, which shows the name of the owner's Cloudflare account ([s013 › D4](../spikes/s013-visualization-tool.md#d4-data-published-by-redeploying-on-workers-static-assets)). If bought:
+  - the name avoids "bicing" and "ambici", which are brands of others, and its renewal is automatic;
+  - the old address stays active, so that the links already sent keep working;
+  - `page_base_url` in `monitoring/variables.tf` changes, so that the synthetic check watches the new address;
+  - how soon new data is seen is measured again, since a domain can have its own cache settings.
 
 ### 1.7 Open questions
 
@@ -116,12 +179,6 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 | OQ | Question | Depends on | Notes |
 |---|---|---|---|
-| `OQ4` | What part of what the visitor has selected is kept in the page's address: the station, the view, the position of the map? | — | [s024 › D2](../spikes/s024-web-page.md#d2-first-version), Room to grow |
-| `OQ5` | Is a living style guide, a page with the real components and tokens, part of this task? | — | It would replace the images of the [web style guide](../web-style-guide.md) |
-| `OQ6` | Is the link shared when this task closes, or when T041.3 adds the chart? | — | |
-| `OQ7` | Is a custom domain bought before the link is shared? | `OQ6` | Without one, the page uses a free `workers.dev` address: [s013 › D4](../spikes/s013-visualization-tool.md#d4-data-published-by-redeploying-on-workers-static-assets). If bought, `page_base_url` in `monitoring/variables.tf` changes |
-| `OQ8` | When is the public copy of the mock-up, the Worker `bikesharing-mockups`, deleted? | `OQ6` | Once the real page is published ([s024 › P7](../spikes/s024-web-page.md#55-production-inputs)); the mock-up also shows the chart |
-| `OQ9` | Does the page use cookies or analytics? | — | None planned: [s013 › P7](../spikes/s013-visualization-tool.md#55-production-inputs) |
 
 ## 2. Plan — how
 
@@ -147,7 +204,7 @@ Inputs of earlier documents that this Plan must resolve:
   - keep a fixed name, with no hash, for the data files ([s013 › P1](../spikes/s013-visualization-tool.md#55-production-inputs));
   - check the Worker and its Editor token, scoped to "Specified Workers" with static assets; the fallback is a separate Cloudflare account ([s013 › P2](../spikes/s013-visualization-tool.md#55-production-inputs));
   - measure the errors while deploying, and how soon a file with the same name refreshes ([s013 › P3](../spikes/s013-visualization-tool.md#55-production-inputs)).
-- **Documents:** replace the notice of late data in the [web style guide](../web-style-guide.md#layout) with the mark of D4.
+- **Documents:** replace the notice of late data in the [web style guide](../web-style-guide.md#layout) with the mark of D4, and update the movement of the card in [its table](../web-style-guide.md#motion) to D5; replace its images of the mock-up with images of the real page, and its link to the mock-up's `styles.js` with one to the design tokens.
 - **Conventions:**
   - pin the runtimes of the page's stack, lock its dependencies and give it its own CI job ([s013 › P6](../spikes/s013-visualization-tool.md#55-production-inputs));
   - write the rules file of `web/` in `.claude/rules/code/`, and check the types in CI ([s024 › P6](../spikes/s024-web-page.md#55-production-inputs)).
