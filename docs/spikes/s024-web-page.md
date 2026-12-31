@@ -6,10 +6,10 @@
 
 ## Status
 
-- State: Draft 📝
-- Phase: [x] Questions · [ ] Conclusion (no run: Method, Steps and Steps review do not apply)
-- Started: — · Finished: —
-- Current: Conclusion, written. Before closing: deliver the pending record of 5.6, and decide when to tear down the public copy of the mock-ups, the Cloudflare Worker `bikesharing-mockups`.
+- State: Concluded ✅
+- Phase: [x] Questions · [x] Conclusion (no run: Method, Steps and Steps review do not apply)
+- Started: — · Finished: 2026-12-31
+- Current: —
 
 ## 1. Questions — what we need to know
 
@@ -267,7 +267,7 @@ No other question was raised, since none needs a run: D1–D14 hold the decision
 
 ### 1.5 Out of scope
 
-- The search for stories, once T060.3 and T060.6 are built — new task, to be proposed. A finding is worth telling if it is not obvious, holds on the project's own data without assuming causes, and fits in one image or movement. An agent proposes findings with SQL on a local copy of gold, each with its figure and its query, and a second agent tries to refute them.
+- The search for stories, once T060.3 and T060.6 are built — the last step of the [roadmap](https://github.com/markciano/bikesharing/issues/204), which gets its task when its turn comes. A finding is worth telling if it is not obvious, holds on the project's own data without assuming causes, and fits in one image or movement. An agent proposes findings with SQL on a local copy of gold, each with its figure and its query, and a second agent tries to refute them.
 
 ## 5. Conclusion
 
@@ -289,16 +289,16 @@ The page is a full-screen map of the stations, with a card for each one and a ch
 | P4 | Complete the chart for real data: an axis that adapts its scale, a break where data is missing, and the days of 23 and 25 h | D9 | T041's design |
 | P5 | Turn the values of the mock-up's `styles.js` into design tokens, and keep every text in a file apart from the code | D5, D11 | T041's design |
 | P6 | Write the rules file of `web/` in `.claude/rules/code/`, and check the types in CI | D11 | T041's design |
+| P7 | Delete the public copy of the mock-up, the Cloudflare Worker `bikesharing-mockups`, once the real page is published; until then it is kept to show it | D5 | T041's design |
 
-TODO(T041): P1–P6.
+TODO(T041): P1–P7.
 
 ### 5.6 Records
 
 | Output | From | Destination | Commit |
 |---|---|---|---|
 | Web style guide | D3–D5 | [web-style-guide.md](../web-style-guide.md) | Done |
-| Order of the increments and the pipeline's tasks | D14 | [Roadmap](https://github.com/markciano/bikesharing/issues/204) | Done |
+| Order of the increments and the pipeline's tasks, with the search for stories in its last step | D14, 1.5 | [Roadmap](https://github.com/markciano/bikesharing/issues/204) | Done |
 | Links from the inputs this spike changes | D3, D8 | [s013 › P4, P5](s013-visualization-tool.md#55-production-inputs) | Done |
 | ADR: page written by hand, without a framework | D6, D10, D11 | [ADR-0058](../decisions/0058-web-page-written-by-hand-without-framework.md); [architecture › Web page](../architecture.md#45-web-page) | Done |
 | ADR: MapLibre as the map library | D7 | [ADR-0059](../decisions/0059-maplibre-as-map-library.md); [architecture › Web page](../architecture.md#45-web-page) | Done |
-| Task: search for stories | 1.5 | GitHub issue | Pending |
