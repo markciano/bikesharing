@@ -96,6 +96,7 @@ The page follows the mock-up in `spikes/web-page/screen-layout/` except in D4 an
 - **Legend of the availability view:** "Llena", "Vacía" and "Fuera de servicio" share one line, so that the panel keeps its height when the view changes.
 - **Station card on a phone:** it slides up from the bottom edge when a station is selected, and slides back down when it is closed, so that the visitor sees where it comes from and where it goes. When another station is selected with the card open, its content changes in place.
 - **Station card on a computer:** it closes with the reverse of the movement that opens it.
+- **Low screens, such as a phone on its side:** the title box folds into its button as on an upright phone, and the card opens at the right, below that button, so that the map and the card are seen at once. Neither of the mock-up's two layouts fits in that height.
 
 #### D6. Selection kept in the address
 
@@ -103,7 +104,7 @@ The page's address keeps the open station and the view of the map, so that whoev
 
 - **Link to a station:** the map opens near it and centred on it, with its card open.
 - **Default:** the address of the first view, with no station and the stations view, has nothing added.
-- **Going back:** with a card open, the browser's back action closes it instead of leaving the page. Going from one station to another adds no steps back.
+- **Going back:** the browser's back action undoes what the visitor did: it closes the card that they opened instead of leaving the page. Going from one station to another adds no steps back. The station that comes in a link is the starting point, so going back from it leaves the page, as in any other, and going back from a station opened after it returns to it.
 - **Rejected:** keeping also the position and zoom of the map. A reload would keep the place, but the address would be long and change with every movement. It can be added when the stories need it, without breaking the links already shared.
 
 #### D7. Shown first to trusted people
@@ -198,7 +199,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 #### Screen and look
 
-- **R18** The page shall fill the screen with the map and place its panels as the mock-up does on an upright phone and on a computer, with the same content on both, without the menu and the use of the fleet, and with the changes of D4 and D5: the phone layout in windows less than 800 px wide, where the open card pushes the switch and its legend up, and the computer layout from there. (D1, D5)
+- **R18** The page shall fill the screen with the map and place its panels as the mock-up does on an upright phone and on a computer, with the same content on both, without the menu and the use of the fleet, and with the changes of D4 and D5: the phone layout in windows less than 800 px wide, where the open card pushes the switch and its legend up, and the computer layout from there. In windows less than 500 px high, whatever their width, the title box shall behave as on a phone, and the card shall open at the right, below its button, and scroll inside when it does not fit. (D1, D5)
 - **R19** The title box shall show the name "bikesharing", the time of the data and, under "Contacto", the author's name with the logo of LinkedIn, which links to their profile, and that of GitHub, which links to the project's repository. (D1)
 - **R20** On a phone, the title box shall start open and fold into a square button after 3 s, unless the visitor has used that button before, or when the visitor first moves the map, except in the case of R36; the button shall unfold it and fold it again. On a computer, it shall always be open. (D1, D5, D11)
 - **R21** The page shall show the credits of the base map, with the text and links of s024 › D8, and Bicing and AMBici as the sources of the data, with a link to each, when it opens, and fold them behind an "i" after 5 s or when the visitor first moves the map; the "i" shall unfold them and fold them again. They shall be the page's own fixed text, never the one that the provider sends. (D1, D12)
@@ -221,7 +222,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 #### Address and shared link
 
 - **R34** The page shall keep the open station and the view in its address, and add nothing to it for the stations view with no station open. (D6)
-- **R35** When the page opens from an address with a published station, it shall centre the map on that station, at a zoom that shows its numbers, with its card open and the view of the address. When the visitor goes back in the browser with a card open, the page shall close the card and stay open, however many stations were opened in a row. (D6)
+- **R35** When the page opens from an address with a published station, it shall centre the map on that station, at a zoom that shows its numbers, with its card open and the view of the address. When the visitor goes back in the browser with a card that they opened, the page shall stay open and return to what its address held before, however many stations were opened in a row: no card, or that of the station of the link. (D6)
 
 #### Failures
 
@@ -265,6 +266,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
   - the name avoids "bicing" and "ambici", which are brands of others, and its renewal is automatic;
   - the old address stays active, so that the links already sent keep working;
   - `page_base_url` in `monitoring/variables.tf` changes, so that the synthetic check watches the new address;
+  - the full address of the image of the shared card changes (D10);
   - how soon new data is seen is measured again, since a domain can have its own cache settings.
 
 ## 2. Plan — how
@@ -380,6 +382,73 @@ The page reads `latest-station-count.json`, whose contract already has every fie
 - **Check of the file (R36):** a function of our own checks every field that the page uses before the data reaches the state, with no library. Its tests read `contracts/latest-station-count.json`, the same cases as the pipeline's. The page ignores a field it does not know, although the contract forbids the pipeline to publish it, so the cases with a field outside the list are accepted here: a later task can add a field without breaking the published page.
 - **Later files:** each one adds its own types and check in `data/`.
 - **To check in the first step:** two requests a few seconds apart, answered from Cloudflare's cache, carry a `Date` that advances.
+
+#### Base map
+
+Everything that does not change is prepared once and published with the page, instead of being worked out on each visitor's phone as in the mock-up. Only the tiles, the squares of map data that the browser requests for the area in view, come from OpenFreeMap.
+
+- **Style:** a script in `web/scripts/` takes OpenFreeMap's Positron style, removes its layers and icons that the page does not use, paints it with the greys of `tokens.ts` and writes it as a file of `web/src/map/`, kept in Git. It is run again only when a grey changes. A change of the provider's style does not reach the page.
+- **Letters (glyphs):** generated once from Inter in regular, bold and italic, for the ranges of characters that the names of the area use, and kept in `web/public/`.
+- **Logos:** those of metro, FGC and Rodalies, cropped once to their symbol, also in `web/public/`.
+- **Tool for the letters and logos:** a page in `web/tools/`, opened in Chrome from the local server and never published, which reuses the code of the mock-up. The owner opens it, downloads the files and moves them to `web/public/`. It is used again only if the typeface or a logo changes.
+- **Metro and train stations (R11):** they come from OpenFreeMap's tiles, which do not tell who runs each one, so the lists of names of the mock-up move to `web/src/map/`.
+- **Failure of the provider (R38):** the page adds the bike stations as soon as its own style is ready, without waiting for the tiles, so they are drawn over the plain background if the tiles never arrive.
+- **Shade of the greys:** the owner wants the map slightly darker than in the mock-up. They choose the shade by eye on the real map, on the computer and the iPhone, when it is built; the other greys follow as far as needed to keep streets and parks distinct. The final values go in `tokens.ts` and in the [web style guide](../web-style-guide.md).
+
+#### Stations and order of loading
+
+The stations are layers of the map itself, drawn by the graphics card, and not one element of the page per station, which would make the map stutter on a phone. The layers and their values start from those of the mock-up: selected station, rings, one layer of dots per view, initials and numbers.
+
+- **New data:** it replaces the data of the layers, so the map does not move.
+- **Rings:** the code draws one image per system and share, in steps of 5%, plus the out-of-service one, so none is downloaded.
+- **Selection:** a click or tap opens the nearest station within 14 px, since a finger is less exact than a mouse.
+- **Test station (R1):** the page leaves out Bicing's station `536` by its identifier, since its name could change.
+
+Nothing may delay the dots of the stations (R44):
+
+1. The page, the code of the map and the stations' file are requested at the same time: `index.html` announces the file, so it does not wait for the code to run.
+2. The dots are drawn. In the frame that shows them, the page sets the User Timing mark `stations-visible` (R45).
+3. The tiles are drawn as they arrive.
+4. The rings, initials, numbers and logos are added after the dots, since they are only seen from near. When the address holds a station, the map opens near it, so the rings, initials and numbers go with step 2.
+
+#### Panels and screens
+
+One page adapts to the window with CSS media queries (responsive design), by its space and not by the kind of device:
+
+| Window | Layout |
+|---|---|
+| Less than 500 px high | Low screen: the title box folds into its button, and the card opens at the right, below it |
+| Less than 800 px wide | Phone |
+| Any other | Computer |
+
+- **Positions and sizes:** they start from the mock-up's `mockup.css`, with the changes of D4 and D5. Those of the low screen are adjusted by eye on the iPhone.
+- **Edges of the phone:** the panels keep clear of the rounded corners and the bar at the bottom (`env(safe-area-inset-*)`), and the page takes the height that Safari's bars leave free (`dvh`).
+- **Movements (R24):** they are CSS transitions, with their duration in `tokens.ts` and a single rule that removes them all when the device asks for less motion. The map's crossfade reads the same setting.
+- **Typeface:** Inter is installed with npm and published with the page, so no other server is asked for it. The texts show in the device's typeface until it arrives, so it delays nothing.
+- **Later panels:** a new one also has to fit in the low screen.
+
+#### Address of the page
+
+The selection goes in the query string, the standard place for it, with names in English so that a link is the same in every language of the page:
+
+| Parameter | Value | Absent |
+|---|---|---|
+| `station` | `<system>-<station_id>`, e.g. `bicing-42` | No station open |
+| `view` | `availability` | The stations view |
+
+- **Steps back (R35):** the History API writes the address. The first station that the visitor opens adds a step, and any other replaces it. Closing the card removes that step or, if the station came in the link, only clears the address. The change of view adds none.
+- **Going back:** the page reads the address again and shows what it says, with no special case.
+- **Map of a link to a station:** it opens at zoom 15.5, where the numbers are seen, with the station centred in the part of the map that the card leaves free.
+- **Values not accepted (R40, R47):** the address is compared with the two views and with the stations drawn; anything else is dropped when the page next writes the address.
+- **To check on the iPhone and the computer:** the back action in Safari and Chrome, with and without a link.
+- **Later screens:** each adds its own parameter, so the links already shared keep working.
+
+#### Card of a shared link and icon
+
+- **Card (R43):** `index.html` declares the Open Graph tags, the same for every link. The image is a fixed file of `web/public/`, of 1200 × 630 px, with the map and its stations, no panels, and the credit "© OpenStreetMap", which its licence also asks for in images.
+- **How the image is made:** once, when the map is finished. A second page of `web/tools/` shows the map at that size, and the owner saves a capture of it from Chrome.
+- **Address of the image:** the standard asks for the full address, so it is defined in one place, to change it if a domain is bought.
+- **Icon of the browser tab:** the ring of a station, with the red of Bicing at the left and the blue of AMBici at the right, each split into bikes, in its solid colour, and free docks, in its soft tone: of the whole ring, clockwise from the top, 20% is solid blue, 30% soft blue, 20% soft red and 30% solid red, so the separations between bikes and free docks of both sides lie on one straight line through the centre. The parts are separated by white strips with parallel sides, as in the rings of the map. The centre is in a dark grey (`#555553`), darker than that of an out-of-service station, with a white "b" for "bikesharing" in Inter bold, drawn as an outline because an icon cannot load a typeface. It is an SVG file, with a PNG copy for the home screen of the iPhone.
 
 ### 2.2 Decision summary
 
