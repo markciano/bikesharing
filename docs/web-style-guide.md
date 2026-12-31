@@ -27,7 +27,7 @@ The rules that keep the public page looking like one page, for whoever builds or
 
 ## Texts
 
-The typeface is Inter. The texts are in Spanish, in a file apart from the code so that they can be translated:
+The typeface is Inter, on the map too. The texts are in Spanish, in a file apart from the code so that they can be translated:
 
 | Subject | Write |
 |---|---|
@@ -59,7 +59,7 @@ Metro and train stations appear from zoom 14, under the bike stations: the origi
 
 Base map in the images: [OpenFreeMap](https://openfreemap.org/), © [OpenMapTiles](https://openmaptiles.org/), data from [OpenStreetMap](https://www.openstreetmap.org/copyright).
 
-TODO(T041.1): decide the typeface of the letters and numbers on the map, now Noto Sans, with the base map.
+The initials and numbers of the stations are in bold. The names of the streets are smaller and in a lighter grey than the rest, so that they stay in the background. The images still show the map in its former typeface, Noto Sans.
 
 ## Station card and use of the fleet
 
