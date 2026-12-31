@@ -20,8 +20,8 @@ Current: where work resumes, with only the context the next session needs: the s
 - State: Draft 📝
 - Phase: [ ] Questions · [ ] Method · [ ] Steps · [ ] Steps review · [ ] Conclusion
 - Started: — · Finished: —
-- Current: Questions, framing: D1–D5 set the areas, the first version, the stations on the map, their card and the visual style, approved on the mock-up in `spikes/web-page/screen-layout/`, which replaces the one in `visual-style/` (`spikes/web-page/README.md` says how to open it); D6–D11 set a page written by hand, MapLibre, OpenFreeMap, a chart with no library, Vite and the code rules; D12 leaves the speed on a phone to be checked on the real page; D13 sets the menu. The [web style guide](../web-style-guide.md) says how to apply what is approved; its exact values become design tokens in `web/` when the page is built.
-  - Next: the order of the ideas in 1.6. After it no question needs a run, so the spike closes with its Conclusion, without Method or Steps.
+- Current: Questions, framing: D1–D5 set the areas, the first version, the stations on the map, their card and the visual style, approved on the mock-up in `spikes/web-page/screen-layout/`, which replaces the one in `visual-style/` (`spikes/web-page/README.md` says how to open it); D6–D11 set a page written by hand, MapLibre, OpenFreeMap, a chart with no library, Vite and the code rules; D12 leaves the speed on a phone to be checked on the real page; D13 sets the menu, and D14 the order of what comes after the first version. The [web style guide](../web-style-guide.md) says how to apply what is approved; its exact values become design tokens in `web/` when the page is built.
+  - Next: the approval of Questions and the Conclusion. No question needs a run, so the spike closes without Method or Steps, and 1.3 and 1.4 are settled then.
   - To tear down when no longer needed: the public copy of the mock-ups, the Cloudflare Worker `bikesharing-mockups`.
 
 ## 1. Questions — what we need to know
@@ -251,6 +251,29 @@ The first version does not guide the visitor to the answers, since the two guidi
 
 The Data area will have filters, and a new visitor would not know where to start. It opens with a short list of questions in plain language, such as "¿Qué estaciones se quedan vacías más a menudo?". Each one is a link to the view that answers it, with its filters already set (D2, Room to grow), and the visitor can go on from there. Their number and wording are set when that area is designed.
 
+#### D14. Order after the first version
+
+The page grows in this order. How it works comes early because this is a portfolio project: it is the area that best shows the engineering behind the page, and it needs no new data.
+
+| Order | Increment | What it includes | Data it needs |
+|---|---|---|---|
+| 1 | Map improvements | Search by street, visitor's position, link to the route in Google Maps (D4) | None new |
+| 2 | How it works | The path of the data through capture, storage, pipeline and monitoring, animated in 2D. The menu (D13) arrives with it | None new |
+| 3 | Station card with history | Occupancy of a typical day by hour, with today's on top; how long the station usually stays empty or full | In the lakehouse: `station_stock` and `fct_episode` |
+| 4 | Data area | The fleet in use over time, a heat map of days by hours, the stations most often empty or full, the most and least used ones, the comparison of zones and the ready-made questions | T060.3 for the use of each station and T060.6 for the zones; the history of T060.4 gives the charts more months. The rest is in the lakehouse |
+| 5 | Stories and a day in motion | Guided sequences over the map, in the style of [Subway Stories](https://subwaystories.nyc/), and the map through a day with a time slider | The search for stories (1.5) |
+
+Data in the lakehouse still has to be published in a file for the page. Electric and mechanical bikes enter the ring and the card when T060.3 provides them, with no place of their own in the order.
+
+- **Search by street:** behind a magnifying-glass button that takes little room. It looks in the names of the stations, which in Bicing are addresses and in AMBici mostly places, so it needs no external service. It must find the street even with some wrong letters, and without accents or capitals.
+- **With the pipeline:** its open tasks go between these increments, so that the Data area is built once, with all its data.
+- **What would change it:** an increment that waits for its data lets the next one pass.
+- **Left out for now:**
+  - favourite stations, stations and bikes per inhabitant, and 3D, which add little for their effort;
+  - bike lanes, whose sources and licences are to be confirmed;
+  - the logos of Bicing and AMBici, whose terms are to be checked;
+  - an assistant that answers free questions, since it needs a server and has a cost per question.
+
 <!-- In this order, so the reader finds what matters first:
 1. The decision and why, in one short paragraph. If it depends on a Q, name it and what happens if its Gate fails.
 2. What would change it, and what would not, each with the action to take. Only when a later event could reopen it.
@@ -281,35 +304,6 @@ Each criterion is measurable and says whether it is a hard cut or a guide. The t
 <!-- Optional. What someone could expect this spike to answer and it will not, each item pointing to the task that covers it. -->
 
 - The search for stories, once T060.3 and T060.6 are built — new task, to be proposed. A finding is worth telling if it is not obvious, holds on the project's own data without assuming causes, and fits in one image or movement. An agent proposes findings with SQL on a local copy of gold, each with its figure and its query, and a second agent tries to refute them.
-
-### 1.6 Open questions
-
-<!-- Optional. Unresolved questions about what to find out. Questions about how belong to Method. -->
-
-| Question | Notes |
-|---|---|
-| In which order do the ideas below enter after the first version? | D2 sets the first version; each idea is rated by effort and benefit |
-
-Ideas to rate:
-
-- **Stories:** a story in the style of [Subway Stories](https://subwaystories.nyc/), which joins stories and free exploration.
-- **Map:**
-  - a layer with the stations most often empty or full, without the shortest episodes;
-  - bikes and free docks, with a switch or in one view;
-  - the visitor's position on a phone;
-  - favourite stations;
-  - a search by street, behind a magnifying-glass button that takes little room. It looks in the names of the stations, which in Bicing are addresses and in AMBici mostly places, so it needs no new data and no external service. It must find the street even with some wrong letters, and without accents or capitals. Candidate to enter right after the first version;
-  - the bike lanes of Barcelona and the nearby municipalities, whose sources and licences are to be confirmed;
-  - a day in motion, by grid cell or zone, with a time slider.
-- **Station card:** the occupancy of a typical day by hour, with today's on top; how long the station usually stays empty or full.
-- **Data:** the fleet in use over time; a heat map of days by hours; a comparison of zones; stations and bikes per inhabitant.
-- **How it works:** animated data flow through capture, storage, pipeline and monitoring, in 2D, isometric or 3D (Blender).
-- **Whole page:**
-  - a label that shows whether the data is up to date;
-  - author badge and contact links;
-  - the logos of Bicing and AMBici to tell the services apart, if their terms allow it;
-  - an assistant that answers free questions, which would need a server and a cost per question.
-- **Look and motion:** crossfade, shared element, magnification and blur; Inter, Geist or Space Grotesk as typefaces; an identity of its own, away from generic templates.
 
 ## 2. Method — how we find out
 
