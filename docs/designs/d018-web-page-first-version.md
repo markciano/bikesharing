@@ -290,12 +290,49 @@ Inputs of earlier documents that this Plan must resolve:
 - **Deployment:**
   - run the build before the deployment, and make the data of `web/public/` reach the folder that is deployed ([s024 › P2](../spikes/s024-web-page.md#55-production-inputs));
   - keep a fixed name, with no hash, for the data files ([s013 › P1](../spikes/s013-visualization-tool.md#55-production-inputs));
-  - check the Worker and its Editor token, scoped to "Specified Workers" with static assets; the fallback is a separate Cloudflare account ([s013 › P2](../spikes/s013-visualization-tool.md#55-production-inputs));
+  - keep the deployment token as it is: [ADR-0038](../decisions/0038-account-wide-workers-editor-deploy-token.md) settled its scope, which [s013 › P2](../spikes/s013-visualization-tool.md#55-production-inputs) left to check;
   - measure the errors while deploying, and how soon a file with the same name refreshes ([s013 › P3](../spikes/s013-visualization-tool.md#55-production-inputs)).
 - **Documents:** replace the notice of late data in the [web style guide](../web-style-guide.md#layout) with the mark of D4, and update the movement of the card in [its table](../web-style-guide.md#motion) to D5; replace its images of the mock-up with images of the real page, and its link to the mock-up's `styles.js` with one to the design tokens.
 - **Conventions:**
   - pin the runtimes of the page's stack, lock its dependencies and give it its own CI job ([s013 › P6](../spikes/s013-visualization-tool.md#55-production-inputs));
   - write the rules file of `web/` in `.claude/rules/code/`, and check the types in CI ([s024 › P6](../spikes/s024-web-page.md#55-production-inputs)).
+
+#### Build and deployment
+
+The page is built once, while the pipeline's image is created, and each run deploys that same build with its new data. This follows the separation of build, release and run of the Twelve-Factor App.
+
+1. The owner runs `pipeline/scripts/deploy.sh`, as today.
+2. `pipeline/modal_image.py` installs the locked dependencies of `web/`, as today, copies its files and then runs the build. No Modal Secret is attached to the creation of the image, so the build has access to none (R50). If the build fails, the deployment stops and the previous version keeps running.
+3. Each run writes its data in the folder of the build and deploys it with `wrangler`.
+
+The folders of `web/` separate what is written from what is generated:
+
+| Folder | Content | In Git |
+|---|---|---|
+| `web/src/` | The code of the page | Yes |
+| `web/public/` | The files that Vite copies as they are, such as the logos and the map's letters | Yes |
+| `web/dist/` | The result of the build and the data of the run: the folder that is deployed | No |
+
+- **Pipeline:** it writes the data in `web/dist/` instead of `web/public/`, and `web/wrangler.jsonc` deploys that folder. The image leaves out any local `web/dist/`, so that it only holds its own build.
+- **File names:** the data files keep a fixed name, so their address does not change; Vite adds a hash of the content to the names of the code and styles, so that a browser never mixes two versions of them.
+- **Change of the page:** it reaches the public with a deployment of the pipeline, in the first run after it.
+- **Later data files:** a task that publishes another file writes it in the same folder, with no change to the build.
+
+#### Checks before publishing
+
+A change is seen on the owner's computer first and then published, with no test copy on the internet in between. **refines [s024 › D10](../spikes/s024-web-page.md#d10-build-tool)**
+
+1. **While it is built:** Vite's local server shows the page on the computer and, through the home Wi-Fi, on the iPhone. It passes the requests for the data files on to the published page, so the page shows real data. If the phone cannot reach the computer, Chrome's device mode simulates its screen, which does not replace Safari on a real phone.
+2. **Before publishing:** `wrangler dev` serves the built page on the computer, with the security headers of the published one.
+3. **Published:** the owner deploys the pipeline.
+
+- **Speed (R44):** it needs mobile data, so the map is published as soon as it is accepted locally, before the rest of the page. Nobody has the link until D7.
+- **Data not published yet:** a screen that reads a new file is built with a sample of it.
+
+Options considered:
+
+- **Local, then published (chosen).** Pros: nothing else to set up or maintain. Cons: a failure that only happens on the internet reaches the visitors until it is fixed.
+- **A test copy on Cloudflare in between,** as a staging environment, the usual standard. Pros: it finds those failures first. Cons: one more part to maintain and one more step in each change, with no visitors to protect yet. It can be added before the public release without redoing anything.
 
 ### 2.2 Decision summary
 
