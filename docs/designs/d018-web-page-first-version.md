@@ -89,11 +89,12 @@ A symbol before the time of the data tells whether it is up to date: a check mar
 
 #### D5. Changes to the mock-up
 
-The page follows the mock-up in `spikes/web-page/screen-layout/` except in D4 and in these points, which the owner found when using it:
+The page follows the mock-up in `spikes/web-page/screen-layout/` except in D4 and in these points:
 
 - **Legend of the availability view:** "Llena", "Vacía" and "Fuera de servicio" share one line, so that the panel keeps its height when the view changes.
 - **Station card on a phone:** it slides up from the bottom edge when a station is selected, and slides back down when it is closed, so that the visitor sees where it comes from and where it goes. When another station is selected with the card open, its content changes in place.
 - **Station card on a computer:** it closes with the reverse of the movement that opens it.
+- **Station left under the card:** when the panels would cover the station that the visitor selects, as in the lower half of a phone, the map moves just enough to leave it in sight, at the same zoom, as maps with a bottom sheet usually do. If the station is already in sight, the map stays still, and it does not move back when the card is closed. Centring every station was rejected, since the map would jump with each selection.
 - **Low screens, such as a phone on its side:** the title box folds into its button as on an upright phone, and the card opens at the right, below that button, so that the map and the card are seen at once. Neither of the mock-up's two layouts fits in that height.
 
 #### D6. Selection kept in the address
@@ -199,6 +200,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 - **R15** While a station is out of service, the card shall show "Fuera de servicio" in the place of its counts. (D1)
 - **R16** On a phone, the card shall slide up from the bottom edge when it opens and back down when it closes, and change its content in place when another station is selected with the card open. (D5)
 - **R17** On a computer, the card shall open at the right, below the title box, and close with the reverse of the movement that opens it. (D1, D5)
+- **R51** When the visitor selects a station that the open card, or the panels that it pushes, would cover, the page shall move the map just enough to leave the station in sight, without changing the zoom; otherwise, it shall not move the map. (D5)
 
 #### Screen and look
 
@@ -620,6 +622,7 @@ web/
 │   ├── map/
 │   │   ├── base-style.json          (new)       Style of the base map, written by `build-map-style.ts`
 │   │   ├── stations.ts              (new)       What each station shows: state, colour, share of the ring and numbers
+│   │   ├── camera.ts                (new)       Where the map opens, and how far it moves to leave a station in sight
 │   │   ├── rings.ts                 (new)       Draws the images of the rings
 │   │   ├── station-layers.ts        (new)       Layers of the stations
 │   │   ├── transit-stations.ts      (new)       Names and layers of the metro and train stations
@@ -929,6 +932,149 @@ export function startHistory(store: Store, browser: Window): void;
 - **Station chosen before the browser finishes that `go-back`:** it is written when it finishes, as a new step.
 - **Going back with the browser:** the page shows what the address held before the card was opened, its view included, and the map does not move.
 - **Going forward:** it opens the station again, with the same code.
+
+#### `map/stations.ts`
+
+- **Responsibility:** decides what each station shows on the map (R1–R6, R9, R41, R42).
+- **Contract:** the properties are those that the layers read.
+
+```ts
+export type StationState = 'full' | 'empty' | 'off' | 'other';
+export function stationState(station: Station): StationState;
+
+/** Returns the bikes' part of the ring, from 0 to 100 in steps of 5, or null when the station is off. */
+export function ringShare(station: Station): number | null;
+
+/** Returns the name of a ring's image, e.g. `ring-bicing-35`, or `ring-off`. */
+export function ringName(system: System, share: number | null): string;
+
+export interface StationProperties {
+  readonly key: StationKey;
+  readonly system: System;
+  readonly state: StationState;
+  readonly ring: string;
+  readonly letter: 'b' | 'a';
+  /** Empty when the station is off. */
+  readonly bikes: string;
+  readonly docks: string;
+}
+
+/** Returns the stations that the page draws, as the data of the map's layers. */
+export function toFeatures(stations: Stations): GeoJSON.FeatureCollection<GeoJSON.Point, StationProperties>;
+```
+
+- **State, in this order:** `off` when the station is absent, does not rent, does not accept bikes, or its bikes or free docks are null or both zero; `empty` with no bikes; `full` with no free docks; `other` in the rest. The card uses the same function.
+- **Share:** bikes ÷ (bikes + free docks), so a count that does not add up to the capacity does not change it. In the state `other` it stays between 5 and 95, so both parts are always visible.
+- **Station with no position:** it is left out, with no warning.
+
+#### `map/camera.ts`
+
+- **Responsibility:** decides where the map opens, and how far it moves to leave a station in sight (R10, R35, R51).
+- **Contract:** distances in CSS pixels of the window.
+
+```ts
+export interface Camera {
+  readonly center: [longitude: number, latitude: number];
+  readonly zoom: number;
+}
+/** Zoom at which a link to a station opens. */
+export const STATION_ZOOM = 15.5;
+/** Room that a station needs around its centre, for its ring and its numbers. */
+export const STATION_MARGIN = 48;
+
+/** Returns the camera of R10, by the width of the window. */
+export function openingCamera(windowWidth: number): Camera;
+
+/** How much of each edge of the window the panels cover. */
+export interface CoveredEdges {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+}
+export interface Size { readonly width: number; readonly height: number }
+export interface Point { readonly x: number; readonly y: number }
+
+/** Returns the centre of the part of the window that the panels leave free. */
+export function freeCentre(size: Size, covered: CoveredEdges): Point;
+
+/** Returns the shortest shift that puts the point, with its margin, in the free part; null if it is there already. */
+export function shiftToShow(point: Point, size: Size, covered: CoveredEdges): Point | null;
+```
+
+- **Covered edges with the card open:** on a phone, the bottom one, up to the top of the switch and its legend; in any other window, the right one, up to the left side of the card. The rest are 0.
+- **Free part smaller than the margins,** as in a very small window: the station goes to its centre.
+
+#### `map/rings.ts`
+
+- **Responsibility:** draws the images of the rings, as `ringImage` in the mock-up does.
+- **Contract:** 43 images: 21 shares per system and `ring-off`, at twice their size so that they are sharp.
+
+```ts
+export function ringImages(): ReadonlyMap<string, ImageData>;
+```
+
+#### `map/station-layers.ts`
+
+- **Responsibility:** the layers of the stations, with the values of `addStations` in the mock-up.
+- **Contract:** `MapLibreMap` is MapLibre's `Map`.
+
+```ts
+/** Adds the source `stations`, the mark of the open station and the dots of both views. */
+export function addDots(map: MapLibreMap, stations: Stations, view: View): void;
+/** Adds the rings, the initials and the numbers. */
+export function addDetail(map: MapLibreMap): void;
+export function updateStations(map: MapLibreMap, stations: Stations): void;
+/** Fades from one view to the other; `fadeMs` is 0 when the device asks for less motion. */
+export function showView(map: MapLibreMap, view: View, fadeMs: number): void;
+export function markStation(map: MapLibreMap, key: StationKey | null): void;
+/** Returns the nearest station whose dot is within 14 px of the point, or null. */
+export function stationAt(map: MapLibreMap, point: Point): StationKey | null;
+```
+
+#### `map/transit-stations.ts`
+
+- **Responsibility:** the layer of the metro, FGC and Rodalies stations, with the lists of names and the values of `addRailStations` in the mock-up (R11).
+- **Contract:**
+
+```ts
+/** Loads the logos and adds the layer under those of the bike stations. */
+export function addTransitStations(map: MapLibreMap): Promise<void>;
+```
+
+- **Logo that does not load:** its stations show only their name.
+
+#### `map/view.ts`
+
+- **Responsibility:** creates the map, follows the [order of loading](#stations-and-order-of-loading), redraws it when the state changes and reports what the visitor does on it.
+- **Contract:**
+
+```ts
+export interface MapOptions {
+  readonly container: HTMLElement;
+  readonly store: Store;
+  /** Measures what the panels cover in their final place, not during their movement. */
+  readonly coveredEdges: () => CoveredEdges;
+  /** Called once, when the visitor first moves the map. */
+  readonly onFirstMove: () => void;
+  /** Called once, just after the mark `stations-visible`. */
+  readonly onStationsVisible: () => void;
+}
+export function startMap(options: MapOptions): void;
+```
+
+- **Actions that it sends:** `station-chosen` or `card-closed` with a click or tap on the map, and `map-unavailable` if the map cannot be created.
+- **When it moves the map by itself:** only in these two cases, and never when new data arrives, the view changes or the visitor goes back:
+  - with the first data, if the address holds a station that is drawn: at once, to `STATION_ZOOM`, with the station in the free centre;
+  - after `station-chosen`, by what `shiftToShow` returns, with the duration of the transitions, or at once when the device asks for less motion.
+- **Order of the listeners:** `main.ts` connects the card before the map, so that the card is in its place when the map measures it.
+- **First move of the visitor:** only a movement that comes from a gesture, a wheel or a key counts, so those that the page makes do not fold the title box or the credits.
+- **Data or style first:** they arrive in any order, and the dots are drawn when both are there.
+- **`stations-visible`:** it is set in the first frame drawn with the stations loaded. With no stations, it is not set.
+- **Rotation and tilt:** both are off, with fingers, mouse and keyboard.
+- **MapLibre's own texts,** such as the name of the map for screen readers, come from the file of texts (R23).
+- **Letters:** the style gets the full address of `glyphs/` when the map is created, since MapLibre does not accept a relative one.
+- **To check in the first step:** how MapLibre 6 reports that it cannot create the map, and, on the iPhone, that the map is still drawn after a long time in the background, when Safari can take its graphics memory away.
 
 ### 2.6 Test plan
 
