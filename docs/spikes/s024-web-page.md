@@ -232,6 +232,16 @@ The code is written in TypeScript: JavaScript that also declares the type of eac
 - **Accessibility:** only what comes at no extra cost, such as using the browser's own buttons, which already work with the keyboard. Meeting a standard (WCAG) is not a goal, and nothing is designed or tested for it.
 - **Rejected:** JavaScript with the types in comments (JSDoc), as in the capture Worker. It would keep one language in both components, but it is longer to read. The capture Worker stays as it is.
 
+#### D12. Speed on a phone
+
+The speed is checked on the real page and not in this spike, since no likely result would change a decision: a slow first load would be solved by making the page lighter. The mock-up, with the same map and stations, reloads almost at once on a phone with mobile data. A first visit takes longer, since nothing is stored on the phone yet.
+
+- **Target:** on a first visit from a phone with mobile data, the main content shows in 2.5 s or less, the value that [Core Web Vitals](https://web.dev/articles/lcp) rates as good (Largest Contentful Paint).
+- **When:** the map on a phone is the first part to be built, as the riskiest one, and it is measured before the rest is built on it. The owner also checks on a phone that the map moves and zooms smoothly.
+- **If the target is not met,** in this order: load less at the start, simplify the base map and, as a last resort, review the library (D7).
+- **Size of the data:** the file of the stations is 287 kB, and about 30 kB compressed, so it is not a concern.
+- **Rejected:** measuring the mock-up, since it loads its libraries from other servers and is not put together as the real page, so its figures would not be those of the page.
+
 <!-- In this order, so the reader finds what matters first:
 1. The decision and why, in one short paragraph. If it depends on a Q, name it and what happens if its Gate fails.
 2. What would change it, and what would not, each with the action to take. Only when a later event could reopen it.
@@ -269,9 +279,6 @@ Each criterion is measurable and says whether it is a hard cut or a guide. The t
 
 | Question | Notes |
 |---|---|
-| How do the map and the charts work on a phone? | From [s013 › P4](s013-visualization-tool.md#55-production-inputs); D3 replaces its grouping of stations |
-| How fast do about 780 stations render, and how large are the data files? | From [s013 › P3](s013-visualization-tool.md#55-production-inputs): both are estimates so far. Candidate criterion: the main content shows in 2.5 s or less on a phone (Largest Contentful Paint, Core Web Vitals), loading first what is seen first |
-| Is the map on a phone the first slice to build? | From [s013 › Production inputs](s013-visualization-tool.md#55-production-inputs): it is taken as the riskiest slice |
 | How is the reader guided from each question to its answer? | From [d016 › Out of scope](../designs/d016-station-stock-and-dimensions.md#15-out-of-scope). Candidate: a list of ready-made questions that open the Data area already filtered |
 | In which order do the ideas below enter after the first version? | D2 sets the first version; each idea is rated by effort and benefit |
 
