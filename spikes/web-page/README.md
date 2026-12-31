@@ -22,6 +22,7 @@ python3 -m http.server 8041 --bind 127.0.0.1 --directory spikes/web-page
 - **Files:**
   - `styles.js`: the colours, the typeface and the corners;
   - `mockup.html`, `mockup.css` and `mockup.js`: the page, with a switch between the normal map and the one of empty and full stations;
+  - `glyphs.js`: draws the letters of the map in the page's typeface, with TinySDF 2.0.6, loaded from the web;
   - `logos/`: the original logos of the metro, FGC and Rodalies, which `mockup.js` crops to their symbol;
   - `index.html`: the page at phone and computer size, side by side.
 - **Open:** <http://127.0.0.1:8041/visual-style/>, or <http://127.0.0.1:8041/visual-style/mockup.html> for the page alone.

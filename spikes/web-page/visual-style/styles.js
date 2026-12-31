@@ -2,7 +2,7 @@
 // Input: none. Output: window.STYLE, read by mockup.js.
 window.STYLE = {
   font: 'Inter',
-  map: { land: '#f1f1f0', park: '#e8e8e6', water: '#d9dadb', building: '#e9e9e7', road: '#ffffff', minor: '#fafafa', casing: '#dededc', rail: '#dcdcda', label: '#6f6f6d' },
+  map: { land: '#f1f1f0', park: '#e8e8e6', water: '#d9dadb', building: '#e9e9e7', road: '#ffffff', minor: '#fafafa', casing: '#dededc', rail: '#dcdcda', label: '#6f6f6d', street: '#868684', streetSize: 0.92 }, // street: names of the streets; streetSize: against the base map's own
   ui: { surface: '#ffffff', text: '#1c1c1b', muted: '#666664', line: '#e2e2e0', radius: '14px' },
   // Each system has one hue. solid: dots and bikes; soft: free docks and stations without problems in the
   // status mode; bikesText and docksText: the numbers, darker so that they can be read on white (4.5:1).
