@@ -118,7 +118,7 @@ The pipeline publishes the page's data by deploying a new version on Cloudflare 
 - **Fallback:** a Worker with the Cache API in front of private R2. [Past 100,000 requests a day it fails until the counter resets at 00:00 UTC](https://developers.cloudflare.com/workers/platform/limits/), within N5, but it adds code to maintain.
 - **Rejected:** a separate R2 bucket with a custom domain and CDN cache. It needs a domain, and requests for keys that do not exist miss the cache and bill Class B operations, with only one free rate-limiting rule to stop them.
 
-TODO(T041): decide whether to buy a custom domain, before the link is shared; without one, the page uses a free `workers.dev` address.
+Whether to buy a custom domain is decided before the link is shared; without one, the page uses a free `workers.dev` address.
 
 #### D5. No separate operations panel
 
@@ -204,8 +204,6 @@ The visualization is a public static web page with JavaScript, without login, wh
 | P7 | No cookies or analytics; reviewed if analytics are wanted | TH8 | T041's design |
 | P8 | The pipeline generates the prepared files from an explicit list and deploys them at the end of a run, with the token from the secret store; a failed deployment does not fail the run's data | D4, R25, R32 | T040's design, with T041 |
 | P9 | The health script could run from a phone through a manual GitHub Actions run: no server, but its summary is public if the repository is, and GitHub holds one more read-only key. Not verified | D5 | T040's design; closed with no script by [d009 › D12](../designs/d009-monitoring.md#d12-no-health-script) |
-
-TODO(T041): P1, P2, P6, P7 and the part of P3 about deployments: errors while deploying and how soon a same-named file refreshes.
 
 [s024](s024-web-page.md) evaluates building the riskiest slice first, the map with about 780 stations on a phone, so that a problem shows before much work goes into the page.
 

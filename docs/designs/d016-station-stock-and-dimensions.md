@@ -252,7 +252,7 @@ A false value from the provider, such as a wrong position, is a matter of data q
 - TODO(T060.6): add the station's places, such as its neighbourhood, to the published file, once it builds them (D8).
 - TODO(T041): define and publish the files that answer Q2, Q3 and Q5, with the screens that read them (D8).
 - A guided path for the reader from each question to its answer, since the page is what shows the answers — [s024](../spikes/s024-web-page.md).
-- TODO(T041): escape the feeds' texts, such as station names, when the page shows them (D11, `TH1`).
+- Escaping the feeds' texts, such as station names, when the page shows them (D11, `TH1`) — T041.2.
 
 ## 2. Plan — how
 

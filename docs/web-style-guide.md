@@ -4,7 +4,6 @@ The rules that keep the public page looking like one page, for whoever builds or
 
 - **Reasons and rejected options:** [s024 › Decided at framing](spikes/s024-web-page.md#12-decided-at-framing).
 - **Exact values:** the mock-up's [`styles.js`](../spikes/web-page/screen-layout/styles.js), named here by their role.
-- TODO(T041): replace the images with a living style guide, a page that shows the real components and tokens, when the page is built.
 
 ## Principles
 
