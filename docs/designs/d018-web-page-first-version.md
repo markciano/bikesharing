@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 14. The code review of Step 4 is done; the owner left its only finding, `**/dist` missing in `LOCAL_ONLY`, for Step 21, so the branch is not merged before it. The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner does not want Claude to see the name and the links of "Contacto": Claude never asks for them, nor opens the published page or a capture of it that shows them. The owner accepted that Steps 1, 3, 4, 17, 18, 24, 29 and 33 touch more than 3 files, since their parts can only be checked together.
+- Current: Step 15. The code review of Step 4 is done; the owner left its only finding, `**/dist` missing in `LOCAL_ONLY`, for Step 21, so the branch is not merged before it. The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner does not want Claude to see the name and the links of "Contacto": Claude never asks for them, nor opens the published page or a capture of it that shows them. The owner accepted that Steps 1, 3, 4, 17, 18, 24, 29 and 33 touch more than 3 files, since their parts can only be checked together.
 
 ## 1. Spec — what and why
 
@@ -2012,7 +2012,7 @@ The facts that the Plan left to the first step, each confirmed or corrected:
 
 ### Step 14 — What each station shows, and its ring
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d018.s14 decide what each station shows on the map`
 - **R:** R1, R4, R6, R9, R41, R42
