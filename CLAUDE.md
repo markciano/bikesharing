@@ -21,7 +21,7 @@ Data engineering portfolio project on public bike sharing in the Barcelona area 
 - Operational actions (accounts, consoles, billing, production deployments) are done by the owner.
 - Permissions are set in `.claude/settings.json`. Never work around an action it asks for or denies, including by reaching it through another tool (e.g. `gh` for a denied `git` command): report it.
 - A convention learned in a session (e.g. an owner's correction) is proposed as an edit to the rule, skill or template where it applies, not saved to Claude's memory; memory holds only facts about the local machine.
-- Every web lookup, even of a single fact or file, goes to the `web-researcher` subagent, never through the main session's own search or `curl`: it keeps the main session's context small. Before launching it, Claude shows the owner the exact brief and waits for approval. A brief asks only what the open decision needs and sets a maximum number of queries.
+- Every web lookup, even of a single fact or file, goes to the `web-researcher` subagent, never through the main session's own search or `curl`: it keeps the main session's context small. Before launching it, Claude gives the owner a short summary of the brief in Spanish (what it asks, why, and the maximum number of queries), not its exact text, and waits for approval. A brief asks only what the open decision needs and sets a maximum number of queries.
 
 ## Conventions
 
