@@ -18,7 +18,7 @@ General comment rules are in `general.md` and general testing principles in `tes
 - **Calculation apart from drawing:** in each folder, the files that decide what to show are apart from those that draw it, whose entry is `view.ts`. The first ones receive everything as parameters, the current time included, and never use the page (`document`, `window`), the network or the clock (ADR-0046).
 - **One state:** what the visitor does and the data that arrives change `state.ts` through its actions, and each part redraws itself from the new state. A part never calls another to change it, nor keeps its own copy of what the state holds.
 - **Texts:** every text that the visitor reads or a screen reader says is in `texts/`, never in the code of a part.
-- **Colours, sizes and typeface:** they are defined in `tokens.ts`, and the styles use them as CSS variables. A value that the web style guide sets is never written by hand in a part.
+- **Colours, sizes and typeface:** they are defined in `tokens.ts`, and the styles use them as CSS variables. A value that the web style guide sets is never written by hand in a part, except the limits of the windows (800 and 500 px), since CSS accepts no variables in its media queries: each place that repeats one names the others in a comment.
 - **Data files:** each one has its types and its check in `data/`, and reaches the state only after passing the check. The check ignores a field it does not know, so that a later task can add one without breaking the published page.
 - No library is added for what a small file of our own solves (ADR-0058).
 
