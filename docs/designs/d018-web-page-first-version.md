@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 5, after the code review of Step 4; in Step 3, `wrangler dev` applied the headers of `_headers`. The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner does not want Claude to see the name and the links of "Contacto": Claude never asks for them, nor opens the published page or a capture of it that shows them. The owner accepted that Steps 1, 3, 4, 17, 18, 24, 29 and 33 touch more than 3 files, since their parts can only be checked together.
+- Current: Step 6. The code review of Step 4 is done; the owner left its only finding, `**/dist` missing in `LOCAL_ONLY`, for Step 21, so the branch is not merged before it. The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner does not want Claude to see the name and the links of "Contacto": Claude never asks for them, nor opens the published page or a capture of it that shows them. The owner accepted that Steps 1, 3, 4, 17, 18, 24, 29 and 33 touch more than 3 files, since their parts can only be checked together.
 
 ## 1. Spec — what and why
 
@@ -1126,7 +1126,7 @@ export function startMap(options: MapOptions): void;
 - **Rotation and tilt:** both are off, with fingers, mouse and keyboard.
 - **MapLibre's own texts,** such as the name of the map for screen readers, come from the file of texts (R23).
 - **Letters:** the style gets the full address of `glyphs/` when the map is created, since MapLibre does not accept a relative one.
-- **To check in the first step:** on the iPhone, that the map is still drawn after a long time in the background, when Safari can take its graphics memory away.
+- **Long time in the background on the iPhone:** Safari can discard the page and load it again on return, which was seen, or take only the graphics memory of the map away. That the map is drawn in both cases is checked on the published page, in [Step 22](#step-22--the-map-published-and-measured-on-the-iphone).
 - **Map that cannot be created:** without WebGL 2, the constructor of MapLibre's `Map` throws a `GPUInitializationError`, which the code catches there. The place of the map shows the message of R39.
 
 #### `station-card/content.ts`
@@ -1728,7 +1728,7 @@ The browser tests, the command that runs every check and its CI job go together,
 
 ### Step 5 — The trial on GitHub, the computer and the iPhone
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Owner
 - **Commit:** `docs: d018.s5 settle the facts that only a trial could tell`
 - **R:** R48
@@ -1756,7 +1756,7 @@ The facts that the Plan left to the first step, each confirmed or corrected:
    - open `http://localhost:8787` in Chrome on the Mac, and `http://<IP address of the Mac>:8787` in Safari on the iPhone.
 4. In Chrome, move and zoom the map, and look in the console for violations of the policy. In its network panel, with the cache off, count the requests of `latest-station-count.json`; do the same in Safari, from the Mac's Develop menu.
 5. Ask for the published file twice, 5 s apart, with `curl -sI "<address of the page>/latest-station-count.json"`. Ask again with `-H 'If-None-Match: <the ETag of the response>'`.
-6. On the iPhone, leave Safari in the background for 30 min, with other apps in use, and return to the page.
+6. On the iPhone, leave Safari in the background, with other apps in use, and return to the page. The wait of 30 min is done in Step 22.
 7. Open the page in Chrome with no WebGL: `open -na "Google Chrome" --args --user-data-dir=/tmp/chrome-no-webgl --disable-webgl http://localhost:8787`, with a switch that [Chromium's code](https://chromium.googlesource.com/chromium/src/+/main/content/public/common/content_switches.cc) describes as disabling every version of WebGL. Copy the error of the console.
 8. Report to Claude what was seen, without the address of the page; Claude updates this document.
 
@@ -1766,7 +1766,6 @@ The facts that the Plan left to the first step, each confirmed or corrected:
 - The real map is drawn and the console shows no violation of the policy, if Step 3 saw that `wrangler dev` applies the headers; otherwise, it is checked in Step 22.
 - The stations' file is downloaded once in both browsers.
 - The two answers carry a `Date` that advances, and the third is a 304 with its own `Date`.
-- The map is still drawn on the iPhone after the 30 min.
 - The error of MapLibre without WebGL is known, and how the code receives it.
 - `grep -n "To check in the first step" docs/designs/d018-web-page-first-version.md` finds only this step, and [Checks before publishing](#checks-before-publishing) says whether `wrangler dev` applies the headers.
 
@@ -2288,7 +2287,8 @@ The map in production, with its speed known before the rest of the page is built
 3. Read the headers with `curl -I "<address of the page>/"`.
 4. Open the page in Chrome with the console open.
 5. Measure the speed on the iPhone, and check that the map moves and zooms smoothly.
-6. Recreate the branch from `main`.
+6. On the iPhone, leave Safari in the background for 30 min, with other apps in use, and return to the page.
+7. Recreate the branch from `main`.
 
 #### Check
 
@@ -2296,6 +2296,7 @@ The map in production, with its speed known before the rest of the page is built
 - The headers are those of `_headers`, and the console shows no violation.
 - At least 4 of the 5 times are 2,500 ms or less. If not, the step stays 🔄, and the actions of [s024 › D12](../spikes/s024-web-page.md#d12-speed-on-a-phone) are taken in their order, each one measured again.
 - The owner accepts the smoothness.
+- After the 30 min, the iPhone shows the map, whether Safari kept the page or loaded it again. If the map is blank, the step stays 🔄 until it is corrected.
 
 ### Step 23 — Content of the station card
 
