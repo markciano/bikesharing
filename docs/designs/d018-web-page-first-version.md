@@ -2701,7 +2701,7 @@ The map in production, with its speed known before the rest of the page is built
 #### Check
 
 - The owner accepts each demonstration. One that fails is corrected in its own commit before this step is closed.
-- Claude opens the four images: none shows the owner's name.
+- The owner confirms that every image with "Contacto" shows `Ada Example`, and none their own name. Only then does Claude open the four images and see that each one shows what the guide says of it.
 - No text of the page is outside `texts/es.ts`, except the names that its [component](#textsests) leaves out, and every transition takes its duration from `TRANSITION_MS`. The repeated inspections find what their steps set.
 
 ### Step 36 — Documents of the page
