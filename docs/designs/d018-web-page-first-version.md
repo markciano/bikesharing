@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 3. The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner does not want Claude to see the name and the links of "Contacto": Claude never asks for them, nor opens the published page or a capture of it that shows them. The owner accepted that Steps 1, 3, 4, 17, 18, 24, 29 and 33 touch more than 3 files, since their parts can only be checked together.
+- Current: Step 4; in Step 3, `wrangler dev` applied the headers of `_headers`. The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner does not want Claude to see the name and the links of "Contacto": Claude never asks for them, nor opens the published page or a capture of it that shows them. The owner accepted that Steps 1, 3, 4, 17, 18, 24, 29 and 33 touch more than 3 files, since their parts can only be checked together.
 
 ## 1. Spec — what and why
 
@@ -1649,7 +1649,7 @@ The pipeline writes the data in the folder that the build will create, and `web/
 
 ### Step 3 — Trial map under the security policy
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d018.s3 draw a trial map under the security policy`
 - **R:** R48, R49
