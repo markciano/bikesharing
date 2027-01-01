@@ -19,8 +19,8 @@ Phase: the blocks and reviews completed. A document-only task shows only Spec ·
 Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
 
 - State: Draft 📝
-- Phase: [x] Spec · [x] Plan · [x] Plan review · [ ] Steps · [ ] Steps review
-- Current: Steps. The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner does not want Claude to see the name and the links of "Contacto": they write them in `.env` themselves, with the token of the counter of visits, as one of the Prerequisites of the Steps, and Claude never asks for them, nor opens the published page or a capture of it that shows them. Agreed with the owner: the Steps start with what only a trial can tell, which is the checks that the Plan leaves to the first step, and then the map, published and measured on the iPhone before the rest.
+- Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [ ] Steps review
+- Current: Steps review. The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner does not want Claude to see the name and the links of "Contacto": Claude never asks for them, nor opens the published page or a capture of it that shows them. The owner accepted that Steps 1, 3, 4, 18, 29 and 33 touch more than 3 files, since their parts can only be checked together.
 
 ## 1. Spec — what and why
 
@@ -679,7 +679,7 @@ web/
 │   └── measure-deployments.ts       (new)       Errors while deploying, and time until new data is seen
 ├── tools/
 │   ├── glyphs-and-logos.html, .ts   (new)       Generates the letters and crops the logos; never published
-│   └── share-card.html, .ts         (new)       Shows the map at the size of the shared card; never published
+│   └── share-card.html, .ts         (new)       Shows the map at the size of the shared card, and the icon at that of the home screen; never published
 └── test/
     ├── unit/                        (new)       One file per file of `src/` that decides, with the same path, and `scripts/` for the calculations of the scripts
     ├── contract/station-file.test.ts (new)      Check of the stations' file, on the shared cases
@@ -1382,7 +1382,7 @@ export function summarise(samples: readonly Sample[], deployments: readonly numb
 #### `scripts/check-web.sh`
 
 - **Responsibility:** every check of the page, fastest first, stopping at the first failure: types, unit and contract tests, build and browser tests. The build receives invented values, never those of `.env`.
-- **Contract:** `bash web/scripts/check-web.sh`, from any folder. As in `check-pipeline.sh`, outside CI it prints only what fails and the closing lines. It installs nothing: `npm ci` and Playwright's Chromium come before, in a step of the CI job and in the Prerequisites on the owner's computer.
+- **Contract:** `bash web/scripts/check-web.sh`, from any folder. As in `check-pipeline.sh`, outside CI it prints only what fails and the closing lines. It installs nothing: `npm ci` and Playwright's Chromium come before, in a step of the CI job and, on the owner's computer, in [Step 4](#step-4--browser-tests-and-ci-job), since Chromium's version is that of the installed package.
 
 #### `scripts/preview.sh`
 
@@ -1555,31 +1555,1227 @@ Each step is one reviewable result and one commit, touching at most 2–3 files.
 
 <!-- Owner actions outside the repo, each with its exact version or value and how to verify it. Write "None" when empty. -->
 
-### Step 1 — `<Title>`
+The owner does them alone, and Claude never sees the values of `.env`:
+
+1. **Counter of visits:** in Cloudflare, Web Analytics › Add a site, by the manual way, with the host name of the published page. The token is the value of `token` in the script that Cloudflare shows. If Cloudflare does not accept the `workers.dev` address, `PAGE_VISITS_TOKEN` stays empty (D9).
+2. **Values of the page in `.env`,** as `.env.example` explains them: `PAGE_BASE_URL`, `PAGE_AUTHOR_NAME`, `PAGE_LINKEDIN_URL`, `PAGE_GITHUB_URL`, `PAGE_VISITS_TOKEN`, and `TF_VAR_page_base_url=${PAGE_BASE_URL}`. To verify it without showing a value, this lists the names that have one: `grep -oE "^(PAGE_[A-Z_]+|TF_VAR_page_base_url)=[^ ]" .env`.
+3. **Node 26.12.1,** the version of `web/.nvmrc`. To verify it: `node --version`, in `web/`.
+4. **iPhone 15 and Mac:** a cable, the same Wi-Fi network, the iPhone's Web Inspector on (Settings › Apps › Safari › Advanced) and the Develop menu of Safari on the Mac. To verify it: with the cable, the iPhone appears in Develop.
+5. **Google Chrome** on the Mac.
+
+Chromium for the browser tests is not here, since its version is that of the package that Step 2 installs: the owner installs it at the start of Step 4.
+
+### Step 1 — Data written in `web/dist/`
 
 - **Status:** 💤 todo
-- **Who:** Owner
-- **Commit:** following the Git conventions in CLAUDE.md, with the design and step ID first in the description: `<type>: dNNN.sN <description>`.
-- **R:** R1, R3 (or —)
-- **Model:** `<model · effort>` (or —)
-- **Review:** `<code | security | code and security | no>`
-- **Records:** `<what the step writes in 4.1 Implemented>` (optional)
+- **Who:** Claude
+- **Commit:** `refactor: d018.s1 publish the data from web/dist`
+- **R:** —
+- **Model:** sonnet · medium
+- **Review:** no
 
 #### Scope
 
-<!-- The result of the step. List the components, the files created or changed (code, tests, docs), and the tests from the Test plan that cover it. A reviewer should know what the diff will contain from this section alone. -->
+The pipeline writes the data in the folder that the build will create, and `web/public/` enters Git. All in one commit, as [Breaking changes](#27-breaking-changes) sets:
+
+- `pipeline/src/bikesharing/shell/run.py` (modified): `_ASSETS_DIR` is `dist`.
+- `web/wrangler.jsonc` (modified): `assets.directory` is `./dist`, and its comment names that folder.
+- `.gitignore` (modified): `web/public/` and its comment leave; `dist/` is ignored already. `web/test-results/` and `web/playwright-report/` enter.
+- `pipeline/tests/integration/test_run.py`, `test_publishing.py` and `test_latest_station_count_contract.py` (modified): the published folder is `dist`.
 
 #### Reads
 
-<!-- List of reads containing what to read (be specific with paragraph or line), what contains the read, and why it is interesting here.  -->
+- [Build and deployment](#build-and-deployment): the three folders of `web/`.
+- `pipeline/src/bikesharing/shell/run.py`, lines 140–146: the constant.
+- `grep -n "public" pipeline/tests/integration/test_run.py pipeline/tests/integration/test_publishing.py pipeline/tests/integration/test_latest_station_count_contract.py`: the five places that name the folder.
 
 #### Do
 
-<!-- Numbered actions in execution order, one verb each (write, implement, update, run). Every file named here must appear in Scope; add nothing Scope does not list. -->
+1. Update the three tests and see them fail.
+2. Update `run.py`, `wrangler.jsonc` and `.gitignore`.
 
 #### Check
 
-<!-- command/s or verification with a yes/no result. -->
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+- `grep -rn "web/public\|\"public\"" pipeline web/wrangler.jsonc .gitignore` finds nothing.
+
+### Step 2 — Tools of the page
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `build: d018.s2 add the tools of the web page`
+- **R:** —
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+- `web/package.json` and `web/package-lock.json` (modified): the dependencies of [Tools and CI](#tools-and-ci) at their versions, and the `npm` scripts `dev`, `build`, `test` and `test:e2e`. `preview` comes with its script in Step 19.
+- `web/tsconfig.json` (new): strict mode, `noEmit`, `allowImportingTsExtensions`, `erasableSyntaxOnly` and `resolveJsonModule`; it covers `src/`, `scripts/`, `tools/`, `test/` and the two configuration files.
+- `web/vite.config.ts` (new): the build, the local server and Vitest. The language, title and address of `index.html` are added in Step 33.
+
+#### Reads
+
+- [Tools and CI](#tools-and-ci) and [`vite.config.ts` and `tsconfig.json`](#viteconfigts-and-tsconfigjson).
+- [Security](#security): `assetsInlineLimit`.
+- `.claude/rules/code/dependencies.md` › Dependencies: how they are added.
+
+#### Do
+
+1. Install the development dependencies with `npm install --save-dev --prefix web <package>@<version>`, and the two production ones with `npm install --prefix web <package>@<version>`.
+2. Write `tsconfig.json`.
+3. Write `vite.config.ts`:
+   - `build.assetsInlineLimit` is `0`, and the output is `dist`;
+   - the five values come from `loadEnv`, limited to their names, with the root of the repository as its folder;
+   - the local server passes `/latest-station-count.json` on to `PAGE_BASE_URL`, and stops with a message that names the variable when it is missing. Vitest loads this file too, with [`mode` equal to `test`](https://vitest.dev/config/), and must not stop there;
+   - Vitest runs only `test/unit/**` and `test/contract/**`, in Node.
+4. Add the `npm` scripts.
+
+#### Check
+
+- `npm ci --prefix web` ends without errors, and `npm ls --prefix web --depth 0` shows the versions of the table.
+- `npx --prefix web tsc --project web` passes.
+
+### Step 3 — Trial map under the security policy
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d018.s3 draw a trial map under the security policy`
+- **R:** R48, R49
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+The smallest page that proves the tools, the policy and the worker of the map together. Step 17 replaces its `main.ts`:
+
+- `web/index.html` (new): the root element of the map, the early request of the stations' file, `lang="es"`, the title and the `viewport` with `viewport-fit=cover`.
+- `web/src/main.ts` (new, trial): OpenFreeMap's own Positron style, with the worker given by `setWorkerUrl`, and every station of the file with a position as a plain dot. It sets the mark `stations-visible` in the first frame drawn with them.
+- `web/src/layout.css` (new): the base rules and the map filling the window.
+- `web/public/_headers` (new): the policy of [Security](#security) and `X-Content-Type-Options`.
+
+#### Reads
+
+- [Security](#security): the directives, the worker and the files inside the code.
+- [Stations and order of loading](#stations-and-order-of-loading): the early request and the mark.
+- `web/node_modules/maplibre-gl/package.json` and the list of its `dist/`: the name of the worker's file and of the styles in version 6.
+- `spikes/web-page/screen-layout/mockup.css`, lines 2–9: the base rules.
+
+#### Do
+
+1. Write `index.html`. The early request is a `<link rel="preload" as="fetch" crossorigin>`; if Vite tries to resolve its address, it carries the `vite-ignore` attribute.
+2. Write `layout.css` and `main.ts`. The code requests the file with `cache: 'no-cache'`, as the real page will.
+3. Write `_headers`, with one policy for every path.
+4. Build the page, serve it with `npx --prefix web wrangler dev --config web/wrangler.jsonc` in the background, and read its headers with `curl -I`.
+
+#### Check
+
+- `npx --prefix web tsc --project web` and `npm run build --prefix web` pass.
+- `curl -I http://localhost:8787/` shows the policy, or the report says that `wrangler dev` does not apply it. Either answer closes the step: Step 4 depends on which one it is.
+
+### Step 4 — Browser tests and CI job
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `ci: d018.s4 test the web page in a browser`
+- **R:** R48
+- **Model:** opus · medium
+- **Review:** code
+
+#### Scope
+
+The browser tests, the command that runs every check and its CI job go together, since each one is checked with the others:
+
+- `web/playwright.config.ts` (new): Chromium only, the built page served with `wrangler dev`, and a trace kept when a test fails.
+- `web/test/e2e/journeys.spec.ts` (new): the rules shared by every journey, and a first version of journey 1: the mark `stations-visible` appears.
+- `web/test/fixtures/` (new): `stations.json`, the sample stations; `base-map-style.json`, a small style with the source of the tiles; `base-map-tiles.json`, the description of that source. The tiles are answered empty.
+- `web/scripts/check-web.sh` (new): types, build with invented values and browser tests. The unit and contract tests enter in Step 6, with the first of them.
+- `.github/workflows/ci.yml` (modified): the job `web`, its path filter and its place in `ci-passed`.
+
+#### Reads
+
+- [Tests](#tests) and `.claude/rules/code/web-page.md` › Browser tests: what fails a test, and the points of the sample stations.
+- [`scripts/check-web.sh`](#scriptscheck-websh) and `pipeline/scripts/check-pipeline.sh`: what it prints outside CI.
+- `.claude/rules/code/ci.md` › Job per component, and Aggregator and required check.
+- `.github/workflows/ci.yml`: the jobs `changes`, `capture` and `ci-passed`.
+- `contracts/latest-station-count.json`, lines 1–56: the form of the file.
+
+#### Do
+
+1. Ask the owner to install Chromium, with `npx --prefix web playwright install chromium`.
+2. Write the samples. `stations.json` has one Bicing station at 2.130, 41.395, the centre of the opening map on a computer; one of AMBici and one of Bicing away from it, in sight at zoom 12 and more than 100 px from the centre and from each other; one without a position; and one absent. The area within 100 px of a noted point stays empty. A comment in `journeys.spec.ts` lists the points, since JSON has none.
+3. Write `playwright.config.ts` and `journeys.spec.ts`. Every request to `latest-station-count.json` and to `tiles.openfreemap.org` is answered with a sample; any other server, or a `securitypolicyviolation` event, fails the test.
+4. Write `check-web.sh`. Its invented values are `https://page.example`, `Ada Example`, `https://www.linkedin.com/in/example`, `https://github.com/example/example` and `invented-token`.
+5. Add the job: `npm ci`, `npx playwright install --with-deps chromium`, `bash scripts/check-web.sh` and, only on failure, [`actions/upload-artifact@v7`](https://github.com/actions/upload-artifact) with `web/test-results/`, the folder of the traces. Its path starts at the root of the repository. A failure before the browser tests leaves no trace, and the action then only warns.
+6. Add the path filter: `web/**`, `contracts/latest-station-count.json` and `ci.yml`.
+
+#### Check
+
+- `bash web/scripts/check-web.sh` passes.
+- With `https://tiles.openfreemap.org` removed for a moment from `connect-src`, the journey fails with the violation, if Step 3 saw that `wrangler dev` applies the headers.
+
+### Step 5 — The trial on GitHub, the computer and the iPhone
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **Commit:** `docs: d018.s5 settle the facts that only a trial could tell`
+- **R:** R48
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+The facts that the Plan left to the first step, each confirmed or corrected:
+
+- this document (modified): each "To check in the first step" of the Plan becomes the fact that was seen. A fact that changes a decision of the Plan stops the step until the owner decides.
+
+#### Reads
+
+- The items "To check in the first step" of [Data in the page](#data-in-the-page), [Security](#security), [Tests](#tests), [`data/request.ts`](#datarequestts) and [`map/view.ts`](#mapviewts), and the headers in [Checks before publishing](#checks-before-publishing).
+
+#### Do
+
+1. Push the branch and open a draft PR with `Refs` to the task's issue.
+2. Look at the job `web` of the PR.
+3. Start the local server, with `npm run dev --prefix web -- --host`, and open its address in Chrome on the Mac and in Safari on the iPhone.
+4. In Chrome's network panel, with the cache off, count the requests of `latest-station-count.json`; do the same in Safari, from the Mac's Develop menu.
+5. Ask for the published file twice, 5 s apart, with `curl -sI "<address of the page>/latest-station-count.json"`. Ask again with `-H 'If-None-Match: <the ETag of the response>'`.
+6. On the iPhone, leave Safari in the background for 30 min, with other apps in use, and return to the page.
+7. Open the page in Chrome with no WebGL: `open -na "Google Chrome" --args --user-data-dir=/tmp/chrome-no-webgl --disable-webgl`, a switch that [Chromium's code](https://chromium.googlesource.com/chromium/src/+/main/content/public/common/content_switches.cc) describes as disabling every version of WebGL. Copy the error of the console.
+8. Report to Claude what was seen, without the address of the page; Claude updates this document.
+
+#### Check
+
+- The job `web` passes on GitHub: Chromium draws the map there, and Playwright answers the requests of the map's worker.
+- The console shows no violation of the policy. It is checked on the page that Step 4's command builds and serves, if `wrangler dev` applies the headers, and otherwise in Step 22.
+- The stations' file is downloaded once in both browsers.
+- The two answers carry a `Date` that advances, and the third is a 304 with its own `Date`.
+- The map is still drawn on the iPhone after the 30 min.
+- The error of MapLibre without WebGL is known, and how the code receives it.
+- `grep -n "first step" docs/designs/d018-web-page-first-version.md` finds only this step and the text of Status.
+
+### Step 6 — Check of the stations' file
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d018.s6 check the stations file before using it`
+- **R:** R1, R36, R42
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+- `web/src/data/station-file.ts` (new): its [component](#datastation-filets).
+- `web/test/contract/station-file.test.ts` and `web/test/unit/data/station-file.test.ts` (new): the rows of `parseStationFile` in R1, R36 and R42.
+- `web/scripts/check-web.sh` (modified): runs `npm test` after the types.
+
+#### Reads
+
+- [`data/station-file.ts`](#datastation-filets) and [Data in the page](#data-in-the-page): the contract and its cases.
+- `contracts/latest-station-count.json` and `contracts/latest-station-count.schema.json`: the shared cases, and the types, nulls and limits.
+- `.claude/rules/code/web-page.md` › Contract tests: the two cases with an unknown field, which the page accepts.
+
+#### Do
+
+1. Write both tests and see them fail.
+2. Write `station-file.ts`.
+3. Add the tests to `check-web.sh`.
+
+#### Check
+
+- `bash web/scripts/check-web.sh` passes.
+
+### Step 7 — Server's time and age of the data
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d018.s7 measure the age of the data with the server time`
+- **R:** R27, R28
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+- `web/src/data/age.ts` (new): its [component](#dataagets).
+- `web/test/unit/data/age.test.ts` (new): the rows of `createClock` and `systemTimes` in R27 and R28.
+
+#### Reads
+
+- [`data/age.ts`](#dataagets): the contract and its cases.
+- `web/src/data/station-file.ts`: `Stations` and `SYSTEMS`.
+
+#### Do
+
+1. Write the test and see it fail.
+2. Write `age.ts`.
+
+#### Check
+
+- `npm test --prefix web -- test/unit/data/age.test.ts` passes.
+
+### Step 8 — Requests of the data
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d018.s8 request the data while the page is visible`
+- **R:** R25, R27, R36
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+- `web/src/data/request.ts` (new): its [component](#datarequestts).
+- `web/test/unit/data/request.test.ts` (new): the rows of `startRequests` in R25, R27 and R36.
+
+#### Reads
+
+- [`data/request.ts`](#datarequestts): the contract and its cases, with what Step 5 settled about the 304.
+- `web/src/data/age.ts` and `web/src/data/station-file.ts`: `Clock` and `parseStationFile`.
+
+#### Do
+
+1. Write the test, with Vitest's simulated time and short values of `RequestTimes`, and see it fail. It covers also the page opened in a hidden tab, and a request that ends with the tab hidden, whose result is used.
+2. Write `request.ts`.
+
+#### Check
+
+- `npm test --prefix web -- test/unit/data/request.test.ts` passes.
+
+### Step 9 — State of the page
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d018.s9 keep the state of the page in one place`
+- **R:** R26, R36, R37, R40, R47
+- **Model:** sonnet · medium
+- **Review:** code
+
+#### Scope
+
+- `web/src/state.ts` (new): its [component](#statets).
+- `web/test/unit/state.test.ts` (new): the rows of `reduce` and of the actions in R26, R36, R37, R40 and R47, and the order in which `createStore` calls its listeners.
+
+#### Reads
+
+- [`state.ts`](#statets) and [Architecture](#23-architecture): the contract, its cases and who sends each action.
+- `web/src/data/station-file.ts`: `Station` and `isDrawn`.
+
+#### Do
+
+1. Write the test and see it fail.
+2. Write `state.ts`.
+
+#### Check
+
+- `bash web/scripts/check-web.sh` passes.
+
+### Step 10 — Texts and design tokens
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d018.s10 add the texts and the design tokens of the page`
+- **R:** R22, R23, R24
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+- `web/src/texts/es.ts` (new): every text of its [component](#textsests), and the type `Texts`. The texts with a value are functions.
+- `web/src/tokens.ts` (new): `TOKENS`, `TRANSITION_MS` and `cssVariables`, as their [component](#tokensts-iconsts-and-build-valuests) sets. The greys are those of the mock-up until Step 20.
+
+#### Reads
+
+- [`texts/es.ts`](#textsests) and [`tokens.ts`, `icons.ts` and `build-values.ts`](#tokensts-iconsts-and-build-valuests).
+- `spikes/web-page/screen-layout/styles.js`: the starting values.
+- `spikes/web-page/screen-layout/mockup.js`, lines 10–12, and `mockup.css`, line 64: the variables that the styles use, and the curve of the movements.
+- `web/node_modules/@fontsource-variable/inter/`: the name under which its styles declare the typeface.
+
+#### Do
+
+1. Write `es.ts`.
+2. Write `tokens.ts`. `TOKENS.font` is `Inter`, the name of the map's letters; the variable `--font` holds the name that the package declares. `cssVariables` also gives the duration and the curve of the transitions.
+
+#### Check
+
+- `npx --prefix web tsc --project web` passes.
+- Each text of the table of `texts/es.ts` is in the file, letter by letter.
+
+### Step 11 — Style of the base map
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d018.s11 prepare the style of the base map`
+- **R:** R22
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+- `web/scripts/build-map-style.ts` (new): its [component](#scriptsbuild-map-stylets).
+- `web/test/unit/scripts/build-map-style.test.ts` (new): the row of `repaint` in R22.
+- `web/src/map/base-style.json` (new): written by the script.
+
+#### Reads
+
+- [Base map](#base-map) and [`scripts/build-map-style.ts`](#scriptsbuild-map-stylets).
+- `spikes/web-page/screen-layout/mockup.js`, lines 23–64: `scaled` and `repaint`.
+- `web/src/tokens.ts`: the greys.
+
+#### Do
+
+1. Write the test, with a small style written by hand, and see it fail.
+2. Write the script. `repaint` also removes the sprite and every `icon-image`; the script downloads the style and writes the file only when it is run directly (`import.meta.main`), so that the test uses no network.
+3. Ask the owner to run `node web/scripts/build-map-style.ts`, which downloads the provider's style.
+
+#### Check
+
+- `npm test --prefix web -- test/unit/scripts/build-map-style.test.ts` passes.
+- `base-style.json` holds no layer of the [list of the mock-up](../../spikes/web-page/screen-layout/mockup.js) that is left out, and its `glyphs` is `/glyphs/{fontstack}/{range}.pbf`.
+
+### Step 12 — Tool for the letters and the logos
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d018.s12 generate the letters and the logos of the map`
+- **R:** R11, R22
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+- `web/tools/glyphs-and-logos.html` and `web/tools/glyphs-and-logos.ts` (new): a page with one button, which downloads nine files of letters and three logos. They are named as the [component of the base map](#base-map) needs them, with `__` in the place of each `/`:
+  - `glyphs__Inter Regular__0-255.pbf` and so on, for `Inter Regular`, `Inter Bold` and `Inter Italic`, and the ranges `0-255`, `256-511` and `8192-8447`, which hold the letters of Catalan and Spanish and their signs;
+  - `logos__metro.png`, `logos__fgc.png` and `logos__rodalies.png`, cropped to their symbol at three times their size on the map.
+
+#### Reads
+
+- [Base map](#base-map): what is generated, and that the tool is never published.
+- `spikes/web-page/screen-layout/glyphs.js`: the format of the files of letters.
+- `spikes/web-page/screen-layout/mockup.js`, lines 86–108: the crop of each logo.
+- `web/node_modules/@mapbox/tiny-sdf/`: its options in version 2.3.0, against the 2.0.6 of the mock-up.
+- `web/node_modules/@fontsource-variable/inter/`: the styles of the upright letters and of the italic ones.
+
+#### Do
+
+1. Write the page. It waits for the typeface in each weight and style before drawing, and says on the page when a letter is drawn in another typeface because Inter lacks it.
+2. Read the three original logos from `spikes/web-page/screen-layout/logos/`, by a relative import that only this tool uses, so that they are not copied to `web/`.
+
+#### Check
+
+- `npx --prefix web tsc --project web` passes.
+- After `npm run build --prefix web`, `ls web/dist` shows nothing of `tools/`.
+
+### Step 13 — Letters and logos generated
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **Commit:** `feat: d018.s13 add the letters and the logos of the map`
+- **R:** R11, R22
+- **Model:** sonnet · low
+- **Review:** no
+
+#### Scope
+
+- `web/public/glyphs/` (new): nine files, in the folders `Inter Regular`, `Inter Bold` and `Inter Italic`.
+- `web/public/logos/` (new): `metro.png`, `fgc.png` and `rodalies.png`.
+
+#### Reads
+
+- The Scope of Step 12: the names of the files.
+
+#### Do
+
+1. Start the local server with `npm run dev --prefix web`, open `http://localhost:5173/tools/glyphs-and-logos.html` in Chrome, press the button and allow the several downloads.
+2. Move the files to their folders, with the commands that Claude gives.
+
+#### Check
+
+- `find web/public -type f` shows the nine files of letters, the three logos and `_headers`.
+- Claude opens the three logos and sees each symbol whole, with no text.
+
+### Step 14 — What each station shows, and its ring
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d018.s14 decide what each station shows on the map`
+- **R:** R1, R4, R6, R9, R41, R42
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+- `web/src/map/stations.ts` (new): its [component](#mapstationsts).
+- `web/src/map/rings.ts` (new): its [component](#mapringsts).
+- `web/test/unit/map/stations.test.ts` (new): the rows of `toFeatures`, `ringShare` and `stationState` in R1, R4, R6, R9, R41 and R42.
+
+#### Reads
+
+- [`map/stations.ts`](#mapstationsts) and [`map/rings.ts`](#mapringsts).
+- `spikes/web-page/screen-layout/mockup.js`, lines 133–186: `isOff`, `toFeature` and `ringImage`.
+- `web/src/data/station-file.ts` and `web/src/tokens.ts`.
+
+#### Do
+
+1. Write the test and see it fail.
+2. Write `stations.ts`.
+3. Write `rings.ts`, with the names of `ringName`.
+
+#### Check
+
+- `npm test --prefix web -- test/unit/map/stations.test.ts` and `npx --prefix web tsc --project web` pass.
+
+### Step 15 — Where the map opens and how far it moves
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d018.s15 decide where the map opens and how far it moves`
+- **R:** R10, R35, R51
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+- `web/src/map/camera.ts` (new): its [component](#mapcamerats).
+- `web/test/unit/map/camera.test.ts` (new): the rows of `openingCamera`, `freeCentre` and `shiftToShow` in R10, R35 and R51.
+
+#### Reads
+
+- [`map/camera.ts`](#mapcamerats): the contract, the covered edges and the small window.
+
+#### Do
+
+1. Write the test and see it fail.
+2. Write `camera.ts`.
+
+#### Check
+
+- `npm test --prefix web -- test/unit/map/camera.test.ts` passes.
+
+### Step 16 — Layers of the stations and of the metro and train
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d018.s16 add the layers of the stations and of the metro and train`
+- **R:** R1, R2, R3, R4, R5, R6, R9, R11
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+- `web/src/map/station-layers.ts` (new): its [component](#mapstation-layersts).
+- `web/src/map/transit-stations.ts` (new): its [component](#maptransit-stationsts).
+
+#### Reads
+
+- [Stations and order of loading](#stations-and-order-of-loading) and both components.
+- `spikes/web-page/screen-layout/mockup.js`, lines 66–131 and 216–297: the lists of names, and the values of every layer.
+- `web/src/map/stations.ts` and `web/src/map/rings.ts`: the properties and the images that the layers read.
+- `web/node_modules/maplibre-gl/`, its types: the placement of icons in version 6, which [Tools and CI](#tools-and-ci) warns about.
+
+#### Do
+
+1. Write `station-layers.ts`. The source has no clustering, and `showView` keeps the crossfade of the mock-up, with `fadeMs` as its duration.
+2. Write `transit-stations.ts`. The layer goes under the mark of the open station, and its logos come from `/logos/`.
+
+#### Check
+
+- `npx --prefix web tsc --project web` passes.
+- Inspection (R1): the source `stations` has no clustering, and the layers of the dots and the rings let the stations overlap.
+
+### Step 17 — The map running
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d018.s17 draw the map with its stations`
+- **R:** R7, R10, R25, R26, R38, R39, R45
+- **Model:** opus · high
+- **Review:** no
+
+#### Scope
+
+- `web/src/map/view.ts` (new): its [component](#mapviewts), without what a click or a tap does, which Step 25 adds, nor the map of a link to a station, which Step 27 adds.
+- `web/src/main.ts` (modified): replaces the trial. It starts the CSS variables, the state, the map, the requests and the clock; the other parts are connected in their steps.
+- `web/index.html` (modified): the name of the map's element for its error message, if `view.ts` needs it.
+- `web/test/e2e/journeys.spec.ts` and `web/test/fixtures/` (modified): journey 1 with the row of R45, and journey 6 until the stations appear. `base-map-style.json` leaves, since the style is now the page's own.
+
+#### Reads
+
+- [`map/view.ts`](#mapviewts), [`main.ts`](#maints) and [Stations and order of loading](#stations-and-order-of-loading), with what Step 5 settled about a map that cannot be created.
+- [Base map](#base-map): the failure of the provider.
+- `spikes/web-page/screen-layout/mockup.js`, lines 441–446: the options of the map.
+- `web/src/map/`, `web/src/state.ts` and `web/src/data/request.ts`: what it connects.
+
+#### Do
+
+1. Update both journeys and see them fail.
+2. Write `view.ts`, with the limits of R10.
+3. Write `main.ts`. `coveredEdges` returns zeros until Step 25.
+
+#### Check
+
+- `bash web/scripts/check-web.sh` passes.
+
+### Step 18 — Credits
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d018.s18 show the credits of the map and of the data`
+- **R:** R21, R24
+- **Model:** sonnet · medium
+- **Review:** code
+
+#### Scope
+
+- `web/src/credits/view.ts` and `web/src/credits/credits.css` (new): their [component](#creditsviewts).
+- `web/src/layout.css` (modified): the panel, the column at the bottom, the safe areas of the iPhone, the typeface and the single rule for less motion.
+- `web/src/main.ts` (modified): connects `onFirstMove` and `onStationsVisible` to the credits.
+
+#### Reads
+
+- [`credits/view.ts`](#creditsviewts) and [Panels and screens](#panels-and-screens).
+- `spikes/web-page/screen-layout/mockup.html`, lines 45–51; `mockup.css`, lines 11–14, 48–49, 134–146 and 149–164; `mockup.js`, lines 419–423 and 447–449.
+- `web/src/texts/es.ts` and `web/src/tokens.ts`.
+
+#### Do
+
+1. Write `layout.css`, with the limits of 800 and 500 px that `web-page.md` allows.
+2. Write the credits and connect them.
+
+#### Check
+
+- `bash web/scripts/check-web.sh` passes.
+- Inspection (R21): the credits are fixed text of the page, and the map's own control of credits is off.
+
+### Step 19 — Preview on the computer
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d018.s19 preview the built page on the computer`
+- **R:** —
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+- `web/scripts/preview.sh` (new): its [component](#scriptspreviewsh).
+- `web/package.json` (modified): the `npm` script `preview`.
+
+#### Reads
+
+- [`scripts/preview.sh`](#scriptspreviewsh) and [Checks before publishing](#checks-before-publishing).
+
+#### Do
+
+1. Write `preview.sh`. It reads `PAGE_BASE_URL` in a subshell, and its messages name the variable, never its value.
+2. Add the `npm` script.
+
+#### Check
+
+- `bash -n web/scripts/preview.sh` passes.
+- The owner runs `npm run preview --prefix web`, and the address that it gives shows the stations on the map.
+
+### Step 20 — Greys chosen and map accepted
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **Commit:** `style: d018.s20 set the greys of the base map`
+- **R:** R2, R3, R4, R5, R6, R10, R11, R21, R22, R24, R38, R39
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+The owner chooses the greys by eye and accepts the map before it is published:
+
+- `web/src/tokens.ts` and `web/src/map/base-style.json` (modified): the final greys.
+- `docs/web-style-guide.md` (modified): the exact values are in `web/src/tokens.ts`, and no longer in the mock-up's `styles.js`.
+
+#### Reads
+
+- [Base map](#base-map): the shade that the owner wants, and what has to stay distinct.
+- The rows of its R in the [Test plan](#26-test-plan) whose method is Demonstration.
+
+#### Do
+
+1. Open the map with `npm run dev --prefix web -- --host`, on the Mac and on the iPhone.
+2. Choose among the shades that Claude proposes in `tokens.ts`. After each change, run `node web/scripts/build-map-style.ts`.
+3. Do the demonstrations of R2, R3, R4, R5, R10, R11, R21, R22 and R24. The dots of the availability view (R6) are seen by setting `view: 'availability'` in `main.ts` for a moment.
+4. In Chrome, block `tiles.openfreemap.org` in the network panel and reload (R38).
+5. Open the page with no WebGL, with the command of Step 5 (R39): the message takes the place of the map. Its switch and its legend do not exist yet, so the row ends in Step 35.
+6. In the network panel, move the map over the metropolitan area and look for letters that were not found (404). If there is one, generate its range with the tool of Step 12 in this same step.
+
+#### Check
+
+- The owner accepts each demonstration.
+- `bash web/scripts/check-web.sh` passes, and `git diff web/src/main.ts` is empty.
+
+### Step 21 — The page built in the image and deployed
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d018.s21 build the page in the image of the pipeline`
+- **R:** R50
+- **Model:** opus · medium
+- **Review:** code and security
+
+#### Scope
+
+- `pipeline/modal_image.py` (modified): `LOCAL_ONLY`, the five values and the build, as its [component](#pipeline-modal_imagepy-runpy-and-deploysh) sets.
+- `pipeline/scripts/deploy.sh` (modified): reads the five values, refuses and warns.
+- `pipeline/tests/integration/test_deploy_script.py` (modified): the row of the [pipeline's tests](#tests-of-the-shared-card-speed-and-security).
+
+#### Reads
+
+- [Build and deployment](#build-and-deployment) and the [component](#pipeline-modal_imagepy-runpy-and-deploysh).
+- `pipeline/modal_image.py`, lines 66–77 and 148–229; `pipeline/scripts/deploy.sh`, whole.
+- `pipeline/tests/integration/test_deploy_script.py`, lines 23–135: the stand-in of `uv` and the repository of the tests.
+- `.env.example`, lines 27–39: the form of the values, one of them in double quotes and with spaces.
+
+#### Do
+
+1. Write the tests and see them fail. The stand-in also records the five values and the names of its environment's variables, and the temporary repository holds valid values, so that the existing tests keep their meaning. The `.env` of a test is ignored by the Git of its repository.
+2. Update `deploy.sh`. The values are checked before `git fetch`, so that a refusal needs no network.
+3. Update `modal_image.py`. The build goes right after the copy of `web/` and before `CODE_VERSION`.
+
+#### Check
+
+- `bash pipeline/scripts/check-pipeline.sh` passes.
+- Inspection (R50): the image installs with `npm ci`, and no Modal Secret is given to the steps that build it.
+
+### Step 22 — The map published and measured on the iPhone
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **Commit:** `docs: d018.s22 record the speed of the map on the iPhone`
+- **R:** R44, R48, R49
+- **Model:** sonnet · medium
+- **Review:** no
+- **Records:** the five times of `stations-visible` on the iPhone 15 with mobile data, against the threshold of 4 of 5 in 2,500 ms or less, with their date; and whether the owner accepts that the map moves and zooms smoothly.
+
+#### Scope
+
+The map in production, with its speed known before the rest of the page is built:
+
+- this document (modified): the results, in [Implemented](#41-implemented).
+
+#### Reads
+
+- [Measures in production](#measures-in-production): how the speed is measured.
+- [Security](#security): the policy that the published page returns.
+
+#### Do
+
+1. Mark the PR as ready, with the title `feat: publish the map of the web page (T041.2)`, and merge it by rebase once its checks pass.
+2. From the updated `main`, run `bash pipeline/scripts/deploy.sh`.
+3. Read the headers with `curl -I "<address of the page>/"`.
+4. Open the page in Chrome with the console open.
+5. Measure the speed on the iPhone, and check that the map moves and zooms smoothly.
+6. Recreate the branch from `main`.
+
+#### Check
+
+- The smoke test of the deployment passes, and the next scheduled run publishes new data on the page.
+- The headers are those of `_headers`, and the console shows no violation.
+- At least 4 of the 5 times are 2,500 ms or less. If not, the step stays 🔄, and the actions of [s024 › D12](../spikes/s024-web-page.md#d12-speed-on-a-phone) are taken in their order, each one measured again.
+- The owner accepts the smoothness.
+
+### Step 23 — Content of the station card
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d018.s23 decide what the station card shows`
+- **R:** R12, R13, R14, R15, R31, R33, R41
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+- `web/src/data/times.ts` (new): its [component](#datatimests).
+- `web/src/station-card/content.ts` (new): its [component](#station-cardcontentts).
+- `web/test/unit/data/times.test.ts` and `web/test/unit/station-card/content.test.ts` (new): the rows of `timeText`, `dayAndTimeText` and `cardContent` in its R.
+
+#### Reads
+
+- [`data/times.ts`](#datatimests), [`station-card/content.ts`](#station-cardcontentts) and [`texts/es.ts`](#textsests).
+- `spikes/web-page/screen-layout/mockup.js`, lines 14–21: how the times are written.
+- `web/src/map/stations.ts`: `stationState`, which the card uses too.
+
+#### Do
+
+1. Write both tests and see them fail.
+2. Write `times.ts` and `content.ts`.
+
+#### Check
+
+- `npm test --prefix web` passes, and so does `TZ=Asia/Tokyo npm test --prefix web`.
+
+### Step 24 — Station card
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d018.s24 draw the station card`
+- **R:** R12, R16, R17, R18, R24, R32
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+- `web/src/station-card/view.ts` and `web/src/station-card/station-card.css` (new): their [component](#station-cardviewts).
+- `web/src/icons.ts` (new): the two symbols of D4.
+- `web/src/main.ts` (modified): connects the card before the map.
+
+#### Reads
+
+- [`station-card/view.ts`](#station-cardviewts) and [`icons.ts`](#tokensts-iconsts-and-build-valuests).
+- D5, and the [web style guide](../web-style-guide.md) › Mark of late data, Station card and use of the fleet, and Motion.
+- `spikes/web-page/screen-layout/mockup.html`, lines 89–102; `mockup.css`, lines 105–123 and 161; `mockup.js`, lines 299–328.
+- `web/src/layout.css`: the column at the bottom.
+
+#### Do
+
+1. Write `icons.ts`.
+2. Write the card, with its place in the three windows. Every text of the data goes in with `textContent`, and "+P" in bold is an element of its own.
+3. Connect it in `main.ts`.
+
+#### Check
+
+- `bash web/scripts/check-web.sh` passes.
+- `grep -rnE "innerHTML|insertAdjacentHTML|setHTML" web/src` finds nothing.
+
+### Step 25 — Stations chosen on the map
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d018.s25 open the card of the station chosen on the map`
+- **R:** R12, R38, R51
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+- `web/src/map/view.ts` (modified): the click or tap, the mark of the open station and the movement of `shiftToShow`.
+- `web/src/main.ts` (modified): `coveredEdges` measures the panels in their final place.
+- `web/test/e2e/journeys.spec.ts` (modified): journey 2 without the address, which comes in Step 27, and the click of journey 6.
+
+#### Reads
+
+- [`map/view.ts`](#mapviewts): the actions that it sends, and when it moves the map by itself.
+- [`map/camera.ts`](#mapcamerats): the covered edges with the card open.
+- `web/src/station-card/view.ts`: how the card moves, since its place is measured at the end of the movement.
+
+#### Do
+
+1. Update both journeys and see them fail.
+2. Update `view.ts` and `main.ts`.
+
+#### Check
+
+- `bash web/scripts/check-web.sh` passes.
+
+### Step 26 — Address read and written
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d018.s26 turn the address into a selection and back`
+- **R:** R34, R35, R40, R47
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+- `web/src/address/address.ts` (new): its [component](#addressaddressts).
+- `web/test/unit/address/address.test.ts` (new): the rows of `readAddress`, `writeAddress` and `historyStep` in its R.
+
+#### Reads
+
+- [Address of the page](#address-of-the-page) and [`address/address.ts`](#addressaddressts).
+- `web/src/state.ts`: the actions that the table of steps tells apart.
+
+#### Do
+
+1. Write the test and see it fail.
+2. Write `address.ts`.
+
+#### Check
+
+- `npm test --prefix web -- test/unit/address/address.test.ts` passes.
+
+### Step 27 — Links to a station and the back action
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d018.s27 keep the open station and the view in the address`
+- **R:** R34, R35, R40
+- **Model:** opus · high
+- **Review:** code
+
+#### Scope
+
+- `web/src/address/history.ts` (new): its [component](#addresshistoryts).
+- `web/src/main.ts` (modified): the state starts with the selection of the address, and the history is connected.
+- `web/src/map/view.ts` (modified): the map of a link to a station opens on it, and its rings, initials and numbers go with the dots.
+- `web/test/e2e/journeys.spec.ts` (modified): journey 3 whole, and the address in journey 2.
+
+#### Reads
+
+- [`address/history.ts`](#addresshistoryts) and [Address of the page](#address-of-the-page).
+- [Stations and order of loading](#stations-and-order-of-loading): the last point of the order.
+- [`map/view.ts`](#mapviewts): when it moves the map by itself.
+
+#### Do
+
+1. Update both journeys and see them fail.
+2. Write `history.ts`.
+3. Update `view.ts` and `main.ts`.
+
+#### Check
+
+- `bash web/scripts/check-web.sh` passes.
+- Inspection (R47): `grep -rn "location.search" web/src` shows that the query string goes only to `readAddress`, and no part shows `openKey`.
+
+### Step 28 — Content of the title box
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d018.s28 decide what the title box shows and when it folds`
+- **R:** R20, R28, R29, R30, R33, R36
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+- `web/src/title-box/content.ts` (new): its [component](#title-boxcontentts).
+- `web/test/unit/title-box/content.test.ts` (new): the rows of `titleContent` and `nextFold` in its R.
+
+#### Reads
+
+- [`title-box/content.ts`](#title-boxcontentts) and [`texts/es.ts`](#textsests).
+- `web/src/data/age.ts`, `web/src/data/times.ts` and `web/src/state.ts`.
+
+#### Do
+
+1. Write the test and see it fail.
+2. Write `content.ts`.
+
+#### Check
+
+- `npm test --prefix web -- test/unit/title-box/content.test.ts` passes.
+
+### Step 29 — Title box
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d018.s29 draw the title box with the time and the contact`
+- **R:** R18, R19, R20, R24, R30, R32, R36
+- **Model:** opus · medium
+- **Review:** no
+
+#### Scope
+
+- `web/src/title-box/view.ts` and `web/src/title-box/title-box.css` (new): their [component](#title-boxviewts).
+- `web/src/build-values.ts` (new) and `web/vite.config.ts` (modified): the five values reach the code through `build-values.ts` only.
+- `web/src/main.ts` (modified): connects the box, and `onFirstMove` to it.
+- `web/test/e2e/journeys.spec.ts` (modified): the contact in journey 1, and journey 5 whole.
+
+#### Reads
+
+- [`title-box/view.ts`](#title-boxviewts) and [`build-values.ts`](#tokensts-iconsts-and-build-valuests).
+- [Build and deployment](#build-and-deployment): a build without the values.
+- `spikes/web-page/screen-layout/mockup.html`, lines 30–43; `mockup.css`, lines 25–30, 39–43, 50, 125–132 and 149–155; `mockup.js`, lines 401–413.
+- `web/src/station-card/station-card.css`: the card goes under the box on a computer, whose height now changes with one or two lines.
+
+#### Do
+
+1. Update both journeys and see them fail. Journey 5 moves the browser's clock forward with Playwright.
+2. Write `build-values.ts` and give it the values with Vite's `define`.
+3. Write the box and connect it. On a computer, the place of the card follows the height of the box, so that they never overlap.
+
+#### Check
+
+- `bash web/scripts/check-web.sh` passes.
+
+### Step 30 — Switch of the view and its legend
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d018.s30 switch between the two views of the map`
+- **R:** R7, R8, R18, R24, R39
+- **Model:** opus · medium
+- **Review:** code
+
+#### Scope
+
+- `web/src/view-switch/view.ts` and `web/src/view-switch/view-switch.css` (new): their [component](#view-switchviewts).
+- `web/src/main.ts` (modified): connects the switch.
+- `web/test/e2e/journeys.spec.ts` (modified): journey 4.
+
+#### Reads
+
+- [`view-switch/view.ts`](#view-switchviewts), and D5 for the legend on one line.
+- [Tests](#tests): how journey 4 drags the map first.
+- `spikes/web-page/screen-layout/mockup.html`, lines 53–69; `mockup.css`, lines 52–79; `mockup.js`, lines 188–214.
+
+#### Do
+
+1. Write journey 4 and see it fail.
+2. Write the switch and connect it.
+
+#### Check
+
+- `bash web/scripts/check-web.sh` passes.
+
+### Step 31 — Counter of visits
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d018.s31 count the visits without cookies`
+- **R:** R46
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+- `web/src/visits/visits.ts` (new): its [component](#visitsvisitsts).
+- `web/test/unit/visits/visits.test.ts` (new): the row of `counterScript` in R46.
+- `web/src/main.ts` (modified): calls it once, after the mark, or when it is known that the stations will not appear.
+
+#### Reads
+
+- [Counter of visits](#counter-of-visits) and [`visits/visits.ts`](#visitsvisitsts).
+
+#### Do
+
+1. Write the test and see it fail.
+2. Write `visits.ts` and connect it.
+
+#### Check
+
+- `bash web/scripts/check-web.sh` passes, with no request to the counter in the browser tests.
+
+### Step 32 — Script that measures the deployments
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d018.s32 measure the errors and the delay of the deployments`
+- **R:** —
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+- `web/scripts/measure-deployments.ts` (new): its [component](#scriptsmeasure-deploymentsts).
+- `web/test/unit/scripts/measure-deployments.test.ts` (new): the cases of `summarise` in the [Test plan](#tests-of-the-shared-card-speed-and-security).
+
+#### Reads
+
+- [Measures in production](#measures-in-production) and the component.
+- The output of `npx --prefix web wrangler deployments list --help`: how the times of the deployments are read.
+
+#### Do
+
+1. Write the test and see it fail.
+2. Write the script. It prints its progress every minute, and its output never holds the address of the page.
+
+#### Check
+
+- `npm test --prefix web -- test/unit/scripts/measure-deployments.test.ts` passes.
+- The owner runs the command of the component for 1 min, with `--minutes 1`, and it ends with its summary.
+
+### Step 33 — Card of a shared link and icon
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `feat: d018.s33 declare the card of a shared link and the icon`
+- **R:** R23, R43
+- **Model:** sonnet · medium
+- **Review:** code and security
+
+#### Scope
+
+- `web/index.html` and `web/vite.config.ts` (modified): the language, the title, the sentence, the Open Graph tags with the address of the image, and the icon of the tab. Their values come from `texts/es.ts` and `PAGE_BASE_URL`.
+- `web/public/icon.svg` (new) and `docs/web-style-guide.md` (modified): the icon moves from `docs/images/web-style-guide/`, and the guide and this document ([Card of a shared link and icon](#card-of-a-shared-link-and-icon)) link to its new place.
+- `web/tools/share-card.html` and `web/tools/share-card.ts` (new): the map at 1200 × 630 px with its stations, no panels and its credit, and the icon at 180 × 180 px on a white background, since the iPhone paints black what is transparent.
+
+#### Reads
+
+- [Card of a shared link and icon](#card-of-a-shared-link-and-icon), D10 and [`vite.config.ts` and `tsconfig.json`](#viteconfigts-and-tsconfigjson).
+- `web/src/map/view.ts` and `web/src/map/station-layers.ts`: what the tool reuses.
+- `grep -rn "icon.svg" docs`: every link to the icon.
+
+#### Do
+
+1. Write the tags of `index.html`, and fill them in `vite.config.ts` with Vite's `transformIndexHtml`.
+2. Move `icon.svg`, and update its links.
+3. Write the tool. It reads the stations through the local server, as the page does.
+
+#### Check
+
+- `bash web/scripts/check-web.sh` passes.
+- Inspection (R43), on the build of that command, which has invented values and is read by the browser test and not by Claude: journey 1 also checks the title, the sentence and the address `https://page.example/share-card.png`.
+- `grep -rnE "\]\([^)]*images/web-style-guide/icon\.svg" docs` finds no link to the old place.
+
+### Step 34 — Images of the card and of the home screen
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **Commit:** `feat: d018.s34 add the images of the shared card and of the home screen`
+- **R:** R43
+- **Model:** sonnet · low
+- **Review:** no
+
+#### Scope
+
+- `web/public/share-card.png` and `web/public/icon-home-screen.png` (new): captures of the tool of Step 33.
+- `web/index.html` (modified): the icon of the home screen, with `apple-touch-icon`.
+
+#### Reads
+
+- [Card of a shared link and icon](#card-of-a-shared-link-and-icon): the size of the card and its credit.
+
+#### Do
+
+1. Open `http://localhost:5173/tools/share-card.html` in Chrome, with the local server on, and wait until the map is whole.
+2. In the device mode, with a pixel ratio of 1, capture each of the two elements with "Capture node screenshot", and move both files to `web/public/` with their names.
+3. Claude adds the line to `index.html`.
+
+#### Check
+
+- `file web/public/share-card.png web/public/icon-home-screen.png` gives 1200 × 630 and 180 × 180.
+- Claude opens both images: the map with its stations and its credit, and the whole bike on white.
+
+### Step 35 — The page accepted on the computer and on the iPhone
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **Commit:** `docs: d018.s35 show the real page in the web style guide`
+- **R:** R2, R3, R4, R5, R6, R10, R11, R12, R16, R17, R18, R20, R21, R22, R23, R24, R26, R32, R35, R38, R39, R51
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+- `docs/images/web-style-guide/` (modified): `map-stations.png`, `map-availability.png`, `map-near.png` and `station-card.png`, captures of the real page with invented contact values. `fleet-use.png` stays, since T041.3 replaces it.
+
+#### Reads
+
+- The rows of its R in the [Test plan](#26-test-plan) whose method is Demonstration or Inspection.
+
+#### Do
+
+1. Open the page with `npm run dev --prefix web -- --host`, on the Mac and on the iPhone, and do each demonstration. That of R26 waits for new data with a card open, up to 20 min.
+2. See the low screen (R18) with the iPhone on its side, and the limits of 800 and 500 px in Chrome.
+3. Turn on "Reduce Motion" in the iPhone for that of R24.
+4. Leave `npm run preview --prefix web` open until its data is more than 30 min old, to see the mark of late data (R32).
+5. Open the page with the command with no WebGL of Step 5 (R39), and with the map's server blocked (R38).
+6. Start the local server again with the invented values of `check-web.sh` in place of the real ones, except `PAGE_BASE_URL`, with the command that Claude gives, and capture the four images.
+7. Claude does the inspections of R23 and R24, with `grep` over `web/src/` and `web/index.html`.
+
+#### Check
+
+- The owner accepts each demonstration. One that fails is corrected in its own commit before this step is closed.
+- Claude opens the four images: none shows the owner's name.
+- No text of the page is outside `texts/es.ts`, except the names of the systems and of the credits, and every transition takes its duration from `TRANSITION_MS`.
+
+### Step 36 — Documents of the page
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `docs: d018.s36 describe the web page as built`
+- **R:** —
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+- `docs/architecture.md` (modified): the web page is built, and its two `TODO(T041)` leave.
+- `CLAUDE.md` (modified): Project structure shows the subfolders of `web/`.
+- `docs/web-style-guide.md` (modified): the page itself, and not the mock-up, shows the layout, and its texts match the new images.
+
+#### Reads
+
+- [Documents and rules](#documents-and-rules).
+- `grep -n "web page\|TODO(T041)" docs/architecture.md`, and only the sections that it points to.
+- `.claude/rules/docs/architecture.md`: how that document is written.
+- `docs/web-style-guide.md`, lines 1–7 and 45–57: the links to the mock-up.
+
+#### Do
+
+1. Update the three documents.
+
+#### Check
+
+- `grep -rn "TODO(T041)" docs/architecture.md` finds nothing.
+- `grep -n "mock-up" docs/web-style-guide.md` finds only what the use of the fleet needs until T041.3.
+
+### Step 37 — The whole page published, checked and measured
+
+- **Status:** 💤 todo
+- **Who:** Owner
+- **Commit:** `docs: d018.s37 record the checks of the published page`
+- **R:** R19, R35, R43, R44, R46, R48, R49
+- **Model:** sonnet · medium
+- **Review:** no
+- **Records:** over 1 h and about 4 deployments, measured from the owner's computer: the requests, the failures (none expected), the old files that came back after a new one (none expected) and the seconds until new data was seen (less than 60 expected); the five times of `stations-visible` on the iPhone 15, against 4 of 5 in 2,500 ms or less; the visits that the counter shows for one opening with several cards (1 expected); and the date of each.
+
+#### Scope
+
+The page in production, with every check that only the published one allows:
+
+- this document (modified): the results, in [Implemented](#41-implemented).
+
+#### Reads
+
+- [Measures in production](#measures-in-production) and [Counter of visits](#counter-of-visits).
+- The Demonstration rows of R19, R35, R43 and R46 in the [Test plan](#26-test-plan).
+
+#### Do
+
+1. Push the branch, open the PR `feat: complete the first version of the web page (T041.2)` with `Refs` to the task's issue, and merge it by rebase once its checks pass.
+2. From the updated `main`, run `bash pipeline/scripts/deploy.sh`.
+3. Check the contact alone (R19), and the back action in Safari and Chrome, with and without a link (R35).
+4. Send the link in a chat and look at its card (R43).
+5. Open a link with a station and a view, open several cards, and look in Chrome's network panel at what is sent to the counter and, in its storage panel, that nothing is stored. Repeat with the script blocked (R46). The visits are read the next day.
+6. Read the headers with `curl -I "<address of the page>/"` (R48, R49).
+7. Run `node --env-file=.env web/scripts/measure-deployments.ts --minutes 60 --file latest-station-count.json`.
+8. Measure the speed on the iPhone again, as in Step 22 (R44).
+9. Delete the Cloudflare Worker `bikesharing-mockups`, once the page is accepted on the iPhone (D8).
+10. Recreate the branch from `main`.
+
+#### Check
+
+- Each demonstration is as its row says, and the console shows no violation of the policy.
+- The results meet what Records expects. Errors while deploying, or a longer delay, are recorded and the owner decides whether to correct them; a speed out of its target leaves the step 🔄, as in Step 22.
+- The address of the mock-up no longer answers.
+
+### Step 38 — Results in the documents
+
+- **Status:** 💤 todo
+- **Who:** Claude
+- **Commit:** `docs: d018.s38 record how deployments behave on Cloudflare`
+- **R:** —
+- **Model:** sonnet · medium
+- **Review:** no
+
+#### Scope
+
+- `docs/sources/cloudflare.md` (modified): what a visitor receives while the page is deployed, and how soon new data is seen, with their date.
+- `docs/decisions/0033-data-published-by-redeploying-static-assets.md` (modified): both stop being listed as not measured.
+
+#### Reads
+
+- [Implemented](#41-implemented): the results of Step 37.
+- `docs/sources/cloudflare.md` › Workers Static Assets, and ADR-0033 › Negative and More information.
+- `.claude/rules/docs/source-cards.md` and `.claude/rules/docs/adr.md`.
+
+#### Do
+
+1. Update both documents.
+2. Give the owner the PR that closes the task, with `Closes` to its issue. It is merged after the review of `/implement d018 review`.
+
+#### Check
+
+- `grep -rnE "TODO\(T041\.2\)" . --include=*.md --include=*.ts --include=*.py --exclude-dir=node_modules` finds nothing.
+- Every item of [Done when](#14-done-when) is met: the smoothness in Step 22, the mock-up and the published page in Step 37.
 
 ## 4. Close
 
