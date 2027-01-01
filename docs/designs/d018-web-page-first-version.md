@@ -1089,7 +1089,7 @@ export function markStation(map: MapLibreMap, key: StationKey | null): void;
 export function stationAt(map: MapLibreMap, point: Point): StationKey | null;
 ```
 
-- **Order, from the bottom:** the mark of the open station, the dots of both views, the rings and the numbers. The image of each ring holds its centre and its initial, so it covers its dot, and where two stations overlap, one covers the other whole. **DI3**
+- **Order, from the bottom:** the mark of the open station, the dots of both views, the numbers and the rings. The image of each ring holds its centre and its initial, so it covers its dot, and where two stations overlap, one covers the other whole, numbers included: they hang south of their station, so only a ring in front of it reaches them. **DI3**
 
 #### `map/transit-stations.ts`
 
@@ -2848,4 +2848,4 @@ The page in production, with every check that only the published one allows:
 |---|---|---|---|---|
 | DI1 | [Data in the page](#data-in-the-page) | The requests of the data set no `cache` option, and the server's `Cache-Control` orders the check of each copy, as HTTP caching sets (RFC 9111) | `no-cache` repeats what the header orders, and with it Safari downloaded the file twice in every reload | Step 5 |
 | DI2 | [Base map](#base-map), R22, [Step 20](#step-20--greys-chosen-and-map-accepted) | The logos of metro, FGC and Rodalies are drawn in one dark grey, a little darker than the map's names, as the visual hierarchy of a base map sets; **replaces [s024 › D5](../spikes/s024-web-page.md#d5-visual-direction-and-screen-sizes)** | The owner wants the base map with no colour, so that only the bike systems have one | Step 20 |
-| DI3 | [`map/stations.ts`](#mapstationsts), [`map/rings.ts`](#mapringsts), [`map/station-layers.ts`](#mapstation-layersts) | Where two rings overlap, one covers the other whole, with a white edge, and the one further south goes in front, as maps order symbols that overlap | Drawn in separate layers, the parts of both mixed | Step 20 |
+| DI3 | [`map/stations.ts`](#mapstationsts), [`map/rings.ts`](#mapringsts), [`map/station-layers.ts`](#mapstation-layersts) | Where two rings overlap, one covers the other whole, numbers included, with a white edge, and the one further south goes in front, as maps order symbols that overlap | Drawn in separate layers, the parts of both mixed | Step 20 |

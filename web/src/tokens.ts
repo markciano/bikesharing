@@ -66,12 +66,12 @@ export const TOKENS: Tokens = {
     radius: "14px",
   },
   // The red is AMBici's Bright Red U, and the blue approximates its Reflex Blue U.
-  // The colours of the numbers are darker, so that they can be read on white (4.5:1),
-  // except Bicing's docksText, at about 3.2:1: any darker, and it no longer looks
-  // like the soft red of the ring.
+  // The colours of the numbers are darker than the ring's, so that they can be read on white: the bikes at 4.5:1
+  // or more. The free docks stay lower, at about 2.7:1 in Bicing and 3.5:1 in AMBici: any darker, and they no
+  // longer look like the soft part of the ring, which also shows them.
   systems: {
-    bicing: { solid: "#ff3b0f", soft: "#ffb3a1", bikesText: "#d92b00", docksText: "#e8694f" },
-    ambici: { solid: "#344893", soft: "#aeb6d6", bikesText: "#344893", docksText: "#6673a9" },
+    bicing: { solid: "#ff3b0f", soft: "#ffb3a1", bikesText: "#d92b00", docksText: "#ee7d65" },
+    ambici: { solid: "#344893", soft: "#aeb6d6", bikesText: "#344893", docksText: "#7a86b8" },
   },
   off: "#7d7d7b",
 };

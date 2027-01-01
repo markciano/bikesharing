@@ -121,21 +121,8 @@ export function addDots(map: MapLibreMap, stations: Stations, view: View): void 
 export async function addDetail(map: MapLibreMap): Promise<void> {
   const images = await ringImages();
   for (const [name, image] of images) map.addImage(name, image, { pixelRatio: RING_RATIO });
-  // Over the dots, which would otherwise show on the ring of a station in front.
-  map.addLayer({
-    id: "rings",
-    type: "symbol",
-    source: SOURCE,
-    minzoom: RING_START,
-    layout: {
-      "icon-image": ["get", "ring"],
-      "icon-size": byZoom(RING_START, 0.5, RING_END, 0.8, 16, 1.15),
-      "icon-allow-overlap": true,
-      "icon-ignore-placement": true,
-      "symbol-sort-key": ["get", "order"],
-    },
-    paint: { "icon-opacity": byZoom(RING_START, 0, RING_END, 1) },
-  });
+  // Under the rings: the numbers hang south of their station, so only a ring further south, which goes in front of
+  // it, can cover them.
   map.addLayer({
     id: "numbers",
     type: "symbol",
@@ -158,12 +145,28 @@ export async function addDetail(map: MapLibreMap): Promise<void> {
       "text-offset": [0, 1.6],
       "text-allow-overlap": true,
       "text-ignore-placement": true,
+      "symbol-sort-key": ["get", "order"],
     },
     paint: {
       "text-halo-color": surface,
-      "text-halo-width": 2,
+      "text-halo-width": 1.25,
       "text-opacity": byZoom(14.5, 0, 14.8, 1),
     },
+  });
+  // Over the dots, which would otherwise show on the ring of a station in front.
+  map.addLayer({
+    id: "rings",
+    type: "symbol",
+    source: SOURCE,
+    minzoom: RING_START,
+    layout: {
+      "icon-image": ["get", "ring"],
+      "icon-size": byZoom(RING_START, 0.5, RING_END, 0.8, 16, 1.15),
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+      "symbol-sort-key": ["get", "order"],
+    },
+    paint: { "icon-opacity": byZoom(RING_START, 0, RING_END, 1) },
   });
 }
 
