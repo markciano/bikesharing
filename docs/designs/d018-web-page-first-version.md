@@ -2722,7 +2722,7 @@ The map in production, with its speed known before the rest of the page is built
   - §7 and §8.4 › Deployments: the page is built with the pipeline's image, when the owner deploys it, and each run publishes that build with its new data;
   - §8.5: the page never shows a text of the sources as HTML, and its security policy only lets it run code of its own and of the counter.
 - `CLAUDE.md` (modified): Project structure shows the subfolders of `web/`.
-- `docs/web-style-guide.md` (modified): the page itself, and not the mock-up, shows the layout, and its texts match the new images.
+- `docs/web-style-guide.md` (modified): the page itself, and not the mock-up, shows the layout, and its texts match the new images. The use of the fleet still points to the mock-up, with a `TODO(T041.3)` that asks to replace that link and `fleet-use.png` with the real panel.
 
 #### Reads
 
@@ -2738,7 +2738,7 @@ The map in production, with its speed known before the rest of the page is built
 #### Check
 
 - `grep -rn "TODO(T041)" docs/architecture.md` finds nothing.
-- `grep -n "mock-up" docs/web-style-guide.md` finds only what the use of the fleet needs until T041.3.
+- `grep -n "mock-up" docs/web-style-guide.md` finds only what the use of the fleet needs until T041.3, and `grep -n "TODO(T041.3)" docs/web-style-guide.md` finds its marker.
 
 ### Step 37 — The whole page published, checked and measured
 
