@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 22, after the code and security reviews of Step 21.
+- Current: Step 22.
   - The owner has no experience in web design: each piece is explained, in plain words, before they decide on it.
   - The owner does not want Claude to see the name and the links of "Contacto": Claude never asks for them, nor opens the published page or a capture of it that shows them.
 
