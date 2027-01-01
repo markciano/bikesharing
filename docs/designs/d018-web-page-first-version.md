@@ -1935,7 +1935,7 @@ The facts that the Plan left to the first step, each confirmed or corrected:
 
 #### Check
 
-- `npm test --prefix web -- test/unit/scripts/build-map-style.test.ts` passes.
+- `npm test --prefix web -- test/unit/scripts/build-map-style.test.ts` and `npx --prefix web tsc --project web` pass.
 - `base-style.json` holds no layer of the [list of the mock-up](../../spikes/web-page/screen-layout/mockup.js) that is left out, and its `glyphs` is `/glyphs/{fontstack}/{range}.pbf`.
 
 ### Step 12 — Tool for the letters and the logos
@@ -2056,7 +2056,7 @@ The facts that the Plan left to the first step, each confirmed or corrected:
 
 #### Check
 
-- `npm test --prefix web -- test/unit/map/camera.test.ts` passes.
+- `npm test --prefix web -- test/unit/map/camera.test.ts` and `npx --prefix web tsc --project web` pass.
 
 ### Step 16 — Layers of the stations and of the metro and train
 
@@ -2314,7 +2314,7 @@ The map in production, with its speed known before the rest of the page is built
 
 #### Check
 
-- `npm test --prefix web` passes, and so does `TZ=Asia/Tokyo npm test --prefix web`.
+- `npm test --prefix web` passes, and so do `TZ=Asia/Tokyo npm test --prefix web` and `npx --prefix web tsc --project web`.
 
 ### Step 24 — Station card
 
@@ -2405,7 +2405,7 @@ The map in production, with its speed known before the rest of the page is built
 
 #### Check
 
-- `npm test --prefix web -- test/unit/address/address.test.ts` passes.
+- `npm test --prefix web -- test/unit/address/address.test.ts` and `npx --prefix web tsc --project web` pass.
 
 ### Step 27 — Links to a station and the back action
 
@@ -2466,7 +2466,7 @@ The map in production, with its speed known before the rest of the page is built
 
 #### Check
 
-- `npm test --prefix web -- test/unit/title-box/content.test.ts` passes.
+- `npm test --prefix web -- test/unit/title-box/content.test.ts` and `npx --prefix web tsc --project web` pass.
 
 ### Step 29 — Title box
 
@@ -2585,7 +2585,7 @@ The map in production, with its speed known before the rest of the page is built
 
 #### Check
 
-- `npm test --prefix web -- test/unit/scripts/measure-deployments.test.ts` passes.
+- `npm test --prefix web -- test/unit/scripts/measure-deployments.test.ts` and `npx --prefix web tsc --project web` pass.
 - The owner runs the command of the component for 1 min, with `--minutes 1`, and it ends with its summary.
 
 ### Step 33 — Card of a shared link and icon
