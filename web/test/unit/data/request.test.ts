@@ -275,6 +275,51 @@ describe("startRequests, when a request fails", () => {
   });
 });
 
+describe("startRequests, when the page fails to handle a result", () => {
+  // Vitest fails the run on an unhandled error, and here that error is the expected result.
+  const vitestListeners = process.listeners("unhandledRejection");
+  const onUnhandled = vi.fn();
+
+  beforeEach(() => {
+    onUnhandled.mockClear();
+    process.removeAllListeners("unhandledRejection");
+    process.on("unhandledRejection", onUnhandled);
+  });
+
+  afterEach(() => {
+    process.removeAllListeners("unhandledRejection");
+    for (const listener of vitestListeners) process.on("unhandledRejection", listener);
+  });
+
+  // Verifies d018 R25
+  it("asks again after pollMs, and lets the error reach the console", async () => {
+    const page = start();
+    const error = new Error("the map cannot redraw");
+    page.onArrived.mockImplementation(() => {
+      throw error;
+    });
+
+    await page.answer(goodFile());
+    await pass(TIMES.pollMs);
+
+    expect(page.sent).toHaveLength(2);
+    expect(onUnhandled.mock.calls[0]?.[0]).toBe(error);
+  });
+
+  // Verifies d018 R36
+  it("tries again after retryMs when reporting the failure fails", async () => {
+    const page = start();
+    page.onFailed.mockImplementation(() => {
+      throw new Error("the title box cannot redraw");
+    });
+
+    await page.answer(errorStatus());
+    await pass(TIMES.retryMs);
+
+    expect(page.sent).toHaveLength(2);
+  });
+});
+
 describe("startRequests and the clock", () => {
   // Verifies d018 R27
   it.each([
