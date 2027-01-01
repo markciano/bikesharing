@@ -72,16 +72,17 @@ export function startRequests(options: RequestOptions): void {
     const stations = text === null ? null : parseStationFile(text);
     isOpen = false;
 
-    if (stations === null) {
-      onFailed();
-    } else {
-      hasData = true;
-      onArrived(stations);
+    if (stations !== null) hasData = true;
+
+    // The next request is set before the result is reported, so an error of the
+    // page while it redraws does not stop the updates.
+    if (tab.isVisible()) {
+      if (stations === null && returnedWhileOpen) void ask();
+      else nextRequest = setTimeout(ask, hasData ? times.pollMs : times.retryMs);
     }
 
-    if (!tab.isVisible()) return;
-    if (stations === null && returnedWhileOpen) void ask();
-    else nextRequest = setTimeout(ask, hasData ? times.pollMs : times.retryMs);
+    if (stations === null) onFailed();
+    else onArrived(stations);
   }
 
   tab.onChange(() => {
