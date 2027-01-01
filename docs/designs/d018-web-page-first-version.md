@@ -2211,7 +2211,7 @@ The owner chooses the greys by eye and accepts the map before it is published:
 3. Do the demonstrations of R2, R3, R4, R5, R10, R11, R21, R22 and R24. The dots of the availability view (R6) are seen by setting `view: 'availability'` in `main.ts` for a moment.
 4. In Chrome, block `tiles.openfreemap.org` in the network panel and reload (R38).
 5. Open the page with no WebGL, with the command of Step 5 (R39): the message takes the place of the map. Its switch and its legend do not exist yet, so the row ends in Step 35.
-6. In the network panel, move the map over the metropolitan area and look for letters that were not found (404). If there is one, generate its range with the tool of Step 12 in this same step.
+6. Open the built page with `npm run preview --prefix web`, move the map over the metropolitan area and look in the network panel for letters that were not found (404). Vite's local server does not serve for this check, since it [answers a missing file with the page itself](https://raw.githubusercontent.com/vitejs/vite/v8.4.6/packages/vite/src/node/server/middlewares/htmlFallback.ts). If there is one, generate its range with the tool of Step 12 in this same step.
 
 #### Check
 
