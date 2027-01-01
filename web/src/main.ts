@@ -1,9 +1,11 @@
 /** Starts the page and connects its parts. */
+import "./layout.css";
+import { startCredits } from "./credits/view.ts";
 import { createClock } from "./data/age.ts";
 import { REQUEST_TIMES, startRequests } from "./data/request.ts";
-import "./layout.css";
 import { startMap } from "./map/view.ts";
 import { createStore } from "./state.ts";
+import { ES } from "./texts/es.ts";
 import { cssVariables } from "./tokens.ts";
 
 const CLOCK_STEP_MS = 60_000;
@@ -23,13 +25,21 @@ const store = createStore({
 
 const container = document.getElementById("map");
 if (container === null) throw new Error("The page has no element for the map");
+
+const column = document.createElement("div");
+column.className = "bottom";
+const creditsRoot = document.createElement("div");
+column.append(creditsRoot);
+document.body.append(column);
+const credits = startCredits(creditsRoot, ES);
+
 startMap({
   container,
   store,
   // No panel covers the map yet.
   coveredEdges: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
-  onFirstMove: () => {},
-  onStationsVisible: () => {},
+  onFirstMove: () => credits.firstMove(),
+  onStationsVisible: () => credits.stationsVisible(),
 });
 
 startRequests({

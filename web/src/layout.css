@@ -1,11 +1,48 @@
-/* Base styles of the page, and the map filling the window. */
+/* Base styles of the page: the typeface, the map filling the window, the panels and the column at the bottom. */
+@import "@fontsource-variable/inter";
+
+:root {
+  /* Room between the panels and each edge of the window, with the rounded corners and the bar of the iPhone left free. */
+  --margin: 12px;
+  --edge-top: max(var(--margin), env(safe-area-inset-top));
+  --edge-right: max(var(--margin), env(safe-area-inset-right));
+  --edge-bottom: max(var(--margin), env(safe-area-inset-bottom));
+  --edge-left: max(var(--margin), env(safe-area-inset-left));
+  /* On a computer, the width of the column at the bottom left and that of the panels at the right. */
+  --column-width: 350px;
+  --side-width: 330px;
+}
+
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html, body { height: 100%; margin: 0; overflow: hidden; }
+/* The height that Safari's bars leave free. */
+html, body { height: 100dvh; margin: 0; overflow: hidden; }
 body { font: 15px/1.4 var(--font, sans-serif), sans-serif; color: var(--text); background: var(--land); }
 h1, h2, p, ul { margin: 0; padding: 0; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 :focus-visible { outline: 2px solid var(--text, currentColor); outline-offset: 2px; }
 
 /* By its ID, to win over the position that MapLibre's own styles give to its container. */
-#map { position: fixed; inset: 0; }
+#map { position: fixed; inset: 0 0 auto; height: 100dvh; }
+/* The message that takes the place of the map when the browser cannot draw it. */
+#map > p { display: grid; place-items: center; height: 100%; padding: 20px; text-align: center; }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+
+/* What unfolds in the column pushes up what is over it. Between its panels, the map still answers. */
+.bottom {
+  position: fixed; z-index: 2; left: var(--edge-left); right: var(--edge-right); bottom: var(--edge-bottom);
+  display: flex; flex-direction: column; align-items: flex-start; gap: 10px; pointer-events: none;
+}
+.bottom > .panel { position: relative; pointer-events: auto; }
+
+/* Computer. The limits of the windows, 800 and 500 px, are repeated in credits.css, and the first one in camera.ts. */
+@media (min-width: 800px) and (min-height: 500px) {
+  :root { --margin: 20px; }
+  .bottom { right: auto; width: var(--column-width); gap: 14px; }
+}
+
+/* For visitors who ask their device for less motion: the only rule that removes the movements of the page. */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { transition: none !important; animation: none !important; }
+}
