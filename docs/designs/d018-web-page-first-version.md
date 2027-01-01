@@ -1815,7 +1815,7 @@ The facts that the Plan left to the first step, each confirmed or corrected:
 
 #### Check
 
-- `npm test --prefix web -- test/unit/data/age.test.ts` passes.
+- `npm test --prefix web -- test/unit/data/age.test.ts` and `npx --prefix web tsc --project web` pass.
 
 ### Step 8 — Requests of the data
 
@@ -1843,7 +1843,7 @@ The facts that the Plan left to the first step, each confirmed or corrected:
 
 #### Check
 
-- `npm test --prefix web -- test/unit/data/request.test.ts` passes.
+- `npm test --prefix web -- test/unit/data/request.test.ts` and `npx --prefix web tsc --project web` pass.
 
 ### Step 9 — State of the page
 
