@@ -1,0 +1,22 @@
+// Type check of the page, its scripts, its tools, its tests and its configuration.
+// It emits nothing: Vite builds the page, and Node runs the scripts as they are.
+{
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    // Node removes the types without reading other files, so a type import says so.
+    "verbatimModuleSyntax": true,
+    "resolveJsonModule": true,
+    "types": ["node", "vite/client"]
+  },
+  "include": [
+    "src",
+    "scripts",
+    "tools",
+    "test",
+    "vite.config.ts",
+    "playwright.config.ts"
+  ]
+}
