@@ -19,10 +19,8 @@ Phase: the blocks and reviews completed. A document-only task shows only Spec ·
 Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
 
 - State: Draft 📝
-- Phase: [x] Spec · [x] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan review. The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner does not want Claude to see the name and the links of "Contacto": they write them in `.env` themselves, with the token of the counter of visits, as one of the Prerequisites of the Steps, and Claude never asks for them, nor opens the published page or a capture of it that shows them. Agreed with the owner, to leave fewer gaps for the implementation without more sessions:
-  - `review-plan` also checks Components against the unusual cases, such as data that is empty, null, late or repeated;
-  - the Steps start with what only a trial can tell: the checks that the Plan leaves to the first step, and then the map, published and measured on the iPhone before the rest.
+- Phase: [x] Spec · [x] Plan · [x] Plan review · [ ] Steps · [ ] Steps review
+- Current: Steps. The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner does not want Claude to see the name and the links of "Contacto": they write them in `.env` themselves, with the token of the counter of visits, as one of the Prerequisites of the Steps, and Claude never asks for them, nor opens the published page or a capture of it that shows them. Agreed with the owner: the Steps start with what only a trial can tell, which is the checks that the Plan leaves to the first step, and then the map, published and measured on the iPhone before the rest.
 
 ## 1. Spec — what and why
 
