@@ -105,11 +105,24 @@ export function startMap({ container, store, onFirstMove, onStationsVisible }: M
     map.on("render", noteStationsVisible);
   };
 
+  // A map that recovers returns as it was when it lost its memory, without what has changed since.
+  const redraw = () => {
+    const { data, view } = store.get();
+    if (data.status === "arrived") updateStations(map, data.stations);
+    showView(map, view, 0);
+  };
+
   map.on("movestart", noteFirstMove);
   // Unlike "load", it does not wait for the tiles, which may never arrive.
-  map.once("style.load", () => {
+  map.on("style.load", () => {
     isStyleReady = true;
-    addDotsWhenReady();
+    if (hasDots) redraw();
+    else addDotsWhenReady();
+  });
+  // A phone can take the graphics memory of a page in the background away, and the style is loaded again on
+  // return. A layer added in the meantime would take the place of the whole map.
+  map.on("webglcontextlost", () => {
+    isStyleReady = false;
   });
   store.subscribe(({ data, view }, previous) => {
     if (!hasDots) {

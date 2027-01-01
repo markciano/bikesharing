@@ -97,8 +97,8 @@ async function expectStationsVisible(page: Page): Promise<void> {
   await expect.poll(() => countVisibleMarks(page)).toBe(1);
 }
 
-// Journey 1. Verifies d018 R45, R48
-test("the page opens and the stations appear once their file arrives", async ({ page, tileRequests }) => {
+/** Holds the stations' file back until the returned function is called. */
+async function holdStations(page: Page): Promise<() => void> {
   let deliver = () => {};
   const delivery = new Promise<void>((resolve) => {
     deliver = resolve;
@@ -107,6 +107,12 @@ test("the page opens and the stations appear once their file arrives", async ({ 
     await delivery;
     await route.fallback();
   });
+  return deliver;
+}
+
+// Journey 1. Verifies d018 R45, R48
+test("the page opens and the stations appear once their file arrives", async ({ page, tileRequests }) => {
+  const deliver = await holdStations(page);
 
   // The page does not finish loading while the file, which it announces, is held back.
   await page.goto("/", { waitUntil: "domcontentloaded" });
@@ -116,6 +122,34 @@ test("the page opens and the stations appear once their file arrives", async ({ 
 
   deliver();
   await expectStationsVisible(page);
+});
+
+// A phone can take the graphics memory of the map away while the page is in the background.
+test("the stations that arrive while the map has no graphics memory appear on it when it recovers", async ({
+  page,
+  tileRequests,
+}) => {
+  const deliver = await holdStations(page);
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect.poll(() => tileRequests.length).toBeGreaterThan(0);
+
+  const memory = await page.locator("canvas").evaluateHandle((canvas: HTMLCanvasElement) => {
+    const extension = canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context");
+    if (!extension) throw new Error("The browser cannot simulate the loss");
+    return extension;
+  });
+  await memory.evaluate((extension) => extension.loseContext());
+  const response = page.waitForResponse("**/latest-station-count.json");
+  deliver();
+  await (await response).finished();
+  // One more turn of the page, so that it has used the file.
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve)));
+  const requestsBefore = tileRequests.length;
+  await memory.evaluate((extension) => extension.restoreContext());
+
+  await expectStationsVisible(page);
+  // The base map comes back too, so it asks for its tiles again.
+  await expect.poll(() => tileRequests.length).toBeGreaterThan(requestsBefore);
 });
 
 // Journey 6. Verifies d018 R38
