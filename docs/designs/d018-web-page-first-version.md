@@ -335,7 +335,7 @@ The folders of `web/` separate what is written from what is generated:
 A change is seen on the owner's computer first and then published, with no test copy on the internet in between. **refines [s024 › D10](../spikes/s024-web-page.md#d10-build-tool)**
 
 1. **While it is built:** Vite's local server shows the page on the computer and, through the home Wi-Fi, on the iPhone. It passes the requests for the data files on to the published page, so the page shows real data. If the phone cannot reach the computer, Chrome's device mode simulates its screen, which does not replace Safari on a real phone.
-2. **Before publishing:** `wrangler dev` serves the built page on the computer. Cloudflare's documentation does not confirm that it applies the security headers, so the first step checks it with `curl -I`; if it does not, the headers are checked right after publishing.
+2. **Before publishing:** `npm run preview` builds the page, downloads the published data files into `web/dist/`, since only the pipeline writes them there, and serves the result on the computer with `wrangler dev`. Cloudflare's documentation does not confirm that it applies the security headers, so the first step checks it with `curl -I`; if it does not, the headers are checked right after publishing.
 3. **Published:** the owner deploys the pipeline.
 
 - **Speed (R44):** it needs mobile data, so the map is published as soon as it is accepted locally, before the rest of the page. Nobody has the link until D7.
@@ -676,6 +676,7 @@ web/
 │   └── visits/visits.ts             (new)       Loads the counter of visits
 ├── scripts/
 │   ├── check-web.sh                 (new)       Every check of the page, in one command
+│   ├── preview.sh                   (new)       Serves the built page on the computer, with the published data
 │   ├── build-map-style.ts           (new)       Writes `base-style.json` from OpenFreeMap's Positron
 │   └── measure-deployments.ts       (new)       Errors while deploying, and time until new data is seen
 ├── tools/
@@ -1333,7 +1334,7 @@ export const VISITS_TOKEN: string;
 - **Values of the page:** the five variables of [Build and deployment](#build-and-deployment) come from the environment or, if they are not there, from the `.env` of the project's root, with Vite's `loadEnv` limited to those names, so that no secret of that file reaches the page.
 - **Local server:** it passes the requests for the data files on to `PAGE_BASE_URL`, and does not start without it. The build does not need it.
 - **`index.html`:** the build writes in it the title, the sentence and the address of the shared card, from `texts/es.ts` and `PAGE_BASE_URL`.
-- **`npm` scripts:** `dev`, `build`, `test` (unit and contract tests) and `test:e2e`.
+- **`npm` scripts:** `dev`, `build`, `preview` (`scripts/preview.sh`), `test` (unit and contract tests) and `test:e2e`.
 - **TypeScript that Node runs as it is:** the scripts of `web/scripts/` use `tokens.ts` with no build, so the imports name the `.ts` file and the code uses only types that can be erased (`allowImportingTsExtensions`, `erasableSyntaxOnly`).
 
 #### `scripts/build-map-style.ts`
@@ -1384,6 +1385,13 @@ export function summarise(samples: readonly Sample[], deployments: readonly numb
 
 - **Responsibility:** every check of the page, fastest first, stopping at the first failure: types, unit and contract tests, build and browser tests. The build receives invented values, never those of `.env`.
 - **Contract:** `bash web/scripts/check-web.sh`, from any folder. As in `check-pipeline.sh`, outside CI it prints only what fails and the closing lines. It installs nothing: `npm ci` and Playwright's Chromium come before, in a step of the CI job and in the Prerequisites on the owner's computer.
+
+#### `scripts/preview.sh`
+
+- **Responsibility:** serves the built page on the computer as it will be published, for the owner's check before publishing ([Checks before publishing](#checks-before-publishing)).
+- **Contract:** `npm run preview --prefix web`, run by the owner. It builds the page, downloads `latest-station-count.json` from `PAGE_BASE_URL` into `web/dist/`, and starts `wrangler dev`. A later data file is added to its list.
+- **Address of the page:** it takes only `PAGE_BASE_URL` from `.env`, as `deploy.sh` does, and stops without it or if a download fails, naming what is missing.
+- **Data that does not change:** the downloaded file stays as it was, so after about 30 min the page shows the mark of late data (D4), as it should.
 
 #### Pipeline: `modal_image.py`, `run.py` and `deploy.sh`
 
