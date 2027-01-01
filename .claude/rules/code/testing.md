@@ -4,11 +4,12 @@ paths:
   - "capture/**"
   - "contracts/**"
   - "monitoring/**"
+  - "web/**"
 ---
 
 # Testing rules (all languages)
 
-Reasons and per-component detail: [testing strategy](../../../docs/testing-strategy.md); read only the section of the component you touch. Tool-specific rules are in `python.md`, `sql.md`, `cloudflare-worker.md` and `terraform.md`.
+Reasons and per-component detail: [testing strategy](../../../docs/testing-strategy.md); read only the section of the component you touch. Tool-specific rules are in `python.md`, `sql.md`, `cloudflare-worker.md`, `web-page.md` and `terraform.md`.
 
 ## Principles
 
