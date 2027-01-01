@@ -2674,12 +2674,14 @@ The map in production, with its speed known before the rest of the page is built
 - **Status:** 💤 todo
 - **Who:** Owner
 - **Commit:** `docs: d018.s35 show the real page in the web style guide`
-- **R:** R2, R3, R4, R5, R6, R10, R11, R12, R16, R17, R18, R20, R21, R22, R23, R24, R26, R32, R35, R38, R39, R51
+- **R:** R1, R2, R3, R4, R5, R6, R10, R11, R12, R16, R17, R18, R20, R21, R22, R23, R24, R26, R32, R35, R38, R39, R47, R50, R51
 - **Model:** sonnet · medium
 - **Review:** no
+- **Records:** for each requirement of its R, whether the owner accepted its demonstration, with the device and the browser, or what its inspection found; and the date.
 
 #### Scope
 
+- this document (modified): the results, in [Implemented](#41-implemented).
 - `docs/images/web-style-guide/` (modified): `map-stations.png`, `map-availability.png`, `map-near.png` and `station-card.png`, captures of the real page with invented contact values. `fleet-use.png` stays, since T041.3 replaces it.
 
 #### Reads
@@ -2694,13 +2696,13 @@ The map in production, with its speed known before the rest of the page is built
 4. Leave `npm run preview --prefix web` open until its data is more than 30 min old, to see the mark of late data (R32).
 5. Open the page with the command with no WebGL of Step 5 (R39), and with the map's server blocked (R38).
 6. Start the local server again with the invented values of `check-web.sh` in place of the real ones, except `PAGE_BASE_URL`, with the command that Claude gives, and capture the four images.
-7. Claude does the inspections of R23 and R24, with `grep` over `web/src/` and `web/index.html`.
+7. Claude does the inspections of R23 and R24, with `grep` over `web/src/` and `web/index.html`, and repeats on the finished page those of R1 (Step 16), R21 (Step 18), R47 (Steps 24 and 27) and R50 (Step 21).
 
 #### Check
 
 - The owner accepts each demonstration. One that fails is corrected in its own commit before this step is closed.
 - Claude opens the four images: none shows the owner's name.
-- No text of the page is outside `texts/es.ts`, except the names that its [component](#textsests) leaves out, and every transition takes its duration from `TRANSITION_MS`.
+- No text of the page is outside `texts/es.ts`, except the names that its [component](#textsests) leaves out, and every transition takes its duration from `TRANSITION_MS`. The repeated inspections find what their steps set.
 
 ### Step 36 — Documents of the page
 
@@ -2741,7 +2743,7 @@ The map in production, with its speed known before the rest of the page is built
 - **R:** R19, R35, R43, R44, R46, R48, R49
 - **Model:** sonnet · medium
 - **Review:** no
-- **Records:** over 1 h and about 4 deployments, measured from the owner's computer: the requests, the failures (none expected), the old files that came back after a new one (none expected) and the seconds until new data was seen (less than 60 expected); the five times of `stations-visible` on the iPhone 15, against 4 of 5 in 2,500 ms or less; the visits sent to the counter in one opening with several cards, read in Chrome's network panel (1 expected); whether Cloudflare's panel shows visits the next day; and the date of each.
+- **Records:** over 1 h and about 4 deployments, measured from the owner's computer: the requests, the failures (none expected), the old files that came back after a new one (none expected) and the seconds until new data was seen (less than 60 expected); the five times of `stations-visible` on the iPhone 15, against 4 of 5 in 2,500 ms or less; the visits sent to the counter in one opening with several cards, read in Chrome's network panel (1 expected); whether Cloudflare's panel shows visits the next day; whether the other demonstrations of R19, R35, R43 and R46 were as their rows say, without the contact's values; the security headers that the published page returns (R48, R49); and the date of each.
 
 #### Scope
 
