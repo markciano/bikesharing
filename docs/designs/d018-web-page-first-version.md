@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 19.
+- Current: Step 20.
   - The branch is not merged before Step 21, which adds `**/dist` to `LOCAL_ONLY`.
   - The owner has no experience in web design: each piece is explained, in plain words, before they decide on it.
   - The owner does not want Claude to see the name and the links of "Contacto": Claude never asks for them, nor opens the published page or a capture of it that shows them.
@@ -2167,7 +2167,7 @@ The facts that the Plan left to the first step, each confirmed or corrected:
 
 ### Step 19 — Preview on the computer
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d018.s19 preview the built page on the computer`
 - **R:** —
