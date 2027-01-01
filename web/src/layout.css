@@ -1,0 +1,11 @@
+/* Base styles of the page, and the map filling the window. */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body { font: 15px/1.4 var(--font, sans-serif), sans-serif; color: var(--text); background: var(--land); }
+h1, h2, p, ul { margin: 0; padding: 0; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--text, currentColor); outline-offset: 2px; }
+
+/* By its ID, to win over the position that MapLibre's own styles give to its container. */
+#map { position: fixed; inset: 0; }
