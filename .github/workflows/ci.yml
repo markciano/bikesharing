@@ -20,6 +20,7 @@ jobs:
       capture: ${{ steps.filter.outputs.capture }}
       pipeline: ${{ steps.filter.outputs.pipeline }}
       monitoring: ${{ steps.filter.outputs.monitoring }}
+      web: ${{ steps.filter.outputs.web }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v4
@@ -46,6 +47,10 @@ jobs:
               - 'pipeline/src/bikesharing/core/run_settings.json'
               - 'docs/observability.md'
               - 'docs/observability-runbooks.md'
+              - '.github/workflows/ci.yml'
+            web:
+              - 'web/**'
+              - 'contracts/latest-station-count.json'
               - '.github/workflows/ci.yml'
 
   docs:
@@ -121,10 +126,36 @@ jobs:
           key: terraform-plugins-${{ runner.os }}-${{ hashFiles('monitoring/.terraform.lock.hcl') }}
       - run: bash scripts/check-monitoring.sh
 
+  web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      # Not cached, as Playwright recommends.
+      - run: npx playwright install --with-deps chromium
+      - run: bash scripts/check-web.sh
+      # The traces of the browser tests that failed.
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-test-results
+          path: web/test-results/
+
   # The only required check. `if: always()` keeps it from being skipped when a
   # job fails; a job skipped by its path filter passes.
   ci-passed:
-    needs: [changes, docs, capture, pipeline, monitoring]
+    needs: [changes, docs, capture, pipeline, monitoring, web]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
