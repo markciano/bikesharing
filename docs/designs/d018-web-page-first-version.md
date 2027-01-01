@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [ ] Steps review
-- Current: Steps review. The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner does not want Claude to see the name and the links of "Contacto": Claude never asks for them, nor opens the published page or a capture of it that shows them. The owner accepted that Steps 1, 3, 4, 18, 29 and 33 touch more than 3 files, since their parts can only be checked together.
+- Current: Steps review, in blocks of steps, one session each: B1 (1–5), in review · B2 (6–10) · B3 (11–17) · B4 (18–22) · B5 (23–27) · B6 (28–34) · B7 (35–38, and the pass over all the steps). The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner does not want Claude to see the name and the links of "Contacto": Claude never asks for them, nor opens the published page or a capture of it that shows them. The owner accepted that Steps 1, 3, 4, 18, 29 and 33 touch more than 3 files, since their parts can only be checked together.
 
 ## 1. Spec — what and why
 
@@ -1737,8 +1737,12 @@ The facts that the Plan left to the first step, each confirmed or corrected:
 
 1. Push the branch and open a draft PR with `Refs` to the task's issue.
 2. Look at the job `web` of the PR.
-3. Start the local server, with `npm run dev --prefix web -- --host`, and open its address in Chrome on the Mac and in Safari on the iPhone.
-4. In Chrome's network panel, with the cache off, count the requests of `latest-station-count.json`; do the same in Safari, from the Mac's Develop menu.
+3. Serve the built page with the real base map and the published data. Vite's local server does not serve for this check: it applies no security headers, and its page reloads by itself when it recovers a lost connection, which would hide a map that Safari has erased:
+   - build it, with `npm run build --prefix web`;
+   - download the data, with `curl -o web/dist/latest-station-count.json "<address of the page>/latest-station-count.json"`;
+   - serve it, with `npx --prefix web wrangler dev --config web/wrangler.jsonc --ip 0.0.0.0`, and leave it running until the end of Do 7;
+   - open `http://localhost:8787` in Chrome on the Mac, and `http://<IP address of the Mac>:8787` in Safari on the iPhone.
+4. In Chrome, move and zoom the map, and look in the console for violations of the policy. In its network panel, with the cache off, count the requests of `latest-station-count.json`; do the same in Safari, from the Mac's Develop menu.
 5. Ask for the published file twice, 5 s apart, with `curl -sI "<address of the page>/latest-station-count.json"`. Ask again with `-H 'If-None-Match: <the ETag of the response>'`.
 6. On the iPhone, leave Safari in the background for 30 min, with other apps in use, and return to the page.
 7. Open the page in Chrome with no WebGL: `open -na "Google Chrome" --args --user-data-dir=/tmp/chrome-no-webgl --disable-webgl`, a switch that [Chromium's code](https://chromium.googlesource.com/chromium/src/+/main/content/public/common/content_switches.cc) describes as disabling every version of WebGL. Copy the error of the console.
@@ -1747,7 +1751,7 @@ The facts that the Plan left to the first step, each confirmed or corrected:
 #### Check
 
 - The job `web` passes on GitHub: Chromium draws the map there, and Playwright answers the requests of the map's worker.
-- The console shows no violation of the policy. It is checked on the page that Step 4's command builds and serves, if `wrangler dev` applies the headers, and otherwise in Step 22.
+- The real map is drawn and the console shows no violation of the policy, if Step 3 saw that `wrangler dev` applies the headers; otherwise, it is checked in Step 22.
 - The stations' file is downloaded once in both browsers.
 - The two answers carry a `Date` that advances, and the third is a 304 with its own `Date`.
 - The map is still drawn on the iPhone after the 30 min.
