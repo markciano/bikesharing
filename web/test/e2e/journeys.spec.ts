@@ -186,6 +186,30 @@ for (const [name, file] of [
   });
 }
 
+test("the numbers of the stations appear when the typeface of the rings never arrives", async ({ page }) => {
+  await hold(page, "**/*.woff2");
+  let isNumberDrawn = false;
+  // Only the numbers use these letters, since the sample tiles of the base map are empty.
+  page.on("request", (request) => {
+    if (decodeURIComponent(request.url()).includes("/glyphs/Inter Bold/")) isNumberDrawn = true;
+  });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expectStationsVisible(page);
+
+  // On bicing-1, which stays under the pointer while the map comes closer.
+  await page.mouse.move(640, 360);
+  await expect
+    .poll(
+      async () => {
+        await page.mouse.wheel(0, -200);
+        return isNumberDrawn;
+      },
+      // Longer than the page waits for the typeface.
+      { timeout: 10_000 },
+    )
+    .toBe(true);
+});
+
 // Journey 6. Verifies d018 R38
 test("the stations appear when the base map does not load", async ({ page }) => {
   await page.route(`${BASE_MAP_ORIGIN}/**`, (route) => route.abort());

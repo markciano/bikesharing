@@ -1062,7 +1062,7 @@ export function shiftToShow(point: Point, size: Size, covered: CoveredEdges): Po
 #### `map/rings.ts`
 
 - **Responsibility:** draws the images of the stations, each one with its ring, as `ringImage` in the mock-up does, its centre, its initial and a white edge. **DI3**
-- **Contract:** 44 images: 21 shares and the one of `off` per system, at three times their size so that they are sharp. It waits for the typeface of the initials.
+- **Contract:** 44 images: 21 shares and the one of `off` per system, at three times their size so that they are sharp. It waits for the typeface of the initials, up to 3 s; without it, they are drawn in the typeface of the system.
 
 ```ts
 /** Pixels of the image per pixel on the map. */
