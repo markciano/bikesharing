@@ -2370,7 +2370,7 @@ The map in production, with its speed known before the rest of the page is built
 #### Scope
 
 - `web/src/map/view.ts` (modified): the click or tap, the mark of the open station and the movement of `shiftToShow`.
-- `web/src/main.ts` (modified): `coveredEdges` measures the panels in their final place.
+- `web/src/main.ts` (modified): `coveredEdges` measures the card in its final place. On a phone, it measures up to the top of the card until Step 30 adds the switch over it.
 - `web/test/e2e/journeys.spec.ts` (modified): journey 2 without the address, which comes in Step 27, and the click of journey 6.
 
 #### Reads
@@ -2516,19 +2516,20 @@ The map in production, with its speed known before the rest of the page is built
 - **Status:** 💤 todo
 - **Who:** Claude
 - **Commit:** `feat: d018.s30 switch between the two views of the map`
-- **R:** R7, R8, R18, R24, R39
+- **R:** R7, R8, R18, R24, R35, R39, R51
 - **Model:** opus · medium
 - **Review:** code
 
 #### Scope
 
 - `web/src/view-switch/view.ts` and `web/src/view-switch/view-switch.css` (new): their [component](#view-switchviewts).
-- `web/src/main.ts` (modified): connects the switch.
+- `web/src/main.ts` (modified): connects the switch, and `coveredEdges` measures, on a phone with the card open, up to the top of the switch and its legend.
 - `web/test/e2e/journeys.spec.ts` (modified): journey 4.
 
 #### Reads
 
 - [`view-switch/view.ts`](#view-switchviewts), and D5 for the legend on one line.
+- [`map/camera.ts`](#mapcamerats): the covered edges with the card open.
 - [Tests](#tests): how journey 4 drags the map first.
 - `spikes/web-page/screen-layout/mockup.html`, lines 53–69; `mockup.css`, lines 52–79; `mockup.js`, lines 188–214.
 
