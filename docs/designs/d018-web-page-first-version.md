@@ -561,7 +561,7 @@ The documents that state rules are written in this Plan, since the code has to m
 
 The documents that describe what exists change when it is built:
 
-- **[Architecture](../architecture.md):** the web page stops being pending.
+- **[Architecture](../architecture.md):** the web page stops being pending, with the two outside services that it uses, how it reaches the public and how it is protected.
 - **`CLAUDE.md`:** Project structure shows the subfolders of `web/`.
 - **[Web style guide](../web-style-guide.md):** the images of the real page, its icon, and the link to `tokens.ts`, which holds the exact values.
 - **[cloudflare.md](../sources/cloudflare.md):** the results of the [measures in production](#measures-in-production).
@@ -713,7 +713,7 @@ CLAUDE.md                            (modified)  Subfolders of `web/` in Project
     └── testing.md                   (modified)  Applies to `web/`
 
 docs/
-├── architecture.md                  (modified)  The web page is built
+├── architecture.md                  (modified)  The web page is built: its outside services, its deployment and its protection
 ├── testing-strategy.md              (modified)  Section of the web page
 ├── web-style-guide.md               (modified)  Mark of late data, movement of the card and low screen; when built, real images, the icon and link to `tokens.ts`
 ├── images/web-style-guide/          (modified)  Images of the real page, built with the invented values of `check-web.sh`, except `fleet-use.png`, which T041.3 replaces; `icon.svg` leaves
@@ -2715,15 +2715,20 @@ The map in production, with its speed known before the rest of the page is built
 
 #### Scope
 
-- `docs/architecture.md` (modified): the web page is built, and its two `TODO(T041)` leave.
+- `docs/architecture.md` (modified): the web page is built, and its two `TODO(T041)` leave:
+  - §3: the two outside services that the visitor's browser uses, in the diagram and in the list: OpenFreeMap, which serves the base map, and Cloudflare Web Analytics, which counts the visits without cookies;
+  - §4.5: what the page shows today, the map and the station card, and that the stations are still seen if the base map fails;
+  - §5: the introduction and the table, in the present;
+  - §7 and §8.4 › Deployments: the page is built with the pipeline's image, when the owner deploys it, and each run publishes that build with its new data;
+  - §8.5: the page never shows a text of the sources as HTML, and its security policy only lets it run code of its own and of the counter.
 - `CLAUDE.md` (modified): Project structure shows the subfolders of `web/`.
 - `docs/web-style-guide.md` (modified): the page itself, and not the mock-up, shows the layout, and its texts match the new images.
 
 #### Reads
 
-- [Documents and rules](#documents-and-rules).
-- `grep -n "web page\|TODO(T041)" docs/architecture.md`, and only the sections that it points to.
-- `.claude/rules/docs/architecture.md`: how that document is written.
+- [Documents and rules](#documents-and-rules), [Build and deployment](#build-and-deployment) and [Security](#security).
+- `docs/architecture.md`, only the sections that the Scope names.
+- `.claude/rules/docs/architecture.md` and `.claude/rules/docs/system-documents.md`: how that document is written.
 - `docs/web-style-guide.md`, lines 1–7 and 45–57: the links to the mock-up.
 
 #### Do
