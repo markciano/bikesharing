@@ -840,10 +840,20 @@ export interface RequestTimes {
 }
 export const REQUEST_TIMES: RequestTimes = { pollMs: 5 * 60_000, retryMs: 30_000, timeoutMs: 20_000 };
 
+/** The browser's tab, as far as the requests need it. */
+export interface Tab {
+  isVisible(): boolean;
+  /** Calls the listener each time the tab becomes visible or hidden. */
+  onChange(listener: () => void): void;
+}
+
 export interface RequestOptions {
   readonly url: string;
   readonly times: RequestTimes;
   readonly clock: Clock;
+  readonly tab: Tab;
+  /** The browser's `fetch`. */
+  readonly send: (url: string, init: RequestInit) => Promise<Response>;
   readonly onArrived: (stations: Stations) => void;
   readonly onFailed: () => void;
 }
@@ -852,6 +862,7 @@ export interface RequestOptions {
 export function startRequests(options: RequestOptions): void;
 ```
 
+- **No browser inside:** `main.ts` gives it the tab and `fetch`. The rest, such as `setTimeout`, `AbortController` and `Response`, exists in Node too, so its tests need no browser.
 - **Failed:** no response within `timeoutMs`, an error status or a damaged file. The three call `onFailed`, once per request.
 - **One at a time:** the wait for the next request starts when the previous one ends, and a request that runs out of time is cancelled, so an old response never arrives after a newer one.
 - **Tab hidden:** the wait is cancelled. A request already sent goes on, and its result is used.
@@ -1237,11 +1248,19 @@ export function startCredits(root: HTMLElement, texts: Texts): Credits;
 - **Contract:**
 
 ```ts
-/** Does nothing if the page is not open at its published address. */
-export function startVisits(browser: Window, publishedAddress: string, token: string): void;
+export interface CounterScript {
+  readonly src: string;
+  /** Value of the script's `data-cf-beacon` attribute, with the token and `"spa": false`. */
+  readonly settings: string;
+}
+/** Returns the script to load, or null if the page is not open at its published address. */
+export function counterScript(openOrigin: string, publishedAddress: string, token: string): CounterScript | null;
+
+/** Adds the script of `counterScript` to the page, if there is one. */
+export function startVisits(page: Document, publishedAddress: string, token: string): void;
 ```
 
-- **Address or token empty,** as in a build that does not receive them: it does nothing.
+- **Address or token empty,** as in a build that does not receive them: `counterScript` returns null.
 - **Stations that do not appear:** `main.ts` calls it when the first request fails or the map is not available, so that visit is counted too (R46). It is called once per opening, whichever comes first.
 
 #### `texts/es.ts`
@@ -1305,7 +1324,7 @@ export const VISITS_TOKEN: string;
   2. the card, the title box, the switch and the credits;
   3. the history, the map and the requests;
   4. the clock's `time-passed`, every minute and when the tab becomes visible.
-- **Between parts:** the map's `onFirstMove` folds the title box and the credits, and its `onStationsVisible` starts the time of the credits and the counter of visits. `coveredEdges` measures the panels here, since no part knows the others.
+- **Between parts:** the map's `onFirstMove` folds the title box and the credits, and its `onStationsVisible` starts the time of the credits and the counter of visits. `coveredEdges` measures the panels here, since no part knows the others. The requests receive from here the browser's `fetch` and the visibility of the tab.
 
 #### `vite.config.ts` and `tsconfig.json`
 
@@ -1434,7 +1453,7 @@ The owner does the demonstrations, on the iPhone and on the computer, with real 
 
 | R | Method | What is verified | Level |
 |---|---|---|---|
-| R25, R27 | Test | With a simulated clock, `startRequests` asks every 5 min while the tab is visible, not while it is hidden, and at once when it returns, never with two requests open; the `Date` of each response corrects the clock | unit |
+| R25, R27 | Test | With simulated time, and the tab and the responses given by the test, `startRequests` asks every 5 min while the tab is visible, not while it is hidden, and at once when it returns, never with two requests open; the `Date` of each response corrects the clock | unit |
 | R26 | Test | `stations-arrived` keeps the open station and the view, and closes the card of a station that is no longer in the data | unit |
 | R26 | Demonstration | With a card open while new data arrives, its time and that of the title box change, the card stays open and the map does not move | — |
 | R27 | Test | `createClock` corrects a device clock that is hours off, and keeps its last correction without a valid `Date`; `systemTimes` takes the most recent time of present and absent stations | unit |
@@ -1480,7 +1499,7 @@ The owner does the demonstrations, on the iPhone and on the computer, with real 
 | R43 | Demonstration | The published link, sent in a chat, shows the card | — |
 | R44 | Analysis | At least 4 of 5 first loads on the iPhone take 2,500 ms or less ([Measures in production](#measures-in-production)) | — |
 | R45 | Test | Journey 1: the mark `stations-visible` is absent while the stations' file is held back, and appears once it is delivered | e2e |
-| R46 | Test | `startVisits` loads nothing outside the published address, or when the address or the token is empty, and loads the script with `"spa": false` in it | unit |
+| R46 | Test | `counterScript` returns null outside the published address, or when the address or the token is empty, and otherwise the script with the token and `"spa": false` | unit |
 | R46 | Demonstration | On the published page, opening several cards counts as one visit, the browser stores nothing, and with the script blocked the page works the same; opened from a link with a station and a view, no request to the counter holds either, as the browser's network panel shows | — |
 | R48 | Test | Every journey fails with a violation of the policy, if `wrangler dev` applies the headers | e2e |
 | R48, R49 | Inspection | `_headers` holds the policy of [Security](#security), and `curl -I` on the published page returns it | — |
