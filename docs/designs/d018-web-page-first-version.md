@@ -513,7 +513,7 @@ Three facts can only be known with the page published. Each is measured once, by
   - it ends with a summary of both.
 - **Expected result:** no error, and new data seen in less than 1 min. If it is not met, the page keeps its last data and asks again (R25, R37), so the result is recorded and the owner decides whether to correct it.
 - **Limit:** the script measures from one place, enough for a page about Barcelona.
-- **Where the results go:** [cloudflare.md](../sources/cloudflare.md), whose card says today that neither is documented, and [ADR-0033](../decisions/0033-data-published-by-redeploying-static-assets.md), which lists them as not measured.
+- **Where the results go:** [cloudflare.md](../sources/cloudflare.md), whose card says today that neither is documented. [ADR-0033](../decisions/0033-data-published-by-redeploying-static-assets.md) lists them as not measured and stays as it is, since an accepted ADR is not edited; it links to that card.
 - **Later files:** the script takes a list of files, so a task that publishes more can repeat the measure with them.
 
 #### Tests
@@ -564,7 +564,7 @@ The documents that describe what exists change when it is built:
 - **[Architecture](../architecture.md):** the web page stops being pending.
 - **`CLAUDE.md`:** Project structure shows the subfolders of `web/`.
 - **[Web style guide](../web-style-guide.md):** the images of the real page, its icon, and the link to `tokens.ts`, which holds the exact values.
-- **[cloudflare.md](../sources/cloudflare.md) and [ADR-0033](../decisions/0033-data-published-by-redeploying-static-assets.md):** the results of the [measures in production](#measures-in-production).
+- **[cloudflare.md](../sources/cloudflare.md):** the results of the [measures in production](#measures-in-production).
 
 One command, `web/scripts/check-web.sh`, checks the types, runs the unit and contract tests, builds the page and runs the browser tests on that build. It is the same on the owner's computer and in CI, as `check-pipeline.sh` is for the pipeline. The page needs no deployment script, since the pipeline publishes it ([Build and deployment](#build-and-deployment)).
 
@@ -717,8 +717,7 @@ docs/
 ├── testing-strategy.md              (modified)  Section of the web page
 ├── web-style-guide.md               (modified)  Mark of late data, movement of the card and low screen; when built, real images, the icon and link to `tokens.ts`
 ├── images/web-style-guide/          (modified)  Images of the real page, built with the invented values of `check-web.sh`, except `fleet-use.png`, which T041.3 replaces; `icon.svg` leaves
-├── sources/cloudflare.md            (modified)  Results of the measures in production
-└── decisions/0033-data-published-by-redeploying-static-assets.md (modified)  The same
+└── sources/cloudflare.md            (modified)  Results of the measures in production
 ```
 
 ### 2.5 Components
@@ -2786,17 +2785,16 @@ The page in production, with every check that only the published one allows:
 #### Scope
 
 - `docs/sources/cloudflare.md` (modified): what a visitor receives while the page is deployed, and how soon new data is seen, with their date.
-- `docs/decisions/0033-data-published-by-redeploying-static-assets.md` (modified): both stop being listed as not measured.
 
 #### Reads
 
 - [Implemented](#41-implemented): the results of Step 37.
-- `docs/sources/cloudflare.md` › Workers Static Assets, and ADR-0033 › Negative and More information.
-- `.claude/rules/docs/source-cards.md` and `.claude/rules/docs/adr.md`.
+- `docs/sources/cloudflare.md` › Workers Static Assets.
+- `.claude/rules/docs/source-cards.md`.
 
 #### Do
 
-1. Update both documents.
+1. Update the card.
 2. Give the owner the PR that closes the task, with `Closes` to its issue. It is merged after the review of `/implement d018 review`.
 
 #### Check
