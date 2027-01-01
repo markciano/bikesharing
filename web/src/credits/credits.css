@@ -35,7 +35,9 @@
 
 /* Computer: at the bottom right, with the button at the right of the text, which takes one line if it fits beside the column. */
 @media (min-width: 800px) and (min-height: 500px) {
-  .credits { --taken: calc(62px + var(--column-width)); flex-direction: row; }
+  .credits { --taken: calc(54px + var(--column-width)); flex-direction: row; }
+  /* Lower than on a phone, since the text takes one line. */
+  .credits-toggle { width: 22px; height: 22px; line-height: 22px; }
   .bottom > .credits { position: fixed; right: var(--edge-right); bottom: var(--edge-bottom); }
   .credits-text { display: flex; flex-wrap: wrap; justify-content: flex-end; column-gap: 14px; margin: 0 0 0 10px; }
 }
