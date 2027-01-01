@@ -2622,7 +2622,7 @@ The map in production, with its speed known before the rest of the page is built
 #### Reads
 
 - [Card of a shared link and icon](#card-of-a-shared-link-and-icon), D10 and [`vite.config.ts` and `tsconfig.json`](#viteconfigts-and-tsconfigjson).
-- `web/src/map/view.ts` and `web/src/map/station-layers.ts`: what the tool reuses.
+- `web/src/map/view.ts`, `web/src/map/camera.ts` and `web/src/map/station-layers.ts`: what the tool reuses.
 - `grep -rn "icon.svg" docs`: every link to the icon.
 
 #### Do
@@ -2630,7 +2630,7 @@ The map in production, with its speed known before the rest of the page is built
 1. Update journey 1 and see it fail. The address of the image is `https://page.example/share-card.png`, from the invented values of `check-web.sh`.
 2. Write the tags of `index.html`, and fill them in `vite.config.ts` with Vite's `transformIndexHtml`.
 3. Move `icon.svg`, and update its links.
-4. Write the tool. It reads the stations through the local server, as the page does.
+4. Write the tool. It reads the stations through the local server, as the page does. The map opens in the stations view, where `openingCamera` opens it on a computer, and can be moved and zoomed, so that the owner frames it before the capture.
 
 #### Check
 
@@ -2657,7 +2657,7 @@ The map in production, with its speed known before the rest of the page is built
 
 #### Do
 
-1. Open `http://localhost:5173/tools/share-card.html` in Chrome, with the local server on, and wait until the map is whole.
+1. Open `http://localhost:5173/tools/share-card.html` in Chrome, with the local server on, move and zoom the map until it shows the area that the card should have, and wait until it is whole.
 2. In the device mode, with a pixel ratio of 1, capture each of the two elements with "Capture node screenshot", and move both files to `web/public/` with their names.
 3. Claude adds the line to `index.html`.
 
