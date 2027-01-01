@@ -2430,7 +2430,7 @@ The map in production, with its speed known before the rest of the page is built
 - `web/src/address/history.ts` (new): its [component](#addresshistoryts).
 - `web/src/main.ts` (modified): the state starts with the selection of the address, and the history is connected.
 - `web/src/map/view.ts` (modified): the map of a link to a station opens on it, and its rings, initials and numbers go with the dots.
-- `web/test/e2e/journeys.spec.ts` (modified): journey 3 whole, and the address in journey 2.
+- `web/test/e2e/journeys.spec.ts` (modified): journey 3, and the address in journey 2. The link of journey 3 asks for the availability view, which the test checks in the address; its legend comes in Step 30.
 
 #### Reads
 
@@ -2524,7 +2524,7 @@ The map in production, with its speed known before the rest of the page is built
 
 - `web/src/view-switch/view.ts` and `web/src/view-switch/view-switch.css` (new): their [component](#view-switchviewts).
 - `web/src/main.ts` (modified): connects the switch, and `coveredEdges` measures, on a phone with the card open, up to the top of the switch and its legend.
-- `web/test/e2e/journeys.spec.ts` (modified): journey 4.
+- `web/test/e2e/journeys.spec.ts` (modified): journey 4, and in journey 3 the legend of the view that the link asks for.
 
 #### Reads
 
@@ -2535,7 +2535,7 @@ The map in production, with its speed known before the rest of the page is built
 
 #### Do
 
-1. Write journey 4 and see it fail.
+1. Update both journeys and see them fail.
 2. Write the switch and connect it.
 
 #### Check
