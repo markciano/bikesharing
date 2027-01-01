@@ -773,7 +773,7 @@ export function parseStationFile(text: string): Stations | null;
 export function isDrawn(station: Station): boolean;
 ```
 
-- **Damaged file:** one wrong station makes the whole file damaged, so no count is shown in doubt. Types, nulls and limits are those of `contracts/latest-station-count.schema.json`, which also asks for at least one station in `stations`: a file with none is damaged.
+- **Damaged file:** one wrong station makes the whole file damaged, so no count is shown in doubt. Types, nulls and limits are those of `contracts/latest-station-count.schema.json`, which also asks for at least one station in `stations`: a file with none is damaged. So is one with an instant that meets the schema's pattern but does not exist, such as `2026-13-45T00:00:00Z`.
 - **Fields not used:** `data_instant` and `last_reported` are not checked, since the page does not use them.
 - **Test station:** `bicing-536` is left out here, so that no other part, the address included, knows of it. A file with no other station is damaged, like one with none.
 - **Repeated station:** the first one counts, and `stations` is read before `stations_absent_from_latest_capture`.
@@ -1279,10 +1279,10 @@ export function startVisits(page: Document, publishedAddress: string, token: str
 | Counts of the card | `Bicis` · `Huecos` · `Capacidad` |
 | In the place of the counts | `Fuera de servicio` · `Sin datos desde el ${when}` |
 | Notes of the card | `Estación +P` · `El recuento lleva tiempo sin cambiar y puede no ser correcto` · `1 plaza no disponible, según ${system}` · `${n} plazas no disponibles, según ${system}` · `Más bicis y huecos que plazas, según ${system}` |
-| Time of the card | `Datos de las ${when}`, or `Datos del ${when}` when it is late |
+| Time of the card | `Datos de las ${when}`, or `Datos de la ${when}` from `01:00h` to `01:59h`; `Datos del ${when}` when it is late |
 | Only for screen readers | `Mapa de las estaciones` · `Vista del mapa` · `Sobre esta página` · `Créditos` · `Cerrar` · `Datos al día` · `Datos atrasados` |
 
-It also holds `locale`, `es-ES`. The names of the systems and those of the credits are the same in every language, so they are not texts.
+It also holds `locale`, `es-ES`. The names of the systems, those of the credits, and `LinkedIn` and `GitHub`, which name their logos for screen readers, are the same in every language, so they are not texts.
 
 #### `tokens.ts`, `icons.ts` and `build-values.ts`
 
@@ -1315,6 +1315,7 @@ export const CONTACT: Contact | null;
 export const VISITS_TOKEN: string;
 ```
 
+- **CSS variables:** `--font`; `--land`; `--surface`, `--text`, `--muted`, `--line` and `--radius`; `--bicing-solid`, `--bicing-soft`, `--ambici-solid` and `--ambici-soft`; `--off`; and, for the transitions, `--transition`, which is `TRANSITION_MS` with its unit, and `--ease`, their curve. The other tokens are used only by the map.
 - **Limits of the windows,** 800 and 500 px: CSS does not accept variables in its media queries, so they are written in the styles, and `camera.ts` repeats the first one, each with a comment that names the other.
 
 #### `main.ts`
@@ -1452,7 +1453,7 @@ The owner does the demonstrations, on the iPhone and on the computer, with real 
 | R21 | Inspection | The credits are fixed text of the page, and the map's own credits control is off | — |
 | R22 | Test | `repaint` returns only colours of the tokens and none of the layers left out, and fails with the names of the layers that keep a colour of the provider | unit |
 | R22 | Demonstration | The map against the mock-up, with the final greys | — |
-| R23 | Inspection | A search of `web/src/` and `index.html` finds no text of the page outside `texts/es.ts`, except the names of the systems and of the credits | — |
+| R23 | Inspection | A search of `web/src/` and `index.html` finds no text of the page outside `texts/es.ts`, except the names that its [component](#textsests) leaves out | — |
 | R24 | Inspection | Every transition takes its duration from `TRANSITION_MS` | — |
 | R24 | Demonstration | With "Reduce Motion" on in the iPhone, nothing moves on its way | — |
 
@@ -1468,7 +1469,7 @@ The owner does the demonstrations, on the iPhone and on the computer, with real 
 | R28, R29, R30, R33 | Test | `titleContent` gives one line with the check mark and the most recent time of both when no system is late; one per system, each with its symbol and its time, when any is; and the warning of the button only then. Every time has its weekday and date | unit |
 | R31 | Test | `cardContent` marks the time only when the data of the station's system is late | unit |
 | R32 | Demonstration | Both symbols, as line icons in the colour of the text, with the data of a sample file for the late one | — |
-| R33 | Test | `timeText` and `dayAndTimeText` give Barcelona's time in winter, in summer and at midnight, with the computer in another time zone; `cardContent` adds the date when the data is late and in "Sin datos desde el…" | unit |
+| R33 | Test | `timeText` and `dayAndTimeText` give Barcelona's time in winter, in summer and at midnight, with the computer in another time zone; `cardContent` adds the date when the data is late and in "Sin datos desde el…", and writes "de la" at 01:15 and "de las" at 21:45 | unit |
 
 #### Tests of the address
 
@@ -1488,7 +1489,7 @@ The owner does the demonstrations, on the iPhone and on the computer, with real 
 | R | Method | What is verified | Level |
 |---|---|---|---|
 | R36 | Test | `parseStationFile` accepts and rejects the cases of `contracts/latest-station-count.json`, and accepts those with an unknown field | contract |
-| R36 | Test | `parseStationFile` returns null with a text that is not JSON, and with a file whose only station is `bicing-536`; `startRequests` reports a failure with no response in 20 s, an error status or a damaged file, and tries again every 30 s until the first file, with no try while the tab is hidden | unit |
+| R36 | Test | `parseStationFile` returns null with a text that is not JSON, with a file whose only station is `bicing-536`, and with an instant that does not exist; `startRequests` reports a failure with no response in 20 s, an error status or a damaged file, and tries again every 30 s until the first file, with no try while the tab is hidden | unit |
 | R36 | Test | `titleContent` gives the message with the triangle, and `nextFold` opens the box with `request-failed` while the data is `failed` | unit |
 | R36 | Test | `card-closed` keeps the station of the address while the data is `waiting` or `failed`, and `stations-arrived` then opens it | unit |
 | R36 | Test | Journey 5, opened from a link to a station: the message appears over the map and, when the file arrives, the message goes and the card of that station opens. Playwright moves the browser's clock forward, so the test does not wait 30 s; it waits for the card and not for the mark, which that clock could affect | e2e |
@@ -1629,7 +1630,7 @@ The pipeline writes the data in the folder that the build will create, and `web/
    - the five values come from `loadEnv`, limited to their names, with the root of the repository as its folder;
    - the local server passes `/latest-station-count.json` on to `PAGE_BASE_URL`, and stops with a message that names the variable when it is missing. Vitest loads this file too, with [`mode` equal to `test`](https://vitest.dev/config/), and must not stop there;
    - Vitest runs only `test/unit/**` and `test/contract/**`, in Node.
-4. Add the `npm` scripts.
+4. Add the `npm` scripts. `test` is `vitest run`, which ends by itself; `vitest` alone would stay waiting for changes in a terminal, and `check-web.sh` with it.
 
 #### Check
 
@@ -2678,7 +2679,7 @@ The map in production, with its speed known before the rest of the page is built
 
 - The owner accepts each demonstration. One that fails is corrected in its own commit before this step is closed.
 - Claude opens the four images: none shows the owner's name.
-- No text of the page is outside `texts/es.ts`, except the names of the systems and of the credits, and every transition takes its duration from `TRANSITION_MS`.
+- No text of the page is outside `texts/es.ts`, except the names that its [component](#textsests) leaves out, and every transition takes its duration from `TRANSITION_MS`.
 
 ### Step 36 — Documents of the page
 
