@@ -14,6 +14,9 @@ export interface Credits {
 function link(name: string, url: string): HTMLAnchorElement {
   const anchor = document.createElement("a");
   anchor.href = url;
+  // In a new tab, so that the visitor keeps the map as it was.
+  anchor.target = "_blank";
+  anchor.rel = "noopener";
   anchor.textContent = name;
   return anchor;
 }
@@ -30,17 +33,17 @@ function createText({ credits }: Texts): HTMLParagraphElement {
   text.className = "credits-text";
   text.append(
     group(
-      link("OpenFreeMap", "https://openfreemap.org/"),
-      " © ",
-      link("OpenMapTiles", "https://openmaptiles.org/"),
-      " Data from ",
-      link("OpenStreetMap", "https://www.openstreetmap.org/copyright"),
-    ),
-    group(
-      `${credits.bikeData} `,
+      `${credits.data} `,
       link("Bicing", "https://www.bicing.barcelona/"),
       ` ${credits.and} `,
       link("AMBici", "https://www.ambici.cat/"),
+    ),
+    // The two that their licences require; OpenFreeMap, which serves the map, leaves its own name optional.
+    group(
+      `${credits.map} © `,
+      link("OpenMapTiles", "https://openmaptiles.org/"),
+      " © ",
+      link("OpenStreetMap", "https://www.openstreetmap.org/copyright"),
     ),
   );
   return text;

@@ -176,7 +176,7 @@ The streets, the sea and the names behind the stations come from [OpenFreeMap](h
 
 - **Risk accepted:** its [terms](https://openfreemap.org/tos/) give no guarantee, and the service may stop without notice. A temporary outage is the likely case, and nothing is done about it: the page keeps its own copy of the map's style and of its letters, so the stations with their initials and numbers, the card and the chart still work over a plain background. No alternative is prepared, since one person maintains the page and a permanent closure is unlikely. **refines [s013 › P5](s013-visualization-tool.md#55-production-inputs)**
 - **Letters of the map:** MapLibre does not use the page's typeface, but files with its letters already drawn (glyphs). They are generated once from Inter, in regular, bold and italic, and published with the page. The mock-up draws them in the browser instead.
-- **Credits:** `OpenFreeMap © OpenMapTiles Data from OpenStreetMap`, with their links. They fold as D5 sets.
+- **Credits:** `OpenFreeMap © OpenMapTiles Data from OpenStreetMap`, with their links. They fold as D5 sets. **→ [d018 › DI4](../designs/d018-web-page-first-version.md#43-decisions-taken-during-implementation)**
 - **Rejected:**
   - a map file of our own, since Cloudflare's static assets [do not serve parts of a file](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/), which this format needs; it would have to be split and renewed by hand;
   - MapTiler and Stadia Maps, since they need an account and have a monthly quota that abuse could use up, which would leave the map without its background;

@@ -28,10 +28,11 @@ export const ES = {
     outOfService: "Fuera de servicio",
   },
 
-  /** They go around the names of the two systems, which are links. */
+  /** They go around the names of the sources, which are links. */
   credits: {
-    bikeData: "Datos de las bicis:",
+    data: "Datos:",
     and: "y",
+    map: "Mapa:",
   },
 
   card: {
