@@ -681,9 +681,7 @@ def test_the_file_keeps_the_earlier_count_of_a_system_with_no_new_capture(
 
     assert publishing.publish is not None
     document = json.loads(
-        (
-            publishing.publish.web_dir / "public" / "latest-station-count.json"
-        ).read_text()
+        (publishing.publish.web_dir / "dist" / "latest-station-count.json").read_text()
     )
     captured = {(s["system"], s["captured_at"]) for s in document["stations"]}
     assert outcome == "succeeded"
@@ -712,9 +710,7 @@ def test_the_file_lists_a_station_out_of_the_latest_capture_as_absent(
 
     assert publishing.publish is not None
     document = json.loads(
-        (
-            publishing.publish.web_dir / "public" / "latest-station-count.json"
-        ).read_text()
+        (publishing.publish.web_dir / "dist" / "latest-station-count.json").read_text()
     )
     absent = {
         s["station_id"]: s
@@ -741,9 +737,7 @@ def test_a_built_file_logs_its_table_and_rows_once(
 
     assert publishing.publish is not None
     document = json.loads(
-        (
-            publishing.publish.web_dir / "public" / "latest-station-count.json"
-        ).read_text()
+        (publishing.publish.web_dir / "dist" / "latest-station-count.json").read_text()
     )
     built = _named(_events(tmp_path), "file_built")
     assert [(e["table"], e["rows"]) for e in built] == [

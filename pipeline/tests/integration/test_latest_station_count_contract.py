@@ -95,9 +95,7 @@ def test_the_file_built_from_the_fixtures_passes_the_schema_with_both_lists(
 
     assert run(config) == "succeeded"
 
-    document = json.loads(
-        (web_dir / "public" / "latest-station-count.json").read_text()
-    )
+    document = json.loads((web_dir / "dist" / "latest-station-count.json").read_text())
     assert list(VALIDATOR.iter_errors(document)) == []
     assert document["stations"]
     assert document["stations_absent_from_latest_capture"]

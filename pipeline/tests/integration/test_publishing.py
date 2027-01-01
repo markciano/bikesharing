@@ -84,7 +84,7 @@ def _calls(folder: Path) -> dict[str, object]:
 def test_the_file_is_written_as_utf8_json_to_the_assets_directory(
     tmp_path: Path,
 ) -> None:
-    assets_dir = tmp_path / "web" / "public"
+    assets_dir = tmp_path / "web" / "dist"
     document = {
         "generated_at": "2026-11-19T10:00:00Z",
         "stations": [{"name": "Plaça Catalunya"}],

@@ -14,6 +14,8 @@ scratch/
 # JavaScript / Cloudflare Workers
 node_modules/
 .wrangler/
+web/test-results/
+web/playwright-report/
 
 # Python
 __pycache__/
@@ -47,8 +49,6 @@ crash.log
 crash.*.log
 *.tfplan
 
-# The page's file, written by each run
-web/public/
 *.egg-info/
 *.egg
 .eggs/

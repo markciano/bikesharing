@@ -142,7 +142,7 @@ _WEB: Final = Path("web")
 _FILE_SCHEMA: Final = Path("contracts") / "latest-station-count.schema.json"
 
 # The Worker's assets directory, as web/wrangler.jsonc declares it.
-_ASSETS_DIR: Final = "public"
+_ASSETS_DIR: Final = "dist"
 # The window over which capture_volume takes each capture's median, so the
 # history holds the captures before the batch's first one in that window
 # (d008 #14, Transformation in dbt). The description of processed_objects_recent
