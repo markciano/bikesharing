@@ -924,6 +924,7 @@ export function createStore(initial: State): Store;
 - **Open station:** once the data has arrived, `openKey` is always a station that the page draws, or null:
   - `stations-arrived` and `address-read` set it to null when its station is not in the data or has no position (R26, R40);
   - `station-chosen` with such a station changes nothing.
+- **`card-closed` before the data arrives:** it changes nothing, since there is no card to close yet. Otherwise, a tap on the map while it loads, or after a failure, would lose the station of the link (R36).
 - **Open station that goes missing from the latest capture:** its card stays open and changes to "Sin datos desde el…" (R41).
 - **`request-failed`:** with data on the page, it only updates `now`. Without it, the status is `failed` until a file arrives, so the message does not blink with each new try.
 - **Browser that cannot draw the map:** the title box and the card of a linked station still work.
@@ -1483,6 +1484,7 @@ The owner does the demonstrations, on the iPhone and on the computer, with real 
 | R36 | Test | `parseStationFile` accepts and rejects the cases of `contracts/latest-station-count.json`, and accepts those with an unknown field | contract |
 | R36 | Test | `parseStationFile` returns null with a text that is not JSON; `startRequests` reports a failure with no response in 20 s, an error status or a damaged file, and tries again every 30 s until the first file, with no try while the tab is hidden | unit |
 | R36 | Test | `titleContent` gives the message with the triangle, and `nextFold` opens the box with `request-failed` while the data is `failed` | unit |
+| R36 | Test | `card-closed` keeps the station of the address while the data is `waiting` or `failed`, and `stations-arrived` then opens it | unit |
 | R36 | Test | Journey 5, opened from a link to a station: the message appears over the map and, when the file arrives, the message goes and the card of that station opens. Playwright moves the browser's clock forward, so the test does not wait 30 s; it waits for the card and not for the mark, which that clock could affect | e2e |
 | R37 | Test | `request-failed` with data on the page keeps it, and updates only the time | unit |
 | R38 | Test | Journey 6: with the base map refused, the stations appear and a click opens a card | e2e |
