@@ -10,7 +10,7 @@ Kind: a build task builds code or configuration and has every block. A document-
 - **Task:** T041.2
 - **Kind:** build
 - **ADRs:** [ADR-0032](../decisions/0032-static-web-page-for-visualization.md), [ADR-0033](../decisions/0033-data-published-by-redeploying-static-assets.md), [ADR-0058](../decisions/0058-web-page-written-by-hand-without-framework.md), [ADR-0059](../decisions/0059-maplibre-as-map-library.md)
-- **New ADRs from this doc:** `<ADRs created during this design, or "none">`
+- **New ADRs from this doc:** none
 
 ## Status
 
@@ -19,8 +19,8 @@ Phase: the blocks and reviews completed. A document-only task shows only Spec ·
 Current: where work resumes (the step being implemented, or the block and section of the design; — when complete), plus only what the next session cannot derive from the document, such as an instruction from the owner. Nothing it can re-derive: options, recommendations, files to read, later sections. A document-only task names the section. -->
 
 - State: Draft 📝
-- Phase: [x] Spec · [ ] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
-- Current: Plan, the rule documents of [Documents and rules](#documents-and-rules), none of them written yet; every section of the Plan is written. The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner does not want Claude to see the name and the links of "Contacto": they write them in `.env` themselves, with the token of the counter of visits, as one of the Prerequisites of the Steps, and Claude never asks for them, nor opens the published page or a capture of it that shows them. Agreed with the owner, to leave fewer gaps for the implementation without more sessions:
+- Phase: [x] Spec · [x] Plan · [ ] Plan review · [ ] Steps · [ ] Steps review
+- Current: Plan review. The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner does not want Claude to see the name and the links of "Contacto": they write them in `.env` themselves, with the token of the counter of visits, as one of the Prerequisites of the Steps, and Claude never asks for them, nor opens the published page or a capture of it that shows them. Agreed with the owner, to leave fewer gaps for the implementation without more sessions:
   - `review-plan` also checks Components against the unusual cases, such as data that is empty, null, late or repeated;
   - the Steps start with what only a trial can tell: the checks that the Plan leaves to the first step, and then the map, published and measured on the iPhone before the rest.
 
@@ -561,6 +561,7 @@ The documents that state rules are written in this Plan, since the code has to m
 The documents that describe what exists change when it is built:
 
 - **[Architecture](../architecture.md):** the web page stops being pending.
+- **`CLAUDE.md`:** Project structure shows the subfolders of `web/`.
 - **[Web style guide](../web-style-guide.md):** the images of the real page, the final greys and the link to `tokens.ts`.
 - **[cloudflare.md](../sources/cloudflare.md) and [ADR-0033](../decisions/0033-data-published-by-redeploying-static-assets.md):** the results of the [measures in production](#measures-in-production).
 
