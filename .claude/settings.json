@@ -18,6 +18,7 @@
       "Bash(bash pipeline/scripts/check-pipeline.sh)",
       "Bash(bash monitoring/scripts/check-monitoring.sh)",
       "Bash(bash web/scripts/check-web.sh)",
+      "Bash(npx --prefix web tsc --project web)", "Bash(npm run build --prefix web)",
 
       "Bash(node --version)", "Bash(python3 --version)", "Bash(duckdb --version)"
     ],
@@ -45,6 +46,8 @@
       "Bash(git push *)", "Bash(git pull *)", "Bash(git fetch *)",
 
       "Bash(gh api *)", "Bash(gh pr merge *)", "Bash(gh repo delete *)",
+
+      "Bash(npx --prefix web wrangler deploy *)",
 
       "Bash(terraform test)", "Bash(terraform test *)",
       "Bash(terraform -chdir=* test)", "Bash(terraform -chdir=* test *)",
