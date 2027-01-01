@@ -9,7 +9,7 @@ import type { StationKey, Stations } from "../data/station-file.ts";
 import type { View } from "../state.ts";
 import { TOKENS } from "../tokens.ts";
 import type { Point } from "./camera.ts";
-import { ringImages } from "./rings.ts";
+import { RING_RATIO, ringImages } from "./rings.ts";
 import { toFeatures } from "./stations.ts";
 
 type Value = number | string | ExpressionSpecification;
@@ -117,42 +117,24 @@ export function addDots(map: MapLibreMap, stations: Stations, view: View): void 
   }
 }
 
-/** Adds the rings, the initials and the numbers. */
-export function addDetail(map: MapLibreMap): void {
-  for (const [name, image] of ringImages()) map.addImage(name, image, { pixelRatio: 2 });
-  // Under the dots, which the white background of the rings would cover.
-  map.addLayer(
-    {
-      id: "rings",
-      type: "symbol",
-      source: SOURCE,
-      minzoom: RING_START,
-      layout: {
-        "icon-image": ["get", "ring"],
-        "icon-size": byZoom(RING_START, 0.5, RING_END, 0.8, 16, 1.15),
-        "icon-allow-overlap": true,
-        "icon-ignore-placement": true,
-        "symbol-sort-key": ORDER,
-      },
-      paint: { "icon-opacity": byZoom(RING_START, 0, RING_END, 1) },
-    },
-    DOTS.stations,
-  );
+/** Adds the rings, with the centre and the initial of each station, and the numbers. */
+export async function addDetail(map: MapLibreMap): Promise<void> {
+  const images = await ringImages();
+  for (const [name, image] of images) map.addImage(name, image, { pixelRatio: RING_RATIO });
+  // Over the dots, which would otherwise show on the ring of a station in front.
   map.addLayer({
-    id: "letters",
+    id: "rings",
     type: "symbol",
     source: SOURCE,
-    minzoom: 13.8,
+    minzoom: RING_START,
     layout: {
-      "text-field": ["get", "letter"],
-      "text-font": [`${TOKENS.font} Bold`],
-      "text-size": byZoom(13.8, 9, 16, 14),
-      // The "a" has no ascender, so it looks low where the "b" looks centred: it is raised, in parts of its size.
-      "text-offset": ["match", ["get", "letter"], "a", ["literal", [0, -0.09]], ["literal", [0, 0]]],
-      "text-allow-overlap": true,
-      "text-ignore-placement": true,
+      "icon-image": ["get", "ring"],
+      "icon-size": byZoom(RING_START, 0.5, RING_END, 0.8, 16, 1.15),
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+      "symbol-sort-key": ["get", "order"],
     },
-    paint: { "text-color": surface, "text-opacity": byZoom(13.8, 0, 14.1, 1) },
+    paint: { "icon-opacity": byZoom(RING_START, 0, RING_END, 1) },
   });
   map.addLayer({
     id: "numbers",

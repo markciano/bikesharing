@@ -92,7 +92,7 @@ export function startMap({ container, store, onFirstMove, onStationsVisible }: M
     performance.mark("stations-visible");
     onStationsVisible();
     // Only seen from near, so they wait for the dots.
-    addDetail(map);
+    void addDetail(map);
     void addTransitStations(map);
   };
 

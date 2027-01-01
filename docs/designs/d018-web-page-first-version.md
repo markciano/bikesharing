@@ -998,7 +998,7 @@ export function stationState(station: Station): StationState;
 /** Returns the bikes' part of the ring, from 0 to 100 in steps of 5, or null when the station is off. */
 export function ringShare(station: Station): number | null;
 
-/** Returns the name of a ring's image, e.g. `ring-bicing-35`, or `ring-off`. */
+/** Returns the name of a ring's image, e.g. `ring-bicing-35`, or `ring-bicing-off`. */
 export function ringName(system: System, share: number | null): string;
 
 export interface StationProperties {
@@ -1006,7 +1006,8 @@ export interface StationProperties {
   readonly system: System;
   readonly state: StationState;
   readonly ring: string;
-  readonly letter: 'b' | 'a';
+  /** Where two stations overlap, the one with the higher value goes in front: the one further south. */
+  readonly order: number;
   /** Empty when the station is off. */
   readonly bikes: string;
   readonly docks: string;
@@ -1019,6 +1020,7 @@ export function toFeatures(stations: Stations): GeoJSON.FeatureCollection<GeoJSO
 - **State, in this order:** `off` when the station is absent, does not rent, does not accept bikes, or its bikes or free docks are null or both zero; `empty` with no bikes; `full` with no free docks; `other` in the rest. The card uses the same function.
 - **Share:** bikes ÷ (bikes + free docks), so a count that does not add up to the capacity does not change it. In the state `other` it stays between 5 and 95, so both parts are always visible.
 - **Station with no position:** it is left out, with no warning.
+- **Order of two rings that overlap:** the one further south goes in front and, at the same height, the one further east. An order along a diagonal would tie the stations of many streets of Barcelona, which run at 45°. **DI3**
 
 #### `map/camera.ts`
 
@@ -1060,11 +1062,13 @@ export function shiftToShow(point: Point, size: Size, covered: CoveredEdges): Po
 
 #### `map/rings.ts`
 
-- **Responsibility:** draws the images of the rings, as `ringImage` in the mock-up does.
-- **Contract:** 43 images: 21 shares per system and `ring-off`, at twice their size so that they are sharp.
+- **Responsibility:** draws the images of the stations, each one with its ring, as `ringImage` in the mock-up does, its centre, its initial and a white edge. **DI3**
+- **Contract:** 44 images: 21 shares and the one of `off` per system, at three times their size so that they are sharp. It waits for the typeface of the initials.
 
 ```ts
-export function ringImages(): ReadonlyMap<string, ImageData>;
+/** Pixels of the image per pixel on the map. */
+export const RING_RATIO = 3;
+export function ringImages(): Promise<ReadonlyMap<string, ImageData>>;
 ```
 
 #### `map/station-layers.ts`
@@ -1075,8 +1079,8 @@ export function ringImages(): ReadonlyMap<string, ImageData>;
 ```ts
 /** Adds the source `stations`, the mark of the open station and the dots of both views. */
 export function addDots(map: MapLibreMap, stations: Stations, view: View): void;
-/** Adds the rings, the initials and the numbers. */
-export function addDetail(map: MapLibreMap): void;
+/** Adds the rings, with the centre and the initial of each station, and the numbers. */
+export function addDetail(map: MapLibreMap): Promise<void>;
 export function updateStations(map: MapLibreMap, stations: Stations): void;
 /** Fades from one view to the other; `fadeMs` is 0 when the device asks for less motion. */
 export function showView(map: MapLibreMap, view: View, fadeMs: number): void;
@@ -1085,7 +1089,7 @@ export function markStation(map: MapLibreMap, key: StationKey | null): void;
 export function stationAt(map: MapLibreMap, point: Point): StationKey | null;
 ```
 
-- **Order, from the bottom:** the mark of the open station, the rings, the dots of both views, the initials and the numbers. The rings are added after the dots but go under them, since their images have a white background that would cover them.
+- **Order, from the bottom:** the mark of the open station, the dots of both views, the rings and the numbers. The image of each ring holds its centre and its initial, so it covers its dot, and where two stations overlap, one covers the other whole. **DI3**
 
 #### `map/transit-stations.ts`
 
@@ -2844,3 +2848,4 @@ The page in production, with every check that only the published one allows:
 |---|---|---|---|---|
 | DI1 | [Data in the page](#data-in-the-page) | The requests of the data set no `cache` option, and the server's `Cache-Control` orders the check of each copy, as HTTP caching sets (RFC 9111) | `no-cache` repeats what the header orders, and with it Safari downloaded the file twice in every reload | Step 5 |
 | DI2 | [Base map](#base-map), R22, [Step 20](#step-20--greys-chosen-and-map-accepted) | The logos of metro, FGC and Rodalies are drawn in one dark grey, a little darker than the map's names, as the visual hierarchy of a base map sets; **replaces [s024 › D5](../spikes/s024-web-page.md#d5-visual-direction-and-screen-sizes)** | The owner wants the base map with no colour, so that only the bike systems have one | Step 20 |
+| DI3 | [`map/stations.ts`](#mapstationsts), [`map/rings.ts`](#mapringsts), [`map/station-layers.ts`](#mapstation-layersts) | Where two rings overlap, one covers the other whole, with a white edge, and the one further south goes in front, as maps order symbols that overlap | Drawn in separate layers, the parts of both mixed | Step 20 |

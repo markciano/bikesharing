@@ -77,8 +77,8 @@ describe("ringName", () => {
     expect(ringName("ambici", 35)).toBe("ring-ambici-35");
   });
 
-  it("names the ring of a station that is off the same in both systems", () => {
-    expect(ringName("ambici", null)).toBe("ring-off");
+  it("names the ring of a station that is off by its system, whose initial it holds", () => {
+    expect(ringName("ambici", null)).toBe("ring-ambici-off");
   });
 });
 
@@ -94,7 +94,7 @@ describe("toFeatures", () => {
           system: "bicing",
           state: "other",
           ring: "ring-bicing-15",
-          letter: "b",
+          order: expect.any(Number),
           bikes: "3",
           docks: "17",
         },
@@ -102,10 +102,20 @@ describe("toFeatures", () => {
     ]);
   });
 
-  it("gives an AMBici station its initial", () => {
+  it("gives an AMBici station the ring of its system", () => {
     const [feature] = features(station({ key: "ambici-1", system: "ambici" }));
 
-    expect(feature?.properties.letter).toBe("a");
+    expect(feature?.properties.ring).toBe("ring-ambici-15");
+  });
+
+  it.each([
+    ["the one further south", { latitude: 41.389 }],
+    ["the one further east, at the same height", { longitude: 2.171 }],
+    ["the one further south, even if it is as far to the west", { latitude: 41.389, longitude: 2.169 }],
+  ])("puts in front, of two stations that overlap, %s", (_case, changes) => {
+    const [behind, front] = features(station(), station({ key: "bicing-2", ...changes }));
+
+    expect(front?.properties.order).toBeGreaterThan(behind?.properties.order as number);
   });
 
   it("includes an absent station", () => {
@@ -128,13 +138,12 @@ describe("toFeatures", () => {
   });
 
   // Verifies d018 R9
-  it("gives a station that is off the ring of off, its initial and no numbers", () => {
+  it("gives a station that is off the ring of off of its system and no numbers", () => {
     const [feature] = features(station({ is_renting: false }));
 
     expect(feature?.properties).toMatchObject({
       state: "off",
-      ring: "ring-off",
-      letter: "b",
+      ring: "ring-bicing-off",
       bikes: "",
       docks: "",
     });

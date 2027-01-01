@@ -25,17 +25,22 @@ export function ringShare(station: Station): number | null {
   return state === "other" ? Math.min(95, Math.max(5, share)) : share;
 }
 
-/** Returns the name of a ring's image, e.g. `ring-bicing-35`, or `ring-off`. */
+/** Returns the name of a ring's image, e.g. `ring-bicing-35`, or `ring-bicing-off`. */
 export function ringName(system: System, share: number | null): string {
-  return share === null ? "ring-off" : `ring-${system}-${share}`;
+  return `ring-${system}-${share ?? "off"}`;
 }
+
+// Above 0, so that of two stations at the same height the one further east goes in front. Well below 1, since
+// many streets of Barcelona run at 45°, and the stations along some of them would tie.
+const EAST_WEIGHT = 0.2;
 
 export interface StationProperties {
   readonly key: StationKey;
   readonly system: System;
   readonly state: StationState;
   readonly ring: string;
-  readonly letter: "b" | "a";
+  /** Where two stations overlap, the one with the higher value goes in front: the one further south. */
+  readonly order: number;
   /** Empty when the station is off. */
   readonly bikes: string;
   readonly docks: string;
@@ -46,16 +51,17 @@ type StationFeature = GeoJSON.Feature<GeoJSON.Point, StationProperties>;
 function toFeature(station: Station): StationFeature {
   const state = stationState(station);
   const counts = state === "off" || station.absent ? null : station;
+  // Only drawn stations get here, so both coordinates are numbers.
+  const [longitude, latitude] = [station.longitude as number, station.latitude as number];
   return {
     type: "Feature",
-    // Only drawn stations get here, so both coordinates are numbers.
-    geometry: { type: "Point", coordinates: [station.longitude as number, station.latitude as number] },
+    geometry: { type: "Point", coordinates: [longitude, latitude] },
     properties: {
       key: station.key,
       system: station.system,
       state,
       ring: ringName(station.system, ringShare(station)),
-      letter: station.system === "bicing" ? "b" : "a",
+      order: longitude * EAST_WEIGHT - latitude,
       bikes: String(counts?.num_vehicles_available ?? ""),
       docks: String(counts?.num_docks_available ?? ""),
     },
