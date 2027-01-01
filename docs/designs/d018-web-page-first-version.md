@@ -1513,7 +1513,7 @@ The owner does the demonstrations, on the iPhone and on the computer, with real 
 
 | R | Method | What is verified | Level |
 |---|---|---|---|
-| R43 | Inspection | Built with `PAGE_BASE_URL`, `index.html` declares the title, the sentence and the full address of the image | — |
+| R43 | Test | Journey 1: the page, built with an invented `PAGE_BASE_URL`, declares the title, the sentence and the full address of the image | e2e |
 | R43 | Demonstration | The published link, sent in a chat, shows the card | — |
 | R44 | Analysis | At least 4 of 5 first loads on the iPhone take 2,500 ms or less ([Measures in production](#measures-in-production)) | — |
 | R45 | Test | Journey 1: the mark `stations-visible` is absent while the stations' file is held back, and appears once it is delivered | e2e |
@@ -2617,6 +2617,7 @@ The map in production, with its speed known before the rest of the page is built
 - `web/index.html` and `web/vite.config.ts` (modified): the language, the title, the sentence, the Open Graph tags with the address of the image, and the icon of the tab. Their values come from `texts/es.ts` and `PAGE_BASE_URL`.
 - `web/public/icon.svg` (new) and `docs/web-style-guide.md` (modified): the icon moves from `docs/images/web-style-guide/`, and the guide and this document ([Card of a shared link and icon](#card-of-a-shared-link-and-icon)) link to its new place.
 - `web/tools/share-card.html` and `web/tools/share-card.ts` (new): the map at 1200 × 630 px with its stations, no panels and its credit, and the icon at 180 × 180 px on a white background, since the iPhone paints black what is transparent.
+- `web/test/e2e/journeys.spec.ts` (modified): the row of R43 in journey 1.
 
 #### Reads
 
@@ -2626,14 +2627,14 @@ The map in production, with its speed known before the rest of the page is built
 
 #### Do
 
-1. Write the tags of `index.html`, and fill them in `vite.config.ts` with Vite's `transformIndexHtml`.
-2. Move `icon.svg`, and update its links.
-3. Write the tool. It reads the stations through the local server, as the page does.
+1. Update journey 1 and see it fail. The address of the image is `https://page.example/share-card.png`, from the invented values of `check-web.sh`.
+2. Write the tags of `index.html`, and fill them in `vite.config.ts` with Vite's `transformIndexHtml`.
+3. Move `icon.svg`, and update its links.
+4. Write the tool. It reads the stations through the local server, as the page does.
 
 #### Check
 
 - `bash web/scripts/check-web.sh` passes.
-- Inspection (R43), on the build of that command, which has invented values and is read by the browser test and not by Claude: journey 1 also checks the title, the sentence and the address `https://page.example/share-card.png`.
 - `grep -rnE "\]\([^)]*images/web-style-guide/icon\.svg" docs` finds no link to the old place.
 
 ### Step 34 — Images of the card and of the home screen
