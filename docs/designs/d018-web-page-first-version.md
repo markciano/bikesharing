@@ -1368,6 +1368,7 @@ export function repaint(style: StyleSpecification, tokens: Tokens): StyleSpecifi
 ```
 
 - **Starting point:** `repaint` and `scaled` of the mock-up. The letters point to `/glyphs/{fontstack}/{range}.pbf`, and the tiles keep the provider's address.
+- **Names:** in Catalan (`name:ca`), or else in the local language (`name`). The provider's style asks for the English one first.
 - **Change of the provider's style that leaves a colour of its own:** the script stops with the names of those layers and writes nothing, so the file in Git stays valid.
 
 #### `scripts/measure-deployments.ts`
