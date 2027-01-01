@@ -1208,6 +1208,7 @@ export const FOLD_AFTER_MS = 3_000;
 
 - **Start of the 3 s:** the arrival of the first data, so that the visitor has time to see it, also after a failure.
 - **Button used before:** the time no longer folds the box; the first movement of the map still does.
+- **Button used while the data is `failed`:** it does nothing, since the box does not fold then, and does not count as used.
 
 #### `title-box/view.ts`
 
@@ -2596,7 +2597,7 @@ The map in production, with its speed known before the rest of the page is built
 #### Do
 
 1. Write the test and see it fail.
-2. Write the script. It prints its progress every minute, and its output never holds the address of the page.
+2. Write the script. It measures only when it is run directly (`import.meta.main`, as in Step 11), so that the test uses no network. It prints its progress every minute, and its output never holds the address of the page.
 
 #### Check
 
@@ -2622,6 +2623,7 @@ The map in production, with its speed known before the rest of the page is built
 #### Reads
 
 - [Card of a shared link and icon](#card-of-a-shared-link-and-icon), D10 and [`vite.config.ts` and `tsconfig.json`](#viteconfigts-and-tsconfigjson).
+- [Build and deployment](#build-and-deployment): the address of the image in a build without `PAGE_BASE_URL`.
 - `web/src/map/view.ts`, `web/src/map/camera.ts` and `web/src/map/station-layers.ts`: what the tool reuses.
 - `grep -rn "icon.svg" docs`: every link to the icon.
 
@@ -2665,6 +2667,7 @@ The map in production, with its speed known before the rest of the page is built
 
 - `file web/public/share-card.png web/public/icon-home-screen.png` gives 1200 × 630 and 180 × 180.
 - Claude opens both images: the map with its stations and its credit, and the whole bike on white.
+- `bash web/scripts/check-web.sh` passes.
 
 ### Step 35 — The page accepted on the computer and on the iPhone
 
