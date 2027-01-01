@@ -464,7 +464,7 @@ The selection goes in the query string, the standard place for it, with names in
 
 #### Card of a shared link and icon
 
-- **Card (R43):** `index.html` declares the Open Graph tags, the same for every link. The image is a fixed file of `web/public/`, of 1200 × 630 px, with the map and its stations, no panels, and the credit "© OpenStreetMap", which its licence also asks for in images.
+- **Card (R43):** `index.html` declares the Open Graph tags, the same for every link. The image is a fixed file of `web/public/`, of 1200 × 630 px, with the map and its stations, no panels, and the credit "© OpenStreetMap", which its licence also asks for in images. It is a JPEG under 600 kB, the limit that [WhatsApp sets](https://developers.facebook.com/documentation/business-messaging/whatsapp/link-previews/) to show it, since a PNG of the map at that size could pass it.
 - **How the image is made:** once, when the map is finished. A second page of `web/tools/` shows the map at that size, and the owner saves a capture of it from Chrome.
 - **Address of the image:** the standard asks for the full address, so the build writes it from `PAGE_BASE_URL` ([Build and deployment](#build-and-deployment)).
 - **Icon of the browser tab:** a shared city bike with a thick straight tube from the pedals to the handlebar, a thin fork and seat tube, and an open basket, whose wheels are the rings of the map: the rear one in the red of Bicing and the front one in the blue of AMBici, each split into bikes, in its solid colour, and free docks, in its soft tone. The owner approved the drawing, [`icon.svg`](../images/web-style-guide/icon.svg), which moves to `web/public/` when the page is built, with a PNG copy for the home screen of the iPhone. The web style guide shows it.
@@ -632,7 +632,7 @@ web/
 │   ├── _headers                     (new)       Security headers
 │   ├── icon.svg                     (new)       Icon of the browser tab, moved from docs/images/web-style-guide/
 │   ├── icon-home-screen.png         (new)       The same, for the home screen of the iPhone
-│   ├── share-card.png               (new)       Image of the card of a shared link
+│   ├── share-card.jpg               (new)       Image of the card of a shared link
 │   ├── glyphs/                      (new)       Letters of the map, generated from Inter
 │   └── logos/                       (new)       Symbols of metro, FGC and Rodalies
 ├── src/
@@ -2629,7 +2629,7 @@ The map in production, with its speed known before the rest of the page is built
 
 #### Do
 
-1. Update journey 1 and see it fail. The address of the image is `https://page.example/share-card.png`, from the invented values of `check-web.sh`.
+1. Update journey 1 and see it fail. The address of the image is `https://page.example/share-card.jpg`, from the invented values of `check-web.sh`.
 2. Write the tags of `index.html`, and fill them in `vite.config.ts` with Vite's `transformIndexHtml`.
 3. Move `icon.svg`, update its link in this document and write the section "Icon" of the guide.
 4. Write the tool. It reads the stations through the local server, as the page does. The map opens in the stations view, where `openingCamera` opens it on a computer, and can be moved and zoomed, so that the owner frames it before the capture.
@@ -2650,7 +2650,7 @@ The map in production, with its speed known before the rest of the page is built
 
 #### Scope
 
-- `web/public/share-card.png` and `web/public/icon-home-screen.png` (new): captures of the tool of Step 33.
+- `web/public/share-card.jpg` and `web/public/icon-home-screen.png` (new): captures of the tool of Step 33, the first one turned into a JPEG.
 - `web/index.html` (modified): the icon of the home screen, with `apple-touch-icon`.
 
 #### Reads
@@ -2660,12 +2660,12 @@ The map in production, with its speed known before the rest of the page is built
 #### Do
 
 1. Open `http://localhost:5173/tools/share-card.html` in Chrome, with the local server on, move and zoom the map until it shows the area that the card should have, and wait until it is whole.
-2. In the device mode, with a pixel ratio of 1, capture each of the two elements with "Capture node screenshot", and move both files to `web/public/` with their names.
+2. In the device mode, with a pixel ratio of 1, capture each of the two elements with "Capture node screenshot". Move the icon to `web/public/icon-home-screen.png`, and turn the map into a JPEG with `sips -s format jpeg -s formatOptions 85 <capture> --out web/public/share-card.jpg`, a tool of macOS.
 3. Claude adds the line to `index.html`.
 
 #### Check
 
-- `file web/public/share-card.png web/public/icon-home-screen.png` gives 1200 × 630 and 180 × 180.
+- `file web/public/share-card.jpg web/public/icon-home-screen.png` gives 1200 × 630 and 180 × 180, and `ls -l web/public/share-card.jpg` gives less than 600,000 bytes. If not, the JPEG is made again with a lower `formatOptions`.
 - Claude opens both images: the map with its stations and its credit, and the whole bike on white.
 - `bash web/scripts/check-web.sh` passes.
 
