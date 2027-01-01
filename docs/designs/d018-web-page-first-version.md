@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [ ] Steps review
-- Current: Steps review, in blocks of steps, one session each: B1 (1–5), in review · B2 (6–10) · B3 (11–17) · B4 (18–22) · B5 (23–27) · B6 (28–34) · B7 (35–38, and the pass over all the steps). The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner does not want Claude to see the name and the links of "Contacto": Claude never asks for them, nor opens the published page or a capture of it that shows them. The owner accepted that Steps 1, 3, 4, 18, 29 and 33 touch more than 3 files, since their parts can only be checked together.
+- Current: Steps review, in blocks of steps, one session each: B1 (1–5), reviewed · B2 (6–10), next · B3 (11–17) · B4 (18–22) · B5 (23–27) · B6 (28–34) · B7 (35–38, and the pass over all the steps). The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner does not want Claude to see the name and the links of "Contacto": Claude never asks for them, nor opens the published page or a capture of it that shows them. The owner accepted that Steps 1, 3, 4, 18, 29 and 33 touch more than 3 files, since their parts can only be checked together.
 
 ## 1. Spec — what and why
 
@@ -1666,7 +1666,7 @@ The smallest page that proves the tools, the policy and the worker of the map to
 1. Write `index.html`. The early request is a `<link rel="preload" as="fetch" crossorigin>`; if Vite tries to resolve its address, it carries the `vite-ignore` attribute.
 2. Write `layout.css` and `main.ts`. The code requests the file with `cache: 'no-cache'`, as the real page will.
 3. Write `_headers`, with one policy for every path.
-4. Build the page, serve it with `npx --prefix web wrangler dev --config web/wrangler.jsonc` in the background, and read its headers with `curl -I`.
+4. Build the page, serve it with `npx --prefix web wrangler dev --config web/wrangler.jsonc` in the background, read its headers with `curl -I`, and stop the server, since Step 4 uses the same port.
 
 #### Check
 
@@ -1745,7 +1745,7 @@ The facts that the Plan left to the first step, each confirmed or corrected:
 4. In Chrome, move and zoom the map, and look in the console for violations of the policy. In its network panel, with the cache off, count the requests of `latest-station-count.json`; do the same in Safari, from the Mac's Develop menu.
 5. Ask for the published file twice, 5 s apart, with `curl -sI "<address of the page>/latest-station-count.json"`. Ask again with `-H 'If-None-Match: <the ETag of the response>'`.
 6. On the iPhone, leave Safari in the background for 30 min, with other apps in use, and return to the page.
-7. Open the page in Chrome with no WebGL: `open -na "Google Chrome" --args --user-data-dir=/tmp/chrome-no-webgl --disable-webgl`, a switch that [Chromium's code](https://chromium.googlesource.com/chromium/src/+/main/content/public/common/content_switches.cc) describes as disabling every version of WebGL. Copy the error of the console.
+7. Open the page in Chrome with no WebGL: `open -na "Google Chrome" --args --user-data-dir=/tmp/chrome-no-webgl --disable-webgl http://localhost:8787`, with a switch that [Chromium's code](https://chromium.googlesource.com/chromium/src/+/main/content/public/common/content_switches.cc) describes as disabling every version of WebGL. Copy the error of the console.
 8. Report to Claude what was seen, without the address of the page; Claude updates this document.
 
 #### Check
@@ -1756,7 +1756,7 @@ The facts that the Plan left to the first step, each confirmed or corrected:
 - The two answers carry a `Date` that advances, and the third is a 304 with its own `Date`.
 - The map is still drawn on the iPhone after the 30 min.
 - The error of MapLibre without WebGL is known, and how the code receives it.
-- `grep -n "first step" docs/designs/d018-web-page-first-version.md` finds only this step and the text of Status.
+- `grep -n "To check in the first step" docs/designs/d018-web-page-first-version.md` finds only this step, and [Checks before publishing](#checks-before-publishing) says whether `wrangler dev` applies the headers.
 
 ### Step 6 — Check of the stations' file
 
