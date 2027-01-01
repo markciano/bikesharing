@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [ ] Steps review
-- Current: Steps review, in blocks of steps, one session each: B1 (1–5), reviewed · B2 (6–10), reviewed · B3 (11–17), reviewed · B4 (18–22), reviewed · B5 (23–27), next · B6 (28–34) · B7 (35–38, and the pass over all the steps). The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner does not want Claude to see the name and the links of "Contacto": Claude never asks for them, nor opens the published page or a capture of it that shows them. The owner accepted that Steps 1, 3, 4, 17, 18, 24, 29 and 33 touch more than 3 files, since their parts can only be checked together.
+- Current: Steps review, in blocks of steps, one session each: B1 (1–5), reviewed · B2 (6–10), reviewed · B3 (11–17), reviewed · B4 (18–22), reviewed · B5 (23–27), reviewed · B6 (28–34), next · B7 (35–38, and the pass over all the steps). The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner does not want Claude to see the name and the links of "Contacto": Claude never asks for them, nor opens the published page or a capture of it that shows them. The owner accepted that Steps 1, 3, 4, 17, 18, 24, 29 and 33 touch more than 3 files, since their parts can only be checked together.
 
 ## 1. Spec — what and why
 
