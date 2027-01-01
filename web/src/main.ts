@@ -30,7 +30,9 @@ const map = new MapLibreMap({
 });
 
 async function requestStations(): Promise<FeatureCollection> {
-  const response = await fetch("/latest-station-count.json", { cache: "no-cache" });
+  // No `cache` option: the server already asks for a check before each use of a copy,
+  // and with `no-cache` Safari downloads the file twice when the page is reloaded.
+  const response = await fetch("/latest-station-count.json");
   if (!response.ok) {
     throw new Error(`The stations' file answered ${response.status}`);
   }

@@ -334,7 +334,7 @@ The folders of `web/` separate what is written from what is generated:
 A change is seen on the owner's computer first and then published, with no test copy on the internet in between. **refines [s024 › D10](../spikes/s024-web-page.md#d10-build-tool)**
 
 1. **While it is built:** Vite's local server shows the page on the computer and, through the home Wi-Fi, on the iPhone. It passes the requests for the data files on to the published page, so the page shows real data. If the phone cannot reach the computer, Chrome's device mode simulates its screen, which does not replace Safari on a real phone.
-2. **Before publishing:** `npm run preview` builds the page, downloads the published data files into `web/dist/`, since only the pipeline writes them there, and serves the result on the computer with `wrangler dev`. Cloudflare's documentation does not confirm that it applies the security headers, so the first step checks it with `curl -I`; if it does not, the headers are checked right after publishing.
+2. **Before publishing:** `npm run preview` builds the page, downloads the published data files into `web/dist/`, since only the pipeline writes them there, and serves the result on the computer with `wrangler dev`. `wrangler dev` applies the security headers of `_headers`, so a violation of the policy is seen here, before publishing.
 3. **Published:** the owner deploys the pipeline.
 
 - **Speed (R44):** it needs mobile data, so the map is published as soon as it is accepted locally, before the rest of the page. `deploy.sh` only deploys `main`, so the map reaches it in a PR of its own, which already includes the credits, since the licence of the map's data requires them. Nobody has the link until D7.
@@ -395,11 +395,11 @@ Each part that the visitor sees has its own folder in `web/src/`, with its code 
 The page reads `latest-station-count.json`, whose contract already has every field that the requirements use, so the pipeline's data does not change.
 
 - **Age of the data (R27):** the current time comes from the `Date` header of the last response, a standard of HTTP. The page keeps the difference between that time and the clock of the device, and corrects the clock with it. It calculates the age again every minute with no request, so the mark of late data appears on time even without a connection. The age of a system uses the most recent `captured_at` or `last_seen_at` of its stations.
-- **New data (R25):** each request asks the server whether the file has changed since the copy that the browser keeps (`ETag`, with `cache: 'no-cache'`), so an unchanged file is not downloaded again. It is sent when the page becomes visible and every 5 min while it is visible, one at a time.
+- **New data (R25):** each request asks the server whether the file has changed since the copy that the browser keeps (`ETag`), so an unchanged file is not downloaded again. The server's `Cache-Control: public, max-age=0, must-revalidate`, which Cloudflare adds by default, orders that check, so the code sets no `cache` option. The request is sent when the page becomes visible and every 5 min while it is visible, one at a time. **DI1**
 - **No answer:** a request without a response after 20 s, or with an error status, counts as a file that did not arrive (R36, R37).
 - **Check of the file (R36):** a function of our own checks every field that the page uses before the data reaches the state, with no library. Its tests read `contracts/latest-station-count.json`, the same cases as the pipeline's. The page ignores a field it does not know, although the contract forbids the pipeline to publish it, so the cases with a field outside the list are accepted here: a later task can add a field without breaking the published page.
 - **Later files:** each one adds its own types and check in `data/`.
-- **To check in the first step:** two requests a few seconds apart, answered from Cloudflare's cache, carry a `Date` that advances.
+- **`Date` from the cache:** it advances also in the answers that come from Cloudflare's cache, those of "not changed" (304) included.
 
 #### Base map
 
@@ -488,7 +488,7 @@ Cloudflare adds the security headers to every response from `web/public/_headers
 - **Worker of the map:** MapLibre prepares the map in a separate process, whose code is loaded as a file of the page. `map/` gives its address with `setWorkerUrl`, as [MapLibre's documentation](https://maplibre.org/maplibre-gl-js/docs/) sets for a policy without `blob:`, and Vite's `?worker&url` import, since the automatic detection can use a `blob:` address, which the policy forbids.
 - **Files inside the code:** Vite's `assetsInlineLimit` is `0`, so that no small file, such as a typeface, travels as a `data:` address that the policy forbids.
 - **Texts of the feeds:** they are written with `textContent`, never as HTML ([s013 › D6](../spikes/s013-visualization-tool.md#d6-visualization-security)).
-- **To check in the first step:** the real map works with this policy and the browser's console reports no violation, since MapLibre's documentation does not confirm the whole list. If its styles fail, `style-src` also accepts `'unsafe-inline'`; `script-src` is not widened without the owner's approval.
+- **Checked with the real map:** it works with this policy, and the consoles of Chrome and of Safari on the iPhone report no violation. `script-src` is not widened without the owner's approval.
 - **Later tasks:** data files published with the page need no change here; only a connection to another server does.
 
 #### Counter of visits
@@ -536,9 +536,9 @@ The tests follow the test pyramid: many fast ones of what the page calculates, a
 - **Fixed data, no internet:** Playwright answers every request to the data and to the base map with sample files, or makes it fail. A request to any other server fails the test.
 - **Clicks on the map:** the map is a drawing, with no element to look for, so the sample data has stations at known points: one in the centre of the opening map, others near it, and a point with none. Three more are so close together that all of them are in sight at the zoom of a link, so that journey 3 opens one from its link and clicks on the other two. In journey 4, the test drags the map first and clicks on a station away from the centre, so that a map that returned to its opening place or changed its zoom would fail it. That journey asks the browser for less motion, since MapLibre otherwise [keeps moving the map after a drag](https://raw.githubusercontent.com/maplibre/maplibre-gl-js/v6.23.1/src/ui/handler_manager.ts) and the station would not be at a known point.
 - **Waiting:** a test waits for something to appear, such as the mark `stations-visible` or a text, never for a fixed time. It looks for the elements by their text or role, not by their position or style.
-- **Security policy:** the page is served with `wrangler dev`, and a violation of the policy fails any of the six tests, as long as `wrangler dev` applies the headers ([Checks before publishing](#checks-before-publishing)).
+- **Security policy:** the page is served with `wrangler dev`, and a violation of the policy fails any of the six tests, since `wrangler dev` applies the headers ([Checks before publishing](#checks-before-publishing)).
 - **In CI:** only Chromium is installed, with no cache, as Playwright recommends. When a test fails, its trace is kept with the run.
-- **To check in the first step:** Chromium draws the map on GitHub's servers, which have no graphics card, and Playwright intercepts the requests of the map's worker.
+- **On GitHub's servers,** which have no graphics card, Chromium draws the map, and Playwright intercepts the requests of the map's worker.
 - **Left to the owner's eye:** the look, the smoothness and Safari on the iPhone. Screenshots are not compared, since small differences in how the map is drawn would raise false alarms.
 - **Later screens:** each adds one or two tests of its main journey, with no change to the others.
 
@@ -871,7 +871,8 @@ export function startRequests(options: RequestOptions): void;
 - **Tab visible again:** it asks at once. If a request is still open, it waits for it and, if it fails, asks again at once, only that time: a phone can freeze a request while the tab is hidden, and the visitor would otherwise wait 5 min for new data.
 - **Page opened in a hidden tab,** such as a link opened in the background: the first request is sent all the same, since `index.html` already announces the file. R25 applies from the second one.
 - **File with data older than that of the page,** which Cloudflare could serve for a moment after a deployment: it is shown like any other, with its own time, and the next request corrects it.
-- **To check in the first step:** the request that `index.html` announces is the one that the code uses, so the file is downloaded once; and an answer of "not changed" (304) also corrects the clock.
+- **Request announced by `index.html`:** it is the one that the code uses, so opening the page sends one request in Chrome and in Safari on the iPhone. When the page is reloaded, Safari sends a second one, which sometimes downloads the file again.
+- **Answer of "not changed" (304):** it carries its own `Date`, so it also corrects the clock.
 
 #### `state.ts`
 
@@ -1125,8 +1126,8 @@ export function startMap(options: MapOptions): void;
 - **Rotation and tilt:** both are off, with fingers, mouse and keyboard.
 - **MapLibre's own texts,** such as the name of the map for screen readers, come from the file of texts (R23).
 - **Letters:** the style gets the full address of `glyphs/` when the map is created, since MapLibre does not accept a relative one.
-- **To check in the first step:** how MapLibre 6 reports that it cannot create the map, and, on the iPhone, that the map is still drawn after a long time in the background, when Safari can take its graphics memory away.
-- **Map that cannot be created:** its place shows the message of R39.
+- **To check in the first step:** on the iPhone, that the map is still drawn after a long time in the background, when Safari can take its graphics memory away.
+- **Map that cannot be created:** without WebGL 2, the constructor of MapLibre's `Map` throws a `GPUInitializationError`, which the code catches there. The place of the map shows the message of R39.
 
 #### `station-card/content.ts`
 
@@ -1520,7 +1521,7 @@ The owner does the demonstrations, on the iPhone and on the computer, with real 
 | R45 | Test | Journey 1: the mark `stations-visible` is absent while the stations' file is held back, and appears once it is delivered | e2e |
 | R46 | Test | `counterScript` returns null outside the published address, or when the address or the token is empty, and otherwise the script with the token and `"spa": false` | unit |
 | R46 | Demonstration | On the published page, opened from a link with a station and a view, the browser's network panel shows that opening several cards sends the counter no other visit, and that no request to it holds the station or the view; the browser stores nothing, and with the script blocked the page works the same. The next day, Cloudflare's panel shows visits | — |
-| R48 | Test | Every journey fails with a violation of the policy, if `wrangler dev` applies the headers | e2e |
+| R48 | Test | Every journey fails with a violation of the policy | e2e |
 | R48, R49 | Inspection | `_headers` holds the policy of [Security](#security), and `curl -I` on the published page returns it | — |
 | R50 | Inspection | The image builds the page with `npm ci`, and its definition gives no secret to that step | — |
 
@@ -1675,7 +1676,7 @@ The smallest page that proves the tools, the policy and the worker of the map to
 #### Do
 
 1. Write `index.html`. The early request is a `<link rel="preload" as="fetch" crossorigin>`; if Vite tries to resolve its address, it carries the `vite-ignore` attribute.
-2. Write `layout.css` and `main.ts`. The code requests the file with `cache: 'no-cache'`, as the real page will.
+2. Write `layout.css` and `main.ts`. The code requests the file with no `cache` option, as the real page will.
 3. Write `_headers`, with one policy for every path.
 4. Build the page, serve it with `npx --prefix web wrangler dev --config web/wrangler.jsonc` in the background, read its headers with `curl -I`, and stop the server, since Step 4 uses the same port.
 
@@ -2836,4 +2837,4 @@ The page in production, with every check that only the published one allows:
 
 | # | Applies to | Decision | Reason | Decided at |
 |---|---|---|---|---|
-| | | | | |
+| DI1 | [Data in the page](#data-in-the-page) | The requests of the data set no `cache` option, and the server's `Cache-Control` orders the check of each copy, as HTTP caching sets (RFC 9111) | `no-cache` repeats what the header orders, and with it Safari downloaded the file twice in every reload | Step 5 |
