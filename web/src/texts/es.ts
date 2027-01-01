@@ -13,7 +13,7 @@ export const ES = {
     systemDataTime: (system: System, when: string) => `${system}: ${when}`,
     loading: "Cargando estaciones…",
     failed: "No se han podido cargar las estaciones",
-    mapUnavailable: "Este navegador no puede mostrar el mapa",
+    mapUnavailable: "Lo sentimos, tu navegador no puede mostrar el mapa",
     contact: "Contacto",
   },
 

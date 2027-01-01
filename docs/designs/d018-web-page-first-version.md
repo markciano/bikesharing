@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 20.
+- Current: Step 21.
   - The branch is not merged before Step 21, which adds `**/dist` to `LOCAL_ONLY`.
   - The owner has no experience in web design: each piece is explained, in plain words, before they decide on it.
   - The owner does not want Claude to see the name and the links of "Contacto": Claude never asks for them, nor opens the published page or a capture of it that shows them.
@@ -143,7 +143,7 @@ A failure never leaves a blank screen or shows doubtful counts as good ones, and
 | The stations' file, with the page already open | The last data, which gets the mark of D4 when it is late |
 | The stations' file arrives damaged | The same as if it had not arrived |
 | The base map | The stations, with their numbers and their card, over a plain background, as [s024 › D8](../spikes/s024-web-page.md#d8-base-map-provider) sets |
-| The browser cannot draw the map, as in some computers with no graphics acceleration | "Este navegador no puede mostrar el mapa" |
+| The browser cannot draw the map, as in some computers with no graphics acceleration | "Lo sentimos, tu navegador no puede mostrar el mapa" |
 | The link leads to a station that is no longer published | The map as it opens without a link, in the view that the link asks for, with no card and no error. A station stops being published after 30 days out of its feed ([d016 › D1](d016-station-stock-and-dimensions.md#d1-current-count-of-a-station)) |
 | A station is missing from the latest capture | The station in grey, as one out of service, and in its card "Sin datos desde el…" with the time it was last seen, instead of its counts. "Fuera de servicio" would say something the source does not. The mock-up does not draw these stations |
 | A station has no position | Nothing: it is drawn when its position arrives, which for a new station can take up to about 1 h |
@@ -235,7 +235,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 - **R36** If the stations' file does not arrive, or arrives damaged, when the page opens, then the page shall show the map without stations and, in the title box, which unfolds and stays open until they arrive, the triangle and "No se han podido cargar las estaciones", and try again every 30 s while the tab is visible; when the stations arrive, it shall apply its address as R35 sets. A file is damaged when it is not valid JSON, or when a field that the page uses is missing or has another type than its contract sets; a field that the page does not know is ignored. (D3, D6, D11)
 - **R37** If the stations' file does not arrive, or arrives damaged, with the page already open, then the page shall keep the last data, with the mark of R28 when it is late. (D11)
 - **R38** If the base map does not load, then the page shall show the stations, with their numbers and their card, over a plain background. (D11)
-- **R39** If the browser cannot draw the map, then the page shall show "Este navegador no puede mostrar el mapa" in the place of the map, the switch and the legend. (D11)
+- **R39** If the browser cannot draw the map, then the page shall show "Lo sentimos, tu navegador no puede mostrar el mapa" in the place of the map, the switch and the legend. (D11)
 - **R40** If the address holds a station that the page does not draw, then the page shall ignore it and open the map as R10 sets, in the view of the address when it is a valid one, with no card and no error. (D6, D11, D12)
 - **R41** While a station is missing from the latest capture, the page shall draw it as R5, R6 and R9 draw one out of service, and its card shall show "Sin datos desde el…" with the time it was last seen in the place of its counts, and no other time and no symbol of D4. (D11)
 - **R42** When the position of a station that lacked it arrives, the page shall draw the station; until then, it shall show no error. (D11)
@@ -1290,7 +1290,7 @@ export function startVisits(page: Document, publishedAddress: string, token: str
 |---|---|
 | Title and shared card | `bikesharing` · `Las bicis compartidas de Barcelona y su área metropolitana` |
 | Time of the data, in the title box | `Datos del ${when}`, or `${system}: ${when}` with one line per system |
-| Loading and failure | `Cargando estaciones…` · `No se han podido cargar las estaciones` · `Este navegador no puede mostrar el mapa` |
+| Loading and failure | `Cargando estaciones…` · `No se han podido cargar las estaciones` · `Lo sentimos, tu navegador no puede mostrar el mapa` |
 | Contact | `Contacto` |
 | Switch | `Estaciones` · `Disponibilidad` |
 | Legend | `Llena` · `Vacía` · `Fuera de servicio` |
@@ -2202,7 +2202,7 @@ The facts that the Plan left to the first step, each confirmed or corrected:
 
 ### Step 20 — Greys chosen and map accepted
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Owner
 - **Commit:** `feat: d018.s20 set the greys of the base map`
 - **R:** R2, R3, R4, R5, R6, R10, R11, R21, R22, R24, R38, R39
