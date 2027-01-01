@@ -553,7 +553,7 @@ The documents that state rules are written in this Plan, since the code has to m
 | File | Content |
 |---|---|
 | `.claude/rules/code/web-page.md` | The rules of the page's code and tests: calculation apart from drawing, changes only through `state.ts`, texts in `texts/`, colours and sizes in `tokens.ts`, texts of the feeds never written as HTML, no connection to another server without a change of the security policy, and tests with no internet or fixed waits |
-| `.claude/rules/code/general.md`, `.claude/rules/code/testing.md` | They also apply to `web/` |
+| `.claude/rules/code/general.md`, `.claude/rules/code/testing.md` | They also apply to `web/`, where a public item has a comment only when its name and types do not say enough |
 | [Testing strategy](../testing-strategy.md) | A section for the web page, with the five answers that each component gives |
 | [Web style guide](../web-style-guide.md) | The mark of late data (D4), the movement of the card (D5) and the low screen |
 | `.claude/settings.json` | The checks of `web/` run without asking the owner each time, and `web/dist/` is not read |
