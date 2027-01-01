@@ -360,9 +360,9 @@ Options considered:
 | `maplibre-gl` | 6.23.1 | Draws the map | Production |
 | `@fontsource-variable/inter` | 6.0.2 | Typeface of the page: one file of 49 kB with every weight, for the Latin letters | Production |
 
-The visitor downloads only the two production ones.
+The visitor downloads only the two production ones. The versions were checked on 2027-01-01 in the npm registry, where those of `vite`, `vitest`, `typescript`, `@playwright/test` and `maplibre-gl` accept this version of Node, and the size of Inter in [its list of files](https://data.jsdelivr.com/v1/packages/npm/@fontsource-variable/inter@6.0.2).
 
-- **MapLibre 6:** the mock-up uses 5.24.2, but the page is new code, and starting on the earlier major version would leave an upgrade pending from the first day. It needs WebGL2, so a browser without it gets the message of R39. It also changes how some icons are placed and how missing images are requested, so the look is compared with the mock-up when the map is built.
+- **MapLibre 6:** the mock-up uses 5.24.2, but the page is new code, and starting on the earlier major version would leave an upgrade pending from the first day. It [needs WebGL2](https://github.com/maplibre/maplibre-gl-js/releases/tag/v6.0.0), so a browser without it gets the message of R39. It also changes how some icons are placed and how missing images are requested, so the look is compared with the mock-up when the map is built.
 - **CI:** a job `web` in `.github/workflows/ci.yml` checks the types, runs the unit and contract tests, builds the page and runs the browser tests on that build (ADR-0013).
 
 #### Structure of the code
@@ -484,7 +484,7 @@ Cloudflare adds the security headers to every response from `web/public/_headers
 | `frame-ancestors`, `base-uri`, `form-action` | `'none'` | No other site embeds the page, and it has no forms |
 
 - **Other header:** `X-Content-Type-Options: nosniff`, so that the browser never runs as code a file that is not code.
-- **Worker of the map:** MapLibre prepares the map in a separate process, whose code is loaded as a file of the page. `map/` gives its address with `setWorkerUrl` and Vite's `?worker&url` import, since the automatic detection can use a `blob:` address, which the policy forbids.
+- **Worker of the map:** MapLibre prepares the map in a separate process, whose code is loaded as a file of the page. `map/` gives its address with `setWorkerUrl`, as [MapLibre's documentation](https://maplibre.org/maplibre-gl-js/docs/) sets for a policy without `blob:`, and Vite's `?worker&url` import, since the automatic detection can use a `blob:` address, which the policy forbids.
 - **Files inside the code:** Vite's `assetsInlineLimit` is `0`, so that no small file, such as a typeface, travels as a `data:` address that the policy forbids.
 - **Texts of the feeds:** they are written with `textContent`, never as HTML ([s013 › D6](../spikes/s013-visualization-tool.md#d6-visualization-security)).
 - **To check in the first step:** the real map works with this policy and the browser's console reports no violation, since MapLibre's documentation does not confirm the whole list. If its styles fail, `style-src` also accepts `'unsafe-inline'`; `script-src` is not widened without the owner's approval.
@@ -496,7 +496,7 @@ The owner adds the page to Cloudflare Web Analytics once, by the manual way, and
 
 - **When:** after the mark `stations-visible`, so it does not delay the stations (R44), or as soon as it is known that they will not appear.
 - **Where:** only at the published address, so neither the owner's computer nor the tests count visits.
-- **One visit per opening:** the option `"spa": false` stops it from counting each change of the address as a visit. Cloudflare does not record the query string, so it does not learn the open station or the view.
+- **One visit per opening:** the option `"spa": false` stops it from counting each change of the address as a visit. The script removes the query string from the addresses of the page that it sends, so Cloudflare does not learn the open station or the view. Both facts come from [its code](https://static.cloudflareinsights.com/beacon.min.js), read on 2027-01-01; it has no fixed version, so they are checked again on the published page (R46).
 - **Without the counter:** a browser that blocks the script shows the same page, and its visit is not counted, so the figures are lower than the real ones.
 - **To check when it is published:** Cloudflare accepts the `workers.dev` address, and opening several cards counts as one visit.
 - **Later, if actions are counted too:** every action already goes through `state.ts`, so `visits/` listens to it, with no change to the map or the card. Another tool changes only `visits/` and the policy.
