@@ -1243,7 +1243,9 @@ export interface Credits {
 export function startCredits(root: HTMLElement, texts: Texts): Credits;
 ```
 
-- **Content:** `OpenFreeMap © OpenMapTiles Data from OpenStreetMap`, with the links of the mock-up, and `Bicing` and `AMBici`, which lead to <https://www.bicing.barcelona/> and <https://www.ambici.cat/>. On a phone, the two groups take one line each.
+- **Content:** two groups, which on a phone take one line each:
+  - `OpenFreeMap © OpenMapTiles Data from OpenStreetMap`, with the links of the mock-up;
+  - `Datos de las bicis: Bicing y AMBici`, where only the two names are links, to <https://www.bicing.barcelona/> and <https://www.ambici.cat/>. The words around them come from `texts/es.ts`.
 
 #### `visits/visits.ts`
 
@@ -1279,6 +1281,7 @@ export function startVisits(page: Document, publishedAddress: string, token: str
 | Contact | `Contacto` |
 | Switch | `Estaciones` · `Disponibilidad` |
 | Legend | `Llena` · `Vacía` · `Fuera de servicio` |
+| Credits, around the names of the two systems | `Datos de las bicis:` · `y` |
 | Counts of the card | `Bicis` · `Huecos` · `Capacidad` |
 | In the place of the counts | `Fuera de servicio` · `Sin datos desde el ${when}` |
 | Notes of the card | `Estación +P` · `El recuento lleva tiempo sin cambiar y puede no ser correcto` · `1 plaza no disponible, según ${system}` · `${n} plazas no disponibles, según ${system}` · `Más bicis y huecos que plazas, según ${system}` |
