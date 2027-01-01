@@ -2759,6 +2759,7 @@ The page in production, with every check that only the published one allows:
 #### Reads
 
 - [Measures in production](#measures-in-production) and [Counter of visits](#counter-of-visits).
+- [Card of a shared link and icon](#card-of-a-shared-link-and-icon): the tag `og:url`, left out, and when it is added.
 - The Demonstration rows of R19, R35, R43 and R46 in the [Test plan](#26-test-plan).
 
 #### Do
@@ -2776,7 +2777,7 @@ The page in production, with every check that only the published one allows:
 
 #### Check
 
-- Each demonstration is as its row says, and the console shows no violation of the policy.
+- Each demonstration is as its row says, and the console shows no violation of the policy. One that fails leaves the step 🔄: it is corrected in its own commit and PR, and repeated once the page is deployed again. If LinkedIn does not show the card, the correction is the one that the Plan sets: `og:url`, with the address of the first view.
 - The results meet what Records expects. Errors while deploying, or a longer delay, are recorded and the owner decides whether to correct them; a speed out of its target leaves the step 🔄, as in Step 22.
 - The address of the mock-up no longer answers.
 
