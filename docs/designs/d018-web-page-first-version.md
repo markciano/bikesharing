@@ -406,7 +406,7 @@ Everything that does not change is prepared once and published with the page, in
 
 - **Style:** a script in `web/scripts/` takes OpenFreeMap's Positron style, removes its layers and icons that the page does not use, paints it with the greys of `tokens.ts` and writes it as a file of `web/src/map/`, kept in Git. It is run again only when a grey changes. A change of the provider's style does not reach the page.
 - **Letters (glyphs):** generated once from Inter in regular, bold and italic, for the ranges of characters that the names of the area use, and kept in `web/public/`.
-- **Logos:** those of metro, FGC and Rodalies, cropped once to their symbol, also in `web/public/`.
+- **Logos:** those of metro, FGC and Rodalies, cropped once to their symbol, also in `web/public/`. The originals are kept in `web/tools/logos/`, next to the tool that crops them.
 - **Tool for the letters and logos:** a page in `web/tools/`, opened in Chrome from the local server and never published, which reuses the code of the mock-up. The owner opens it, downloads the files and moves them to `web/public/`. It is used again only if the typeface or a logo changes.
 - **Metro and train stations (R11):** they come from OpenFreeMap's tiles, which do not tell who runs each one, so the lists of names of the mock-up move to `web/src/map/`.
 - **Failure of the provider (R38):** the page adds the bike stations as soon as its own style is ready, without waiting for the tiles, so they are drawn over the plain background if the tiles never arrive.
@@ -679,6 +679,7 @@ web/
 │   └── measure-deployments.ts       (new)       Errors while deploying, and time until new data is seen
 ├── tools/
 │   ├── glyphs-and-logos.html, .ts   (new)       Generates the letters and crops the logos; never published
+│   ├── logos/                       (new)       Original logos of metro, FGC and Rodalies, which the tool crops
 │   └── share-card.html, .ts         (new)       Shows the map at the size of the shared card, and the icon at that of the home screen; never published
 └── test/
     ├── unit/                        (new)       One file per file of `src/` that decides, with the same path, and `scripts/` for the calculations of the scripts
@@ -1951,6 +1952,7 @@ The facts that the Plan left to the first step, each confirmed or corrected:
 - `web/tools/glyphs-and-logos.html` and `web/tools/glyphs-and-logos.ts` (new): a page with one button, which downloads nine files of letters and three logos. They are named as the [component of the base map](#base-map) needs them, with `__` in the place of each `/`:
   - `glyphs__Inter Regular__0-255.pbf` and so on, for `Inter Regular`, `Inter Bold` and `Inter Italic`, and the ranges `0-255`, `256-511` and `8192-8447`, which hold the letters of Catalan and Spanish and their signs;
   - `logos__metro.png`, `logos__fgc.png` and `logos__rodalies.png`, cropped to their symbol at three times their size on the map.
+- `web/tools/logos/` (new): the three original logos, `metro.png`, `fgc.png` and `rodalies.png`, copied from the mock-up.
 
 #### Reads
 
@@ -1962,8 +1964,8 @@ The facts that the Plan left to the first step, each confirmed or corrected:
 
 #### Do
 
-1. Write the page. It waits for the typeface in each weight and style before drawing, and says on the page when a letter is drawn in another typeface because Inter lacks it.
-2. Read the three original logos from `spikes/web-page/screen-layout/logos/`, by a relative import that only this tool uses, so that they are not copied to `web/`.
+1. Copy the three logos of `spikes/web-page/screen-layout/logos/` to `web/tools/logos/`, since no component imports from `spikes/`.
+2. Write the page, which imports them from there. It waits for the typeface in each weight and style before drawing, and says on the page when a letter is drawn in another typeface because Inter lacks it.
 
 #### Check
 
