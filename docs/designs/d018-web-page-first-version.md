@@ -20,8 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 21.
-  - The branch is not merged before Step 21, which adds `**/dist` to `LOCAL_ONLY`.
+- Current: Step 22, after the code and security reviews of Step 21.
   - The owner has no experience in web design: each piece is explained, in plain words, before they decide on it.
   - The owner does not want Claude to see the name and the links of "Contacto": Claude never asks for them, nor opens the published page or a capture of it that shows them.
 
@@ -2239,7 +2238,7 @@ The owner chooses the greys by eye and accepts the map before it is published:
 
 ### Step 21 — The page built in the image and deployed
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `feat: d018.s21 build the page in the image of the pipeline`
 - **R:** R50

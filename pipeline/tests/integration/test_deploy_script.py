@@ -20,10 +20,20 @@ import pytest
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "deploy.sh"
 
+# Invented values of the page, in the form that ``.env.example`` sets.
+PAGE_VALUES = {
+    "PAGE_BASE_URL": "https://page.example.com",
+    "PAGE_AUTHOR_NAME": "Invented Author Name",
+    "PAGE_LINKEDIN_URL": "https://linkedin.example.com/in/invented",
+    "PAGE_GITHUB_URL": "https://github.example.com/invented/project",
+    "PAGE_VISITS_TOKEN": "invented-token",
+}
+
 # The stand-in appends one line per call to the file ``UV_CALLS`` names, outside the
-# repository so that the record is not an untracked file. A call that carries
-# ``deploy`` exits with ``UV_DEPLOY_EXIT``, and a call that carries ``smoke_test.py``
-# with ``UV_SMOKE_EXIT``.
+# repository so that the record is not an untracked file. It records the values of the
+# page, but only the names of the other variables, so that no failure message prints
+# the developer's environment. A call that carries ``deploy`` exits with
+# ``UV_DEPLOY_EXIT``, and a call that carries ``smoke_test.py`` with ``UV_SMOKE_EXIT``.
 _UV_STAND_IN = f"""#!{sys.executable}
 import json, os, sys
 
@@ -34,6 +44,10 @@ with open(os.environ["UV_CALLS"], "a", encoding="utf-8") as calls:
                 "argv": sys.argv[1:],
                 "cwd": os.getcwd(),
                 "code_version": os.environ.get("CODE_VERSION"),
+                "page_values": {{
+                    name: os.environ.get(name) for name in {list(PAGE_VALUES)!r}
+                }},
+                "env_names": sorted(os.environ),
             }}
         )
         + "\\n"
@@ -74,6 +88,10 @@ class DeployRepo:
     def head(self) -> str:
         return self.git("rev-parse", "HEAD")
 
+    def write_env_file(self, values: dict[str, str]) -> None:
+        lines = [f'{name}="{value}"\n' for name, value in values.items()]
+        (self.root / ".env").write_text("".join(lines), encoding="utf-8")
+
     def deploy(self, **extra_env: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             ["bash", str(self.root / "pipeline" / "scripts" / "deploy.sh")],
@@ -93,13 +111,17 @@ class DeployRepo:
 
 @pytest.fixture
 def repo(tmp_path: Path) -> DeployRepo:
-    """Return a clean repository whose HEAD is its ``origin/main``."""
+    """Return a clean repository whose HEAD is its ``origin/main``, with a valid ``.env``."""
     stand_in = tmp_path / "bin" / "uv"
     stand_in.parent.mkdir()
     stand_in.write_text(_UV_STAND_IN, encoding="utf-8")
     stand_in.chmod(stand_in.stat().st_mode | stat.S_IXUSR)
+    # A value of the page exported in the developer's shell would replace the test's.
+    inherited = {
+        name: value for name, value in os.environ.items() if name not in PAGE_VALUES
+    }
     env = {
-        **os.environ,
+        **inherited,
         "PATH": f"{stand_in.parent}{os.pathsep}{os.environ['PATH']}",
         "HOME": str(tmp_path / "home"),
         # The developer's own Git configuration (signing, hooks) must not reach the
@@ -129,6 +151,8 @@ def repo(tmp_path: Path) -> DeployRepo:
     scripts.mkdir(parents=True)
     shutil.copy(SCRIPT, scripts / "deploy.sh")
     (deploy_repo.root / "pipeline" / "modal_app.py").write_text("", encoding="utf-8")
+    (deploy_repo.root / ".gitignore").write_text(".env\n", encoding="utf-8")
+    deploy_repo.write_env_file(PAGE_VALUES)
     deploy_repo.git("add", ".")
     deploy_repo.git("commit", "--message", "initial")
     deploy_repo.git("push", "--set-upstream", "origin", "main")
@@ -286,4 +310,103 @@ def test_a_failed_smoke_test_fails_the_script(repo: DeployRepo) -> None:
     result = repo.deploy(UV_SMOKE_EXIT="1")
 
     assert result.returncode != 0
+    assert len(repo.uv_calls()) == 2
+
+
+def test_the_values_of_the_page_are_taken_from_the_env_file(repo: DeployRepo) -> None:
+    result = repo.deploy()
+
+    assert result.returncode == 0, result.stderr
+    assert repo.uv_calls()[0]["page_values"] == PAGE_VALUES
+
+
+def test_the_values_of_the_page_are_taken_from_the_environment_without_an_env_file(
+    repo: DeployRepo,
+) -> None:
+    (repo.root / ".env").unlink()
+
+    result = repo.deploy(**PAGE_VALUES)
+
+    assert result.returncode == 0, result.stderr
+    assert repo.uv_calls()[0]["page_values"] == PAGE_VALUES
+
+
+def test_a_value_of_the_environment_takes_precedence_over_the_env_file(
+    repo: DeployRepo,
+) -> None:
+    result = repo.deploy(PAGE_BASE_URL="https://other.example.com")
+
+    assert result.returncode == 0, result.stderr
+    assert repo.uv_calls()[0]["page_values"] == {
+        **PAGE_VALUES,
+        "PAGE_BASE_URL": "https://other.example.com",
+    }
+
+
+def test_no_other_variable_of_the_env_file_reaches_any_call(repo: DeployRepo) -> None:
+    with (repo.root / ".env").open("a", encoding="utf-8") as env_file:
+        env_file.write("INVENTED_SECRET=hidden\nexport INVENTED_EXPORTED=hidden\n")
+
+    result = repo.deploy()
+
+    assert result.returncode == 0, result.stderr
+    for call in repo.uv_calls():
+        names = call["env_names"]
+        assert isinstance(names, list)
+        assert "INVENTED_SECRET" not in names
+        assert "INVENTED_EXPORTED" not in names
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("PAGE_BASE_URL", ""),
+        ("PAGE_BASE_URL", "http://wrong.example.com"),
+        ("PAGE_BASE_URL", "https://wrong.example.com/"),
+        ("PAGE_AUTHOR_NAME", ""),
+        ("PAGE_LINKEDIN_URL", ""),
+        ("PAGE_LINKEDIN_URL", "wrong.example.com/in/invented"),
+        ("PAGE_GITHUB_URL", ""),
+        ("PAGE_GITHUB_URL", "http://wrong.example.com/project"),
+    ],
+)
+def test_a_wrong_value_of_the_page_is_refused_before_any_call_without_showing_it(
+    repo: DeployRepo, name: str, value: str
+) -> None:
+    repo.write_env_file({**PAGE_VALUES, name: value})
+
+    result = repo.deploy()
+
+    assert result.returncode != 0
+    assert name in result.stderr
+    assert repo.uv_calls() == []
+    output = result.stdout + result.stderr
+    for shown in [value, *PAGE_VALUES.values()]:
+        assert not shown or shown not in output
+
+
+def test_an_author_name_without_its_quotes_is_refused_without_showing_it(
+    repo: DeployRepo,
+) -> None:
+    # The shell reads the second word as a command, and its error would print it.
+    repo.write_env_file({**PAGE_VALUES, "PAGE_AUTHOR_NAME": ""})
+    with (repo.root / ".env").open("a", encoding="utf-8") as env_file:
+        env_file.write("PAGE_AUTHOR_NAME=Invented Surname\n")
+
+    result = repo.deploy()
+
+    assert result.returncode != 0
+    assert "PAGE_AUTHOR_NAME" in result.stderr
+    assert "Surname" not in result.stdout + result.stderr
+    assert repo.uv_calls() == []
+
+
+def test_a_missing_visits_token_only_warns(repo: DeployRepo) -> None:
+    repo.write_env_file({**PAGE_VALUES, "PAGE_VISITS_TOKEN": ""})
+
+    result = repo.deploy()
+
+    assert result.returncode == 0, result.stderr
+    assert "warning" in result.stderr
+    assert "PAGE_VISITS_TOKEN" in result.stderr
     assert len(repo.uv_calls()) == 2

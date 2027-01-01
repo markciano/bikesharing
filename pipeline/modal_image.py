@@ -64,9 +64,13 @@ MONITORING_SECRET = (
 )
 
 # Files of a local checkout that must not reach the image: dbt's and Wrangler's
-# working folders, installed packages and local credentials.
+# working folders, installed packages, local credentials, and the page's local build
+# and test reports, so that the image holds only its own build.
 LOCAL_ONLY = [
     "**/node_modules",
+    "**/dist",
+    "**/test-results",
+    "**/playwright-report",
     "**/dbt_packages",
     "**/target",
     "**/logs",
@@ -74,6 +78,16 @@ LOCAL_ONLY = [
     "**/.wrangler",
     "**/.dev.vars",
     "**/.env*",
+]
+
+# The values that the build of the page receives. They are not secrets, since the
+# published page shows them (d018, Build and deployment).
+PAGE_VALUES = [
+    "PAGE_BASE_URL",
+    "PAGE_AUTHOR_NAME",
+    "PAGE_LINKEDIN_URL",
+    "PAGE_GITHUB_URL",
+    "PAGE_VISITS_TOKEN",
 ]
 
 PIPELINE_DIR = Path(__file__).resolve().parent
@@ -158,10 +172,11 @@ def _build_image() -> modal.Image:
     modal.Image
         An image with Python at ``.python-version``'s patch, the locked runtime
         dependencies with no ``dev`` or ``platform`` group, Node at ``web/.nvmrc``'s
-        version, ``web/``'s locked ``wrangler``, the files `run` reads under
-        ``/repo`` with the dbt project's locked packages, the package and this
-        module, and ``CODE_VERSION`` from the deploying shell's environment, empty
-        when it is unset (d008, Environments and configuration).
+        version, ``web/``'s locked dependencies and its page built in ``web/dist``,
+        the files `run` reads under ``/repo`` with the dbt project's locked packages,
+        the package and this module, and the values of the page and ``CODE_VERSION``
+        from the deploying shell's environment, empty when they are unset (d008,
+        Environments and configuration).
     """
     python_patch = (PIPELINE_DIR / ".python-version").read_text().strip()
     node_version = (REPO_DIR / "web" / ".nvmrc").read_text().strip().removeprefix("v")
@@ -215,6 +230,11 @@ def _build_image() -> modal.Image:
             PIPELINE_DIR / "config", str(REMOTE_ROOT / "pipeline" / "config"), copy=True
         )
         .add_local_dir(web_dir, str(remote_web), copy=True, ignore=LOCAL_ONLY)
+        # Before `CODE_VERSION`, which changes with every commit, so that a deployment
+        # that does not change `web/` reuses the build. A build that fails stops the
+        # deployment, and no Modal Secret reaches it.
+        .env({name: os.environ.get(name, "") for name in PAGE_VALUES})
+        .run_commands(f"cd {remote_web} && npm run build")
         .add_local_file(REPO_DIR / schema, str(REMOTE_ROOT / schema), copy=True)
         .env({"CODE_VERSION": os.environ.get("CODE_VERSION", "")})
         # Modal mounts only the entrypoint's own file, so this module, which the app
