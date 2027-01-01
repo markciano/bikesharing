@@ -1334,7 +1334,7 @@ export const VISITS_TOKEN: string;
   3. the history, the map and the requests;
   4. the clock's `time-passed`, every minute and when the tab becomes visible.
 - **Elements of the parts:** it creates the one that each part receives as its `root`, and the column at the bottom, which holds, from top to bottom, the credits, the switch and the card. `index.html` only has that of the map.
-- **Between parts:** the map's `onFirstMove` folds the title box and the credits, and its `onStationsVisible` starts the time of the credits and the counter of visits. `coveredEdges` measures the panels here, since no part knows the others. The requests receive from here the browser's `fetch` and the visibility of the tab.
+- **Between parts:** the map's `onFirstMove` folds the title box and the credits, and its `onStationsVisible` starts the time of the credits and the counter of visits. `coveredEdges` measures the panels here, since no part knows the others. For the same reason, a `ResizeObserver` here follows the height of the title box and gives it to the styles as the CSS variable `--title-box-height`, from which the card takes its place on a computer. The requests receive from here the browser's `fetch` and the visibility of the tab.
 
 #### `vite.config.ts` and `tsconfig.json`
 
@@ -2493,7 +2493,8 @@ The map in production, with its speed known before the rest of the page is built
 
 - `web/src/title-box/view.ts` and `web/src/title-box/title-box.css` (new): their [component](#title-boxviewts).
 - `web/src/build-values.ts` (new) and `web/vite.config.ts` (modified): the five values reach the code through `build-values.ts` only.
-- `web/src/main.ts` (modified): connects the box, and `onFirstMove` to it.
+- `web/src/main.ts` (modified): connects the box, and `onFirstMove` to it, and gives the height of the box to the styles.
+- `web/src/station-card/station-card.css` (modified): on a computer, the card goes under the box by that height.
 - `web/test/e2e/journeys.spec.ts` (modified): the contact in journey 1, and journey 5 whole.
 
 #### Reads
@@ -2508,7 +2509,7 @@ The map in production, with its speed known before the rest of the page is built
 
 1. Update both journeys and see them fail. Journey 5 moves the browser's clock forward with Playwright.
 2. Write `build-values.ts` and give it the values with Vite's `define`.
-3. Write the box and connect it. On a computer, the place of the card follows the height of the box, so that they never overlap.
+3. Write the box and connect it. On a computer, the place of the card follows the height of the box, as [`main.ts`](#maints) sets, so that they never overlap.
 
 #### Check
 
