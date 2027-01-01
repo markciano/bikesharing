@@ -100,6 +100,17 @@ describe("repaint", () => {
     expect(layerOf(style, "label_city")?.layout).toMatchObject({ "text-font": ["Inter Bold"] });
   });
 
+  // Verifies d018 R22
+  it("writes the names in Catalan, or else in the local language, and never in English", () => {
+    const english = ["coalesce", ["get", "name_en"], ["get", "name"]];
+    const park = { id: "park_name", type: "symbol", ...TILES, layout: { "text-field": english } } as LayerSpecification;
+    const style = repaint(providerStyle(park), TOKENS);
+
+    const names = ["label_city", "park_name"].map((id) => layerOf(style, id)?.layout);
+    const catalanOrLocal = { "text-field": ["coalesce", ["get", "name:ca"], ["get", "name"]] };
+    expect(names).toMatchObject([catalanOrLocal, catalanOrLocal]);
+  });
+
   it("makes the names of the streets smaller at every zoom", () => {
     const style = repaint(providerStyle(), TOKENS);
 

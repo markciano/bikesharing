@@ -12,6 +12,8 @@ const OUTPUT = new URL("../src/map/base-style.json", import.meta.url);
 const LEFT_OUT = /shield|country|state|airport|highway-name-path|boundary|ne2/;
 /** The size that the map gives to a text whose style sets none, in px. */
 const DEFAULT_TEXT_SIZE = 16;
+/** In Catalan, or else in the local language. */
+const NAME = ["coalesce", ["get", "name:ca"], ["get", "name"]];
 
 type Properties = Record<string, unknown>;
 
@@ -63,6 +65,8 @@ function repaintLayer(layer: LayerSpecification, { font, map }: Tokens): LayerSp
   if (layer.type === "symbol") {
     paint["text-color"] = map.label;
     paint["text-halo-color"] = map.land;
+    // The provider asks for the English name first.
+    if (JSON.stringify(layout["text-field"] ?? "").includes("name")) layout["text-field"] = NAME;
     const fonts = layout["text-font"];
     if (Array.isArray(fonts)) layout["text-font"] = fonts.map((name: string) => name.replace("Noto Sans", font));
     if (layer.id.includes("highway-name")) {
