@@ -1,0 +1,99 @@
+/** The design tokens: the colours, sizes, typeface and movement that several parts share. */
+import type { System } from "./data/station-file.ts";
+
+interface SystemColours {
+  /** Dots and bikes. */
+  readonly solid: string;
+  /** Free docks, and stations without problems in the availability view. */
+  readonly soft: string;
+  readonly bikesText: string;
+  readonly docksText: string;
+}
+
+export interface Tokens {
+  /** The name of the map's letters; the styles use the one of `--font`. */
+  readonly font: string;
+  readonly map: {
+    readonly land: string;
+    readonly park: string;
+    readonly water: string;
+    readonly building: string;
+    readonly road: string;
+    readonly minor: string;
+    readonly casing: string;
+    readonly rail: string;
+    readonly label: string;
+    /** Names of the streets. */
+    readonly street: string;
+    /** Size of the names of the streets, as a proportion of the base map's own. */
+    readonly streetSize: number;
+  };
+  readonly ui: {
+    readonly surface: string;
+    readonly text: string;
+    readonly muted: string;
+    readonly line: string;
+    readonly radius: string;
+  };
+  readonly systems: Readonly<Record<System, SystemColours>>;
+  /** Stations out of service. */
+  readonly off: string;
+}
+
+export const TOKENS: Tokens = {
+  font: "Inter",
+  map: {
+    land: "#f1f1f0",
+    park: "#e8e8e6",
+    water: "#d9dadb",
+    building: "#e9e9e7",
+    road: "#ffffff",
+    minor: "#fafafa",
+    casing: "#dededc",
+    rail: "#dcdcda",
+    label: "#6f6f6d",
+    street: "#868684",
+    streetSize: 0.92,
+  },
+  ui: {
+    surface: "#ffffff",
+    text: "#1c1c1b",
+    muted: "#666664",
+    line: "#e2e2e0",
+    radius: "14px",
+  },
+  // The red is AMBici's Bright Red U, and the blue approximates its Reflex Blue U.
+  // The colours of the numbers are darker, so that they can be read on white (4.5:1),
+  // except Bicing's docksText, at about 3.2:1: any darker, and it no longer looks
+  // like the soft red of the ring.
+  systems: {
+    bicing: { solid: "#ff3b0f", soft: "#ffb3a1", bikesText: "#d92b00", docksText: "#e8694f" },
+    ambici: { solid: "#344893", soft: "#aeb6d6", bikesText: "#344893", docksText: "#6673a9" },
+  },
+  off: "#7d7d7b",
+};
+
+/** Duration of every transition, in ms. */
+export const TRANSITION_MS = 300;
+
+/** Returns the tokens as CSS variables, e.g. `--bicing-solid`. */
+export function cssVariables(): Readonly<Record<string, string>> {
+  const { map, ui, systems, off } = TOKENS;
+  return {
+    // The name that the package of the typeface declares, not that of the map's letters.
+    "--font": '"Inter Variable"',
+    "--land": map.land,
+    "--surface": ui.surface,
+    "--text": ui.text,
+    "--muted": ui.muted,
+    "--line": ui.line,
+    "--radius": ui.radius,
+    "--bicing-solid": systems.bicing.solid,
+    "--bicing-soft": systems.bicing.soft,
+    "--ambici-solid": systems.ambici.solid,
+    "--ambici-soft": systems.ambici.soft,
+    "--off": off,
+    "--transition": `${TRANSITION_MS}ms`,
+    "--ease": "cubic-bezier(0.3, 0, 0.1, 1)",
+  };
+}
