@@ -206,8 +206,8 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 - **R18** The page shall fill the screen with the map and place its panels as the mock-up does on an upright phone and on a computer, with the same content on both, without the menu and the use of the fleet, and with the changes of D4 and D5: the phone layout in windows less than 800 px wide, where the open card pushes the switch and its legend up, and the computer layout from there. In windows less than 500 px high, whatever their width, the title box shall behave as on a phone, and the card shall open at the right, below its button, and scroll inside when it does not fit. (D1, D5)
 - **R19** The title box shall show the name "bikesharing", the time of the data and, under "Contacto", the author's name with the logo of LinkedIn, which links to their profile, and that of GitHub, which links to the project's repository. (D1)
-- **R20** On a phone, the title box shall start open and fold into a square button after 3 s, unless the visitor has used that button before, or when the visitor first moves the map, except in the case of R36; the button shall unfold it and fold it again. On a computer, it shall always be open. (D1, D5, D11)
-- **R21** The page shall show the credits of the base map, with the text and links of s024 › D8, and Bicing and AMBici as the sources of the data, with a link to each, when it opens, and fold them behind an "i" after 5 s or when the visitor first moves the map; the "i" shall unfold them and fold them again. They shall be the page's own fixed text, never the one that the provider sends. (D1, D12)
+- **R20** On a phone, the title box shall start open and fold into a square button 3 s after the first data arrives, unless the visitor has used that button before, or when the visitor first moves the map, except in the case of R36; the button shall unfold it and fold it again. On a computer, it shall always be open. (D1, D5, D11)
+- **R21** The page shall show the credits of the base map, with the text and links of s024 › D8, and Bicing and AMBici as the sources of the data, with a link to each, when it opens, and fold them behind an "i" 5 s after the stations appear, unless the visitor has used that "i" before, or when the visitor first moves the map; the "i" shall unfold them and fold them again. They shall be the page's own fixed text, never the one that the provider sends. (D1, D12)
 - **R22** The page shall draw the base map in greyscale and with few labels, except the logos of R11, with the names of the streets smaller and lighter than the rest; and use the colours of its two systems, their names in lowercase and the typeface Inter, on the map too, as s024 › D5 sets. (D1)
 - **R23** The page shall show its texts in Spanish, and take every one of them from a file apart from the code. (D1)
 - **R24** The page shall make its transitions, the crossfade between the two views included, last between 0.2 s and 0.4 s, and make none while the visitor's device asks for less motion. (D1)
@@ -338,7 +338,7 @@ A change is seen on the owner's computer first and then published, with no test 
 2. **Before publishing:** `npm run preview` builds the page, downloads the published data files into `web/dist/`, since only the pipeline writes them there, and serves the result on the computer with `wrangler dev`. Cloudflare's documentation does not confirm that it applies the security headers, so the first step checks it with `curl -I`; if it does not, the headers are checked right after publishing.
 3. **Published:** the owner deploys the pipeline.
 
-- **Speed (R44):** it needs mobile data, so the map is published as soon as it is accepted locally, before the rest of the page. Nobody has the link until D7.
+- **Speed (R44):** it needs mobile data, so the map is published as soon as it is accepted locally, before the rest of the page. `deploy.sh` only deploys `main`, so the map reaches it in a PR of its own, which already includes the credits, since the licence of the map's data requires them. Nobody has the link until D7.
 - **Data not published yet:** a screen that reads a new file is built with a sample of it.
 
 Options considered:
@@ -441,7 +441,7 @@ One page adapts to the window with CSS media queries (responsive design), by its
 | Any other | Computer |
 
 - **Positions and sizes:** they start from the mock-up's `mockup.css`, with the changes of D4 and D5. Those of the low screen are adjusted by eye on the iPhone.
-- **Edges of the phone:** the panels keep clear of the rounded corners and the bar at the bottom (`env(safe-area-inset-*)`), and the page takes the height that Safari's bars leave free (`dvh`).
+- **Edges of the phone:** the panels keep clear of the rounded corners and the bar at the bottom (`env(safe-area-inset-*)`, which needs `viewport-fit=cover` in `index.html`), and the page takes the height that Safari's bars leave free (`dvh`).
 - **Movements (R24):** they are CSS transitions, with their duration in `tokens.ts` and a single rule that removes them all when the device asks for less motion. The map's crossfade reads the same setting.
 - **Typeface:** Inter is installed with npm and published with the page, so no other server is asked for it. The texts show in the device's typeface until it arrives, so it delays nothing.
 - **Later panels:** a new one also has to fit in the low screen.
@@ -777,7 +777,7 @@ export function isDrawn(station: Station): boolean;
 
 - **Damaged file:** one wrong station makes the whole file damaged, so no count is shown in doubt. Types, nulls and limits are those of `contracts/latest-station-count.schema.json`, which also asks for at least one station in `stations`: a file with none is damaged.
 - **Fields not used:** `data_instant` and `last_reported` are not checked, since the page does not use them.
-- **Test station:** `bicing-536` is left out here, so that no other part, the address included, knows of it.
+- **Test station:** `bicing-536` is left out here, so that no other part, the address included, knows of it. A file with no other station is damaged, like one with none.
 - **Repeated station:** the first one counts, and `stations` is read before `stations_absent_from_latest_capture`.
 
 #### `data/age.ts`
@@ -867,7 +867,7 @@ export function startRequests(options: RequestOptions): void;
 - **Failed:** no response within `timeoutMs`, an error status or a damaged file. The three call `onFailed`, once per request.
 - **One at a time:** the wait for the next request starts when the previous one ends, and a request that runs out of time is cancelled, so an old response never arrives after a newer one.
 - **Tab hidden:** the wait is cancelled. A request already sent goes on, and its result is used.
-- **Tab visible again:** it asks at once, unless a request is still open.
+- **Tab visible again:** it asks at once. If a request is still open, it waits for it and, if it fails, asks again at once, only that time: a phone can freeze a request while the tab is hidden, and the visitor would otherwise wait 5 min for new data.
 - **Page opened in a hidden tab,** such as a link opened in the background: the first request is sent all the same, since `index.html` already announces the file. R25 applies from the second one.
 - **File with data older than that of the page,** which Cloudflare could serve for a moment after a deployment: it is shown like any other, with its own time, and the next request corrects it.
 - **To check in the first step:** the request that `index.html` announces is the one that the code uses, so the file is downloaded once; and an answer of "not changed" (304) also corrects the clock.
@@ -1333,7 +1333,7 @@ export const VISITS_TOKEN: string;
 - **Responsibility:** the build, the local server and the type check ([Build and deployment](#build-and-deployment), [Checks before publishing](#checks-before-publishing)).
 - **Values of the page:** the five variables of [Build and deployment](#build-and-deployment) come from the environment or, if they are not there, from the `.env` of the project's root, with Vite's `loadEnv` limited to those names, so that no secret of that file reaches the page.
 - **Local server:** it passes the requests for the data files on to `PAGE_BASE_URL`, and does not start without it. The build does not need it.
-- **`index.html`:** the build writes in it the title, the sentence and the address of the shared card, from `texts/es.ts` and `PAGE_BASE_URL`.
+- **`index.html`:** the build writes in it the language of the page (`lang`), the title, the sentence and the address of the shared card, from `texts/es.ts` and `PAGE_BASE_URL`.
 - **`npm` scripts:** `dev`, `build`, `preview` (`scripts/preview.sh`), `test` (unit and contract tests) and `test:e2e`.
 - **TypeScript that Node runs as it is:** the scripts of `web/scripts/` use `tokens.ts` with no build, so the imports name the `.ts` file and the code uses only types that can be erased (`allowImportingTsExtensions`, `erasableSyntaxOnly`).
 
@@ -1356,7 +1356,7 @@ export function repaint(style: StyleSpecification, tokens: Tokens): StyleSpecifi
 #### `scripts/measure-deployments.ts`
 
 - **Responsibility:** measures the errors while deploying, and how soon new data is seen ([Measures in production](#measures-in-production)).
-- **Contract:** `node --env-file=.env web/scripts/measure-deployments.ts --minutes 60 --file latest-station-count.json`, run by the owner; `--file` can be repeated, and the page itself is always measured.
+- **Contract:** `node --env-file=.env web/scripts/measure-deployments.ts --minutes 60 --file latest-station-count.json`, run by the owner; `--file` can be repeated, and the errors of the page itself are always measured.
 
 ```ts
 export interface Sample {
@@ -1372,7 +1372,7 @@ export interface Summary {
   readonly failures: readonly Sample[];
   /** Responses with a version that a newer one had already replaced. */
   readonly oldAfterNew: readonly Sample[];
-  /** Per deployment and file; null if no new version was seen before the next deployment. */
+  /** Per deployment and data file, without the page itself, which a deployment of new data does not change; null if no new version was seen before the next deployment. */
   readonly untilNew: readonly { readonly deployedAt: number; readonly path: string; readonly seconds: number | null }[];
 }
 export function summarise(samples: readonly Sample[], deployments: readonly number[]): Summary;
@@ -1462,7 +1462,7 @@ The owner does the demonstrations, on the iPhone and on the computer, with real 
 
 | R | Method | What is verified | Level |
 |---|---|---|---|
-| R25, R27 | Test | With simulated time, and the tab and the responses given by the test, `startRequests` asks every 5 min while the tab is visible, not while it is hidden, and at once when it returns, never with two requests open; the `Date` of each response corrects the clock | unit |
+| R25, R27 | Test | With simulated time, and the tab and the responses given by the test, `startRequests` asks every 5 min while the tab is visible, not while it is hidden, and at once when it returns, never with two requests open; a request open at the return that fails is repeated at once, only once; the `Date` of each response corrects the clock | unit |
 | R26 | Test | `stations-arrived` keeps the open station and the view, and closes the card of a station that is no longer in the data | unit |
 | R26 | Demonstration | With a card open while new data arrives, its time and that of the title box change, the card stays open and the map does not move | — |
 | R27 | Test | `createClock` corrects a device clock that is hours off, and keeps its last correction without a valid `Date`; `systemTimes` takes the most recent time of present and absent stations | unit |
@@ -1490,7 +1490,7 @@ The owner does the demonstrations, on the iPhone and on the computer, with real 
 | R | Method | What is verified | Level |
 |---|---|---|---|
 | R36 | Test | `parseStationFile` accepts and rejects the cases of `contracts/latest-station-count.json`, and accepts those with an unknown field | contract |
-| R36 | Test | `parseStationFile` returns null with a text that is not JSON; `startRequests` reports a failure with no response in 20 s, an error status or a damaged file, and tries again every 30 s until the first file, with no try while the tab is hidden | unit |
+| R36 | Test | `parseStationFile` returns null with a text that is not JSON, and with a file whose only station is `bicing-536`; `startRequests` reports a failure with no response in 20 s, an error status or a damaged file, and tries again every 30 s until the first file, with no try while the tab is hidden | unit |
 | R36 | Test | `titleContent` gives the message with the triangle, and `nextFold` opens the box with `request-failed` while the data is `failed` | unit |
 | R36 | Test | `card-closed` keeps the station of the address while the data is `waiting` or `failed`, and `stations-arrived` then opens it | unit |
 | R36 | Test | Journey 5, opened from a link to a station: the message appears over the map and, when the file arrives, the message goes and the card of that station opens. Playwright moves the browser's clock forward, so the test does not wait 30 s; it waits for the card and not for the mark, which that clock could affect | e2e |
