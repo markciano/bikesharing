@@ -80,7 +80,7 @@ From far, a switch chooses what the dots show. All dots have the same size.
 
 In the legend of "Disponibilidad", "Llena", "Vacía" and "Fuera de servicio" share one line, so that the panel keeps its height when the view changes.
 
-From near, both are the same: the solid part of the ring is bikes and the soft part, free docks. An out-of-service station is grey and has no numbers.
+From near, both are the same: the solid part of the ring is bikes and the soft part, free docks. An out-of-service station is grey and has no numbers. Where two stations overlap, the one further south covers the other, numbers included.
 
 ![Stations from near, with their ring, initial and numbers](images/web-style-guide/map-near.png)
 
