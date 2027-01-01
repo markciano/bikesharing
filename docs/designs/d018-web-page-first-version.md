@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 4; in Step 3, `wrangler dev` applied the headers of `_headers`. The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner does not want Claude to see the name and the links of "Contacto": Claude never asks for them, nor opens the published page or a capture of it that shows them. The owner accepted that Steps 1, 3, 4, 17, 18, 24, 29 and 33 touch more than 3 files, since their parts can only be checked together.
+- Current: Step 5, after the code review of Step 4; in Step 3, `wrangler dev` applied the headers of `_headers`. The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner does not want Claude to see the name and the links of "Contacto": Claude never asks for them, nor opens the published page or a capture of it that shows them. The owner accepted that Steps 1, 3, 4, 17, 18, 24, 29 and 33 touch more than 3 files, since their parts can only be checked together.
 
 ## 1. Spec — what and why
 
@@ -1686,7 +1686,7 @@ The smallest page that proves the tools, the policy and the worker of the map to
 
 ### Step 4 — Browser tests and CI job
 
-- **Status:** 💤 todo
+- **Status:** ✅ done
 - **Who:** Claude
 - **Commit:** `ci: d018.s4 test the web page in a browser`
 - **R:** R48

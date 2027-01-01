@@ -1,0 +1,107 @@
+/**
+ * The main journeys of the visitor, on the built page. Every request to the data
+ * and to the base map is answered with a sample file; a request to any other
+ * server, or a violation of the security policy, fails the test.
+ *
+ * Points of the sample stations (`fixtures/stations.json`), in pixels of the
+ * window of 1280 × 720. None is under a panel, the open card included.
+ *
+ * On the opening map, at zoom 12 and centred on 2.130, 41.395:
+ *
+ * | Point      | Station                                         |
+ * |------------|-------------------------------------------------|
+ * | 640, 360   | bicing-1, the centre of the map                 |
+ * | 440, 260   | ambici-2                                        |
+ * | 790, 510   | bicing-3                                        |
+ * | 490, 560   | bicing-5, absent from the latest capture        |
+ * | 300, 380   | bicing-11, ambici-12 and bicing-13, the group   |
+ * | 840, 260   | none within 100 px                              |
+ *
+ * On the map of a link to bicing-11, at zoom 15.5 and centred in the part that
+ * the card leaves free:
+ *
+ * | Point      | Station   |
+ * |------------|-----------|
+ * | 465, 360   | bicing-11 |
+ * | 665, 360   | ambici-12 |
+ * | 565, 533   | bicing-13 |
+ *
+ * ambici-4 has no position, so it is at no point.
+ */
+import { fileURLToPath } from "node:url";
+import { test as base, expect, type Page, type Route } from "@playwright/test";
+
+const BASE_MAP_ORIGIN = "https://tiles.openfreemap.org";
+
+function fixturePath(name: string): string {
+  return fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url));
+}
+
+async function answerBaseMap(route: Route, path: string): Promise<void> {
+  const headers = { "access-control-allow-origin": "*" };
+  if (path === "/styles/positron") {
+    await route.fulfill({ path: fixturePath("base-map-style.json"), headers });
+  } else if (path === "/planet") {
+    await route.fulfill({ path: fixturePath("base-map-tiles.json"), headers });
+  } else {
+    await route.fulfill({ status: 204, headers });
+  }
+}
+
+/** The rules shared by every journey; `tileRequests` lists the tiles that the map asked for. */
+const test = base.extend<{ tileRequests: string[] }>({
+  tileRequests: [
+    async ({ context, baseURL }, use) => {
+      const tileRequests: string[] = [];
+      const problems: string[] = [];
+
+      await context.exposeFunction("reportViolation", (violation: string) => {
+        problems.push(`Security policy violation: ${violation}`);
+      });
+      await context.addInitScript(() => {
+        document.addEventListener("securitypolicyviolation", (event) => {
+          const { reportViolation } = window as unknown as {
+            reportViolation: (violation: string) => void;
+          };
+          reportViolation(`${event.effectiveDirective} ${event.blockedURI}`);
+        });
+      });
+
+      await context.route("**/*", async (route) => {
+        const url = new URL(route.request().url());
+        if (url.origin === BASE_MAP_ORIGIN) {
+          if (url.pathname.endsWith(".pbf")) tileRequests.push(url.pathname);
+          await answerBaseMap(route, url.pathname);
+        } else if (url.origin !== baseURL) {
+          problems.push(`Request to another server: ${url.href}`);
+          await route.abort();
+        } else if (url.pathname === "/latest-station-count.json") {
+          await route.fulfill({ path: fixturePath("stations.json") });
+        } else {
+          await route.continue();
+        }
+      });
+
+      await use(tileRequests);
+
+      expect(problems).toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+async function expectStationsVisible(page: Page): Promise<void> {
+  // Asked from here, since a wait inside the page needs the `eval` that the policy forbids.
+  await expect
+    .poll(() => page.evaluate(() => performance.getEntriesByName("stations-visible").length))
+    .toBe(1);
+}
+
+// Verifies d018 R48
+test("the page opens and the stations appear", async ({ page, tileRequests }) => {
+  await page.goto("/");
+
+  await expectStationsVisible(page);
+  // The worker of the map asks for the tiles, so it runs under the policy.
+  await expect.poll(() => tileRequests.length).toBeGreaterThan(0);
+});
