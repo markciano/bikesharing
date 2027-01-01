@@ -465,6 +465,7 @@ The selection goes in the query string, the standard place for it, with names in
 #### Card of a shared link and icon
 
 - **Card (R43):** `index.html` declares the Open Graph tags, the same for every link. The image is a fixed file of `web/public/`, of 1200 × 630 px, with the map and its stations, no panels, and the credit "© OpenStreetMap", which its licence also asks for in images. It is a JPEG under 600 kB, the limit that [WhatsApp sets](https://developers.facebook.com/documentation/business-messaging/whatsapp/link-previews/) to show it, since a PNG of the map at that size could pass it.
+- **Tags:** `og:title`, `og:description`, `og:type`, which is `website`, `og:image`, `og:image:width` and `og:image:height`. `og:url`, the official address of the page, is left out, although [the standard](https://ogp.me/) requires it: the page is one file for every link, so it could only name the first view, and Facebook [treats links with the same `og:url` as one](https://developers.facebook.com/docs/sharing/webmasters/getting-started/versioned-link/), so a link to a station could lose it (D6). Without it, Facebook takes the address of the link itself. [LinkedIn](https://www.linkedin.com/help/linkedin/answer/a521928) asks for it too and does not say what happens without it, so its card is checked on the published page; if it fails there, the tag is added with the address of the first view.
 - **How the image is made:** once, when the map is finished. A second page of `web/tools/` shows the map at that size, and the owner saves a capture of it from Chrome.
 - **Address of the image:** the standard asks for the full address, so the build writes it from `PAGE_BASE_URL` ([Build and deployment](#build-and-deployment)).
 - **Icon of the browser tab:** a shared city bike with a thick straight tube from the pedals to the handlebar, a thin fork and seat tube, and an open basket, whose wheels are the rings of the map: the rear one in the red of Bicing and the front one in the blue of AMBici, each split into bikes, in its solid colour, and free docks, in its soft tone. The owner approved the drawing, [`icon.svg`](../images/web-style-guide/icon.svg), which moves to `web/public/` when the page is built, with a PNG copy for the home screen of the iPhone. The web style guide shows it.
@@ -1515,7 +1516,7 @@ The owner does the demonstrations, on the iPhone and on the computer, with real 
 | R | Method | What is verified | Level |
 |---|---|---|---|
 | R43 | Test | Journey 1: the page, built with an invented `PAGE_BASE_URL`, declares the title, the sentence and the full address of the image | e2e |
-| R43 | Demonstration | The published link, sent in a chat, shows the card | — |
+| R43 | Demonstration | A published link to a station, sent in a chat and written in a LinkedIn post, shows the card, and opens that station from the chat | — |
 | R44 | Analysis | At least 4 of 5 first loads on the iPhone take 2,500 ms or less ([Measures in production](#measures-in-production)) | — |
 | R45 | Test | Journey 1: the mark `stations-visible` is absent while the stations' file is held back, and appears once it is delivered | e2e |
 | R46 | Test | `counterScript` returns null outside the published address, or when the address or the token is empty, and otherwise the script with the token and `"spa": false` | unit |
@@ -2615,7 +2616,7 @@ The map in production, with its speed known before the rest of the page is built
 
 #### Scope
 
-- `web/index.html` and `web/vite.config.ts` (modified): the language, the title, the sentence, the Open Graph tags with the address of the image, and the icon of the tab. Their values come from `texts/es.ts` and `PAGE_BASE_URL`.
+- `web/index.html` and `web/vite.config.ts` (modified): the language, the title, the sentence, the Open Graph tags that the Plan lists, without `og:url`, and the icon of the tab. Their values come from `texts/es.ts` and `PAGE_BASE_URL`.
 - `web/public/icon.svg` (new) and `docs/web-style-guide.md` (modified): the icon moves from `docs/images/web-style-guide/`, and this document ([Card of a shared link and icon](#card-of-a-shared-link-and-icon)) links to its new place. The guide gets a section "Icon", after "Author and credits", with the drawing and one sentence: a shared bike whose wheels are the rings of the map, the rear one of Bicing and the front one of AMBici.
 - `web/tools/share-card.html` and `web/tools/share-card.ts` (new): the map at 1200 × 630 px with its stations, no panels and its credit, and the icon at 180 × 180 px on a white background, since the iPhone paints black what is transparent.
 - `web/test/e2e/journeys.spec.ts` (modified): the row of R43 in journey 1.
@@ -2759,7 +2760,7 @@ The page in production, with every check that only the published one allows:
 1. Push the branch, open the PR `feat: complete the first version of the web page (T041.2)` with `Refs` to the task's issue, and merge it by rebase once its checks pass.
 2. From the updated `main`, run `bash pipeline/scripts/deploy.sh`.
 3. Check the contact alone (R19), and the back action in Safari and Chrome, with and without a link (R35).
-4. Send the link in a chat and look at its card (R43).
+4. Send a link to a station in a chat, look at its card and open it. Write the same link in a LinkedIn post, look at its card and discard the post (R43).
 5. Open a link with a station and a view, open several cards, and look in Chrome's network panel at what is sent to the counter and, in its storage panel, that nothing is stored. Repeat with the script blocked (R46). The visits are read the next day.
 6. Read the headers with `curl -I "<address of the page>/"` (R48, R49).
 7. Run `node --env-file=.env web/scripts/measure-deployments.ts --minutes 60 --file latest-station-count.json`.
