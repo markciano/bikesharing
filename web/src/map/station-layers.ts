@@ -57,8 +57,13 @@ const bySystem = (colour: keyof typeof bicing): ExpressionSpecification => [
 const SOLID = bySystem("solid");
 const SOLID_OR_OFF: ExpressionSpecification = ["case", ["==", ["get", "state"], "off"], TOKENS.off, SOLID];
 
-// The stations that the availability view highlights are drawn over the rest.
-const ORDER = byState({ empty: 3, full: 2, off: 1, other: 0 });
+// Where two dots overlap, the same one goes in front as in their rings. In the availability view, the stations that
+// it highlights go over the rest first: the factor is larger than any difference of `order` within the map.
+const ORDER: ExpressionSpecification = ["get", "order"];
+const DOTS_ORDER: Readonly<Record<View, ExpressionSpecification>> = {
+  stations: ORDER,
+  availability: ["+", ["*", 10, byState({ empty: 3, full: 2, off: 1, other: 0 })], ORDER],
+};
 
 // An empty station has a wider outline, which is taken from its radius so that every dot has the same outer size.
 const DOTS_PAINT: Readonly<Record<View, CirclePaint>> = {
@@ -111,7 +116,7 @@ export function addDots(map: MapLibreMap, stations: Stations, view: View): void 
       id: DOTS[dotsView],
       type: "circle",
       source: SOURCE,
-      layout: { "circle-sort-key": ORDER },
+      layout: { "circle-sort-key": DOTS_ORDER[dotsView] },
       paint: { ...DOTS_PAINT[dotsView], "circle-opacity": opacity, "circle-stroke-opacity": opacity },
     });
   }
