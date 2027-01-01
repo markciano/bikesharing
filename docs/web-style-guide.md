@@ -2,7 +2,7 @@
 
 The rules that keep the public page looking like one page, for whoever builds or changes it. The images show how it looks; the text gives only what an image cannot say, and prevails where they differ.
 
-- **Reasons and rejected options:** [s024 › Decided at framing](spikes/s024-web-page.md#12-decided-at-framing).
+- **Reasons and rejected options:** [s024 › Decided at framing](spikes/s024-web-page.md#12-decided-at-framing) and, for what changed when the page was designed, [d018 › D4, D5](designs/d018-web-page-first-version.md#12-decided-at-framing).
 - **Exact values:** the mock-up's [`styles.js`](../spikes/web-page/screen-layout/styles.js), named here by their role.
 
 ## Principles
@@ -38,24 +38,37 @@ The typeface is Inter, on the map too. The texts are in Spanish, in a file apart
 | Places that are neither a bike nor a free dock | "2 plazas no disponibles, según bicing", with no cause |
 | More bikes and free docks than places | "Más bicis y huecos que plazas, según ambici"; not shown in a +P station |
 | Notices | One per line, with no full stop |
-| Time, in local time | "21:45h" |
-| Day and time | "miércoles 30-12-2026, 21:45h" |
+| Time, always Barcelona's | "21:45h" |
+| Day and time: in the title box, and in the card when its data is late | "miércoles 30-12-2026, 21:45h" |
 | Last complete day | "Ayer", or its date when it is an earlier day |
 
 ## Layout
 
-The mock-up in `spikes/web-page/screen-layout/` shows it on both screens.
+The mock-up in `spikes/web-page/screen-layout/` shows it on both screens; where it differs from this guide, the guide prevails. The phone layout is for windows less than 800 px wide, and the computer's for the rest.
 
 | Part | Phone | Computer |
 |---|---|---|
 | Menu, once there is a second area | Square button at the top left | The same |
 | Title box: page, time of the data and contact | Square button with an "i" at the top right. It starts open and folds after 3 s or when the map moves | Top right, always open |
-| Notice of late data | At the top, between the two buttons, always in sight | At the top, in the centre |
 | Switch of the map with its legend | At the bottom, over the use of the fleet | The same, at the left |
 | Station card | At the bottom, in the place of the use of the fleet | At the right, under the title box |
 | Credits of the base map | Over the switch, at the left | Bottom right |
 
 What opens at the bottom pushes up what is over it. On a phone, the menu and the title box do not fit open together, so opening one folds the other.
+
+**Low screen,** such as a phone on its side: in windows less than 500 px high, whatever their width, the title box folds into its button as on a phone, and the card opens at the right, below that button, and scrolls inside when it does not fit. Every new panel also has to fit in it.
+
+### Mark of late data
+
+A symbol before the time of the data tells whether it is up to date, with no text and no notice over the map. The data of a system is late when it is more than 30 min old.
+
+| Place | Up to date | Late |
+|---|---|---|
+| Title box | Check mark, and one time for both systems | One line per system, each with its symbol and its time |
+| Button of the folded title box | "i" | Triangle with an exclamation mark |
+| Station card | The time, with no symbol | Triangle before the day and time |
+
+Both symbols are line icons in the colours of the text: never green or red, since colour is for the data, nor emojis, since each device draws its own.
 
 ## Stations on the map
 
@@ -64,6 +77,8 @@ From far, a switch chooses what the dots show. All dots have the same size.
 | "Estaciones" | "Disponibilidad" |
 |---|---|
 | ![Map from far with every station in the colour of its system](images/web-style-guide/map-stations.png) | ![Map from far where full, empty and out-of-service stations stand out](images/web-style-guide/map-availability.png) |
+
+In the legend of "Disponibilidad", "Llena", "Vacía" and "Fuera de servicio" share one line, so that the panel keeps its height when the view changes.
 
 From near, both are the same: the solid part of the ring is bikes and the soft part, free docks. An out-of-service station is grey and has no numbers.
 
@@ -100,4 +115,7 @@ Every movement is short, about 0.3 s, and shows where something comes from or wh
 | A switch changes | Its fill slides to the chosen option |
 | The view of the map changes | The dots crossfade, and the legends slide sideways in the direction of the switch |
 | A panel unfolds | It grows and pushes what is next to it; the credits unfold sideways, and the menu and the title box from their button |
-| The card opens | It fades in while it rises slightly |
+| The card opens or closes on a phone | It slides up from the bottom edge, and back down |
+| The card opens or closes on a computer | It fades in while it rises slightly, and the reverse |
+| Another station is selected with the card open | Nothing: the content of the card changes in place |
+| The panels would cover the selected station | The map moves just enough to leave it in sight, at the same zoom; it does not move back when the card closes |
