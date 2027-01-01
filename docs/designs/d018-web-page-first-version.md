@@ -1091,7 +1091,7 @@ export function markStation(map: MapLibreMap, key: StationKey | null): void;
 export function stationAt(map: MapLibreMap, point: Point): StationKey | null;
 ```
 
-- **Order, from the bottom:** the mark of the open station, the dots of both views, the numbers and the rings. The image of each ring holds its centre and its initial, so it covers its dot, and where two stations overlap, one covers the other whole, numbers included: they hang south of their station, so only a ring in front of it reaches them. **DI3**
+- **Order, from the bottom:** the mark of the open station, the dots of both views, the numbers and the rings. The image of each ring holds its centre and its initial, so it covers its dot, and where two stations overlap, one covers the other whole, numbers included: they hang south of their station, so only a ring in front of it reaches them. The dots overlap in the same order as the rings; in the availability view, the empty stations go over the full ones, and both over the rest, before that order applies. **DI3**
 
 #### `map/transit-stations.ts`
 
