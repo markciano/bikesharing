@@ -23,6 +23,8 @@ export interface Tokens {
     readonly casing: string;
     readonly rail: string;
     readonly label: string;
+    /** Logos of metro and train, painted into their image files by the tool that makes them. */
+    readonly logo: string;
     /** Names of the streets. */
     readonly street: string;
     /** Size of the names of the streets, as a proportion of the base map's own. */
@@ -52,6 +54,7 @@ export const TOKENS: Tokens = {
     casing: "#dededc",
     rail: "#dcdcda",
     label: "#6f6f6d",
+    logo: "#555553",
     street: "#868684",
     streetSize: 0.92,
   },
