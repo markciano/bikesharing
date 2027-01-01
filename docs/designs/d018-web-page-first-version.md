@@ -411,7 +411,7 @@ Everything that does not change is prepared once and published with the page, in
 - **Tool for the letters and logos:** a page in `web/tools/`, opened in Chrome from the local server and never published, which reuses the code of the mock-up. The owner opens it, downloads the files and moves them to `web/public/`. It is used again only if the typeface or a logo changes.
 - **Metro and train stations (R11):** they come from OpenFreeMap's tiles, which do not tell who runs each one, so the lists of names of the mock-up move to `web/src/map/`.
 - **Failure of the provider (R38):** the page adds the bike stations as soon as its own style is ready, without waiting for the tiles, so they are drawn over the plain background if the tiles never arrive.
-- **Shade of the greys:** the owner wants the map slightly darker than in the mock-up. They choose the shade by eye on the real map, on the computer and the iPhone, when it is built; the other greys follow as far as needed to keep streets and parks distinct. The final values go in `tokens.ts` and in the [web style guide](../web-style-guide.md).
+- **Shade of the greys:** the owner wants the map slightly darker than in the mock-up. They choose the shade by eye on the real map, on the computer and the iPhone, when it is built; the other greys follow as far as needed to keep streets and parks distinct. The final values go in `tokens.ts`, to which the [web style guide](../web-style-guide.md) links.
 
 #### Stations and order of loading
 
@@ -562,7 +562,7 @@ The documents that describe what exists change when it is built:
 
 - **[Architecture](../architecture.md):** the web page stops being pending.
 - **`CLAUDE.md`:** Project structure shows the subfolders of `web/`.
-- **[Web style guide](../web-style-guide.md):** the images of the real page, the final greys and the link to `tokens.ts`.
+- **[Web style guide](../web-style-guide.md):** the images of the real page, and the link to `tokens.ts`, which holds the exact values.
 - **[cloudflare.md](../sources/cloudflare.md) and [ADR-0033](../decisions/0033-data-published-by-redeploying-static-assets.md):** the results of the [measures in production](#measures-in-production).
 
 One command, `web/scripts/check-web.sh`, checks the types, runs the unit and contract tests, builds the page and runs the browser tests on that build. It is the same on the owner's computer and in CI, as `check-pipeline.sh` is for the pipeline. The page needs no deployment script, since the pipeline publishes it ([Build and deployment](#build-and-deployment)).
@@ -714,7 +714,7 @@ CLAUDE.md                            (modified)  Subfolders of `web/` in Project
 docs/
 ├── architecture.md                  (modified)  The web page is built
 ├── testing-strategy.md              (modified)  Section of the web page
-├── web-style-guide.md               (modified)  Mark of late data, movement of the card and low screen; when built, real images, greys and link to `tokens.ts`
+├── web-style-guide.md               (modified)  Mark of late data, movement of the card and low screen; when built, real images and link to `tokens.ts`
 ├── images/web-style-guide/          (modified)  Images of the real page, built with the invented values of `check-web.sh`, except `fleet-use.png`, which T041.3 replaces; `icon.svg` leaves
 ├── sources/cloudflare.md            (modified)  Results of the measures in production
 └── decisions/0033-data-published-by-redeploying-static-assets.md (modified)  The same
@@ -1333,6 +1333,7 @@ export const VISITS_TOKEN: string;
   2. the card, the title box, the switch and the credits;
   3. the history, the map and the requests;
   4. the clock's `time-passed`, every minute and when the tab becomes visible.
+- **Elements of the parts:** it creates the one that each part receives as its `root`, and the column at the bottom, which holds, from top to bottom, the credits, the switch and the card. `index.html` only has that of the map.
 - **Between parts:** the map's `onFirstMove` folds the title box and the credits, and its `onStationsVisible` starts the time of the credits and the counter of visits. `coveredEdges` measures the panels here, since no part knows the others. The requests receive from here the browser's `fetch` and the visibility of the tab.
 
 #### `vite.config.ts` and `tsconfig.json`
@@ -1667,7 +1668,7 @@ The smallest page that proves the tools, the policy and the worker of the map to
 
 - [Security](#security): the directives, the worker and the files inside the code.
 - [Stations and order of loading](#stations-and-order-of-loading): the early request and the mark.
-- `web/node_modules/maplibre-gl/package.json` and the list of its `dist/`: the name of the worker's file and of the styles in version 6.
+- `web/node_modules/maplibre-gl/package.json` and the list of its `dist/`: the name of the worker's file and of the styles in version 6. The worker is not a `.cjs` file: MapLibre [loads any other as a module](https://raw.githubusercontent.com/maplibre/maplibre-gl-js/v6.23.1/src/util/web_worker.ts), the only form in which Vite's local server gives it.
 - `spikes/web-page/screen-layout/mockup.css`, lines 2–9: the base rules.
 
 #### Do
@@ -2142,11 +2143,11 @@ The facts that the Plan left to the first step, each confirmed or corrected:
 
 - `web/src/credits/view.ts` and `web/src/credits/credits.css` (new): their [component](#creditsviewts).
 - `web/src/layout.css` (modified): the panel, the column at the bottom, the safe areas of the iPhone, the typeface and the single rule for less motion.
-- `web/src/main.ts` (modified): connects `onFirstMove` and `onStationsVisible` to the credits.
+- `web/src/main.ts` (modified): creates the column at the bottom with the element of the credits, and connects `onFirstMove` and `onStationsVisible` to them.
 
 #### Reads
 
-- [`credits/view.ts`](#creditsviewts) and [Panels and screens](#panels-and-screens).
+- [`credits/view.ts`](#creditsviewts), [`main.ts`](#maints) and [Panels and screens](#panels-and-screens).
 - `spikes/web-page/screen-layout/mockup.html`, lines 45–51; `mockup.css`, lines 11–14, 48–49, 134–146 and 149–164; `mockup.js`, lines 419–423 and 447–449.
 - `web/src/texts/es.ts` and `web/src/tokens.ts`.
 
@@ -2192,7 +2193,7 @@ The facts that the Plan left to the first step, each confirmed or corrected:
 
 - **Status:** 💤 todo
 - **Who:** Owner
-- **Commit:** `style: d018.s20 set the greys of the base map`
+- **Commit:** `feat: d018.s20 set the greys of the base map`
 - **R:** R2, R3, R4, R5, R6, R10, R11, R21, R22, R24, R38, R39
 - **Model:** sonnet · medium
 - **Review:** no
@@ -2203,6 +2204,7 @@ The owner chooses the greys by eye and accepts the map before it is published:
 
 - `web/src/tokens.ts` and `web/src/map/base-style.json` (modified): the final greys.
 - `docs/web-style-guide.md` (modified): the exact values are in `web/src/tokens.ts`, and no longer in the mock-up's `styles.js`.
+- `web/tools/glyphs-and-logos.ts` and `web/public/glyphs/` (modified): only if Do 5 finds a range of letters that is missing.
 
 #### Reads
 
@@ -2221,7 +2223,7 @@ The owner chooses the greys by eye and accepts the map before it is published:
 #### Check
 
 - The owner accepts each demonstration.
-- `bash web/scripts/check-web.sh` passes, and `git diff web/src/main.ts` is empty.
+- With the preview stopped, since both use the same port and `web/dist/`, `bash web/scripts/check-web.sh` passes, and `git diff web/src/main.ts` is empty.
 
 ### Step 21 — The page built in the image and deployed
 
@@ -2247,7 +2249,7 @@ The owner chooses the greys by eye and accepts the map before it is published:
 
 #### Do
 
-1. Write the tests and see them fail. The stand-in also records the five values and the names of its environment's variables, and the temporary repository holds valid values, so that the existing tests keep their meaning. The `.env` of a test is ignored by the Git of its repository.
+1. Write the tests and see them fail. The stand-in also records the five values and the names of its environment's variables, and the temporary repository holds valid values, so that the existing tests keep their meaning. The fixture removes the five from the environment that it inherits, so that one exported in the developer's shell does not replace those of the test. The `.env` of a test is ignored by the Git of its repository.
 2. Update `deploy.sh`. The values are checked before `git fetch`, so that a refusal needs no network.
 3. Update `modal_image.py`. The build goes right after the copy of `web/` and before `CODE_VERSION`.
 
@@ -2264,7 +2266,7 @@ The owner chooses the greys by eye and accepts the map before it is published:
 - **R:** R44, R48, R49
 - **Model:** sonnet · medium
 - **Review:** no
-- **Records:** the five times of `stations-visible` on the iPhone 15 with mobile data, against the threshold of 4 of 5 in 2,500 ms or less, with their date; and whether the owner accepts that the map moves and zooms smoothly.
+- **Records:** the five times of `stations-visible` on the iPhone 15 with mobile data, read in Safari's Web Inspector, against the threshold of 4 of 5 in 2,500 ms or less, with their date; and whether the owner accepts that the map moves and zooms smoothly.
 
 #### Scope
 
@@ -2678,7 +2680,7 @@ The map in production, with its speed known before the rest of the page is built
 #### Do
 
 1. Open the page with `npm run dev --prefix web -- --host`, on the Mac and on the iPhone, and do each demonstration. That of R26 waits for new data with a card open, up to 20 min.
-2. See the low screen (R18) with the iPhone on its side, and the limits of 800 and 500 px in Chrome.
+2. See the low screen (R18) with the iPhone on its side, and that no panel moves in a strange way while it turns, since iOS already animates the turn and the page adds no movement of its own. See the limits of 800 and 500 px in Chrome.
 3. Turn on "Reduce Motion" in the iPhone for that of R24.
 4. Leave `npm run preview --prefix web` open until its data is more than 30 min old, to see the mark of late data (R32).
 5. Open the page with the command with no WebGL of Step 5 (R39), and with the map's server blocked (R38).
