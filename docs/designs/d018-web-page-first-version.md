@@ -20,7 +20,10 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: In progress 🔄
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [x] Steps review
-- Current: Step 19. The code review of Step 18 is done, with its only finding corrected. In that of Step 4, the owner left its only finding, `**/dist` missing in `LOCAL_ONLY`, for Step 21, so the branch is not merged before it. The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner does not want Claude to see the name and the links of "Contacto": Claude never asks for them, nor opens the published page or a capture of it that shows them. The owner accepted that Steps 1, 3, 4, 17, 18, 24, 29 and 33 touch more than 3 files, since their parts can only be checked together.
+- Current: Step 19.
+  - The branch is not merged before Step 21, which adds `**/dist` to `LOCAL_ONLY`.
+  - The owner has no experience in web design: each piece is explained, in plain words, before they decide on it.
+  - The owner does not want Claude to see the name and the links of "Contacto": Claude never asks for them, nor opens the published page or a capture of it that shows them.
 
 ## 1. Spec — what and why
 
