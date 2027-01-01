@@ -38,6 +38,8 @@
   .credits { --taken: calc(54px + var(--column-width)); flex-direction: row; }
   /* Lower than on a phone, since the text takes one line. */
   .credits-toggle { width: 22px; height: 22px; line-height: 22px; }
+  /* A tablet gets this layout too, so the area for the finger stays at 44 px. */
+  .credits-toggle::before { inset: -11px; }
   .bottom > .credits { position: fixed; right: var(--edge-right); bottom: var(--edge-bottom); }
   .credits-text { display: flex; flex-wrap: wrap; justify-content: flex-end; column-gap: 14px; margin: 0 0 0 10px; }
 }
