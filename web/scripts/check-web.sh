@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The web page's checks, fastest first, stopping at the first failure: types, build
-# and browser tests. It is the check of the code steps and the command of the page's
+# The web page's checks, fastest first, stopping at the first failure: types, unit
+# and contract tests, build and browser tests. It is the check of the code steps and the command of the page's
 # CI job. It installs nothing: `npm ci` and Playwright's Chromium come before.
 # Runs from any folder.
 set -euo pipefail
@@ -20,15 +20,19 @@ export PAGE_VISITS_TOKEN="invented-token"
 # locally, full output in CI). Expanded as `${flags[@]+"${flags[@]}"}` because bash
 # before 4.4 treats an empty array as unset under `set -u`.
 if [[ -n "${CI:-}" ]]; then
+  vitest_quiet=()
   vite_quiet=()
   playwright_quiet=(--reporter=list)
 else
+  vitest_quiet=(--reporter=dot)
   vite_quiet=(--logLevel warn)
   playwright_quiet=(--reporter=dot)
 fi
 
 echo "== tsc"
 npx tsc
+echo "== vitest"
+npm test ${vitest_quiet[@]+-- "${vitest_quiet[@]}"}
 echo "== vite build"
 npx vite build ${vite_quiet[@]+"${vite_quiet[@]}"}
 echo "== playwright"
