@@ -26,7 +26,7 @@ function start({ visible = true } = {}) {
     reject: (error: Error) => void;
   }[] = [];
   let changed = () => {};
-  const clock = createClock(() => 0);
+  const clock = createClock(() => Date.now());
   const onArrived = vi.fn();
   const onFailed = vi.fn();
 
@@ -286,6 +286,23 @@ describe("startRequests and the clock", () => {
     await page.answer(new Response(FILE, { status, headers: { Date: SERVER_DATE } }));
 
     expect(page.clock.now()).toBe(SERVER_NOW);
+  });
+
+  // Verifies d018 R27
+  it("discards a response read late, after the phone froze the page, and asks again", async () => {
+    vi.setSystemTime(SERVER_NOW);
+    const page = start();
+    page.hide();
+    // The device's time advances, but no timer runs while the page is frozen.
+    vi.setSystemTime(SERVER_NOW + 3_600_000);
+    page.show();
+
+    await page.answer(new Response(FILE, { headers: { Date: SERVER_DATE } }));
+
+    expect(page.clock.now()).toBe(SERVER_NOW + 3_600_000);
+    expect(page.onArrived).not.toHaveBeenCalled();
+    expect(page.onFailed).toHaveBeenCalledTimes(1);
+    expect(page.sent).toHaveLength(2);
   });
 
   it("has corrected the clock when it reports the stations", async () => {

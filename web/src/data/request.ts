@@ -50,8 +50,12 @@ export function startRequests(options: RequestOptions): void {
   async function download(): Promise<string | null> {
     const cancellation = new AbortController();
     const timeout = setTimeout(() => cancellation.abort(), times.timeoutMs);
+    const sentAt = clock.now();
     try {
       const response = await send(url, { signal: cancellation.signal });
+      // A page that a phone froze can read the response before the timeout runs:
+      // its `Date` is then old, and would set the clock back.
+      if (clock.now() - sentAt > times.timeoutMs) return null;
       clock.correct(response.headers.get("Date"));
       return response.ok ? await response.text() : null;
     } catch {

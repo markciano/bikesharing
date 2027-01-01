@@ -865,7 +865,7 @@ export function startRequests(options: RequestOptions): void;
 ```
 
 - **No browser inside:** `main.ts` gives it the tab and `fetch`. The rest, such as `setTimeout`, `AbortController` and `Response`, exists in Node too, so its tests need no browser.
-- **Failed:** no response within `timeoutMs`, an error status or a damaged file. The three call `onFailed`, once per request.
+- **Failed:** no response within `timeoutMs`, an error status or a damaged file. The three call `onFailed`, once per request. A response that a page frozen by the phone reads after `timeoutMs` is also discarded, without correcting the clock, since its `Date` is no longer the present time.
 - **One at a time:** the wait for the next request starts when the previous one ends, and a request that runs out of time is cancelled, so an old response never arrives after a newer one.
 - **Tab hidden:** the wait is cancelled. A request already sent goes on, and its result is used.
 - **Tab visible again:** it asks at once. If a request is still open, it waits for it and, if it fails, asks again at once, only that time: a phone can freeze a request while the tab is hidden, and the visitor would otherwise wait 5 min for new data.
