@@ -39,9 +39,7 @@ function fixturePath(name: string): string {
 
 async function answerBaseMap(route: Route, path: string): Promise<void> {
   const headers = { "access-control-allow-origin": "*" };
-  if (path === "/styles/positron") {
-    await route.fulfill({ path: fixturePath("base-map-style.json"), headers });
-  } else if (path === "/planet") {
+  if (path === "/planet") {
     await route.fulfill({ path: fixturePath("base-map-tiles.json"), headers });
   } else {
     await route.fulfill({ status: 204, headers });
@@ -90,18 +88,41 @@ const test = base.extend<{ tileRequests: string[] }>({
   ],
 });
 
-async function expectStationsVisible(page: Page): Promise<void> {
-  // Asked from here, since a wait inside the page needs the `eval` that the policy forbids.
-  await expect
-    .poll(() => page.evaluate(() => performance.getEntriesByName("stations-visible").length))
-    .toBe(1);
+function countVisibleMarks(page: Page): Promise<number> {
+  return page.evaluate(() => performance.getEntriesByName("stations-visible").length);
 }
 
-// Verifies d018 R48
-test("the page opens and the stations appear", async ({ page, tileRequests }) => {
+async function expectStationsVisible(page: Page): Promise<void> {
+  // Asked from here, since a wait inside the page needs the `eval` that the policy forbids.
+  await expect.poll(() => countVisibleMarks(page)).toBe(1);
+}
+
+// Journey 1. Verifies d018 R45, R48
+test("the page opens and the stations appear once their file arrives", async ({ page, tileRequests }) => {
+  let deliver = () => {};
+  const delivery = new Promise<void>((resolve) => {
+    deliver = resolve;
+  });
+  await page.route("**/latest-station-count.json", async (route) => {
+    await delivery;
+    await route.fallback();
+  });
+
+  // The page does not finish loading while the file, which it announces, is held back.
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  // The worker of the map asks for the tiles, so it runs under the policy.
+  await expect.poll(() => tileRequests.length).toBeGreaterThan(0);
+  expect(await countVisibleMarks(page)).toBe(0);
+
+  deliver();
+  await expectStationsVisible(page);
+});
+
+// Journey 6. Verifies d018 R38
+test("the stations appear when the base map does not load", async ({ page }) => {
+  await page.route(`${BASE_MAP_ORIGIN}/**`, (route) => route.abort());
+
   await page.goto("/");
 
   await expectStationsVisible(page);
-  // The worker of the map asks for the tiles, so it runs under the policy.
-  await expect.poll(() => tileRequests.length).toBeGreaterThan(0);
 });

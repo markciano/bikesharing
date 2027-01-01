@@ -9,7 +9,8 @@
     // Node removes the types without reading other files, so a type import says so.
     "verbatimModuleSyntax": true,
     "resolveJsonModule": true,
-    "types": ["node", "vite/client"]
+    // "geojson" declares the global names that the types of MapLibre use.
+    "types": ["node", "vite/client", "geojson"]
   },
   "include": [
     "src",
