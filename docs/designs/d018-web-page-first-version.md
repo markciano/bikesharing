@@ -533,7 +533,7 @@ The tests follow the test pyramid: many fast ones of what the page calculates, a
 6. If the base map does not arrive, the stations are still seen and open.
 
 - **Fixed data, no internet:** Playwright answers every request to the data and to the base map with sample files, or makes it fail. A request to any other server fails the test.
-- **Clicks on the map:** the map is a drawing, with no element to look for, so the sample data has stations at known points: one in the centre of the opening map, others near it, and a point with none. Three more are so close together that all of them are in sight at the zoom of a link, so that journey 3 opens one from its link and clicks on the other two. In journey 4, the test drags the map first and clicks on a station away from the centre, so that a map that returned to its opening place or changed its zoom would fail it.
+- **Clicks on the map:** the map is a drawing, with no element to look for, so the sample data has stations at known points: one in the centre of the opening map, others near it, and a point with none. Three more are so close together that all of them are in sight at the zoom of a link, so that journey 3 opens one from its link and clicks on the other two. In journey 4, the test drags the map first and clicks on a station away from the centre, so that a map that returned to its opening place or changed its zoom would fail it. That journey asks the browser for less motion, since MapLibre otherwise [keeps moving the map after a drag](https://raw.githubusercontent.com/maplibre/maplibre-gl-js/v6.23.1/src/ui/handler_manager.ts) and the station would not be at a known point.
 - **Waiting:** a test waits for something to appear, such as the mark `stations-visible` or a text, never for a fixed time. It looks for the elements by their text or role, not by their position or style.
 - **Security policy:** the page is served with `wrangler dev`, and a violation of the policy fails any of the six tests, as long as `wrangler dev` applies the headers ([Checks before publishing](#checks-before-publishing)).
 - **In CI:** only Chromium is installed, with no cache, as Playwright recommends. When a test fails, its trace is kept with the run.
@@ -2535,7 +2535,7 @@ The map in production, with its speed known before the rest of the page is built
 
 - [`view-switch/view.ts`](#view-switchviewts), and D5 for the legend on one line.
 - [`map/camera.ts`](#mapcamerats): the covered edges with the card open.
-- [Tests](#tests): how journey 4 drags the map first.
+- [Tests](#tests): how journey 4 drags the map first, with less motion.
 - `spikes/web-page/screen-layout/mockup.html`, lines 53–69; `mockup.css`, lines 52–79; `mockup.js`, lines 188–214.
 
 #### Do
