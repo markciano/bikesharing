@@ -1558,7 +1558,7 @@ Each step is one reviewable result and one commit, touching at most 2–3 files.
 The owner does them alone, and Claude never sees the values of `.env`:
 
 1. **Counter of visits:** in Cloudflare, Web Analytics › Add a site, by the manual way, with the host name of the published page. The token is the value of `token` in the script that Cloudflare shows. If Cloudflare does not accept the `workers.dev` address, `PAGE_VISITS_TOKEN` stays empty (D9).
-2. **Values of the page in `.env`,** as `.env.example` explains them: `PAGE_BASE_URL`, `PAGE_AUTHOR_NAME`, `PAGE_LINKEDIN_URL`, `PAGE_GITHUB_URL`, `PAGE_VISITS_TOKEN`, and `TF_VAR_page_base_url=${PAGE_BASE_URL}`. To verify it without showing a value, this lists the names that have one: `grep -oE "^(PAGE_[A-Z_]+|TF_VAR_page_base_url)=[^ ]" .env`.
+2. **Values of the page in `.env`,** as `.env.example` explains them: `PAGE_BASE_URL`, `PAGE_AUTHOR_NAME`, `PAGE_LINKEDIN_URL`, `PAGE_GITHUB_URL`, `PAGE_VISITS_TOKEN`, and `TF_VAR_page_base_url=${PAGE_BASE_URL}`. To verify it without showing a value, this lists the names that have one: `grep -E '^(PAGE_[A-Z_]+|TF_VAR_page_base_url)="?[^" ]' .env | cut -d= -f1`.
 3. **Node 26.12.1,** the version of `web/.nvmrc`. To verify it: `node --version`, in `web/`.
 4. **iPhone 15 and Mac:** a cable, the same Wi-Fi network, the iPhone's Web Inspector on (Settings › Apps › Safari › Advanced) and the Develop menu of Safari on the Mac. To verify it: with the cable, the iPhone appears in Develop.
 5. **Google Chrome** on the Mac.
