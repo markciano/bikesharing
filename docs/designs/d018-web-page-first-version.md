@@ -209,7 +209,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 - **R19** The title box shall show the name "bikesharing", the time of the data and, under "Contacto", the author's name with the logo of LinkedIn, which links to their profile, and that of GitHub, which links to the project's repository. (D1)
 - **R20** On a phone, the title box shall start open and fold into a square button 3 s after the first data arrives, unless the visitor has used that button before, or when the visitor first moves the map, except in the case of R36; the button shall unfold it and fold it again. On a computer, it shall always be open. (D1, D5, D11)
 - **R21** The page shall show the credits of the base map, with the text and links of s024 › D8, and Bicing and AMBici as the sources of the data, with a link to each, when it opens, and fold them behind an "i" 5 s after the stations appear, unless the visitor has used that "i" before, or when the visitor first moves the map; the "i" shall unfold them and fold them again. They shall be the page's own fixed text, never the one that the provider sends. (D1, D12)
-- **R22** The page shall draw the base map in greyscale and with few labels, except the logos of R11, with the names of the streets smaller and lighter than the rest; and use the colours of its two systems, their names in lowercase and the typeface Inter, on the map too, as s024 › D5 sets. (D1)
+- **R22** The page shall draw the base map in greyscale, the logos of R11 included, and with few labels, with the names of the streets smaller and lighter than the rest; and use the colours of its two systems, their names in lowercase and the typeface Inter, on the map too, as s024 › D5 sets. (D1, DI2)
 - **R23** The page shall show its texts in Spanish, and take every one of them from a file apart from the code. (D1)
 - **R24** The page shall make its transitions, the crossfade between the two views included, last between 0.2 s and 0.4 s, and make none while the visitor's device asks for less motion. (D1)
 
@@ -410,8 +410,8 @@ Everything that does not change is prepared once and published with the page, in
 
 - **Style:** a script in `web/scripts/` takes OpenFreeMap's Positron style, removes its layers and icons that the page does not use, paints it with the greys of `tokens.ts` and writes it as a file of `web/src/map/`, kept in Git. It is run again only when a grey changes. A change of the provider's style does not reach the page.
 - **Letters (glyphs):** generated once from Inter in regular, bold and italic, for the ranges of characters that the names of the area use, and kept in `web/public/`.
-- **Logos:** those of metro, FGC and Rodalies, cropped once to their symbol, also in `web/public/`. The originals are kept in `web/tools/logos/`, next to the tool that crops them.
-- **Tool for the letters and logos:** a page in `web/tools/`, opened in Chrome from the local server and never published, which reuses the code of the mock-up. The owner opens it, downloads the files and moves them to `web/public/`. It is used again only if the typeface or a logo changes.
+- **Logos:** those of metro, FGC and Rodalies, cropped once to their symbol, also in `web/public/`, and painted in the grey for logos of `tokens.ts`, with their symbol in white. The originals are kept in `web/tools/logos/`, next to the tool that crops and paints them. **DI2**
+- **Tool for the letters and logos:** a page in `web/tools/`, opened in Chrome from the local server and never published, which reuses the code of the mock-up. The owner opens it, downloads the files and moves them to `web/public/`. It is used again only if the typeface, a logo or its grey changes.
 - **Metro and train stations (R11):** they come from OpenFreeMap's tiles, which do not tell who runs each one, so the lists of names of the mock-up move to `web/src/map/`.
 - **Failure of the provider (R38):** the page adds the bike stations as soon as its own style is ready, without waiting for the tiles, so they are drawn over the plain background if the tiles never arrive.
 - **Shade of the greys:** the owner wants the map slightly darker than in the mock-up. They choose the shade by eye on the real map, on the computer and the iPhone, when it is built; the other greys follow as far as needed to keep streets and parks distinct. The final values go in `tokens.ts`, to which the [web style guide](../web-style-guide.md) links.
@@ -2208,7 +2208,8 @@ The owner chooses the greys by eye and accepts the map before it is published:
 
 - `web/src/tokens.ts` and `web/src/map/base-style.json` (modified): the final greys.
 - `docs/web-style-guide.md` (modified): the exact values are in `web/src/tokens.ts`, and no longer in the mock-up's `styles.js`.
-- `web/tools/glyphs-and-logos.ts` and `web/public/glyphs/` (modified): only if Do 5 finds a range of letters that is missing.
+- `web/tools/glyphs-and-logos.ts` and `web/public/logos/` (modified): the logos in their grey.
+- `web/public/glyphs/` and `web/tools/glyphs-and-logos.ts` (modified): only if Do 5 finds a range of letters that is missing.
 
 #### Reads
 
@@ -2218,7 +2219,7 @@ The owner chooses the greys by eye and accepts the map before it is published:
 #### Do
 
 1. Open the map with `npm run dev --prefix web -- --host`, on the Mac and on the iPhone.
-2. Choose among the shades that Claude proposes in `tokens.ts`. After each change, run `node web/scripts/build-map-style.ts`.
+2. Choose among the shades that Claude proposes in `tokens.ts`. After each change, run `node web/scripts/build-map-style.ts`; after one of the grey of the logos, generate them again with the tool of Step 12.
 3. Do the demonstrations of R2, R3, R4, R5, R10, R11, R21, R22 and R24. The dots of the availability view (R6) are seen by setting `view: 'availability'` in `main.ts` for a moment.
 4. In Chrome, block `tiles.openfreemap.org` in the network panel and reload (R38).
 5. Open the built page with `npm run preview --prefix web`, move the map over the metropolitan area and look in the network panel for letters that were not found (404). Vite's local server does not serve for this check, since it [answers a missing file with the page itself](https://raw.githubusercontent.com/vitejs/vite/v8.4.6/packages/vite/src/node/server/middlewares/htmlFallback.ts). If there is one, generate its range with the tool of Step 12 in this same step.
@@ -2842,3 +2843,4 @@ The page in production, with every check that only the published one allows:
 | # | Applies to | Decision | Reason | Decided at |
 |---|---|---|---|---|
 | DI1 | [Data in the page](#data-in-the-page) | The requests of the data set no `cache` option, and the server's `Cache-Control` orders the check of each copy, as HTTP caching sets (RFC 9111) | `no-cache` repeats what the header orders, and with it Safari downloaded the file twice in every reload | Step 5 |
+| DI2 | [Base map](#base-map), R22, [Step 20](#step-20--greys-chosen-and-map-accepted) | The logos of metro, FGC and Rodalies are drawn in one dark grey, a little darker than the map's names, as the visual hierarchy of a base map sets; **replaces [s024 › D5](../spikes/s024-web-page.md#d5-visual-direction-and-screen-sizes)** | The owner wants the base map with no colour, so that only the bike systems have one | Step 20 |

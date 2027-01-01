@@ -44,7 +44,7 @@ interface Logo {
 const LOGOS: Logo[] = [
   { name: "metro", url: metro, crop: [0, 0, 330, 248], size: [24, 18], white: [100, 66, 130, 116] },
   { name: "fgc", url: fgc, crop: [0, 0, 206, 206], size: [16, 16], white: [2, 2, 202, 202] },
-  { name: "rodalies", url: rodalies, crop: [0, 0, 108, 114], size: [16, 17], white: [2, 2, 104, 110] },
+  { name: "rodalies", url: rodalies, crop: [0, 0, 108, 108], size: [16, 16], white: [2, 2, 104, 104] },
 ];
 /** Image pixels per px on the map, so that the logos are sharp on a phone. */
 const LOGO_RATIO = 3;
@@ -123,6 +123,27 @@ async function glyphFile(stack: Stack, range: [number, number]) {
   };
 }
 
+/**
+ * Turns the colour of a logo into the grey of the tokens and keeps its white, with the
+ * shades between both at the edges of its symbol.
+ */
+function paintInGrey(context: OffscreenCanvasRenderingContext2D, width: number, height: number) {
+  const grey = [1, 3, 5].map((start) => parseInt(TOKENS.map.logo.slice(start, start + 2), 16));
+  const pixels = context.getImageData(0, 0, width, height);
+  // A colour of a network has a channel near 0 and white has none, so the lowest channel
+  // of a pixel tells how much white it has, in proportion to keep the edges smooth.
+  const lowestOf = (i: number) => Math.min(...pixels.data.subarray(i, i + 3));
+  let lowestOfColour = 255;
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    if (pixels.data[i + 3] === 255) lowestOfColour = Math.min(lowestOfColour, lowestOf(i));
+  }
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    const whiteness = Math.max(lowestOf(i) - lowestOfColour, 0) / (255 - lowestOfColour);
+    grey.forEach((channel, c) => (pixels.data[i + c] = channel + (255 - channel) * whiteness));
+  }
+  context.putImageData(pixels, 0, 0);
+}
+
 async function logoFile({ name, url, crop, size, white }: Logo) {
   const image = new Image();
   image.src = url;
@@ -136,6 +157,7 @@ async function logoFile({ name, url, crop, size, white }: Logo) {
   context.fillRect(white[0] * scaleX, white[1] * scaleY, white[2] * scaleX, white[3] * scaleY);
   context.imageSmoothingQuality = "high";
   context.drawImage(image, ...crop, 0, 0, width, height);
+  paintInGrey(context, width, height);
   return { name: `logos__${name}.png`, blob: await canvas.convertToBlob({ type: "image/png" }) };
 }
 

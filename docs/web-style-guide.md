@@ -84,7 +84,7 @@ From near, both are the same: the solid part of the ring is bikes and the soft p
 
 ![Stations from near, with their ring, initial and numbers](images/web-style-guide/map-near.png)
 
-Metro and train stations appear from zoom 14, under the bike stations: the original logo of their network, in its own colours and without its text, 16 px wide (24 px the metro's), with the name below in the grey of the map's labels.
+Metro and train stations appear from zoom 14, under the bike stations: the logo of their network, without its text, in a grey a little darker than that of the map's labels, 16 px wide (24 px the metro's), with the name below in the grey of the map's labels.
 
 Base map in the images: [OpenFreeMap](https://openfreemap.org/), © [OpenMapTiles](https://openmaptiles.org/), data from [OpenStreetMap](https://www.openstreetmap.org/copyright).
 
