@@ -562,7 +562,7 @@ The documents that describe what exists change when it is built:
 
 - **[Architecture](../architecture.md):** the web page stops being pending.
 - **`CLAUDE.md`:** Project structure shows the subfolders of `web/`.
-- **[Web style guide](../web-style-guide.md):** the images of the real page, and the link to `tokens.ts`, which holds the exact values.
+- **[Web style guide](../web-style-guide.md):** the images of the real page, its icon, and the link to `tokens.ts`, which holds the exact values.
 - **[cloudflare.md](../sources/cloudflare.md) and [ADR-0033](../decisions/0033-data-published-by-redeploying-static-assets.md):** the results of the [measures in production](#measures-in-production).
 
 One command, `web/scripts/check-web.sh`, checks the types, runs the unit and contract tests, builds the page and runs the browser tests on that build. It is the same on the owner's computer and in CI, as `check-pipeline.sh` is for the pipeline. The page needs no deployment script, since the pipeline publishes it ([Build and deployment](#build-and-deployment)).
@@ -714,7 +714,7 @@ CLAUDE.md                            (modified)  Subfolders of `web/` in Project
 docs/
 ├── architecture.md                  (modified)  The web page is built
 ├── testing-strategy.md              (modified)  Section of the web page
-├── web-style-guide.md               (modified)  Mark of late data, movement of the card and low screen; when built, real images and link to `tokens.ts`
+├── web-style-guide.md               (modified)  Mark of late data, movement of the card and low screen; when built, real images, the icon and link to `tokens.ts`
 ├── images/web-style-guide/          (modified)  Images of the real page, built with the invented values of `check-web.sh`, except `fleet-use.png`, which T041.3 replaces; `icon.svg` leaves
 ├── sources/cloudflare.md            (modified)  Results of the measures in production
 └── decisions/0033-data-published-by-redeploying-static-assets.md (modified)  The same
@@ -2615,7 +2615,7 @@ The map in production, with its speed known before the rest of the page is built
 #### Scope
 
 - `web/index.html` and `web/vite.config.ts` (modified): the language, the title, the sentence, the Open Graph tags with the address of the image, and the icon of the tab. Their values come from `texts/es.ts` and `PAGE_BASE_URL`.
-- `web/public/icon.svg` (new) and `docs/web-style-guide.md` (modified): the icon moves from `docs/images/web-style-guide/`, and the guide and this document ([Card of a shared link and icon](#card-of-a-shared-link-and-icon)) link to its new place.
+- `web/public/icon.svg` (new) and `docs/web-style-guide.md` (modified): the icon moves from `docs/images/web-style-guide/`, and this document ([Card of a shared link and icon](#card-of-a-shared-link-and-icon)) links to its new place. The guide gets a section "Icon", after "Author and credits", with the drawing and one sentence: a shared bike whose wheels are the rings of the map, the rear one of Bicing and the front one of AMBici.
 - `web/tools/share-card.html` and `web/tools/share-card.ts` (new): the map at 1200 × 630 px with its stations, no panels and its credit, and the icon at 180 × 180 px on a white background, since the iPhone paints black what is transparent.
 - `web/test/e2e/journeys.spec.ts` (modified): the row of R43 in journey 1.
 
@@ -2629,7 +2629,7 @@ The map in production, with its speed known before the rest of the page is built
 
 1. Update journey 1 and see it fail. The address of the image is `https://page.example/share-card.png`, from the invented values of `check-web.sh`.
 2. Write the tags of `index.html`, and fill them in `vite.config.ts` with Vite's `transformIndexHtml`.
-3. Move `icon.svg`, and update its links.
+3. Move `icon.svg`, update its link in this document and write the section "Icon" of the guide.
 4. Write the tool. It reads the stations through the local server, as the page does. The map opens in the stations view, where `openingCamera` opens it on a computer, and can be moved and zoomed, so that the owner frames it before the capture.
 
 #### Check
