@@ -17,6 +17,7 @@
       "Bash(uv run --directory pipeline pytest)", "Bash(uv run --directory pipeline pytest *)",
       "Bash(bash pipeline/scripts/check-pipeline.sh)",
       "Bash(bash monitoring/scripts/check-monitoring.sh)",
+      "Bash(bash web/scripts/check-web.sh)",
 
       "Bash(node --version)", "Bash(python3 --version)", "Bash(duckdb --version)"
     ],
@@ -32,6 +33,7 @@
     "deny": [
       "Read(.env)",
       "Edit(.env)",
+      "Read(/web/dist/**)",
       "Edit(**/raw/**)",
 
       "Bash(git merge *)", "Bash(git rebase *)",
