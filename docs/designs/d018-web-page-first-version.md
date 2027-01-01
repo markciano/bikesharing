@@ -499,7 +499,7 @@ The owner adds the page to Cloudflare Web Analytics once, by the manual way, and
 - **Where:** only at the published address, so neither the owner's computer nor the tests count visits.
 - **One visit per opening:** the option `"spa": false` stops it from counting each change of the address as a visit. The script removes the query string from the addresses of the page that it sends, so Cloudflare does not learn the open station or the view. Both facts come from [its code](https://static.cloudflareinsights.com/beacon.min.js), read on 2027-01-01; it has no fixed version, so they are checked again on the published page (R46).
 - **Without the counter:** a browser that blocks the script shows the same page, and its visit is not counted, so the figures are lower than the real ones.
-- **To check when it is published:** Cloudflare accepts the `workers.dev` address, and opening several cards counts as one visit.
+- **To check when it is published:** Cloudflare accepts the `workers.dev` address, which its panel shows by counting visits, and opening several cards counts as one visit. The second is seen in the browser's network panel, where the cards add no visit to what is sent: Cloudflare's panel adds up every opening of the day, so it cannot tell one from the rest.
 - **Later, if actions are counted too:** every action already goes through `state.ts`, so `visits/` listens to it, with no change to the map or the card. Another tool changes only `visits/` and the policy.
 
 #### Measures in production
@@ -1519,7 +1519,7 @@ The owner does the demonstrations, on the iPhone and on the computer, with real 
 | R44 | Analysis | At least 4 of 5 first loads on the iPhone take 2,500 ms or less ([Measures in production](#measures-in-production)) | — |
 | R45 | Test | Journey 1: the mark `stations-visible` is absent while the stations' file is held back, and appears once it is delivered | e2e |
 | R46 | Test | `counterScript` returns null outside the published address, or when the address or the token is empty, and otherwise the script with the token and `"spa": false` | unit |
-| R46 | Demonstration | On the published page, opening several cards counts as one visit, the browser stores nothing, and with the script blocked the page works the same; opened from a link with a station and a view, no request to the counter holds either, as the browser's network panel shows | — |
+| R46 | Demonstration | On the published page, opened from a link with a station and a view, the browser's network panel shows that opening several cards sends the counter no other visit, and that no request to it holds the station or the view; the browser stores nothing, and with the script blocked the page works the same. The next day, Cloudflare's panel shows visits | — |
 | R48 | Test | Every journey fails with a violation of the policy, if `wrangler dev` applies the headers | e2e |
 | R48, R49 | Inspection | `_headers` holds the policy of [Security](#security), and `curl -I` on the published page returns it | — |
 | R50 | Inspection | The image builds the page with `npm ci`, and its definition gives no secret to that step | — |
@@ -2741,7 +2741,7 @@ The map in production, with its speed known before the rest of the page is built
 - **R:** R19, R35, R43, R44, R46, R48, R49
 - **Model:** sonnet · medium
 - **Review:** no
-- **Records:** over 1 h and about 4 deployments, measured from the owner's computer: the requests, the failures (none expected), the old files that came back after a new one (none expected) and the seconds until new data was seen (less than 60 expected); the five times of `stations-visible` on the iPhone 15, against 4 of 5 in 2,500 ms or less; the visits that the counter shows for one opening with several cards (1 expected); and the date of each.
+- **Records:** over 1 h and about 4 deployments, measured from the owner's computer: the requests, the failures (none expected), the old files that came back after a new one (none expected) and the seconds until new data was seen (less than 60 expected); the five times of `stations-visible` on the iPhone 15, against 4 of 5 in 2,500 ms or less; the visits sent to the counter in one opening with several cards, read in Chrome's network panel (1 expected); whether Cloudflare's panel shows visits the next day; and the date of each.
 
 #### Scope
 
@@ -2760,7 +2760,7 @@ The page in production, with every check that only the published one allows:
 2. From the updated `main`, run `bash pipeline/scripts/deploy.sh`.
 3. Check the contact alone (R19), and the back action in Safari and Chrome, with and without a link (R35).
 4. Send a link to a station in a chat, look at its card and open it. Write the same link in a LinkedIn post, look at its card and discard the post (R43).
-5. Open a link with a station and a view, open several cards, and look in Chrome's network panel at what is sent to the counter and, in its storage panel, that nothing is stored. Repeat with the script blocked (R46). The visits are read the next day.
+5. Open a link with a station and a view in Chrome, with its network panel open, and then several cards. Look at what is sent to the counter: one visit, with no other when a card opens, and neither the station nor the view. Look in the storage panel that nothing is stored. Repeat with the script blocked (R46). The next day, look in Cloudflare's Web Analytics that it shows visits.
 6. Read the headers with `curl -I "<address of the page>/"` (R48, R49).
 7. Run `node --env-file=.env web/scripts/measure-deployments.ts --minutes 60 --file latest-station-count.json`.
 8. Measure the speed on the iPhone again, as in Step 22 (R44).
