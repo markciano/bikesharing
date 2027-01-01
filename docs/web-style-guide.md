@@ -3,7 +3,7 @@
 The rules that keep the public page looking like one page, for whoever builds or changes it. The images show how it looks; the text gives only what an image cannot say, and prevails where they differ.
 
 - **Reasons and rejected options:** [s024 › Decided at framing](spikes/s024-web-page.md#12-decided-at-framing) and, for what changed when the page was designed, [d018 › D4, D5](designs/d018-web-page-first-version.md#12-decided-at-framing).
-- **Exact values:** the mock-up's [`styles.js`](../spikes/web-page/screen-layout/styles.js), named here by their role.
+- **Exact values:** in [`tokens.ts`](../web/src/tokens.ts), named here by their role.
 
 ## Principles
 
