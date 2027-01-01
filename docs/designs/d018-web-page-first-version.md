@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [ ] Steps review
-- Current: Steps review, in blocks of steps, one session each: B1 (1–5), reviewed · B2 (6–10), reviewed · B3 (11–17), reviewed · B4 (18–22), reviewed · B5 (23–27), next · B6 (28–34) · B7 (35–38, and the pass over all the steps). The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner does not want Claude to see the name and the links of "Contacto": Claude never asks for them, nor opens the published page or a capture of it that shows them. The owner accepted that Steps 1, 3, 4, 17, 18, 29 and 33 touch more than 3 files, since their parts can only be checked together.
+- Current: Steps review, in blocks of steps, one session each: B1 (1–5), reviewed · B2 (6–10), reviewed · B3 (11–17), reviewed · B4 (18–22), reviewed · B5 (23–27), next · B6 (28–34) · B7 (35–38, and the pass over all the steps). The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner does not want Claude to see the name and the links of "Contacto": Claude never asks for them, nor opens the published page or a capture of it that shows them. The owner accepted that Steps 1, 3, 4, 17, 18, 24, 29 and 33 touch more than 3 files, since their parts can only be checked together.
 
 ## 1. Spec — what and why
 
@@ -637,7 +637,7 @@ web/
 │   └── logos/                       (new)       Symbols of metro, FGC and Rodalies
 ├── src/
 │   ├── main.ts                      (new)       Starts the page and connects its parts
-│   ├── layout.css                   (new)       Base styles and place of the panels in each window
+│   ├── layout.css                   (new)       Base styles, and the column at the bottom; the styles of each part set its place in each window
 │   ├── state.ts                     (new)       The view, the open station and the data
 │   ├── tokens.ts                    (new)       Design tokens
 │   ├── build-values.ts              (new)       Values that the build receives: address, author's name and links, and token of the counter
@@ -2153,8 +2153,8 @@ The facts that the Plan left to the first step, each confirmed or corrected:
 
 #### Do
 
-1. Write `layout.css`, with the limits of 800 and 500 px that `web-page.md` allows, and the place of the credits in the three windows.
-2. Write the credits and connect them.
+1. Write `layout.css`, with the limits of 800 and 500 px that `web-page.md` allows.
+2. Write the credits, with their place in the three windows in `credits.css`, and connect them.
 
 #### Check
 
@@ -2330,7 +2330,7 @@ The map in production, with its speed known before the rest of the page is built
 - **Status:** 💤 todo
 - **Who:** Claude
 - **Commit:** `feat: d018.s24 draw the station card`
-- **R:** R12, R16, R17, R18, R24, R32
+- **R:** R12, R16, R17, R18, R24, R32, R47
 - **Model:** opus · medium
 - **Review:** no
 
@@ -2342,21 +2342,21 @@ The map in production, with its speed known before the rest of the page is built
 
 #### Reads
 
-- [`station-card/view.ts`](#station-cardviewts) and [`icons.ts`](#tokensts-iconsts-and-build-valuests).
+- [`station-card/view.ts`](#station-cardviewts), [`icons.ts`](#tokensts-iconsts-and-build-valuests) and [`main.ts`](#maints).
 - D5, [Panels and screens](#panels-and-screens) for the low screen, and the [web style guide](../web-style-guide.md) › Mark of late data, Station card and use of the fleet, and Motion.
-- `spikes/web-page/screen-layout/mockup.html`, lines 89–102; `mockup.css`, lines 105–123 and 161; `mockup.js`, lines 299–328.
+- `spikes/web-page/screen-layout/mockup.html`, lines 89–102; `mockup.css`, lines 20–21, 70–73, 79, 105–123 and 161; `mockup.js`, lines 299–328.
 - `web/src/layout.css`: the column at the bottom.
 
 #### Do
 
 1. Write `icons.ts`.
-2. Write the card, with its place in the three windows. Every text of the data goes in with `textContent`, and "+P" in bold is an element of its own.
+2. Write the card, with its place in the three windows in `station-card.css`. "Sin datos desde el…" carries the same grey dot as "Fuera de servicio", since the map draws both stations in grey. Every text of the data goes in with `textContent`, and "+P" in bold is an element of its own.
 3. Connect it in `main.ts`.
 
 #### Check
 
 - `bash web/scripts/check-web.sh` passes.
-- `grep -rnE "innerHTML|insertAdjacentHTML|setHTML" web/src` finds nothing.
+- Inspection (R47): `grep -rnE "innerHTML|insertAdjacentHTML|setHTML" web/src` finds nothing.
 
 ### Step 25 — Stations chosen on the map
 
@@ -2377,6 +2377,8 @@ The map in production, with its speed known before the rest of the page is built
 
 - [`map/view.ts`](#mapviewts): the actions that it sends, and when it moves the map by itself.
 - [`map/camera.ts`](#mapcamerats): the covered edges with the card open.
+- [`main.ts`](#maints): the order of the parts, and who measures the panels.
+- `web/src/map/station-layers.ts`: `stationAt` and `markStation`.
 - `web/src/station-card/view.ts`: how the card moves, since its place is measured at the end of the movement.
 
 #### Do
@@ -2421,9 +2423,9 @@ The map in production, with its speed known before the rest of the page is built
 - **Status:** 💤 todo
 - **Who:** Claude
 - **Commit:** `feat: d018.s27 keep the open station and the view in the address`
-- **R:** R34, R35, R40
+- **R:** R34, R35, R40, R47
 - **Model:** opus · high
-- **Review:** code
+- **Review:** code and security
 
 #### Scope
 
@@ -2437,6 +2439,7 @@ The map in production, with its speed known before the rest of the page is built
 - [`address/history.ts`](#addresshistoryts) and [Address of the page](#address-of-the-page).
 - [Stations and order of loading](#stations-and-order-of-loading): the last point of the order.
 - [`map/view.ts`](#mapviewts): when it moves the map by itself.
+- [`main.ts`](#maints): the order in which it connects the parts.
 
 #### Do
 
