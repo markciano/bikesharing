@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [ ] Steps review
-- Current: Steps review, in blocks of steps, one session each: B1 (1–5), reviewed · B2 (6–10), reviewed · B3 (11–17), next, where the Check of Step 11 does not check the types, as those of Steps 7 and 8 did not · B4 (18–22) · B5 (23–27) · B6 (28–34) · B7 (35–38, and the pass over all the steps). The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner does not want Claude to see the name and the links of "Contacto": Claude never asks for them, nor opens the published page or a capture of it that shows them. The owner accepted that Steps 1, 3, 4, 18, 29 and 33 touch more than 3 files, since their parts can only be checked together.
+- Current: Steps review, in blocks of steps, one session each: B1 (1–5), reviewed · B2 (6–10), reviewed · B3 (11–17), next, where the Check of Step 11 does not check the types, as those of Steps 7 and 8 did not · B4 (18–22) · B5 (23–27) · B6 (28–34) · B7 (35–38, and the pass over all the steps). The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner does not want Claude to see the name and the links of "Contacto": Claude never asks for them, nor opens the published page or a capture of it that shows them. The owner accepted that Steps 1, 3, 4, 17, 18, 29 and 33 touch more than 3 files, since their parts can only be checked together.
 
 ## 1. Spec — what and why
 
@@ -426,7 +426,7 @@ Nothing may delay the dots of the stations (R44):
 1. The page, the code of the map and the stations' file are requested at the same time: `index.html` announces the file, so it does not wait for the code to run.
 2. The dots are drawn. In the frame that shows them, the page sets the User Timing mark `stations-visible` (R45).
 3. The tiles are drawn as they arrive.
-4. The rings, initials, numbers and logos are added after the dots, since they are only seen from near. When the address holds a station, the map opens near it, so the rings, initials and numbers go with step 2.
+4. The rings, initials, numbers and logos are added after the dots, since they are only seen from near. If the stations' file does not arrive, they wait for it too, the logos included. When the address holds a station, the map opens near it, so the rings, initials and numbers go with step 2.
 
 #### Panels and screens
 
@@ -1050,7 +1050,7 @@ export function shiftToShow(point: Point, size: Size, covered: CoveredEdges): Po
 ```
 
 - **Covered edges with the card open:** on a phone, the bottom one, up to the top of the switch and its legend; in any other window, the right one, up to the left side of the card. The rest are 0.
-- **Free part smaller than the margins,** as in a very small window: the station goes to its centre.
+- **Free part smaller than the margins,** as in a very small window: the station goes to its centre, only in the direction, horizontal or vertical, in which the margins do not fit.
 
 #### `map/rings.ts`
 
@@ -1078,6 +1078,8 @@ export function markStation(map: MapLibreMap, key: StationKey | null): void;
 /** Returns the nearest station whose dot is within 14 px of the point, or null. */
 export function stationAt(map: MapLibreMap, point: Point): StationKey | null;
 ```
+
+- **Order, from the bottom:** the mark of the open station, the rings, the dots of both views, the initials and the numbers. The rings are added after the dots but go under them, since their images have a white background that would cover them.
 
 #### `map/transit-stations.ts`
 
@@ -1993,7 +1995,8 @@ The facts that the Plan left to the first step, each confirmed or corrected:
 #### Do
 
 1. Start the local server with `npm run dev --prefix web`, open `http://localhost:5173/tools/glyphs-and-logos.html` in Chrome, press the button and allow the several downloads.
-2. Move the files to their folders, with the commands that Claude gives.
+2. Copy to Claude the letters that the page says are drawn in another typeface. They are accepted unless one is a letter or a sign of Catalan or Spanish, which would mean that Inter was not loaded whole: the tool is then corrected, and its files generated again.
+3. Move the files to their folders, with the commands that Claude gives.
 
 #### Check
 
@@ -2102,7 +2105,6 @@ The facts that the Plan left to the first step, each confirmed or corrected:
 
 - `web/src/map/view.ts` (new): its [component](#mapviewts), without what a click or a tap does, which Step 25 adds, nor the map of a link to a station, which Step 27 adds.
 - `web/src/main.ts` (modified): replaces the trial. It starts the CSS variables, the state, the map, the requests and the clock; the other parts are connected in their steps.
-- `web/index.html` (modified): the name of the map's element for its error message, if `view.ts` needs it.
 - `web/test/e2e/journeys.spec.ts` and `web/test/fixtures/` (modified): journey 1 with the row of R45, and journey 6 until the stations appear. `base-map-style.json` leaves, since the style is now the page's own.
 
 #### Reads
