@@ -3,15 +3,16 @@
 /* On a phone and on a low screen, in the column at the bottom, with the button at the left of the text. */
 .credits {
   /* What the text leaves free besides the edges: the button, its gap with the text and the border of the panel. */
-  --taken: 34px;
+  --taken: 42px;
   display: flex; flex-direction: row-reverse; align-items: center;
-  border-radius: 12px; font-size: 11px; color: var(--muted);
+  /* The button is a little taller than the two lines of the text, so that the panel only changes its width. */
+  border-radius: 16px; font-size: 11px; line-height: 13px; color: var(--muted);
 }
 .credits a { color: inherit; }
 
-/* The text unfolds from the button: its box goes from nothing to the size of the text, which never changes. */
+/* The text unfolds sideways from the button: its box goes from no width to that of the text, which never changes. */
 .credits-fold {
-  display: grid; grid-template: 0fr / 0fr; visibility: hidden;
+  display: grid; grid-template: 1fr / 0fr; visibility: hidden;
   transition: grid-template var(--transition) var(--ease), visibility var(--transition);
 }
 .credits.open > .credits-fold { grid-template: 1fr / 1fr; visibility: visible; }
@@ -23,18 +24,18 @@
 }
 .credits-text > span { display: block; }
 
-.credits-toggle { position: relative; flex: none; width: 22px; height: 22px; padding: 0; font-weight: 700; line-height: 22px; }
+.credits-toggle { position: relative; flex: none; width: 30px; height: 30px; padding: 0; font-weight: 700; line-height: 30px; }
 /* The area that answers to the finger is larger than the button. */
-.credits-toggle::before { content: ""; position: absolute; inset: -11px; }
+.credits-toggle::before { content: ""; position: absolute; inset: -7px; }
 
 /* Low screen: the station card, at the right, never covers them. The limits of the windows are those of layout.css. */
 @media (max-height: 499.98px) {
-  .credits { --taken: calc(44px + var(--side-width)); }
+  .credits { --taken: calc(52px + var(--side-width)); }
 }
 
 /* Computer: at the bottom right, with the button at the right of the text, which takes one line if it fits beside the column. */
 @media (min-width: 800px) and (min-height: 500px) {
-  .credits { --taken: calc(54px + var(--column-width)); flex-direction: row; }
+  .credits { --taken: calc(62px + var(--column-width)); flex-direction: row; }
   .bottom > .credits { position: fixed; right: var(--edge-right); bottom: var(--edge-bottom); }
   .credits-text { display: flex; flex-wrap: wrap; justify-content: flex-end; column-gap: 14px; margin: 0 0 0 10px; }
 }

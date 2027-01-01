@@ -208,7 +208,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 - **R18** The page shall fill the screen with the map and place its panels as the mock-up does on an upright phone and on a computer, with the same content on both, without the menu and the use of the fleet, and with the changes of D4 and D5: the phone layout in windows less than 800 px wide, where the open card pushes the switch and its legend up, and the computer layout from there. In windows less than 500 px high, whatever their width, the title box shall behave as on a phone, and the card shall open at the right, below its button, and scroll inside when it does not fit. (D1, D5)
 - **R19** The title box shall show the name "bikesharing", the time of the data and, under "Contacto", the author's name with the logo of LinkedIn, which links to their profile, and that of GitHub, which links to the project's repository. (D1)
 - **R20** On a phone, the title box shall start open and fold into a square button 3 s after the first data arrives, unless the visitor has used that button before, or when the visitor first moves the map, except in the case of R36; the button shall unfold it and fold it again. On a computer, it shall always be open. (D1, D5, D11)
-- **R21** The page shall show the credits of the base map, with the text and links of s024 › D8, and Bicing and AMBici as the sources of the data, with a link to each, when it opens, and fold them behind an "i" 5 s after the stations appear, unless the visitor has used that "i" before, or when the visitor first moves the map; the "i" shall unfold them and fold them again. They shall be the page's own fixed text, never the one that the provider sends. (D1, D12)
+- **R21** The page shall show Bicing and AMBici as the sources of the data, and OpenMapTiles and OpenStreetMap as those of the base map, with a link to each that opens in a new tab, when it opens, and fold them behind an "i" 5 s after the stations appear, unless the visitor has used that "i" before, or when the visitor first moves the map; the "i" shall unfold them and fold them again. They shall be the page's own fixed text, never the one that the provider sends. (D1, D12, DI4)
 - **R22** The page shall draw the base map in greyscale, the logos of R11 included, and with few labels, with the names of the streets smaller and lighter than the rest; and use the colours of its two systems, their names in lowercase and the typeface Inter, on the map too, as s024 › D5 sets. (D1, DI2)
 - **R23** The page shall show its texts in Spanish, and take every one of them from a file apart from the code. (D1)
 - **R24** The page shall make its transitions, the crossfade between the two views included, last between 0.2 s and 0.4 s, and make none while the visitor's device asks for less motion. (D1)
@@ -1255,8 +1255,10 @@ export function startCredits(root: HTMLElement, texts: Texts): Credits;
 ```
 
 - **Content:** two groups, which on a phone take one line each:
-  - `OpenFreeMap © OpenMapTiles Data from OpenStreetMap`, with the links of the mock-up;
-  - `Datos de las bicis: Bicing y AMBici`, where only the two names are links, to <https://www.bicing.barcelona/> and <https://www.ambici.cat/>. The words around them come from `texts/es.ts`.
+  - `Datos: Bicing y AMBici`, where only the two names are links, to <https://www.bicing.barcelona/> and <https://www.ambici.cat/>;
+  - `Mapa: © OpenMapTiles © OpenStreetMap`, with the links of the mock-up. **DI4**
+- **Links:** they open in a new tab, so that the visitor keeps the map as it was.
+- **Words around the names:** they come from `texts/es.ts`.
 
 #### `visits/visits.ts`
 
@@ -1292,7 +1294,7 @@ export function startVisits(page: Document, publishedAddress: string, token: str
 | Contact | `Contacto` |
 | Switch | `Estaciones` · `Disponibilidad` |
 | Legend | `Llena` · `Vacía` · `Fuera de servicio` |
-| Credits, around the names of the two systems | `Datos de las bicis:` · `y` |
+| Credits, around the names | `Datos:` · `y` · `Mapa:` |
 | Counts of the card | `Bicis` · `Huecos` · `Capacidad` |
 | In the place of the counts | `Fuera de servicio` · `Sin datos desde el ${when}` |
 | Notes of the card | `Estación +P` · `El recuento lleva tiempo sin cambiar y puede no ser correcto` · `1 plaza no disponible, según ${system}` · `${n} plazas no disponibles, según ${system}` · `Más bicis y huecos que plazas, según ${system}` |
@@ -2850,3 +2852,4 @@ The page in production, with every check that only the published one allows:
 | DI1 | [Data in the page](#data-in-the-page) | The requests of the data set no `cache` option, and the server's `Cache-Control` orders the check of each copy, as HTTP caching sets (RFC 9111) | `no-cache` repeats what the header orders, and with it Safari downloaded the file twice in every reload | Step 5 |
 | DI2 | [Base map](#base-map), R22, [Step 20](#step-20--greys-chosen-and-map-accepted) | The logos of metro, FGC and Rodalies are drawn in one dark grey, a little darker than the map's names, as the visual hierarchy of a base map sets; **replaces [s024 › D5](../spikes/s024-web-page.md#d5-visual-direction-and-screen-sizes)** | The owner wants the base map with no colour, so that only the bike systems have one | Step 20 |
 | DI3 | [`map/stations.ts`](#mapstationsts), [`map/rings.ts`](#mapringsts), [`map/station-layers.ts`](#mapstation-layersts) | Where two rings overlap, one covers the other whole, numbers included, with a white edge, and the one further south goes in front, as maps order symbols that overlap | Drawn in separate layers, the parts of both mixed | Step 20 |
+| DI4 | [`credits/view.ts`](#creditsviewts), R21 | The credits are `Datos:` and `Mapa:`, the second one only with the names and links that the licences of [OpenMapTiles](https://raw.githubusercontent.com/openmaptiles/openmaptiles/master/LICENSE.md) and [OpenStreetMap](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines) require, since that of OpenFreeMap [is optional](https://openfreemap.org/); **replaces [s024 › D8](../spikes/s024-web-page.md#d8-base-map-provider)** | Shorter, and in the order of what matters to the visitor | Step 20 |
