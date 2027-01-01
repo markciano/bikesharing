@@ -1078,8 +1078,11 @@ export function ringImages(): Promise<ReadonlyMap<string, ImageData>>;
 ```ts
 /** Adds the source `stations`, the mark of the open station and the dots of both views. */
 export function addDots(map: MapLibreMap, stations: Stations, view: View): void;
-/** Adds the rings, with the centre and the initial of each station, and the numbers. */
-export function addDetail(map: MapLibreMap): Promise<void>;
+/**
+ * Adds the rings, with the centre and the initial of each station, and the numbers.
+ * `styleReady` resolves when the map accepts images and layers.
+ */
+export function addDetail(map: MapLibreMap, styleReady: () => Promise<void>): Promise<void>;
 export function updateStations(map: MapLibreMap, stations: Stations): void;
 /** Fades from one view to the other; `fadeMs` is 0 when the device asks for less motion. */
 export function showView(map: MapLibreMap, view: View, fadeMs: number): void;
@@ -1096,8 +1099,11 @@ export function stationAt(map: MapLibreMap, point: Point): StationKey | null;
 - **Contract:**
 
 ```ts
-/** Loads the logos and adds the layer under those of the bike stations. */
-export function addTransitStations(map: MapLibreMap): Promise<void>;
+/**
+ * Loads the logos and adds the layer under those of the bike stations.
+ * `styleReady` resolves when the map accepts images and layers.
+ */
+export function addTransitStations(map: MapLibreMap, styleReady: () => Promise<void>): Promise<void>;
 ```
 
 - **Logo that does not load:** its stations show only their name.
@@ -1132,7 +1138,7 @@ export function startMap(options: MapOptions): void;
 - **Rotation and tilt:** both are off, with fingers, mouse and keyboard.
 - **MapLibre's own texts,** such as the name of the map for screen readers, come from the file of texts (R23).
 - **Letters:** the style gets the full address of `glyphs/` when the map is created, since MapLibre does not accept a relative one.
-- **Long time in the background on the iPhone:** Safari can discard the page and load it again on return, which was seen, or take only the graphics memory of the map away. That the map is drawn in both cases is checked on the published page, in [Step 22](#step-22--the-map-published-and-measured-on-the-iphone).
+- **Long time in the background on the iPhone:** Safari can discard the page and load it again on return, which was seen, or take only the graphics memory of the map away. Without that memory, nothing is added to the map until its style is loaded again, since it would take the place of the whole map. That the map is drawn in both cases is checked on the published page, in [Step 22](#step-22--the-map-published-and-measured-on-the-iphone).
 - **Map that cannot be created:** without WebGL 2, the constructor of MapLibre's `Map` throws a `GPUInitializationError`, which the code catches there. The place of the map shows the message of R39.
 
 #### `station-card/content.ts`

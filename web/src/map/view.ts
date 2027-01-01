@@ -78,6 +78,10 @@ export function startMap({ container, store, onFirstMove, onStationsVisible }: M
   let isStyleReady = false;
   let hasDots = false;
 
+  const styleReady = async (): Promise<void> => {
+    if (!isStyleReady) await new Promise((resolve) => map.once("style.load", resolve));
+  };
+
   const noteFirstMove = ({ originalEvent }: MapMovementEvent) => {
     // The movements that the page makes come from no gesture, wheel or key.
     if (originalEvent === undefined) return;
@@ -92,8 +96,8 @@ export function startMap({ container, store, onFirstMove, onStationsVisible }: M
     performance.mark("stations-visible");
     onStationsVisible();
     // Only seen from near, so they wait for the dots.
-    void addDetail(map);
-    void addTransitStations(map);
+    void addDetail(map, styleReady);
+    void addTransitStations(map, styleReady);
   };
 
   // The style and the data arrive in any order.
@@ -120,7 +124,7 @@ export function startMap({ container, store, onFirstMove, onStationsVisible }: M
     else addDotsWhenReady();
   });
   // A phone can take the graphics memory of a page in the background away, and the style is loaded again on
-  // return. A layer added in the meantime would take the place of the whole map.
+  // return. An image or a layer added in the meantime would take the place of the whole map.
   map.on("webglcontextlost", () => {
     isStyleReady = false;
   });

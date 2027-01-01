@@ -97,22 +97,44 @@ async function expectStationsVisible(page: Page): Promise<void> {
   await expect.poll(() => countVisibleMarks(page)).toBe(1);
 }
 
-/** Holds the stations' file back until the returned function is called. */
-async function holdStations(page: Page): Promise<() => void> {
+const STATIONS_FILE = "**/latest-station-count.json";
+
+/** Holds a file back until the returned function is called. */
+async function hold(page: Page, file: string): Promise<() => void> {
   let deliver = () => {};
   const delivery = new Promise<void>((resolve) => {
     deliver = resolve;
   });
-  await page.route("**/latest-station-count.json", async (route) => {
+  await page.route(file, async (route) => {
     await delivery;
     await route.fallback();
   });
   return deliver;
 }
 
+/** Delivers a file that was held back, and waits until the page has used it. */
+async function deliverAndUse(page: Page, file: string, deliver: () => void): Promise<void> {
+  const response = page.waitForResponse(file);
+  deliver();
+  await (await response).finished();
+  // One more turn of the page, so that it has used the file.
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve)));
+}
+
+/** Takes the graphics memory of the map away, as a phone can do, until the returned function is called. */
+async function loseGraphicsMemory(page: Page): Promise<() => Promise<void>> {
+  const memory = await page.locator("canvas").evaluateHandle((canvas: HTMLCanvasElement) => {
+    const extension = canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context");
+    if (!extension) throw new Error("The browser cannot simulate the loss");
+    return extension;
+  });
+  await memory.evaluate((extension) => extension.loseContext());
+  return () => memory.evaluate((extension) => extension.restoreContext());
+}
+
 // Journey 1. Verifies d018 R45, R48
 test("the page opens and the stations appear once their file arrives", async ({ page, tileRequests }) => {
-  const deliver = await holdStations(page);
+  const deliver = await hold(page, STATIONS_FILE);
 
   // The page does not finish loading while the file, which it announces, is held back.
   await page.goto("/", { waitUntil: "domcontentloaded" });
@@ -129,28 +151,40 @@ test("the stations that arrive while the map has no graphics memory appear on it
   page,
   tileRequests,
 }) => {
-  const deliver = await holdStations(page);
+  const deliver = await hold(page, STATIONS_FILE);
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await expect.poll(() => tileRequests.length).toBeGreaterThan(0);
 
-  const memory = await page.locator("canvas").evaluateHandle((canvas: HTMLCanvasElement) => {
-    const extension = canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context");
-    if (!extension) throw new Error("The browser cannot simulate the loss");
-    return extension;
-  });
-  await memory.evaluate((extension) => extension.loseContext());
-  const response = page.waitForResponse("**/latest-station-count.json");
-  deliver();
-  await (await response).finished();
-  // One more turn of the page, so that it has used the file.
-  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve)));
+  const recover = await loseGraphicsMemory(page);
+  await deliverAndUse(page, STATIONS_FILE, deliver);
   const requestsBefore = tileRequests.length;
-  await memory.evaluate((extension) => extension.restoreContext());
+  await recover();
 
   await expectStationsVisible(page);
   // The base map comes back too, so it asks for its tiles again.
   await expect.poll(() => tileRequests.length).toBeGreaterThan(requestsBefore);
 });
+
+for (const [name, file] of [
+  ["the typeface of the rings", "**/*.woff2"],
+  ["a logo", "**/logos/fgc.png"],
+] as const) {
+  test(`the map recovers when ${name} arrives while it has no graphics memory`, async ({ page, tileRequests }) => {
+    const deliver = await hold(page, file);
+    const request = page.waitForRequest(file);
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expectStationsVisible(page);
+    await request;
+
+    const recover = await loseGraphicsMemory(page);
+    await deliverAndUse(page, file, deliver);
+    const requestsBefore = tileRequests.length;
+    await recover();
+
+    // The map that comes back asks for its tiles again; a blank one asks for none.
+    await expect.poll(() => tileRequests.length).toBeGreaterThan(requestsBefore);
+  });
+}
 
 // Journey 6. Verifies d018 R38
 test("the stations appear when the base map does not load", async ({ page }) => {
