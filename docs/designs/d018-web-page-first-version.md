@@ -1478,7 +1478,7 @@ The owner does the demonstrations, on the iPhone and on the computer, with real 
 | R28 | Test | `systemTimes` marks as late data 30 min and 1 ms old, not data exactly 30 min old | unit |
 | R28, R29, R30, R33 | Test | `titleContent` gives one line with the check mark and the most recent time of both when no system is late; one per system, each with its symbol and its time, when any is; and the warning of the button only then. Every time has its weekday and date | unit |
 | R31 | Test | `cardContent` marks the time only when the data of the station's system is late | unit |
-| R32 | Demonstration | Both symbols, as line icons in the colour of the text, with the data of a sample file for the late one | — |
+| R32 | Demonstration | Both symbols, as line icons in the colour of the text; the late one, in a preview left open until its data is more than 30 min old | — |
 | R33 | Test | `timeText` and `dayAndTimeText` give Barcelona's time in winter, in summer and at midnight, with the computer in another time zone; `cardContent` adds the date when the data is late and in "Sin datos desde el…", and writes "de la" at 01:15 and "de las" at 21:45 | unit |
 
 #### Tests of the address
@@ -2687,6 +2687,7 @@ The map in production, with its speed known before the rest of the page is built
 #### Reads
 
 - The rows of its R in the [Test plan](#26-test-plan) whose method is Demonstration or Inspection.
+- `docs/web-style-guide.md` › Stations on the map, and Station card and use of the fleet: what each image shows.
 
 #### Do
 
@@ -2694,8 +2695,8 @@ The map in production, with its speed known before the rest of the page is built
 2. See the low screen (R18) with the iPhone on its side, and that no panel moves in a strange way while it turns, since iOS already animates the turn and the page adds no movement of its own. See the limits of 800 and 500 px in Chrome.
 3. Turn on "Reduce Motion" in the iPhone for that of R24.
 4. Leave `npm run preview --prefix web` open until its data is more than 30 min old, to see the mark of late data (R32).
-5. Open the page with the command with no WebGL of Step 5 (R39), and with the map's server blocked (R38).
-6. Start the local server again with the invented values of `check-web.sh` in place of the real ones, except `PAGE_BASE_URL`, with the command that Claude gives, and capture the four images.
+5. With that preview still running, open the page with the command with no WebGL of Step 5, which uses the same address (R39), and, in the usual Chrome, with `tiles.openfreemap.org` blocked in the network panel (R38).
+6. Start the local server again with the invented values of `check-web.sh` in place of the real ones, except `PAGE_BASE_URL`, with the command that Claude gives, and capture the four images in Chrome's device mode. Each one shows what the guide says of it, at the size of the one that it replaces: 900 × 679 px both maps from far, 900 × 523 px the map from near and 500 × 343 px the card.
 7. Claude does the inspections of R23 and R24, with `grep` over `web/src/` and `web/index.html`, and repeats on the finished page those of R1 (Step 16), R21 (Step 18), R47 (Steps 24 and 27) and R50 (Step 21).
 
 #### Check
@@ -2768,7 +2769,7 @@ The page in production, with every check that only the published one allows:
 2. From the updated `main`, run `bash pipeline/scripts/deploy.sh`.
 3. Check the contact alone (R19), and the back action in Safari and Chrome, with and without a link (R35).
 4. Send a link to a station in a chat, look at its card and open it. Write the same link in a LinkedIn post, look at its card and discard the post (R43).
-5. Open a link with a station and a view in Chrome, with its network panel open, and then several cards. Look at what is sent to the counter: one visit, with no other when a card opens, and neither the station nor the view. Look in the storage panel that nothing is stored. Repeat with the script blocked (R46). The next day, look in Cloudflare's Web Analytics that it shows visits.
+5. Open a link with a station and a view in Chrome, with its network panel open, and then several cards. Look at what is sent to the counter: one visit, with no other when a card opens, and neither the station nor the view. Look in the storage panel that nothing is stored. Repeat with the script blocked (R46). The next day, look in Cloudflare's Web Analytics that it shows visits. If Cloudflare did not accept the address, and `PAGE_VISITS_TOKEN` is empty, only the storage panel is looked at, and the counter goes to [Known gaps](#42-known-gaps-at-close) (D9).
 6. Read the headers with `curl -I "<address of the page>/"` (R48, R49).
 7. Run `node --env-file=.env web/scripts/measure-deployments.ts --minutes 60 --file latest-station-count.json`.
 8. Measure the speed on the iPhone again, as in Step 22 (R44).
@@ -2807,7 +2808,7 @@ The page in production, with every check that only the published one allows:
 
 #### Check
 
-- `grep -rnE "TODO\(T041\.2\)" . --include=*.md --include=*.ts --include=*.py --exclude-dir=node_modules` finds nothing.
+- `grep -rnIE "TODO\(T041\.2\)" . --exclude-dir=node_modules --exclude-dir=.venv --exclude-dir=.git --exclude-dir=dist --exclude=.env` finds nothing.
 - Every item of [Done when](#14-done-when) is met: the smoothness in Step 22, the mock-up and the published page in Step 37.
 
 ## 4. Close
