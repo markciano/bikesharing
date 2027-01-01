@@ -21,7 +21,9 @@ const DOT_RADIUS = 9;
 const SHARES = Array.from({ length: 21 }, (_, index) => index * 5);
 
 const INITIALS: Readonly<Record<System, string>> = { bicing: "b", ambici: "a" };
-const INITIAL_FONT = `700 12px ${cssVariables()["--font"]}`;
+const INITIAL_FONT = `700 12px ${cssVariables()["--font"]}, sans-serif`;
+// What browsers usually wait for a typeface before they use another one.
+const FONT_WAIT_MS = 3_000;
 
 // From the top, clockwise; `from` and `to` are parts of a turn.
 const angle = (part: number): number => part * 2 * Math.PI - Math.PI / 2;
@@ -92,10 +94,13 @@ function stationImage(system: System, share: number | null): ImageData {
   return context.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-/** Returns every image by the name that `ringName` gives it, once the typeface of the initials is ready. */
+/** Returns every image by the name that `ringName` gives it, once the typeface of the initials is ready or late. */
 export async function ringImages(): Promise<ReadonlyMap<string, ImageData>> {
-  // Without its file, the initials are drawn in the typeface of the system.
-  await document.fonts.load(INITIAL_FONT, Object.values(INITIALS).join("")).catch(() => []);
+  // Without its file, or if it is late, the initials are drawn in the typeface of the system.
+  await Promise.race([
+    document.fonts.load(INITIAL_FONT, Object.values(INITIALS).join("")).catch(() => []),
+    new Promise((resolve) => setTimeout(resolve, FONT_WAIT_MS)),
+  ]);
   const images = new Map<string, ImageData>();
   for (const system of SYSTEMS) {
     for (const share of [...SHARES, null]) images.set(ringName(system, share), stationImage(system, share));
