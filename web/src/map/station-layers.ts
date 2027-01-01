@@ -117,9 +117,13 @@ export function addDots(map: MapLibreMap, stations: Stations, view: View): void 
   }
 }
 
-/** Adds the rings, with the centre and the initial of each station, and the numbers. */
-export async function addDetail(map: MapLibreMap): Promise<void> {
+/**
+ * Adds the rings, with the centre and the initial of each station, and the numbers.
+ * `styleReady` resolves when the map accepts images and layers.
+ */
+export async function addDetail(map: MapLibreMap, styleReady: () => Promise<void>): Promise<void> {
   const images = await ringImages();
+  await styleReady();
   for (const [name, image] of images) map.addImage(name, image, { pixelRatio: RING_RATIO });
   // Under the rings: the numbers hang south of their station, so only a ring further south, which goes in front of
   // it, can cover them.

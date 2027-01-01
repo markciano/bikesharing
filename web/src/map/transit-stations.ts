@@ -91,10 +91,15 @@ const byNetwork = <T extends string | number>(metro: T, fgc: T, rodalies: T): Ex
 ];
 
 // Returns the name of the logo's image, or an empty one, which draws no image, if the logo does not load.
-async function addLogo(map: MapLibreMap, network: "metro" | "fgc" | "rodalies"): Promise<string> {
+async function addLogo(
+  map: MapLibreMap,
+  styleReady: () => Promise<void>,
+  network: "metro" | "fgc" | "rodalies",
+): Promise<string> {
   const name = `logo-${network}`;
   try {
     const { data } = await map.loadImage(`/logos/${network}.png`);
+    await styleReady();
     map.addImage(name, data, { pixelRatio: LOGO_RATIO });
     return name;
   } catch {
@@ -102,13 +107,18 @@ async function addLogo(map: MapLibreMap, network: "metro" | "fgc" | "rodalies"):
   }
 }
 
-/** Loads the logos and adds the layer under those of the bike stations. */
-export async function addTransitStations(map: MapLibreMap): Promise<void> {
+/**
+ * Loads the logos and adds the layer under those of the bike stations.
+ * `styleReady` resolves when the map accepts images and layers.
+ */
+export async function addTransitStations(map: MapLibreMap, styleReady: () => Promise<void>): Promise<void> {
   const [metro, fgc, rodalies] = await Promise.all([
-    addLogo(map, "metro"),
-    addLogo(map, "fgc"),
-    addLogo(map, "rodalies"),
+    addLogo(map, styleReady, "metro"),
+    addLogo(map, styleReady, "fgc"),
+    addLogo(map, styleReady, "rodalies"),
   ]);
+  // Again, since the map can lose its style between one logo and the next.
+  await styleReady();
   map.addLayer(
     {
       id: "transit-stations",
