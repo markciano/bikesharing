@@ -262,6 +262,7 @@ Only requirements specific to this task; project-wide rules (CLAUDE.md, ADRs) ar
 
 - The chart of the fleet's use and the daily file it reads, with its production input ([s024 › P4](../spikes/s024-web-page.md#55-production-inputs)) — T041.3.
 - TODO(T041.3): on a phone, make the panel of the fleet's use turn into the station card, which grows upwards from it, and back into the panel when the card is closed, instead of one disappearing and the other appearing (D5).
+- TODO(T041.3): on a low screen, such as a phone on its side, keep the button that closes the panel of the fleet's use always in sight. In the mock-up, the open panel is taller than the screen and cannot be closed without turning the phone (D5).
 - The page in Catalan and English, each with its own address and its own card of a shared link (D10) — T041.4.
 - TODO(T041): replace the images of the [web style guide](../web-style-guide.md) with a living style guide, a page that shows the real components and tokens, when the page has a second area. With one screen, the page itself already shows them all.
 - TODO(T041): credit Bicing and AMBici also in the area "Cómo funciona", where the diagrams of the pipeline show where the data comes from (D1).
@@ -438,7 +439,8 @@ One page adapts to the window with CSS media queries (responsive design), by its
 | Less than 800 px wide | Phone |
 | Any other | Computer |
 
-- **Positions and sizes:** they start from the mock-up's `mockup.css`, with the changes of D4 and D5. Those of the low screen are adjusted by eye on the iPhone.
+- **Positions and sizes:** they start from the mock-up's `mockup.css`, with the changes of D4 and D5.
+- **Low screen:** the unfolded title box and the card are 330 px wide, as on a computer, and the credits go at the bottom left, over the switch, as on a phone, so that the card never covers them. The rest is adjusted by eye on the iPhone.
 - **Edges of the phone:** the panels keep clear of the rounded corners and the bar at the bottom (`env(safe-area-inset-*)`, which needs `viewport-fit=cover` in `index.html`), and the page takes the height that Safari's bars leave free (`dvh`).
 - **Movements (R24):** they are CSS transitions, with their duration in `tokens.ts` and a single rule that removes them all when the device asks for less motion. The map's crossfade reads the same setting.
 - **Typeface:** Inter is installed with npm and published with the page, so no other server is asked for it. The texts show in the device's typeface until it arrives, so it delays nothing.
@@ -2150,7 +2152,7 @@ The facts that the Plan left to the first step, each confirmed or corrected:
 
 #### Do
 
-1. Write `layout.css`, with the limits of 800 and 500 px that `web-page.md` allows.
+1. Write `layout.css`, with the limits of 800 and 500 px that `web-page.md` allows, and the place of the credits in the three windows.
 2. Write the credits and connect them.
 
 #### Check
@@ -2339,7 +2341,7 @@ The map in production, with its speed known before the rest of the page is built
 #### Reads
 
 - [`station-card/view.ts`](#station-cardviewts) and [`icons.ts`](#tokensts-iconsts-and-build-valuests).
-- D5, and the [web style guide](../web-style-guide.md) › Mark of late data, Station card and use of the fleet, and Motion.
+- D5, [Panels and screens](#panels-and-screens) for the low screen, and the [web style guide](../web-style-guide.md) › Mark of late data, Station card and use of the fleet, and Motion.
 - `spikes/web-page/screen-layout/mockup.html`, lines 89–102; `mockup.css`, lines 105–123 and 161; `mockup.js`, lines 299–328.
 - `web/src/layout.css`: the column at the bottom.
 
@@ -2493,6 +2495,7 @@ The map in production, with its speed known before the rest of the page is built
 
 - [`title-box/view.ts`](#title-boxviewts) and [`build-values.ts`](#tokensts-iconsts-and-build-valuests).
 - [Build and deployment](#build-and-deployment): a build without the values.
+- [Panels and screens](#panels-and-screens): the width of the box on a low screen.
 - `spikes/web-page/screen-layout/mockup.html`, lines 30–43; `mockup.css`, lines 25–30, 39–43, 50, 125–132 and 149–155; `mockup.js`, lines 401–413.
 - `web/src/station-card/station-card.css`: the card goes under the box on a computer, whose height now changes with one or two lines.
 

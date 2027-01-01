@@ -56,7 +56,7 @@ The mock-up in `spikes/web-page/screen-layout/` shows it on both screens; where 
 
 What opens at the bottom pushes up what is over it. On a phone, the menu and the title box do not fit open together, so opening one folds the other.
 
-**Low screen,** such as a phone on its side: in windows less than 500 px high, whatever their width, the title box folds into its button as on a phone, and the card opens at the right, below that button, and scrolls inside when it does not fit. Every new panel also has to fit in it.
+**Low screen,** such as a phone on its side: in windows less than 500 px high, whatever their width, the title box folds into its button as on a phone, and the card opens at the right, below that button, and scrolls inside when it does not fit. Both are as wide as on a computer, and the credits of the base map go over the switch, at the left, so that the card never covers them. Every new panel also has to fit in it.
 
 ### Mark of late data
 
