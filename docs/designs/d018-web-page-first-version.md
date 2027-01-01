@@ -20,7 +20,7 @@ Current: where work resumes (the step being implemented, or the block and sectio
 
 - State: Draft 📝
 - Phase: [x] Spec · [x] Plan · [x] Plan review · [x] Steps · [ ] Steps review
-- Current: Steps review, in blocks of steps, one session each: B1 (1–5), reviewed · B2 (6–10), reviewed · B3 (11–17), next, where the Check of Step 11 does not check the types, as those of Steps 7 and 8 did not · B4 (18–22) · B5 (23–27) · B6 (28–34) · B7 (35–38, and the pass over all the steps). The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner does not want Claude to see the name and the links of "Contacto": Claude never asks for them, nor opens the published page or a capture of it that shows them. The owner accepted that Steps 1, 3, 4, 17, 18, 29 and 33 touch more than 3 files, since their parts can only be checked together.
+- Current: Steps review, in blocks of steps, one session each: B1 (1–5), reviewed · B2 (6–10), reviewed · B3 (11–17), reviewed · B4 (18–22), next · B5 (23–27) · B6 (28–34) · B7 (35–38, and the pass over all the steps). The owner has no experience in web design and asked to have each piece explained before deciding on it. The owner does not want Claude to see the name and the links of "Contacto": Claude never asks for them, nor opens the published page or a capture of it that shows them. The owner accepted that Steps 1, 3, 4, 17, 18, 29 and 33 touch more than 3 files, since their parts can only be checked together.
 
 ## 1. Spec — what and why
 
@@ -1932,7 +1932,7 @@ The facts that the Plan left to the first step, each confirmed or corrected:
 #### Do
 
 1. Write the test, with a small style written by hand, and see it fail.
-2. Write the script. `repaint` also removes the sprite and every `icon-image`; the script downloads the style and writes the file only when it is run directly (`import.meta.main`), so that the test uses no network.
+2. Write the script. `repaint` also removes the sprite and every `icon-image`; the script downloads the style and writes the file only when it is run directly ([`import.meta.main`](https://nodejs.org/docs/latest-v26.x/api/esm.html), which is [`false` in Vitest](https://raw.githubusercontent.com/vitest-dev/vitest/v5.1.2/packages/vitest/src/runtime/moduleRunner/moduleRunner.ts)), so that the test uses no network.
 3. Ask the owner to run `node web/scripts/build-map-style.ts`, which downloads the provider's style.
 
 #### Check
